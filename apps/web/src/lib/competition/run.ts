@@ -18,6 +18,8 @@ const NAME_TOP_K = 6;
 /** Tur başına AI hakemi çağrısı sınırı (her çağrı 15 çift; kalanlar sonraki turlara). */
 const AI_CALLS_PER_RUN = 30;
 const AI_PAIRS_PER_CALL = 15;
+/** Terim çıkarıcı sürümü: extractTerms mantığı değişince artır → sonraki turda tüm terimler yeniden üretilir. */
+const TERMS_VERSION = "2";
 
 const termsOf = (t: TermRow): Terms => ({ normName: t.normName, tokens: t.normName.split(" ").filter(Boolean), codes: t.codes, nums: t.nums, colors: t.colors });
 
@@ -44,12 +46,13 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
       const up: TermRow[] = [];
       for (const r of rows) {
         stats.terms++;
-        if (hashes.get(r.id) === r.srcHash) continue; // değişmemiş (tam turda da terim yeniden üretilmez)
+        const srcHash = `${r.srcHash}|v${TERMS_VERSION}`;
+        if (hashes.get(r.id) === srcHash) continue; // değişmemiş (tam turda da terim yeniden üretilmez)
         const t = extractTerms(r.name, { mpn: r.mpn, sku: r.sku, brand: r.brand });
         up.push({
           feedProductId: r.id, feedId: r.feedId, supplierKey: r.supplierKey, brandNorm: brandNorm(r.brand), gtinNorm: gtinNorm(r.gtin),
           normName: t.tokens.join(" "), codes: t.codes, nums: t.nums, colors: t.colors,
-          netCost: netCost(r.priceConverted, r.discounts, r.discountsEnabled), stock: r.stock, srcHash: r.srcHash,
+          netCost: netCost(r.priceConverted, r.discounts, r.discountsEnabled), stock: r.stock, srcHash,
         });
       }
       await upsertTerms(tid, up);
@@ -193,12 +196,24 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
   const sorted = all.map((r) => r.t.netCost as number).sort((x, y) => x - y);
   const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0;
   const reps = all.filter((r) => !median || ((r.t.netCost as number) <= median * 5 && (r.t.netCost as number) >= median / 5));
-  const inStock = reps.filter((r) => (r.t.stock ?? 0) > 0);
-  const pool = inStock.length ? inStock : reps;
-  const best = [...pool].sort((x, y) => (x.t.netCost ?? 0) - (y.t.netCost ?? 0))[0] ?? null;
+  const withMsc = rows.find((r) => r.i?.mscId);
+  // Min. satış adedi (koli şartı): fiyatlar adet başıdır ama bazı tedarikçiler (ör. Güçlü) yalnız N'li alımda satar.
+  // Adil kıyas = kartın kaynağıyla aynı ya da daha az adet şartı (kart yoksa grubun en küçük şartı).
+  // Yalnız koli alımında ucuz olan teklif "en uygun" sayılmaz; ayrıca (box_*) gösterilir.
+  const qty = (r: typeof rows[number]) => r.i?.minQty ?? 1;
+  const refQty = withMsc ? qty(withMsc) : reps.length ? Math.min(...reps.map(qty)) : 1;
+  const fair = reps.filter((r) => qty(r) <= refQty);
+  const inStock = fair.filter((r) => (r.t.stock ?? 0) > 0);
+  const pool = inStock.length ? inStock : fair;
+  const byCost = (x: typeof rows[number], y: typeof rows[number]) => (x.t.netCost ?? 0) - (y.t.netCost ?? 0);
+  const best = [...pool].sort(byCost)[0] ?? null;
   const costs = reps.map((r) => r.t.netCost as number);
   const minAny = costs.length ? Math.min(...costs) : null;
-  const minStock = pool.length ? Math.min(...pool.map((r) => r.t.netCost as number)) : null;
+  const minStock = best ? (best.t.netCost as number) : null;
+  const boxPool = reps.filter((r) => qty(r) > refQty);
+  const boxStocked = boxPool.filter((r) => (r.t.stock ?? 0) > 0);
+  const boxBest = [...(boxStocked.length ? boxStocked : boxPool)].sort(byCost)[0] ?? null;
+  const box = boxBest && (minStock == null || (boxBest.t.netCost as number) < minStock) ? boxBest : null;
   const max = costs.length ? Math.max(...costs) : null;
   const avg = costs.length ? Math.round((costs.reduce((a, b) => a + b, 0) / costs.length) * 100) / 100 : null;
   const spread = minAny && max ? Math.round(((max - minAny) / minAny) * 10000) / 100 : null;
@@ -213,7 +228,6 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
   }
   if (hasManual && weakest === "confirmed") weakest = "manual";
   const titleSrc = best?.i ?? rows.find((r) => r.i)?.i;
-  const withMsc = rows.find((r) => r.i?.mscId);
   // Kartın kaynağının fiyatı aykırıysa (tedarikçi veri hatası: ×1000 vb.) "daha ucuzu var" farkı hesaplanmaz.
   const rawCurrent = withMsc?.t.netCost ?? null;
   const currentOutlier = rawCurrent != null && median > 0 && (rawCurrent > median * 5 || rawCurrent < median / 5);
@@ -221,7 +235,7 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
   // Stok yedeği: kartının tedarikçisinde stok yoksa, başka tedarikçide stoklu en ucuz (aykırı olmayan) üye.
   const currentStock = withMsc ? (withMsc.t.stock ?? 0) : null;
   const backup = currentStock != null && currentStock <= 0
-    ? [...reps].filter((r) => r.t.supplierKey !== withMsc!.t.supplierKey && (r.t.stock ?? 0) > 0).sort((x, y) => (x.t.netCost ?? 0) - (y.t.netCost ?? 0))[0] ?? null
+    ? [...reps].filter((r) => r.t.supplierKey !== withMsc!.t.supplierKey && (r.t.stock ?? 0) > 0).sort((x, y) => (qty(x) > refQty ? 1 : 0) - (qty(y) > refQty ? 1 : 0) || byCost(x, y))[0] ?? null
     : null;
   const sold30d = withMsc?.i?.mscId ? sales.get(withMsc.i.mscId) ?? 0 : null;
   return {
@@ -237,7 +251,9 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
     sold30d,
     // Kâr etkisi: son 30 günde satılan adet × birim fark (en ucuz stoklu tedarikçiden alınsaydı), KDV hariç.
     impact30d: sold30d && currentCost != null && minStock != null && currentCost > minStock ? Math.round((currentCost - minStock) * sold30d * 100) / 100 : null,
-    members: rows.map((r) => ({ feedProductId: r.id, supplierKey: r.t.supplierKey, netCost: r.t.netCost, stock: r.t.stock, isBest: r.id === best?.id })),
+    currentMinQty: withMsc ? qty(withMsc) : null,
+    boxCost: box?.t.netCost ?? null, boxMinQty: box ? qty(box) : null, boxSupplier: box?.i?.supplierName ?? null,
+    members: rows.map((r) => ({ feedProductId: r.id, supplierKey: r.t.supplierKey, netCost: r.t.netCost, stock: r.t.stock, minQty: qty(r), isBest: r.id === best?.id })),
   };
 }
 

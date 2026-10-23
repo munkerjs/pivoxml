@@ -185,16 +185,18 @@ export async function listAcceptedEdges(tenantId: string): Promise<{ a: string; 
 }
 
 /** Grup başlığı/görsel/kategori ve MSC bağı için feed ürünü bilgileri. */
-export async function getProductInfo(tenantId: string, ids: string[]): Promise<Map<string, { name: string; brand: string | null; category: string | null; image: string | null; supplierName: string; mscId: string | null }>> {
-  const out = new Map<string, { name: string; brand: string | null; category: string | null; image: string | null; supplierName: string; mscId: string | null }>();
+export interface ProductInfo { name: string; brand: string | null; category: string | null; image: string | null; supplierName: string; mscId: string | null; minQty: number }
+export async function getProductInfo(tenantId: string, ids: string[]): Promise<Map<string, ProductInfo>> {
+  const out = new Map<string, ProductInfo>();
   if (!ids.length) return out;
   await withTenant(tenantId, async (tx) => {
     for (let i = 0; i < ids.length; i += 5000) {
       const rows = (await tx.execute(sql`select fp.id, coalesce(fp.name, fp.match_value, '') name, fp.brand, fp.category, fp.images->>0 image,
-          coalesce(s.name, sf.name) supplier_name, (select m.id from master_stock_cards m where m.source_feed_product_id = fp.id and m.deleted_at is null limit 1) msc_id
+          coalesce(s.name, sf.name) supplier_name, (select m.id from master_stock_cards m where m.source_feed_product_id = fp.id and m.deleted_at is null limit 1) msc_id,
+          fp.min_order
         from feed_products fp join supplier_feeds sf on sf.id = fp.feed_id left join suppliers s on s.id = sf.supplier_id
         where fp.id = any(${uuids(ids.slice(i, i + 5000))})`)) as unknown as Record<string, unknown>[];
-      for (const r of rows) out.set(String(r.id), { name: String(r.name), brand: (r.brand as string) ?? null, category: (r.category as string) ?? null, image: (r.image as string) ?? null, supplierName: String(r.supplier_name ?? "Tedarikçi"), mscId: (r.msc_id as string) ?? null });
+      for (const r of rows) out.set(String(r.id), { name: String(r.name), brand: (r.brand as string) ?? null, category: (r.category as string) ?? null, image: (r.image as string) ?? null, supplierName: String(r.supplier_name ?? "Tedarikçi"), mscId: (r.msc_id as string) ?? null, minQty: Math.max(1, Number(r.min_order) || 1) });
     }
   });
   return out;
@@ -208,7 +210,8 @@ export interface GroupWrite {
   hasManual: boolean; currentStock: number | null;
   backupFeedProductId: string | null; backupSupplier: string | null; backupCost: number | null; backupStock: number | null;
   sold30d: number | null; impact30d: number | null;
-  members: { feedProductId: string; supplierKey: string; netCost: number | null; stock: number | null; isBest: boolean }[];
+  currentMinQty: number | null; boxCost: number | null; boxMinQty: number | null; boxSupplier: string | null;
+  members: { feedProductId: string; supplierKey: string; netCost: number | null; stock: number | null; minQty: number; isBest: boolean }[];
 }
 
 /** Grupları tamamen yeniden yaz (tek transaction). */
@@ -219,14 +222,16 @@ export async function replaceGroups(tenantId: string, groups: GroupWrite[], stat
       const part = groups.slice(i, i + 300);
       const ids = (await tx.execute(sql`insert into competition_groups (tenant_id, title, brand, category, image, supplier_count, member_count, min_cost, min_cost_any, avg_cost, max_cost, spread_pct,
           best_feed_product_id, best_supplier, confidence, mixed, msc_id, current_cost, current_supplier, saving,
-          has_manual, current_stock, backup_feed_product_id, backup_supplier, backup_cost, backup_stock, sold_30d, impact_30d)
+          has_manual, current_stock, backup_feed_product_id, backup_supplier, backup_cost, backup_stock, sold_30d, impact_30d,
+          current_min_qty, box_cost, box_min_qty, box_supplier)
         values ${sql.join(part.map((g) => sql`(${tenantId}::uuid, ${g.title}, ${g.brand}, ${g.category}, ${g.image}, ${g.supplierCount}, ${g.memberCount}, ${g.minCost}, ${g.minCostAny}, ${g.avgCost}, ${g.maxCost}, ${g.spreadPct},
           ${g.bestFeedProductId}::uuid, ${g.bestSupplier}, ${g.confidence}, ${g.mixed}, ${g.mscId}::uuid, ${g.currentCost}, ${g.currentSupplier}, ${g.saving},
-          ${g.hasManual}, ${g.currentStock}, ${g.backupFeedProductId}::uuid, ${g.backupSupplier}, ${g.backupCost}, ${g.backupStock}, ${g.sold30d}, ${g.impact30d})`), sql`, `)}
+          ${g.hasManual}, ${g.currentStock}, ${g.backupFeedProductId}::uuid, ${g.backupSupplier}, ${g.backupCost}, ${g.backupStock}, ${g.sold30d}, ${g.impact30d},
+          ${g.currentMinQty}, ${g.boxCost}, ${g.boxMinQty}, ${g.boxSupplier})`), sql`, `)}
         returning id`)) as unknown as { id: string }[];
-      const members = part.flatMap((g, k) => g.members.map((m) => sql`(${String(ids[k].id)}::uuid, ${tenantId}::uuid, ${m.feedProductId}::uuid, ${m.supplierKey}::uuid, ${m.netCost}, ${m.stock}, ${m.isBest})`));
+      const members = part.flatMap((g, k) => g.members.map((m) => sql`(${String(ids[k].id)}::uuid, ${tenantId}::uuid, ${m.feedProductId}::uuid, ${m.supplierKey}::uuid, ${m.netCost}, ${m.stock}, ${m.minQty}, ${m.isBest})`));
       for (let j = 0; j < members.length; j += 1000) {
-        await tx.execute(sql`insert into competition_group_members (group_id, tenant_id, feed_product_id, supplier_key, net_cost, stock, is_best) values ${sql.join(members.slice(j, j + 1000), sql`, `)}`);
+        await tx.execute(sql`insert into competition_group_members (group_id, tenant_id, feed_product_id, supplier_key, net_cost, stock, min_qty, is_best) values ${sql.join(members.slice(j, j + 1000), sql`, `)}`);
       }
     }
     await tx.execute(sql`insert into competition_state (tenant_id, last_run_at, last_full_at, stats) values (${tenantId}::uuid, now(), ${full ? sql`now()` : sql`null`}, ${JSON.stringify(stats)}::jsonb)
@@ -249,6 +254,22 @@ export interface CompetitionGroupRow {
   bestSupplier: string | null; confidence: string; mixed: boolean; mscId: string | null; currentCost: number | null; currentSupplier: string | null; saving: number | null;
   hasManual: boolean; currentStock: number | null; backupSupplier: string | null; backupCost: number | null; backupStock: number | null;
   sold30d: number | null; impact30d: number | null;
+  currentMinQty: number | null; boxCost: number | null; boxMinQty: number | null; boxSupplier: string | null;
+}
+const GROUP_COLS = sql`g.*, g.min_cost::float8 min_c, g.min_cost_any::float8 min_a, g.avg_cost::float8 avg_c, g.max_cost::float8 max_c, g.spread_pct::float8 spr,
+  g.current_cost::float8 cur_c, g.saving::float8 sav, g.backup_cost::float8 bk_c, g.impact_30d::float8 imp, g.box_cost::float8 box_c`;
+const num = (v: unknown) => (v == null ? null : Number(v));
+function toGroupRow(r: Record<string, unknown>): CompetitionGroupRow {
+  return {
+    id: String(r.id), title: String(r.title), brand: (r.brand as string) ?? null, category: (r.category as string) ?? null, image: (r.image as string) ?? null,
+    supplierCount: Number(r.supplier_count), memberCount: Number(r.member_count), minCost: num(r.min_c), minCostAny: num(r.min_a),
+    avgCost: num(r.avg_c), maxCost: num(r.max_c), spreadPct: num(r.spr),
+    bestSupplier: (r.best_supplier as string) ?? null, confidence: String(r.confidence), mixed: !!r.mixed, mscId: (r.msc_id as string) ?? null,
+    currentCost: num(r.cur_c), currentSupplier: (r.current_supplier as string) ?? null, saving: num(r.sav),
+    hasManual: !!r.has_manual, currentStock: num(r.current_stock), backupSupplier: (r.backup_supplier as string) ?? null,
+    backupCost: num(r.bk_c), backupStock: num(r.backup_stock), sold30d: num(r.sold_30d), impact30d: num(r.imp),
+    currentMinQty: num(r.current_min_qty), boxCost: num(r.box_c), boxMinQty: num(r.box_min_qty), boxSupplier: (r.box_supplier as string) ?? null,
+  };
 }
 export interface CompetitionFilters {
   search?: string; supplierKey?: string; brand?: string; category?: string; confidence?: string; minSpread?: number;
@@ -276,22 +297,12 @@ export async function listCompetitionGroupsPage(tenantId: string, q: { pageIndex
     const where = sql.join(conds, sql` and `);
     const col = GROUP_SORT[q.sort?.id ?? ""] ?? "spread_pct";
     const dir = q.sort ? (q.sort.desc ? sql`desc` : sql`asc`) : sql`desc`;
-    const rows = (await tx.execute(sql`select g.*, g.min_cost::float8 min_c, g.min_cost_any::float8 min_a, g.avg_cost::float8 avg_c, g.max_cost::float8 max_c, g.spread_pct::float8 spr,
-        g.current_cost::float8 cur_c, g.saving::float8 sav, g.backup_cost::float8 bk_c, g.impact_30d::float8 imp from competition_groups g where ${where}
+    const rows = (await tx.execute(sql`select ${GROUP_COLS} from competition_groups g where ${where}
       order by ${sql.raw(col)} ${dir} nulls last, g.id limit ${q.pageSize} offset ${q.pageIndex * q.pageSize}`)) as unknown as Record<string, unknown>[];
     const [cnt] = (await tx.execute(sql`select count(*)::int c from competition_groups g where ${where}`)) as unknown as { c: number }[];
     return {
       total: cnt?.c ?? 0,
-      rows: rows.map((r) => ({
-        id: String(r.id), title: String(r.title), brand: (r.brand as string) ?? null, category: (r.category as string) ?? null, image: (r.image as string) ?? null,
-        supplierCount: Number(r.supplier_count), memberCount: Number(r.member_count), minCost: r.min_c == null ? null : Number(r.min_c), minCostAny: r.min_a == null ? null : Number(r.min_a),
-        avgCost: r.avg_c == null ? null : Number(r.avg_c), maxCost: r.max_c == null ? null : Number(r.max_c), spreadPct: r.spr == null ? null : Number(r.spr),
-        bestSupplier: (r.best_supplier as string) ?? null, confidence: String(r.confidence), mixed: !!r.mixed, mscId: (r.msc_id as string) ?? null,
-        currentCost: r.cur_c == null ? null : Number(r.cur_c), currentSupplier: (r.current_supplier as string) ?? null, saving: r.sav == null ? null : Number(r.sav),
-        hasManual: !!r.has_manual, currentStock: r.current_stock == null ? null : Number(r.current_stock), backupSupplier: (r.backup_supplier as string) ?? null,
-        backupCost: r.bk_c == null ? null : Number(r.bk_c), backupStock: r.backup_stock == null ? null : Number(r.backup_stock),
-        sold30d: r.sold_30d == null ? null : Number(r.sold_30d), impact30d: r.imp == null ? null : Number(r.imp),
-      })),
+      rows: rows.map(toGroupRow),
     };
   });
 }
@@ -327,32 +338,28 @@ export interface CompetitionMemberDetail {
   feedProductId: string; supplierName: string; feedName: string; name: string; sku: string | null; gtin: string | null; image: string | null;
   price: number | null; currency: string | null; priceConverted: number | null; discounts: number[]; discountsEnabled: boolean; vat: number | null;
   netCost: number | null; stock: number | null; isBest: boolean; updatedAt: string; mscId: string | null;
+  /** Tedarikçinin min. satış adedi (koli şartı; 1 = tekli). */
+  minQty: number;
+  /** Bu tedarikçi ürününden açılmış kart en az bir sitede yayında. */
+  published: boolean;
 }
 export interface CompetitionLinkDetail { a: string; b: string; method: string; score: number; verdict: string; status: string; reasons: string[]; aiReason: string | null }
 export async function getCompetitionGroup(tenantId: string, id: string): Promise<{ group: CompetitionGroupRow; members: CompetitionMemberDetail[]; links: CompetitionLinkDetail[] } | null> {
   return withTenant(tenantId, async (tx) => {
-    const [g] = (await tx.execute(sql`select g.*, g.min_cost::float8 min_c, g.min_cost_any::float8 min_a, g.avg_cost::float8 avg_c, g.max_cost::float8 max_c, g.spread_pct::float8 spr,
-        g.current_cost::float8 cur_c, g.saving::float8 sav, g.backup_cost::float8 bk_c, g.impact_30d::float8 imp from competition_groups g where g.id = ${id}::uuid`)) as unknown as Record<string, unknown>[];
+    const [g] = (await tx.execute(sql`select ${GROUP_COLS} from competition_groups g where g.id = ${id}::uuid`)) as unknown as Record<string, unknown>[];
     if (!g) return null;
     const ms = (await tx.execute(sql`select m.feed_product_id, m.net_cost::float8 nc, m.stock, m.is_best, coalesce(s.name, sf.name) supplier_name, sf.name feed_name,
         coalesce(fp.name, fp.match_value, '') name, fp.sku, fp.gtin, fp.images->>0 image, fp.price::float8 price, fp.currency, fp.price_converted::float8 pc,
-        fp.discount1::float8 d1, fp.discount2::float8 d2, fp.discount3::float8 d3, fp.discount4::float8 d4, fp.discount5::float8 d5, sf.discounts_enabled, fp.vat::float8 vat, fp.updated_at,
-        (select mc.id from master_stock_cards mc where mc.source_feed_product_id = fp.id and mc.deleted_at is null limit 1) msc_id
+        fp.discount1::float8 d1, fp.discount2::float8 d2, fp.discount3::float8 d3, fp.discount4::float8 d4, fp.discount5::float8 d5, sf.discounts_enabled, fp.vat::float8 vat, fp.updated_at, coalesce(m.min_qty, fp.min_order) min_qty,
+        (select mc.id from master_stock_cards mc where mc.source_feed_product_id = fp.id and mc.deleted_at is null limit 1) msc_id,
+        exists (select 1 from master_stock_cards mc join msc_publications pb on pb.msc_id = mc.id
+          where mc.source_feed_product_id = fp.id and mc.deleted_at is null and pb.status = 'published') published
       from competition_group_members m join feed_products fp on fp.id = m.feed_product_id join supplier_feeds sf on sf.id = fp.feed_id left join suppliers s on s.id = sf.supplier_id
       where m.group_id = ${id}::uuid order by m.net_cost asc nulls last`)) as unknown as Record<string, unknown>[];
     const ids = ms.map((m) => String(m.feed_product_id));
     const ls = ids.length ? (await tx.execute(sql`select a_id, b_id, method, score::float8 score, verdict, status, reasons, ai_reason from competition_links
       where a_id = any(${uuids(ids)}) and b_id = any(${uuids(ids)})`)) as unknown as Record<string, unknown>[] : [];
-    const group: CompetitionGroupRow = {
-      id: String(g.id), title: String(g.title), brand: (g.brand as string) ?? null, category: (g.category as string) ?? null, image: (g.image as string) ?? null,
-      supplierCount: Number(g.supplier_count), memberCount: Number(g.member_count), minCost: g.min_c == null ? null : Number(g.min_c), minCostAny: g.min_a == null ? null : Number(g.min_a),
-      avgCost: g.avg_c == null ? null : Number(g.avg_c), maxCost: g.max_c == null ? null : Number(g.max_c), spreadPct: g.spr == null ? null : Number(g.spr),
-      bestSupplier: (g.best_supplier as string) ?? null, confidence: String(g.confidence), mixed: !!g.mixed, mscId: (g.msc_id as string) ?? null,
-      currentCost: g.cur_c == null ? null : Number(g.cur_c), currentSupplier: (g.current_supplier as string) ?? null, saving: g.sav == null ? null : Number(g.sav),
-      hasManual: !!g.has_manual, currentStock: g.current_stock == null ? null : Number(g.current_stock), backupSupplier: (g.backup_supplier as string) ?? null,
-      backupCost: g.bk_c == null ? null : Number(g.bk_c), backupStock: g.backup_stock == null ? null : Number(g.backup_stock),
-      sold30d: g.sold_30d == null ? null : Number(g.sold_30d), impact30d: g.imp == null ? null : Number(g.imp),
-    };
+    const group = toGroupRow(g);
     return {
       group,
       members: ms.map((m) => ({
@@ -361,9 +368,20 @@ export async function getCompetitionGroup(tenantId: string, id: string): Promise
         priceConverted: m.pc == null ? null : Number(m.pc), discounts: [m.d1, m.d2, m.d3, m.d4, m.d5].map((d) => Number(d) || 0).filter((d) => d > 0), discountsEnabled: !!m.discounts_enabled,
         vat: m.vat == null ? null : Number(m.vat), netCost: m.nc == null ? null : Number(m.nc), stock: m.stock == null ? null : Number(m.stock), isBest: !!m.is_best,
         updatedAt: new Date(m.updated_at as string).toISOString(), mscId: (m.msc_id as string) ?? null,
+        minQty: Math.max(1, Number(m.min_qty) || 1), published: !!m.published,
       })),
       links: ls.map((l) => ({ a: String(l.a_id), b: String(l.b_id), method: String(l.method), score: Number(l.score), verdict: String(l.verdict), status: String(l.status), reasons: (l.reasons as string[]) ?? [], aiReason: (l.ai_reason as string) ?? null })),
     };
+  });
+}
+
+/** Kartın (kaynak feed ürünü üzerinden) bulunduğu rekabet grubu — ürün detayı "Tedarikçi Kaynakları" için. */
+export async function findCompetitionGroupIdForMsc(tenantId: string, mscId: string): Promise<string | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`select m.group_id from competition_group_members m
+      join master_stock_cards c on c.source_feed_product_id = m.feed_product_id
+      where c.id = ${mscId}::uuid and c.deleted_at is null limit 1`)) as unknown as { group_id: string }[];
+    return r ? String(r.group_id) : null;
   });
 }
 
@@ -462,15 +480,17 @@ export async function mscSalesSince(tenantId: string, mscIds: string[], days = 3
 export interface PoolProductHit {
   id: string; name: string; supplierKey: string; supplierName: string; sku: string | null; gtin: string | null; brand: string | null;
   image: string | null; netCost: number | null; stock: number | null; mscId: string | null;
+  /** Min. satış adedi (koli şartı; 1 = tekli). */
+  minQty: number;
 }
 const hitSelect = sql`fp.id, coalesce(fp.name, fp.match_value, '') name, coalesce(sf.supplier_id, sf.id) supplier_key, coalesce(s.name, sf.name) supplier_name,
-  fp.sku, fp.gtin, fp.brand, fp.images->>0 image, t.net_cost::float8 nc, coalesce(t.stock, fp.stock) stock,
+  fp.sku, fp.gtin, fp.brand, fp.images->>0 image, t.net_cost::float8 nc, coalesce(t.stock, fp.stock) stock, fp.min_order,
   (select m.id from master_stock_cards m where m.source_feed_product_id = fp.id and m.deleted_at is null limit 1) msc_id`;
 const hitFrom = sql`feed_products fp join supplier_feeds sf on sf.id = fp.feed_id left join suppliers s on s.id = sf.supplier_id left join competition_terms t on t.feed_product_id = fp.id`;
 const mapHit = (r: Record<string, unknown>): PoolProductHit => ({
   id: String(r.id), name: String(r.name), supplierKey: String(r.supplier_key), supplierName: String(r.supplier_name ?? ""), sku: (r.sku as string) ?? null,
   gtin: (r.gtin as string) ?? null, brand: (r.brand as string) ?? null, image: (r.image as string) ?? null, netCost: r.nc == null ? null : Number(r.nc),
-  stock: r.stock == null ? null : Number(r.stock), mscId: (r.msc_id as string) ?? null,
+  stock: r.stock == null ? null : Number(r.stock), mscId: (r.msc_id as string) ?? null, minQty: Math.max(1, Number(r.min_order) || 1),
 });
 
 /** Havuz araması (tüm tedarikçiler): her kelime ad/SKU/barkod/MPN/markada geçmeli. excludeSupplierKey → o tedarikçi hariç. */

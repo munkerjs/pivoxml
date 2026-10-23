@@ -12,6 +12,8 @@ const ACTIVE: [string, string][] = [
   ["Senin kararın", "“Doğru / Bu grupta değil” ile düzelt; sistem hatırlar, aynı hatayı bir daha önermez."],
   ["Kendiliğinden güncel", "Her feed güncellemesinden sonra değişenler, her gece tüm havuz yeniden analiz edilir."],
   ["Aykırı fiyat koruması", "Tedarikçi veri hataları (0,01 ₺ gibi) kıyaslamayı bozmaz."],
+  ["Koli şartı (min. adet)", "Tedarikçinin min. satış adedi hesaba katılır: yalnız koli alımında ucuz olan teklif \"en uygun\" sayılmaz, ayrıca \"Koli\" olarak gösterilir."],
+  ["Kaynak değiştirme", "Ürün detayı > Tedarikçi Kaynakları'nda diğer tedarikçilerin fiyatı görünür; tek tıkla kaynağı değiştir."],
   ["Manuel eşleştirme (muadil)", "Ürününü diğer tedarikçilerdeki muadilleriyle elle bağla; net maliyet, stok ve 30 gün fiyat değişimi anında yan yana."],
   ["Kâr etkisi", "Satış adedinle birlikte: “son 30 günde en ucuzdan alsaydın X ₺ daha kâr ederdin”."],
   ["Stok yedeği", "Tedarikçin stoksuz kalınca aynı ürünü stokta tutan tedarikçiyi gösterir."],

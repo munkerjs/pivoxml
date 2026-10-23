@@ -1,5 +1,6 @@
 "use server";
 import { getMasterStockCard, listMscsByIdsOrSkus, getFeedProduct, getFeed, getSupplier, getSupplierProductByMsc, searchFeedProductsForLink, linkMscToFeedProduct, type FeedProductLinkHit, type FeedSourceConflict, type AuditEventInput, logAuditEvents } from "@velocity/db";
+import { getCompetitionGroup, findCompetitionGroupIdForMsc, type CompetitionMemberDetail } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { mscPricingOf } from "@/lib/msc/publishCore";
 import { resyncPublishedFull } from "./publishActions";
@@ -115,4 +116,14 @@ export async function linkFeedSource(mscId: string, feedProductId: string, trans
   } catch (e) {
     return { ok: false, error: (e as Error).message || "Bağlama başarısız." };
   }
+}
+
+/** Rekabet Analizi'nde bu kartın kaynağıyla eşleşen diğer tedarikçi ürünleri (net maliyet, min. adet, stok). */
+export async function getSourceAlternatives(mscId: string): Promise<{ groupId: string; confidence: string; members: CompetitionMemberDetail[] } | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  const gid = await findCompetitionGroupIdForMsc(tid, mscId);
+  if (!gid) return null;
+  const d = await getCompetitionGroup(tid, gid);
+  return d ? { groupId: gid, confidence: d.group.confidence, members: d.members } : null;
 }

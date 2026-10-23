@@ -224,7 +224,7 @@ export { insertStudioImage, listStudioImages, markStudioImagesApplied, deleteStu
 export { listBannerTemplates, getBannerTemplate, createBannerTemplate, updateBannerTemplate, deleteBannerTemplate, insertBanner, listBanners, deleteBanner, type BannerTemplateRow, type BannerRow } from "./banners";
 export {
   listTermSources, getTermHashes, upsertTerms, pruneTerms, getTerms, candidatePairs, upsertLinks, deleteStaleLinks, listTermIds, getTermsByBrands, listAiPending, setAiVerdicts,
-  listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, listCompetitionGroupsPage, competitionSummary, getCompetitionGroup,
+  listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, listCompetitionGroupsPage, competitionSummary, getCompetitionGroup, findCompetitionGroupIdForMsc,
   setCompetitionDecision, rejectMemberFromGroup, listCompetitionTenants, getCompetitionSettings, saveCompetitionSettings, listCompetitionTenantSettings,
   DEFAULT_COMPETITION_SETTINGS, type CompetitionSettings,
   mscSalesSince, searchPoolProducts, getPoolProduct, suggestEquivalents, addManualMatches, listManualMatches, getPriceTrends, listPendingPairs, decidePairs,

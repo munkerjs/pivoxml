@@ -53,6 +53,9 @@ export const competitionGroups = pgTable("competition_groups", {
   backupFeedProductId: uuid("backup_feed_product_id"), backupSupplier: text("backup_supplier"),
   backupCost: numeric("backup_cost", { precision: 14, scale: 2 }), backupStock: integer("backup_stock"),
   sold30d: integer("sold_30d"), impact30d: numeric("impact_30d", { precision: 14, scale: 2 }),
+  // Min. satış adedi (koli şartı): kartın kaynağınınki + yalnız koli alımında daha ucuz olan teklif.
+  currentMinQty: integer("current_min_qty"),
+  boxCost: numeric("box_cost", { precision: 14, scale: 2 }), boxMinQty: integer("box_min_qty"), boxSupplier: text("box_supplier"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("competition_groups_tenant_idx").on(t.tenantId, t.spreadPct) }));
 
@@ -63,6 +66,7 @@ export const competitionGroupMembers = pgTable("competition_group_members", {
   supplierKey: uuid("supplier_key").notNull(),
   netCost: numeric("net_cost", { precision: 14, scale: 2 }),
   stock: integer("stock"),
+  minQty: integer("min_qty"),
   isBest: boolean("is_best").notNull().default(false),
 }, (t) => ({ pk: primaryKey({ columns: [t.groupId, t.feedProductId] }) }));
 

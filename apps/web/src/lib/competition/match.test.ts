@@ -65,6 +65,17 @@ describe("eşleştirme", () => {
     const r = scorePair({ a: P("Rotring Kurşun Kalem Sınav 2b 2090068", "Rotring"), b: P("Rotring Sınav Kalemi 2B 2090068", "Rotring") });
     expect(r?.method).toBe("model"); expect(r?.verdict).toBe("accept");
   });
+  it("ebat (17x24) model kodu sayılmaz; farklı defterler eşleşmez, farklı ebat reddedilir", () => {
+    const t = extractTerms("Gıpta Defter Pastoral 17x24 Spiralli Pp Kapak 96 Yp", { brand: "Gıpta" });
+    expect(t.nums.dim).toBe("17x24");
+    expect(t.codes.some((c) => c.includes("17x24"))).toBe(false);
+    expect(extractTerms("Keskin 16,5*22,5 80 Yp Defter", { brand: "Keskin" }).nums.dim).toBe("16.5x22.5");
+    expect(extractTerms("Panda Kağıt Tahta 90 x 120 cm", { brand: "Panda" }).nums.dim).toBe("90x120");
+    const a = P("Gıpta Defter Metal Notes 17x24 Spiralli Pp Kapak", "Gıpta"), b = P("Gıpta Ticari Ajanda Dikişli Sert Kapaklı 17x24", "Gıpta");
+    expect(scorePair({ a, b })?.verdict ?? null).not.toBe("accept");
+    expect(scorePair({ a: P("Buket Bayrak 20x30 Bkt-101", "Buket"), b: P("Buket Bayrak 70x105 Bkt-101", "Buket") })?.verdict).toBe("reject");
+    expect(scorePair({ a: P("Buket Bayrak 20x30 Bkt-101", "Buket"), b: P("Buket Masa Bayrağı Bkt-101 20 x 30", "Buket") })?.verdict).toBe("accept");
+  });
   it("marka farklıysa isimden eşleşmez", () => {
     expect(scorePair({ a: P("Kurşun Kalem HB", "Faber"), b: P("Kurşun Kalem HB", "Staedtler") })).toBeNull();
   });

@@ -7,13 +7,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmtTRY } from "@/lib/msc/pricing";
 import { Modal } from "@/components/ui/Modal";
-import { getProductSource, searchLinkableFeeds, searchReplacementFeeds, linkFeedSource, type SourceInfo } from "./sourceActions";
-import type { FeedProductLinkHit, FeedSourceConflict } from "@velocity/db";
+import { getProductSource, searchLinkableFeeds, searchReplacementFeeds, linkFeedSource, getSourceAlternatives, type SourceInfo } from "./sourceActions";
+import type { FeedProductLinkHit, FeedSourceConflict, CompetitionMemberDetail } from "@velocity/db";
+import { Badge } from "@/components/ui/badge";
+import { confirmDialog } from "@/lib/confirm";
+import { Thumb } from "../competition/Thumb";
 
 export function SourcesTab({ mscId }: { mscId: string }) {
   const [data, setData] = React.useState<SourceInfo | null | "loading">("loading");
   const [showLink, setShowLink] = React.useState(false);
-  const reload = React.useCallback(() => getProductSource(mscId).then((d) => setData(d ?? null)), [mscId]);
+  const [alts, setAlts] = React.useState<Awaited<ReturnType<typeof getSourceAlternatives>>>(null);
+  // Rekabet Analizi'nden seçilen alternatif kaynak → LinkPanel'in güvenli bağlama akışıyla (çakışma kontrolü dahil) bağlanır.
+  const [pending, setPending] = React.useState<FeedProductLinkHit | null>(null);
+  const reload = React.useCallback(() => {
+    getSourceAlternatives(mscId).then(setAlts).catch(() => setAlts(null));
+    return getProductSource(mscId).then((d) => setData(d ?? null));
+  }, [mscId]);
   React.useEffect(() => { reload(); }, [reload]);
 
   if (data === "loading") return <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
@@ -40,12 +49,78 @@ export function SourcesTab({ mscId }: { mscId: string }) {
         </div>
       )}
 
-      {(!data || showLink) && <LinkPanel mscId={mscId} onLinked={() => { setShowLink(false); reload(); }} />}
+      {alts && alts.members.length > 1 && (
+        <Alternatives members={alts.members} onSwitch={async (m) => {
+          const ok = await confirmDialog({
+            title: "Kaynağı değiştir",
+            text: `Bu kartın fiyat ve stoğu bundan sonra ${m.supplierName} feed'inden gelecek (net ${m.netCost != null ? fmtTRY(m.netCost) : "?"}${m.minQty > 1 ? `, min ${m.minQty} adet` : ""}). Yeni fiyat yayındaki sitelere gönderilir.`,
+            confirmText: "Kaynağa geç",
+          });
+          if (!ok) return;
+          setShowLink(true);
+          setPending({ id: m.feedProductId, feedId: "", feedName: m.feedName, supplierName: m.supplierName, sku: m.sku, gtin: m.gtin, name: m.name,
+            price: m.price != null ? String(m.price) : null, currency: m.currency, linkedMscId: null, linkedMscName: null });
+        }} />
+      )}
+
+      {(!data || showLink) && <LinkPanel mscId={mscId} pending={pending} onPendingDone={() => setPending(null)} onLinked={() => { setShowLink(false); setPending(null); reload(); }} />}
     </div>
   );
 }
 
-function LinkPanel({ mscId, onLinked }: { mscId: string; onLinked: () => void }) {
+/** Rekabet Analizi: aynı ürünün diğer tedarikçilerdeki fiyatları; "Bu kaynağa geç" ile kart o feed'e bağlanır. */
+function Alternatives({ members, onSwitch }: { members: CompetitionMemberDetail[]; onSwitch: (m: CompetitionMemberDetail) => void }) {
+  const current = members.find((m) => m.mscId);
+  const cur = current?.netCost ?? null;
+  const rows = [...members].sort((a, b) => (a.netCost ?? Infinity) - (b.netCost ?? Infinity));
+  return (
+    <div className="space-y-2 rounded-lg border p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm font-medium">Diğer tedarikçilerde bu ürün <span className="font-normal text-muted-foreground">(Rekabet Analizi)</span></p>
+        <a href="/msc/competition" className="text-xs text-primary hover:underline">Rekabet Analizi&apos;ni aç</a>
+      </div>
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+            <tr><th className="px-3 py-1.5">Tedarikçi / Ürün</th><th className="px-3 py-1.5 text-right">Net maliyet</th><th className="px-3 py-1.5 text-right">Fark</th><th className="px-3 py-1.5 text-right">Min. adet</th><th className="px-3 py-1.5 text-right">Stok</th><th className="px-3 py-1.5" /></tr>
+          </thead>
+          <tbody className="divide-y">
+            {rows.map((m) => {
+              const isCur = m === current;
+              const diff = !isCur && cur != null && m.netCost != null ? m.netCost - cur : null;
+              return (
+                <tr key={m.feedProductId} className={isCur ? "bg-sky-50/70 dark:bg-sky-950/30" : undefined}>
+                  <td className="px-3 py-1.5">
+                    <div className="flex items-center gap-2">
+                      <Thumb src={m.image} title={m.name} className="size-9" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium">{m.supplierName}{isCur && <Badge className="bg-sky-600 text-white">Şu anki kaynak</Badge>}</div>
+                        <div className="line-clamp-1 text-xs text-muted-foreground" title={m.name}>{m.name}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{m.netCost != null ? fmtTRY(m.netCost) : "—"}</td>
+                  <td className={`px-3 py-1.5 text-right text-xs tabular-nums ${diff == null ? "text-muted-foreground" : diff < 0 ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}`}>
+                    {diff == null ? "—" : `${diff < 0 ? "−" : "+"}${fmtTRY(Math.abs(diff))}${cur ? ` (%${Math.round((Math.abs(diff) / cur) * 100)})` : ""}`}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">{m.minQty > 1 ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">{m.minQty} adet</span> : <span className="text-muted-foreground">1</span>}</td>
+                  <td className={`px-3 py-1.5 text-right tabular-nums ${(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}`}>{m.stock ?? 0}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                    {!isCur && !m.mscId && <Button variant="outline" size="sm" onClick={() => onSwitch(m)}><Link2 className="size-4" /> Bu kaynağa geç</Button>}
+                    {!isCur && m.mscId && <a href={`/msc/${m.mscId}`} className="text-xs text-primary hover:underline" title="Bu tedarikçi ürününden açılmış başka bir kart var">Başka kart →</a>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">Net maliyet adet başı, KDV hariç. Min. adet = tedarikçinin koli/asgari satış şartı.</p>
+    </div>
+  );
+}
+
+function LinkPanel({ mscId, onLinked, pending, onPendingDone }: { mscId: string; onLinked: () => void; pending?: FeedProductLinkHit | null; onPendingDone?: () => void }) {
   const router = useRouter();
   const [q, setQ] = React.useState("");
   const [hits, setHits] = React.useState<FeedProductLinkHit[] | null>(null);
@@ -108,6 +183,16 @@ function LinkPanel({ mscId, onLinked }: { mscId: string; onLinked: () => void })
     } catch (e) { toast.error((e as Error).message || "Bağlama hatası"); }
     finally { setLinkingId(null); }
   };
+
+  // Rekabet Analizi'nden "Bu kaynağa geç" → aynı bağlama akışı (çakışma varsa karşılaştırma penceresi açılır).
+  const linkRef = React.useRef(link);
+  linkRef.current = link;
+  const doneRef = React.useRef(onPendingDone);
+  doneRef.current = onPendingDone;
+  React.useEffect(() => {
+    if (!pending) return;
+    linkRef.current(pending).finally(() => doneRef.current?.());
+  }, [pending]);
 
   return (
     <div className="space-y-3 rounded-lg border p-3">

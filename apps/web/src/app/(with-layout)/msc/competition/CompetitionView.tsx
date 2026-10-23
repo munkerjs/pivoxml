@@ -5,7 +5,7 @@ import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Loader2, RefreshCw, Trophy, Layers, Percent, TrendingDown, ImageIcon, Check, X, ExternalLink, AlertTriangle, Clock, Save, Coins, PackageX, Link2 } from "lucide-react";
+import { Loader2, RefreshCw, Trophy, Layers, Percent, TrendingDown, Check, X, ExternalLink, AlertTriangle, Clock, Save, Coins, PackageX, Link2 } from "lucide-react";
 import type { CompetitionGroupRow, CompetitionSummary, CompetitionFilters, CompetitionMemberDetail, CompetitionLinkDetail, CompetitionSettings } from "@velocity/db";
 import type { CompetitionProgress } from "@/lib/competition/queue";
 import { DataGrid } from "@/components/Common/DataGrid";
@@ -23,6 +23,7 @@ import { MscFilterPanel, EMPTY as MSC_EMPTY, toFilters as mscToFilters, type Dra
 import { fetchMscFacets } from "../actions";
 import { ManualMatchModal, TrendBadge } from "./ManualMatchModal";
 import { PendingReview } from "./PendingReview";
+import { Thumb } from "./Thumb";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import {
@@ -42,8 +43,6 @@ const CONF: Record<string, { label: string; cls: string; hint: string }> = {
   name: { label: "Benzer ad", cls: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300", hint: "Ad ve marka çok benzer" },
   ai: { label: "AI", cls: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300", hint: "AI hakemi aynı ürün dedi" },
 };
-const METHOD: Record<string, string> = { gtin: "Barkod", model: "Model kodu", name: "Ad benzerliği" };
-const STATUS: Record<string, string> = { auto: "Otomatik", ai_yes: "AI: aynı", ai_no: "AI: farklı", confirmed: "Onaylandı", rejected: "Reddedildi" };
 
 interface Draft { supplierKey: string; brand: string; confidence: string; minSpread: string; onlyMsc: boolean; onlyCheaper: boolean; onlyBackup: boolean; onlyManual: boolean }
 const EMPTY: Draft = { supplierKey: "", brand: "", confidence: "", minSpread: "", onlyMsc: false, onlyCheaper: false, onlyBackup: false, onlyManual: false };
@@ -104,16 +103,13 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
       cell: ({ row }) => {
         const g = row.original;
         return (
-          <button type="button" onClick={() => setDetailId(g.id)} className="flex min-w-[260px] items-center gap-2 text-left">
-            <span className="relative block size-11 shrink-0 overflow-hidden rounded border bg-white">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {g.image ? <img src={g.image} alt="" className="absolute inset-0 h-full w-full object-contain p-0.5" loading="lazy" /> : <span className="absolute inset-0 flex items-center justify-center"><ImageIcon className="size-4 text-muted-foreground" /></span>}
-            </span>
+          <div className="flex min-w-[260px] cursor-pointer items-center gap-2 text-left">
+            <Thumb src={g.image} title={g.title} />
             <span className="min-w-0">
               <span className="line-clamp-2 font-medium text-primary hover:underline">{g.title}</span>
               <span className="block truncate text-xs text-muted-foreground">{[g.brand, g.category].filter(Boolean).join(" · ") || "—"}{g.mixed ? " · ⚠ karışık" : ""}</span>
             </span>
-          </button>
+          </div>
         );
       },
     },
@@ -122,7 +118,13 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
       id: "min", accessorKey: "minCost", header: "En uygun (net)",
       cell: ({ row }) => {
         const g = row.original; const v = includeOos ? g.minCostAny : g.minCost;
-        return <div className="min-w-[130px]"><div className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{tl(v)}</div><div className="flex items-center gap-1 text-xs text-muted-foreground"><Trophy className="size-3" /> {g.bestSupplier ?? "—"}</div></div>;
+        return (
+          <div className="min-w-[130px]">
+            <div className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{tl(v)}</div>
+            <div className="flex items-center gap-1 text-xs text-muted-foreground"><Trophy className="size-3" /> {g.bestSupplier ?? "—"}</div>
+            {g.boxCost != null && <div className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400" title={`${g.boxSupplier} yalnız ${g.boxMinQty}'li alımda bu fiyattan satıyor`}>Koli: {tl(g.boxCost)} · min {g.boxMinQty}</div>}
+          </div>
+        );
       },
     },
     { id: "max", accessorKey: "maxCost", header: "En yüksek", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{tl(row.original.maxCost)}</span> },
@@ -280,6 +282,7 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
 function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [data, setData] = React.useState<Awaited<ReturnType<typeof getCompetitionDetail>> | "loading">("loading");
   const [busy, setBusy] = React.useState<string | null>(null);
+  const [tab, setTab] = React.useState<"prices" | "pairs">("prices");
   const load = React.useCallback(() => getCompetitionDetail(id).then((d) => setData(d)).catch(() => setData(null)), [id]);
   React.useEffect(() => { load(); }, [load]);
 
@@ -289,17 +292,7 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const best = members.find((m) => m.isBest) ?? members[0];
   const trends = data && data !== "loading" ? data.trends : {};
   const [muadilBase, setMuadilBase] = React.useState<string | null>(null);
-  const linksOf = (fp: string) => links.filter((l) => l.a === fp || l.b === fp);
 
-  const confirm = async (m: CompetitionMemberDetail) => {
-    if (!best || m.feedProductId === best.feedProductId) return;
-    setBusy(m.feedProductId);
-    const r = await decidePairAction(best.feedProductId, m.feedProductId, true);
-    setBusy(null);
-    if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi."); return; }
-    toast.success("Onaylandı — sonraki analizde 'Onaylı' olarak kalır.");
-    load();
-  };
   const decide = async (l: CompetitionLinkDetail, same: boolean) => {
     const key = `${l.a}|${l.b}`;
     setBusy(key);
@@ -310,9 +303,9 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
     onChanged(); load();
   };
   const byId = new Map(members.map((m) => [m.feedProductId, m]));
-  // Gruptaki doğrudan eşleşme çiftleri (kenarlar): en zayıftan güçlüye — önce kontrol edilmesi gerekenler.
-  const RANK: Record<string, number> = { confirmed: 5, gtin: 4, model: 3, name: 2, ai: 1 };
-  const kindOf = (l: CompetitionLinkDetail) => (l.status === "confirmed" ? "confirmed" : l.status === "ai_yes" ? "ai" : l.method);
+  // Gruptaki doğrudan eşleşme çiftleri: en zayıftan güçlüye — önce kontrol edilmesi gerekenler.
+  const RANK: Record<string, number> = { manual: 5, confirmed: 5, gtin: 4, model: 3, name: 2, ai: 1 };
+  const kindOf = (l: CompetitionLinkDetail) => (l.method === "manual" ? "manual" : l.status === "confirmed" ? "confirmed" : l.status === "ai_yes" ? "ai" : l.method);
   const pairs = links.filter((l) => byId.has(l.a) && byId.has(l.b) && l.status !== "rejected" && l.status !== "ai_no")
     .sort((x, y) => (RANK[kindOf(x)] ?? 0) - (RANK[kindOf(y)] ?? 0));
   const weakest = pairs[0];
@@ -325,111 +318,114 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
     toast.success("Gruptan çıkarıldı — bu eşleşme bir daha önerilmez.");
     onChanged(); load();
   };
+  const conf = g ? CONF[g.confidence] ?? CONF.name : CONF.name;
+  const breakdown = (m: CompetitionMemberDetail) => [
+    m.price != null ? `Liste: ${m.price.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ${m.currency ?? ""}` : null,
+    m.priceConverted != null ? `TL: ${tl(m.priceConverted)}` : null,
+    m.discounts.length ? `İskonto: ${m.discountsEnabled ? m.discounts.map((d) => `%${d}`).join(" + ") : "feed'de kapalı"}` : null,
+    "KDV hariç",
+  ].filter(Boolean).join(" · ");
 
   return (
-    <Modal open onClose={onClose} title={g?.title ?? "Rekabet detayı"} className="w-[96vw] max-w-[1300px]">
+    <Modal open onClose={onClose} title={g?.title ?? "Rekabet detayı"} className="w-[96vw] max-w-[1100px]">
       {data === "loading" ? <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>
         : !g ? <div className="py-10 text-center text-sm text-muted-foreground">Grup bulunamadı (analiz yenilenmiş olabilir).</div>
         : (
-          <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <Mini label="En uygun (stokta)" value={tl(g.minCost)} sub={g.bestSupplier ?? ""} tone="good" />
-              <Mini label="Ortalama" value={tl(g.avgCost)} />
-              <Mini label="En yüksek" value={tl(g.maxCost)} />
-              <Mini label="Makas" value={pct(g.spreadPct)} />
-              <Mini label="Güven" value={(CONF[g.confidence] ?? CONF.name).label} sub={(CONF[g.confidence] ?? CONF.name).hint} />
-            </div>
-            {g.mixed && <div className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-800 dark:text-amber-300"><AlertTriangle className="size-4" /> Bu grupta birbiriyle çelişen üyeler olabilir — yanlış olanı “Bu grupta değil” ile çıkarın.</div>}
-            <div className="rounded-lg border border-sky-300/60 bg-sky-50/60 p-3 text-sm dark:border-sky-900 dark:bg-sky-950/30">
-              <div className="font-semibold">Bu güven neden verildi?</div>
-              <p className="mt-0.5 text-muted-foreground">
-                Grubun güveni, gruptaki <strong>en zayıf eşleşmeye</strong> göre belirlenir: <strong>{(CONF[g.confidence] ?? CONF.name).label}</strong> — {(CONF[g.confidence] ?? CONF.name).hint}.
-                {weakest && <> En zayıf halka: <strong>{byId.get(weakest.a)?.supplierName}</strong> ↔ <strong>{byId.get(weakest.b)?.supplierName}</strong> — {weakest.aiReason || weakest.reasons.join(", ")}.</>}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">Kesin = barkod aynı · Güçlü = model kodu / üretici numarası aynı · Benzer ad = marka aynı, ad çok benzer · AI = yapay zekâ aynı ürün dedi · Onaylı = sen onayladın. Adet, ölçü, renk/varyant ya da set farkı olan çiftler hiçbir zaman eşleşmez.</p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-sm font-semibold">Hangi ürün hangisiyle eşleşti? <span className="font-normal text-muted-foreground">({pairs.length} eşleşme — en zayıftan güçlüye)</span></div>
-              {pairs.map((l) => {
-                const A = byId.get(l.a)!, B = byId.get(l.b)!, k = kindOf(l), c = CONF[k] ?? CONF.name;
-                const busyKey = `${l.a}|${l.b}`;
-                return (
-                  <div key={busyKey} className="rounded-lg border p-3">
-                    <div className="grid items-stretch gap-2 md:grid-cols-[1fr_auto_1fr]">
-                      <PairSide m={A} />
-                      <div className="flex flex-col items-center justify-center gap-1 px-2 text-center">
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${c.cls}`}>{c.label}</span>
-                        <span className="text-lg leading-none text-muted-foreground">⇄</span>
-                        <span className="text-[11px] text-muted-foreground">{METHOD[l.method] ?? l.method}{l.score ? ` · %${Math.round(l.score * 100)}` : ""}</span>
-                      </div>
-                      <PairSide m={B} />
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                      <div className="text-xs"><span className="font-medium">Gerekçe:</span> {[...l.reasons, l.aiReason ? `AI: ${l.aiReason}` : ""].filter(Boolean).join(" · ") || "—"} <span className="text-muted-foreground">({STATUS[l.status] ?? l.status})</span></div>
-                      <div className="flex gap-1">
-                        {l.status !== "confirmed" && <Button variant="outline" size="sm" disabled={busy === busyKey} onClick={() => decide(l, true)}><Check className="size-4" /> Doğru</Button>}
-                        <Button variant="outline" size="sm" className="text-destructive" disabled={busy === busyKey} onClick={() => decide(l, false)}><X className="size-4" /> Yanlış</Button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+          <div className="space-y-3">
+            {/* Tek bakışta sonuç */}
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+              <div className="min-w-0 space-y-1 text-sm">
+                {g.mscId ? (
+                  <>
+                    <div>Satıştaki kartın: <strong>{g.currentSupplier}</strong> · <span className="tabular-nums">{tl(g.currentCost)}</span>{(g.currentMinQty ?? 1) > 1 && <span className="text-muted-foreground"> (min {g.currentMinQty} adet)</span>}</div>
+                    {g.saving
+                      ? <div className="text-base font-semibold text-emerald-700 dark:text-emerald-400">{g.bestSupplier}&apos;de {tl(g.minCost)} → adet başı {tl(g.saving)} daha ucuz</div>
+                      : <div className="text-base font-semibold">En uygun fiyat zaten sende ✓</div>}
+                  </>
+                ) : (
+                  <div className="text-base font-semibold">En uygun: <span className="text-emerald-700 dark:text-emerald-400">{g.bestSupplier} · {tl(g.minCost)}</span></div>
+                )}
+                {g.boxCost != null && <div className="text-amber-700 dark:text-amber-400">Koli alımında: {g.boxSupplier} {tl(g.boxCost)} — yalnız <strong>min {g.boxMinQty} adet</strong> alırsan.</div>}
+                {g.backupSupplier && <div className="text-amber-700 dark:text-amber-400">⚠ Tedarikçinde stok yok · yedek: {g.backupSupplier} {tl(g.backupCost)} ({g.backupStock} adet)</div>}
+                {g.mixed && <div className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><AlertTriangle className="size-4" /> Grupta çelişen ürünler olabilir — “Eşleşmeler”den kontrol et.</div>}
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {g.mscId && <Button asChild variant="outline" size="sm"><Link href={`/msc/${g.mscId}`}><ExternalLink className="size-4" /> Kartı aç</Link></Button>}
+                <Button variant="outline" size="sm" onClick={() => setMuadilBase((members.find((m) => m.mscId) ?? best)?.feedProductId ?? null)}><Link2 className="size-4" /> Muadil ekle</Button>
+              </div>
             </div>
 
-            <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => setMuadilBase((members.find((m) => m.mscId) ?? best)?.feedProductId ?? null)} title="Bu ürüne diğer tedarikçilerden muadil bağla"><Link2 className="size-4" /> Muadil ekle</Button>
-            </div>
-            {g.mscId && <div className="text-sm">Senin kartın: <Link href={`/msc/${g.mscId}`} className="inline-flex items-center gap-1 text-primary hover:underline">ürün kartını aç <ExternalLink className="size-3" /></Link> · şu anki tedarikçi <strong>{g.currentSupplier}</strong> ({tl(g.currentCost)}){g.saving ? <> · <span className="font-medium text-emerald-700 dark:text-emerald-400">{tl(g.saving)} daha ucuzu var</span></> : null}</div>}
+            <Tabs value={tab} onValueChange={(v) => setTab(v as "prices" | "pairs")}>
+              <TabsList>
+                <TabsTrigger value="prices">Tedarikçi fiyatları ({members.length})</TabsTrigger>
+                <TabsTrigger value="pairs">Eşleşmeler · <span className={`ml-1 rounded-full px-1.5 text-[11px] ${conf.cls}`}>{conf.label}</span></TabsTrigger>
+              </TabsList>
 
-            <div className="overflow-x-auto rounded-lg border">
-              <table className="w-full min-w-[1050px] text-sm">
-                <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                  <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Liste fiyatı</th><th className="px-3 py-2 text-right">TL karşılığı</th><th className="px-3 py-2">İskonto</th><th className="px-3 py-2 text-right">Net maliyet</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">30 gün</th><th className="px-3 py-2">Eşleşme gerekçesi</th><th className="px-3 py-2" /></tr>
-                </thead>
-                <tbody className="divide-y">
-                  {members.map((m) => {
-                    const ls = linksOf(m.feedProductId);
-                    const confirmed = ls.some((l) => l.status === "confirmed");
-                    return (
-                      <tr key={m.feedProductId} className={m.isBest ? "bg-emerald-50/60 dark:bg-emerald-950/30" : undefined}>
-                        <td className="px-3 py-2">
-                          <div className="flex items-center gap-2">
-                            <span className="relative block size-10 shrink-0 overflow-hidden rounded border bg-white">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              {m.image ? <img src={m.image} alt="" className="absolute inset-0 h-full w-full object-contain p-0.5" loading="lazy" /> : null}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5 font-medium">{m.supplierName}{m.isBest && <Badge className="bg-emerald-600 text-white">En uygun</Badge>}{m.mscId && <Badge variant="outline">Kartın kaynağı</Badge>}</div>
-                              <div className="text-xs">{m.name}</div>
-                              <div className="text-[11px] text-muted-foreground">{[m.sku && `SKU ${m.sku}`, m.gtin && `Barkod ${m.gtin}`, `güncellendi ${new Date(m.updatedAt).toLocaleDateString("tr-TR")}`].filter(Boolean).join(" · ")}</div>
+              <TabsContent value="prices" className="pt-2">
+                <div className="overflow-x-auto rounded-lg border">
+                  <table className="w-full min-w-[760px] text-sm">
+                    <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                      <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Net maliyet</th><th className="px-3 py-2 text-right">Min. adet</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">30 gün</th><th className="px-3 py-2" /></tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {members.map((m) => (
+                        <tr key={m.feedProductId} className={m.published ? "bg-sky-50/70 dark:bg-sky-950/30" : m.isBest ? "bg-emerald-50/60 dark:bg-emerald-950/30" : undefined}>
+                          <td className="px-3 py-1.5">
+                            <div className="flex items-center gap-2">
+                              <Thumb src={m.image} title={m.name} className="size-10" />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                                  {m.supplierName}
+                                  {m.published ? <Badge className="bg-sky-600 text-white">Satıştaki Kart</Badge> : m.mscId ? <Badge variant="outline">Kartı var (yayında değil)</Badge> : null}
+                                  {m.isBest && <Badge className="bg-emerald-600 text-white">En uygun</Badge>}
+                                </div>
+                                <div className="line-clamp-1 text-xs" title={m.name}>{m.name}</div>
+                              </div>
                             </div>
+                          </td>
+                          <td className="px-3 py-1.5 text-right font-semibold tabular-nums" title={breakdown(m)}>{tl(m.netCost)}</td>
+                          <td className="px-3 py-1.5 text-right tabular-nums">{m.minQty > 1 ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">{m.minQty} adet</span> : <span className="text-muted-foreground">1</span>}</td>
+                          <td className={`px-3 py-1.5 text-right tabular-nums ${(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}`}>{m.stock ?? 0}</td>
+                          <td className="px-3 py-1.5 text-right"><TrendBadge t={trends[m.feedProductId]} /></td>
+                          <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                            <Button variant="ghost" size="icon" className="size-8 text-destructive" disabled={busy === m.feedProductId} onClick={() => remove(m)} title="Bu ürün bu grupta değil — çıkar"><X className="size-4" /></Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-1.5 text-xs text-muted-foreground">Net maliyet: adet başı, KDV hariç, iskontolar dahil (üstüne gelince döküm). Min. adedi senin kartından yüksek olan tedarikçi “en uygun” sayılmaz.</p>
+              </TabsContent>
+
+              <TabsContent value="pairs" className="space-y-2 pt-2">
+                <p className="text-sm text-muted-foreground">
+                  Güven <strong>{conf.label}</strong> ({conf.hint}) — gruptaki en zayıf eşleşmeye göre.
+                  {weakest && <> En zayıf: {byId.get(weakest.a)?.supplierName} ↔ {byId.get(weakest.b)?.supplierName}.</>}
+                  <InfoTip text="Kesin = barkod aynı · Güçlü = model kodu / üretici no aynı · Benzer ad = marka aynı, ad çok benzer · AI = yapay zekâ aynı dedi · Onaylı/Manuel = sen. Adet, ebat, renk, varyant ya da set farkı olan çiftler eşleşmez." />
+                </p>
+                {pairs.map((l) => {
+                  const A = byId.get(l.a)!, B = byId.get(l.b)!, c = CONF[kindOf(l)] ?? CONF.name;
+                  const busyKey = `${l.a}|${l.b}`;
+                  return (
+                    <div key={busyKey} className="rounded-lg border p-2">
+                      <div className="grid items-center gap-2 md:grid-cols-[1fr_auto_1fr]">
+                        <PairSide m={A} />
+                        <div className="flex flex-col items-center gap-1 px-1 text-center">
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${c.cls}`} title={[...l.reasons, l.aiReason ? `AI: ${l.aiReason}` : ""].filter(Boolean).join(" · ")}>{c.label}</span>
+                          <div className="flex gap-1">
+                            {l.status !== "confirmed" && <Button variant="outline" size="icon" className="size-7" disabled={busy === busyKey} onClick={() => decide(l, true)} title="Doğru — aynı ürün"><Check className="size-4" /></Button>}
+                            <Button variant="outline" size="icon" className="size-7 text-destructive" disabled={busy === busyKey} onClick={() => decide(l, false)} title="Yanlış — farklı ürün"><X className="size-4" /></Button>
                           </div>
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums">{m.price != null ? `${m.price.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ${m.currency ?? ""}` : "—"}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{tl(m.priceConverted)}</td>
-                        <td className="px-3 py-2 text-xs">{m.discounts.length ? (m.discountsEnabled ? m.discounts.map((d) => `%${d}`).join(" + ") : <span className="text-muted-foreground" title="Feed'de iskonto kapalı">yok sayıldı</span>) : "—"}</td>
-                        <td className="px-3 py-2 text-right font-semibold tabular-nums">{tl(m.netCost)}</td>
-                        <td className={`px-3 py-2 text-right tabular-nums ${(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}`}>{m.stock ?? 0}</td>
-                        <td className="px-3 py-2 text-right"><TrendBadge t={trends[m.feedProductId]} /></td>
-                        <td className="max-w-[300px] px-3 py-2 text-xs">
-                          {ls.length === 0 ? <span className="text-muted-foreground">—</span> : ls.slice(0, 3).map((l, i) => (
-                            <div key={i} className="truncate" title={[...l.reasons, l.aiReason].filter(Boolean).join(" · ")}>
-                              <span className="font-medium">{METHOD[l.method] ?? l.method}</span> · {STATUS[l.status] ?? l.status}: {l.aiReason || l.reasons.join(", ")}
-                            </div>
-                          ))}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-right">
-                          {!m.isBest && !confirmed && <Button variant="ghost" size="sm" disabled={busy === m.feedProductId} onClick={() => confirm(m)} title="Bu ürün en uygunla aynı — onayla"><Check className="size-4" /> Doğru</Button>}
-                          <Button variant="ghost" size="sm" className="text-destructive" disabled={busy === m.feedProductId} onClick={() => remove(m)} title="Bu ürün bu grupta değil — eşleşmeyi reddet"><X className="size-4" /> Bu grupta değil</Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-xs text-muted-foreground">Net maliyet = TL karşılığı × feed iskontoları (feed&apos;de iskonto açıksa), KDV hariç. Aykırı fiyatlar (diğerlerinin 5 katından fazla/5&apos;te birinden az) makasa katılmaz. Kararların bir sonraki analizde gruplara uygulanır.</p>
+                        </div>
+                        <PairSide m={B} />
+                      </div>
+                      <div className="mt-1 truncate text-center text-[11px] text-muted-foreground">{[...l.reasons, l.aiReason ? `AI: ${l.aiReason}` : ""].filter(Boolean).join(" · ")}</div>
+                    </div>
+                  );
+                })}
+              </TabsContent>
+            </Tabs>
           </div>
         )}
       <ManualMatchModal open={!!muadilBase} baseId={muadilBase} onClose={() => setMuadilBase(null)} onChanged={() => { onChanged(); load(); }} />
@@ -445,9 +441,6 @@ function Stat({ icon, label, value, sub, tone }: { icon: React.ReactNode; label:
       {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
     </div>
   );
-}
-function Mini({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" }) {
-  return <div className="rounded-md border p-2"><div className="text-xs text-muted-foreground">{label}</div><div className={`font-semibold tabular-nums ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{value}</div>{sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}</div>;
 }
 
 /** Otomatik senkron (Manuel Ürünler'deki gibi buton + sağdan açılan panel): gece tam tarama (aç/kapa + saat) ve feed
@@ -514,19 +507,16 @@ function SyncSettings({ initial, lastRunAt, lastFullAt, running, onRun }: {
   );
 }
 
-/** Eşleşme çiftinin bir tarafı: tedarikçi + TAM ürün adı + SKU/barkod + net maliyet + stok. */
+/** Eşleşme çiftinin bir tarafı: tedarikçi + TAM ürün adı + SKU/barkod + net maliyet + min. adet + stok. */
 function PairSide({ m }: { m: CompetitionMemberDetail }) {
   return (
     <div className="flex min-w-0 gap-2 rounded-md bg-muted/30 p-2">
-      <span className="relative block size-14 shrink-0 overflow-hidden rounded border bg-white">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {m.image ? <img src={m.image} alt="" className="absolute inset-0 h-full w-full object-contain p-0.5" loading="lazy" /> : null}
-      </span>
+      <Thumb src={m.image} title={m.name} className="size-14" />
       <div className="min-w-0 text-xs">
-        <div className="font-semibold">{m.supplierName}</div>
+        <div className="flex flex-wrap items-center gap-1 font-semibold">{m.supplierName}{m.published && <Badge className="h-4 bg-sky-600 px-1 text-[10px] text-white">Satıştaki Kart</Badge>}</div>
         <div className="text-sm leading-snug">{m.name}</div>
         <div className="text-muted-foreground">{[m.sku && `SKU ${m.sku}`, m.gtin && `Barkod ${m.gtin}`].filter(Boolean).join(" · ") || "SKU/barkod yok"}</div>
-        <div className="mt-0.5 tabular-nums"><strong>{tl(m.netCost)}</strong> <span className="text-muted-foreground">net · stok</span> <span className={(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}>{m.stock ?? 0}</span></div>
+        <div className="mt-0.5 tabular-nums"><strong>{tl(m.netCost)}</strong>{m.minQty > 1 && <span className="text-amber-700 dark:text-amber-400"> · min {m.minQty} adet</span>} <span className="text-muted-foreground">· stok</span> <span className={(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}>{m.stock ?? 0}</span></div>
       </div>
     </div>
   );

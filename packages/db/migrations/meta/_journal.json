@@ -1191,6 +1191,13 @@
 			"when": 1790913900000,
 			"tag": "0169_competition_insights",
 			"breakpoints": true
+		},
+		{
+			"idx": 170,
+			"version": "7",
+			"when": 1790914900000,
+			"tag": "0170_competition_min_qty",
+			"breakpoints": true
 		}
 	]
 }

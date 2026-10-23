@@ -19,6 +19,9 @@ const PACK_RE = /(\d+)\s*['’`]?\s*(?:li|lu|lı|lü|adet|ad\.?|pcs|pk)\b/g;
 // Ölçü/kapasite: sayı + birim (ondalık nokta/virgül)
 const UNIT_RE = /(\d+(?:[.,]\d+)?)\s*(mm|cm|mt|metre|m|ml|lt|l|gr|g|kg|mah|w|v|gb|tb|inch|inc|"|yaprak|sayfa|sf|hane)\b/g;
 const UNIT_ALIAS: Record<string, string> = { metre: "m", mt: "m", lt: "l", gr: "g", inc: "inch", '"': "inch", sf: "sayfa" };
+// Boyut: "17x24", "16,5*22,5", "90 x 120 cm", "20x30x40" → nums.dim ("17x24"). Model kodu DEĞİL (aksi halde aynı ebattaki
+// yüzlerce farklı defter/tahta tek "model" grubunda birleşir).
+const DIM_RE = /(?<![a-z0-9])(\d+(?:[.,]\d+)?)\s*[x*×]\s*(\d+(?:[.,]\d+)?)(?:\s*[x*×]\s*(\d+(?:[.,]\d+)?))?(?:\s*(?:cm|mm|m)\b)?/g;
 
 const COLORS = ["siyah", "beyaz", "kirmizi", "mavi", "lacivert", "yesil", "sari", "turuncu", "mor", "pembe", "gri", "kahverengi", "bordo",
   "turkuaz", "lila", "eflatun", "fusya", "gumus", "altin", "bej", "krem", "seffaf", "renkli", "cyan", "magenta", "yellow", "black"];
@@ -36,12 +39,17 @@ export interface Terms {
 }
 
 const UNIT_TAIL = /^\d+(li|lu|adet|mm|cm|ml|gr|g|kg|lt|l|mt|m|gb|tb|mah|hane|yaprak|sayfa|w|v)$/;
-const isCode = (c: string) => c.length >= 4 && /[a-z]/.test(c) && /\d/.test(c) && !UNIT_TAIL.test(c);
+const DIM_TOKEN = /^\d+x\d+(x\d+)?$/;
+const isCode = (c: string) => c.length >= 4 && /[a-z]/.test(c) && /\d/.test(c) && !UNIT_TAIL.test(c) && !DIM_TOKEN.test(c);
 
 /** Ad + MPN + SKU'dan terimler. Marka adı token'lardan çıkarılır (benzerliği şişirmesin). */
 export function extractTerms(name: string, opts: { mpn?: string | null; sku?: string | null; brand?: string | null } = {}): Terms {
-  const raw = fold(name);
   const nums: Record<string, string> = {};
+  // Boyutlar önce çıkarılır; adın geri kalanında (birim/kod/ints) tekrar sayılmasın.
+  const raw = fold(name).replace(DIM_RE, (_m, a: string, b: string, c?: string) => {
+    nums.dim = [a, b, c].filter(Boolean).map((x) => String(Number(x!.replace(",", ".")))).join("x");
+    return " ";
+  });
   for (const m of raw.matchAll(PACK_RE)) nums.pack = String(Number(m[1]));
   for (const m of raw.matchAll(UNIT_RE)) {
     const unit = UNIT_ALIAS[m[2]] ?? m[2];
@@ -56,7 +64,7 @@ export function extractTerms(name: string, opts: { mpn?: string | null; sku?: st
     codes.add(`f:${full}`);
     for (let k = 1; k <= parts.length; k++) { const pre = parts.slice(0, k).join(""); if (isCode(pre)) codes.add(`p:${pre}`); }
   };
-  const codeSrc = `${raw} ${fold(opts.mpn ?? "")}`;
+  const codeSrc = `${raw} ${fold(opts.mpn ?? "").replace(DIM_RE, " ")}`;
   for (const m of codeSrc.matchAll(/\b[a-z0-9]+(?:-[a-z0-9]+)*\b/g)) addCode(m[0]);
   // Üretici/artikel numaraları (5–13 hane, yalnız rakam): iki tedarikçide aynıysa güçlü kanıt, farklıysa farklı ürün.
   for (const m of raw.matchAll(/\b(\d{5,13})\b/g)) codes.add(`a:${m[1].replace(/^0+/, "")}`);
@@ -89,7 +97,7 @@ const disjoint = (a: string[], b: string[]) => a.length > 0 && b.length > 0 && !
 export function conflictOf(a: Terms, b: Terms): string | null {
   for (const k of Object.keys(a.nums)) {
     if (k === "ints" || k === "dec") continue;
-    if (b.nums[k] !== undefined && b.nums[k] !== a.nums[k]) return k === "pack" ? `Adet farklı (${a.nums[k]} / ${b.nums[k]})` : `${k} farklı (${a.nums[k]} / ${b.nums[k]})`;
+    if (b.nums[k] !== undefined && b.nums[k] !== a.nums[k]) return k === "pack" ? `Adet farklı (${a.nums[k]} / ${b.nums[k]})` : k === "dim" ? `Ebat farklı (${a.nums[k]} / ${b.nums[k]})` : `${k} farklı (${a.nums[k]} / ${b.nums[k]})`;
   }
   if (disjoint(listOf(a.nums.dec), listOf(b.nums.dec))) return `Ölçü farklı (${a.nums.dec} / ${b.nums.dec})`;
   if (disjoint(listOf(a.nums.ints), listOf(b.nums.ints))) return `Model no farklı (${a.nums.ints} / ${b.nums.ints})`;
