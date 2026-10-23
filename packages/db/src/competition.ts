@@ -3,6 +3,9 @@
 import { sql } from "drizzle-orm";
 import { withTenant, getDb } from "./client";
 
+/** uuid[] parametresi: tek dizi literal'i olarak geçer (JS dizisi doğrudan verilince ROW'a açılır; 1664 sınırı). */
+const uuids = (ids: string[]) => sql`${`{${ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x)).join(",")}}`}::uuid[]`;
+
 export interface TermSourceRow {
   id: string; feedId: string; supplierKey: string; name: string; brand: string | null; mpn: string | null; sku: string | null; gtin: string | null;
   priceConverted: number | null; discounts: (number | null)[]; discountsEnabled: boolean; stock: number | null; srcHash: string;
@@ -38,7 +41,7 @@ export interface TermRow {
 export async function getTermHashes(tenantId: string, ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();
   return withTenant(tenantId, async (tx) => {
-    const rows = (await tx.execute(sql`select feed_product_id, src_hash from competition_terms where feed_product_id = any(${ids}::uuid[])`)) as unknown as { feed_product_id: string; src_hash: string | null }[];
+    const rows = (await tx.execute(sql`select feed_product_id, src_hash from competition_terms where feed_product_id = any(${uuids(ids)})`)) as unknown as { feed_product_id: string; src_hash: string | null }[];
     return new Map(rows.map((r) => [String(r.feed_product_id), r.src_hash ?? ""]));
   });
 }
@@ -74,7 +77,7 @@ export async function getTerms(tenantId: string, ids: string[]): Promise<TermRow
     const out: TermRow[] = [];
     for (let i = 0; i < ids.length; i += 5000) {
       const rows = (await tx.execute(sql`select feed_product_id, feed_id, supplier_key, brand_norm, gtin_norm, norm_name, codes, nums, colors, net_cost::float8 nc, stock, src_hash
-        from competition_terms where feed_product_id = any(${ids.slice(i, i + 5000)}::uuid[])`)) as unknown as Record<string, unknown>[];
+        from competition_terms where feed_product_id = any(${uuids(ids.slice(i, i + 5000))})`)) as unknown as Record<string, unknown>[];
       for (const r of rows) out.push({
         feedProductId: String(r.feed_product_id), feedId: String(r.feed_id), supplierKey: String(r.supplier_key), brandNorm: String(r.brand_norm ?? ""),
         gtinNorm: String(r.gtin_norm ?? ""), normName: String(r.norm_name ?? ""), codes: (r.codes as string[]) ?? [], nums: (r.nums as Record<string, string>) ?? {},
@@ -93,7 +96,7 @@ export async function candidatePairs(tenantId: string, ids: string[] | null, opt
   return withTenant(tenantId, async (tx) => {
     const pairs = new Map<string, CandidatePair>();
     const add = (x: string, y: string, trgm: number) => { const [a, b] = order(x, y); const k = `${a}|${b}`; const cur = pairs.get(k); if (!cur || trgm > cur.trgm) pairs.set(k, { a, b, trgm }); };
-    const scope = ids ? sql`and a.feed_product_id = any(${ids}::uuid[])` : sql``;
+    const scope = ids ? sql`and a.feed_product_id = any(${uuids(ids)})` : sql``;
     // 1) Barkod
     const g = (await tx.execute(sql`select a.feed_product_id a, b.feed_product_id b from competition_terms a
       join competition_terms b on b.tenant_id = a.tenant_id and b.gtin_norm = a.gtin_norm and b.supplier_key <> a.supplier_key and b.feed_product_id <> a.feed_product_id
@@ -139,7 +142,7 @@ export async function upsertLinks(tenantId: string, links: Omit<LinkRow, "status
 export async function deleteStaleLinks(tenantId: string, runStartedAt: Date, ids: string[] | null): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const r = (await tx.execute(sql`delete from competition_links where status not in ('confirmed','rejected') and updated_at < ${runStartedAt}
-      ${ids ? sql`and (a_id = any(${ids}::uuid[]) or b_id = any(${ids}::uuid[]))` : sql``} returning a_id`)) as unknown as unknown[];
+      ${ids ? sql`and (a_id = any(${uuids(ids)}) or b_id = any(${uuids(ids)}))` : sql``} returning a_id`)) as unknown as unknown[];
     return r.length;
   });
 }
@@ -188,7 +191,7 @@ export async function getProductInfo(tenantId: string, ids: string[]): Promise<M
       const rows = (await tx.execute(sql`select fp.id, coalesce(fp.name, fp.match_value, '') name, fp.brand, fp.category, fp.images->>0 image,
           coalesce(s.name, sf.name) supplier_name, (select m.id from master_stock_cards m where m.source_feed_product_id = fp.id and m.deleted_at is null limit 1) msc_id
         from feed_products fp join supplier_feeds sf on sf.id = fp.feed_id left join suppliers s on s.id = sf.supplier_id
-        where fp.id = any(${ids.slice(i, i + 5000)}::uuid[])`)) as unknown as Record<string, unknown>[];
+        where fp.id = any(${uuids(ids.slice(i, i + 5000))})`)) as unknown as Record<string, unknown>[];
       for (const r of rows) out.set(String(r.id), { name: String(r.name), brand: (r.brand as string) ?? null, category: (r.category as string) ?? null, image: (r.image as string) ?? null, supplierName: String(r.supplier_name ?? "Tedarikçi"), mscId: (r.msc_id as string) ?? null });
     }
   });
@@ -315,7 +318,7 @@ export async function getCompetitionGroup(tenantId: string, id: string): Promise
       where m.group_id = ${id}::uuid order by m.net_cost asc nulls last`)) as unknown as Record<string, unknown>[];
     const ids = ms.map((m) => String(m.feed_product_id));
     const ls = ids.length ? (await tx.execute(sql`select a_id, b_id, method, score::float8 score, verdict, status, reasons, ai_reason from competition_links
-      where a_id = any(${ids}::uuid[]) and b_id = any(${ids}::uuid[])`)) as unknown as Record<string, unknown>[] : [];
+      where a_id = any(${uuids(ids)}) and b_id = any(${uuids(ids)})`)) as unknown as Record<string, unknown>[] : [];
     const group: CompetitionGroupRow = {
       id: String(g.id), title: String(g.title), brand: (g.brand as string) ?? null, category: (g.category as string) ?? null, image: (g.image as string) ?? null,
       supplierCount: Number(g.supplier_count), memberCount: Number(g.member_count), minCost: g.min_c == null ? null : Number(g.min_c), minCostAny: g.min_a == null ? null : Number(g.min_a),
