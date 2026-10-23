@@ -5,7 +5,7 @@ import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Loader2, RefreshCw, Trophy, Layers, Percent, TrendingDown, ImageIcon, Check, X, ExternalLink, AlertTriangle } from "lucide-react";
+import { Loader2, RefreshCw, Trophy, Layers, Percent, TrendingDown, ImageIcon, Check, X, ExternalLink, AlertTriangle, Clock, Save } from "lucide-react";
 import type { CompetitionGroupRow, CompetitionSummary, CompetitionFilters, CompetitionMemberDetail, CompetitionLinkDetail, CompetitionSettings } from "@velocity/db";
 import type { CompetitionProgress } from "@/lib/competition/queue";
 import { DataGrid } from "@/components/Common/DataGrid";
@@ -15,6 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
+import { Offcanvas } from "@/components/ui/Offcanvas";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import {
@@ -155,8 +157,6 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         belirsizler AI hakemine sorulur. Fiyatlar XML&apos;den gelen <strong>net maliyettir</strong> (TL, KDV hariç, iskontolar dahil). Yalnız analiz — ürünlerine dokunulmaz.
       </p>
 
-      <SyncSettings initial={initialSettings} lastRunAt={summary.lastRunAt} lastFullAt={summary.lastFullAt} />
-
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat icon={<Layers className="size-5" />} label="Birden çok tedarikçide bulunan ürün" value={summary.groups.toLocaleString("tr-TR")} sub={`${summary.products.toLocaleString("tr-TR")} tedarikçi ürünü eşleşti`} />
         <Stat icon={<Percent className="size-5" />} label="Ortalama fiyat makası" value={pct(summary.avgSpread)} sub="En ucuz ↔ en pahalı tedarikçi" />
@@ -194,6 +194,7 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         toolbarExtra={() => (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm"><Switch checked={includeOos} onCheckedChange={setIncludeOos} /> Stoksuzları en uygun say</label>
+            <SyncSettings initial={initialSettings} lastRunAt={summary.lastRunAt} lastFullAt={summary.lastFullAt} running={running} onRun={start} />
             <Button variant="outline" size="sm" disabled={running} onClick={() => start("incremental")} title="Son analizden beri değişen ürünler"><RefreshCw className="size-4" /> Değişenleri analiz et</Button>
             <Button size="sm" disabled={running} onClick={async () => { if (await confirmDialog({ title: "Tam tarama", text: "Tüm tedarikçi havuzu baştan taranır; büyük katalogda 10–30 dk sürebilir.", confirmText: "Başlat" })) start("full"); }}>
               {running ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Tam tarama
@@ -321,45 +322,66 @@ function Mini({ label, value, sub, tone }: { label: string; value: string; sub?:
   return <div className="rounded-md border p-2"><div className="text-xs text-muted-foreground">{label}</div><div className={`font-semibold tabular-nums ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{value}</div>{sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}</div>;
 }
 
-/** Senkron ayarları: gece tam tarama (saat) + feed sonrası yeni/değişen ürünleri otomatik karşılaştırma. Değişiklik anında kaydedilir. */
-function SyncSettings({ initial, lastRunAt, lastFullAt }: { initial: CompetitionSettings; lastRunAt: string | null; lastFullAt: string | null }) {
-  const [s, setS] = React.useState(initial);
+/** Otomatik senkron (Manuel Ürünler'deki gibi buton + sağdan açılan panel): gece tam tarama (aç/kapa + saat) ve feed
+ *  sonrası yeni/değişen ürünleri otomatik karşılaştırma. Kaydet ile uygulanır; "Şimdi tara" elle başlatır. */
+function SyncSettings({ initial, lastRunAt, lastFullAt, running, onRun }: {
+  initial: CompetitionSettings; lastRunAt: string | null; lastFullAt: string | null; running: boolean; onRun: (mode: "full" | "incremental") => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [saved, setSaved] = React.useState(initial);
+  const [d, setD] = React.useState(initial);
   const [saving, setSaving] = React.useState(false);
-  const save = async (patch: Partial<CompetitionSettings>) => {
-    const prev = s;
-    setS({ ...s, ...patch });
-    setSaving(true);
-    const r = await saveCompetitionSettingsAction(patch);
-    setSaving(false);
-    if (!r.ok || !r.settings) { setS(prev); toast.error(r.error ?? "Kaydedilemedi."); return; }
-    setS(r.settings);
-    toast.success("Senkron ayarı kaydedildi.");
-  };
   const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  const on = saved.nightly || saved.autoIncremental;
+  const save = async () => {
+    setSaving(true);
+    const r = await saveCompetitionSettingsAction(d);
+    setSaving(false);
+    if (!r.ok || !r.settings) { toast.error(r.error ?? "Kaydedilemedi."); return; }
+    setSaved(r.settings); setD(r.settings); setOpen(false);
+    toast.success("Senkron ayarı kaydedildi");
+  };
   return (
-    <div className="rounded-lg border bg-card p-3">
-      <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><RefreshCw className="size-4 text-primary" /> Senkron ayarları {saving && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}</div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="flex items-start gap-3 rounded-md border p-2.5">
-          <Switch checked={s.nightly} onCheckedChange={(v) => save({ nightly: v })} aria-label="Her gece tam tarama" />
-          <div className="min-w-0 flex-1 text-sm">
-            <div className="flex flex-wrap items-center gap-2 font-medium">
-              Her gece tam tarama
-              <select className="h-7 rounded-md border bg-background px-1.5 text-xs" value={s.nightlyHour} disabled={!s.nightly} onChange={(e) => save({ nightlyHour: Number(e.target.value) })} aria-label="Tarama saati">
-                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hh(h)}</option>)}
+    <>
+      <Button type="button" variant="outline" onClick={() => { setD(saved); setOpen(true); }}>
+        <Clock className="size-4" /> Otomatik Senkron
+        {on && <span className="ml-1.5 inline-block size-2 rounded-full bg-emerald-500" title="Açık" />}
+      </Button>
+      <Offcanvas
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Otomatik Senkron"
+        footer={
+          <div className="flex items-center justify-between gap-2">
+            <Button variant="outline" disabled={running} onClick={() => { onRun("full"); setOpen(false); }}>{running ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Şimdi Tara</Button>
+            <Button onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Rekabet analizi tedarikçi havuzunu kendiliğinden güncel tutar: her gece tüm havuz baştan taranır, feed güncellendikçe
+            yeni eklenen ya da fiyatı/stoğu değişen ürünler hemen karşılaştırılır.
+          </p>
+          <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2"><Label>Her gece tam tarama</Label><InfoTip text="Tüm tedarikçi ürünleri baştan karşılaştırılır; feed'de kur veya iskonto değişikliği de yakalanır. Büyük katalogda 20–40 dk sürer." /></div>
+              <div className="flex items-center gap-2"><Switch checked={d.nightly} onCheckedChange={(v) => setD({ ...d, nightly: v })} /><span className="text-sm text-muted-foreground">{d.nightly ? "Açık" : "Kapalı"}</span></div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Tarama saati</Label>
+              <select className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" value={d.nightlyHour} disabled={!d.nightly} onChange={(e) => setD({ ...d, nightlyHour: Number(e.target.value) })}>
+                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hh(h)}{h >= 1 && h <= 6 ? " (önerilen)" : ""}</option>)}
               </select>
             </div>
-            <div className="text-xs text-muted-foreground">Tüm tedarikçi havuzu baştan taranır; kur ve iskonto değişiklikleri de yakalanır. Son tam tarama: {ago(lastFullAt)}</div>
           </div>
-        </div>
-        <div className="flex items-start gap-3 rounded-md border p-2.5">
-          <Switch checked={s.autoIncremental} onCheckedChange={(v) => save({ autoIncremental: v })} aria-label="Yeni ürünleri otomatik karşılaştır" />
-          <div className="min-w-0 text-sm">
-            <div className="font-medium">Yeni ve değişen ürünleri otomatik karşılaştır</div>
-            <div className="text-xs text-muted-foreground">Bir feed güncellendiğinde yeni eklenen ya da fiyatı/stoğu değişen ürünler birkaç dakika içinde karşılaştırılır. Son analiz: {ago(lastRunAt)}</div>
+          <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+            <div className="flex items-center gap-2"><Label>Yeni ve değişen ürünleri otomatik karşılaştır</Label><InfoTip text="Bir feed güncellenince yeni eklenen ya da fiyatı/stoğu değişen ürünler birkaç dakika içinde karşılaştırılır; geceyi beklemez." /></div>
+            <div className="flex items-center gap-2"><Switch checked={d.autoIncremental} onCheckedChange={(v) => setD({ ...d, autoIncremental: v })} /><span className="text-sm text-muted-foreground">{d.autoIncremental ? "Açık" : "Kapalı"}</span></div>
           </div>
+          <p className="text-xs text-muted-foreground">Son analiz: {ago(lastRunAt)} · Son tam tarama: {ago(lastFullAt)}</p>
         </div>
-      </div>
-    </div>
+      </Offcanvas>
+    </>
   );
 }
