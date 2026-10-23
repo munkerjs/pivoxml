@@ -92,7 +92,7 @@ export interface CandidatePair { a: string; b: string; trgm: number }
 const order = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
 
 /** Aday çiftler (farklı tedarikçi): aynı barkod, ortak model kodu, isim trigram benzerliği (marka eşit). ids verilmezse tümü. */
-export async function candidatePairs(tenantId: string, ids: string[] | null, opts: { nameThreshold: number; nameTopK: number }): Promise<CandidatePair[]> {
+export async function candidatePairs(tenantId: string, ids: string[] | null, opts: { nameThreshold: number; nameTopK: number; name?: boolean }): Promise<CandidatePair[]> {
   return withTenant(tenantId, async (tx) => {
     const pairs = new Map<string, CandidatePair>();
     const add = (x: string, y: string, trgm: number) => { const [a, b] = order(x, y); const k = `${a}|${b}`; const cur = pairs.get(k); if (!cur || trgm > cur.trgm) pairs.set(k, { a, b, trgm }); };
@@ -107,7 +107,9 @@ export async function candidatePairs(tenantId: string, ids: string[] | null, opt
       join competition_terms b on b.tenant_id = a.tenant_id and b.codes && a.codes and b.supplier_key <> a.supplier_key and b.feed_product_id <> a.feed_product_id
       where cardinality(a.codes) > 0 ${scope}`)) as unknown as { a: string; b: string }[];
     for (const r of c) add(String(r.a), String(r.b), 0);
-    // 3) İsim: marka eşit + trigram (GIN indeksli % operatörü), ürün başına en iyi K
+    // 3) İsim: marka eşit + trigram (GIN indeksli % operatörü), ürün başına en iyi K. Büyük havuzda yavaş →
+    //    worker isim adaylarını bellekte (marka bazlı kelime indeksi) üretir ve bunu kapatır (name: false).
+    if (opts.name === false) return [...pairs.values()];
     await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${String(opts.nameThreshold)}, true)`);
     const n = (await tx.execute(sql`select a.feed_product_id a, x.id b, x.sim from competition_terms a
       cross join lateral (select b.feed_product_id id, similarity(b.norm_name, a.norm_name) sim from competition_terms b
@@ -368,4 +370,14 @@ export async function rejectMemberFromGroup(tenantId: string, groupId: string, f
 export async function listCompetitionTenants(): Promise<string[]> {
   const rows = (await getDb().execute(sql`select tenant_id from competition_state`)) as unknown as { tenant_id: string }[];
   return rows.map((r) => String(r.tenant_id));
+}
+
+/** Verilen markaların tüm terimleri (isim adaylarını bellekte üretmek için). */
+export async function getTermsByBrands(tenantId: string, brands: string[]): Promise<TermRow[]> {
+  const list = [...new Set(brands.filter(Boolean))];
+  if (!list.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`select feed_product_id from competition_terms where brand_norm = any(${`{${list.map((b) => `"${b.replace(/["\\]/g, "")}"`).join(",")}}`}::text[])`)) as unknown as { feed_product_id: string }[];
+    return rows.map((r) => String(r.feed_product_id));
+  }).then((ids) => getTerms(tenantId, ids));
 }

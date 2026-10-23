@@ -1,12 +1,13 @@
 // Rekabet Analizi turu (worker-safe: göreli import). Adımlar: terimler → aday çiftler → puan/ret → AI hakemi (gri bölge)
 // → gruplama → grup metrikleri. Yalnız analiz tablolarına yazar; ürün kartlarına/fiyatlara dokunmaz.
 import {
-  listTermSources, getTermHashes, upsertTerms, pruneTerms, getTerms, candidatePairs, upsertLinks, deleteStaleLinks, listTermIds,
+  listTermSources, getTermHashes, upsertTerms, pruneTerms, getTerms, candidatePairs, upsertLinks, deleteStaleLinks, listTermIds, getTermsByBrands,
   listAiPending, setAiVerdicts, listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, getActiveAiConfigForTenant,
   type TermRow, type GroupWrite,
 } from "@velocity/db";
 import { brandNorm, extractTerms, gtinNorm, netCost, scorePair, type Terms } from "./match";
 import { buildGroups } from "./group";
+import { nameCandidates } from "./candidates";
 import { writeCompetitionProgress, type CompetitionJob, type CompetitionProgress } from "./queue";
 import { generateText, extractJson } from "../ai/generate";
 
@@ -59,22 +60,38 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
     }
     await pruneTerms(tid);
 
-    // 2) Aday çiftler + puan (tam turda tüm havuz, artımlıda yalnız değişenler)
+    // 2) Aday çiftler + puan. Barkod/model kodu veritabanında (indeksli eşitlik), isim adayları bellekte (aynı marka içi
+    //    kelime indeksi). Tam turda tüm havuz, artımlıda yalnız değişenler.
     p.phase = "Eşleşmeler aranıyor"; p.done = 0;
-    const scopeBatches: string[][] = [];
+    const termMap = new Map<string, TermRow>();
+    let scopeIds: string[];
     if (full) {
       let a: string | null = null;
-      for (;;) { const ids = await listTermIds(tid, a, CANDIDATE_BATCH); if (!ids.length) break; scopeBatches.push(ids); a = ids[ids.length - 1]; if (ids.length < CANDIDATE_BATCH) break; }
+      for (;;) {
+        const ids = await listTermIds(tid, a, 5000);
+        if (!ids.length) break;
+        for (const t of await getTerms(tid, ids)) termMap.set(t.feedProductId, t);
+        a = ids[ids.length - 1];
+        if (ids.length < 5000) break;
+      }
+      scopeIds = [...termMap.keys()];
     } else {
-      for (let i = 0; i < changed.length; i += CANDIDATE_BATCH) scopeBatches.push(changed.slice(i, i + CANDIDATE_BATCH));
+      const changedTerms = await getTerms(tid, changed);
+      for (const t of await getTermsByBrands(tid, changedTerms.map((t) => t.brandNorm))) termMap.set(t.feedProductId, t);
+      for (const t of changedTerms) termMap.set(t.feedProductId, t);
+      scopeIds = changed;
     }
-    p.total = scopeBatches.reduce((n, b) => n + b.length, 0); await push();
-    for (const batch of scopeBatches) {
-      const pairs = await candidatePairs(tid, batch, { nameThreshold: NAME_THRESHOLD, nameTopK: NAME_TOP_K });
-      const terms = new Map((await getTerms(tid, [...new Set(pairs.flatMap((x) => [x.a, x.b]))])).map((t) => [t.feedProductId, t]));
+    p.total = scopeIds.length; await push();
+    const nameMap = new Map(nameCandidates(
+      [...termMap.values()].filter((t) => t.brandNorm).map((t) => ({ id: t.feedProductId, supplierKey: t.supplierKey, brand: t.brandNorm, tokens: t.normName.split(" ").filter(Boolean) })),
+      full ? null : new Set(changed), { minJ: NAME_THRESHOLD, topK: NAME_TOP_K },
+    ).map((x) => [`${x.a}|${x.b}`, x.j]));
+    const scorePairs = async (pairs: { a: string; b: string; trgm?: number }[]) => {
+      const missing = [...new Set(pairs.flatMap((x) => [x.a, x.b]))].filter((id) => !termMap.has(id));
+      for (const t of await getTerms(tid, missing)) termMap.set(t.feedProductId, t);
       const links: Parameters<typeof upsertLinks>[1] = [];
       for (const pr of pairs) {
-        const A = terms.get(pr.a), B = terms.get(pr.b);
+        const A = termMap.get(pr.a), B = termMap.get(pr.b);
         if (!A || !B || A.supplierKey === B.supplierKey) continue;
         const r = scorePair({
           a: { terms: termsOf(A), brand: A.brandNorm, gtin: A.gtinNorm, netCost: A.netCost },
@@ -87,7 +104,22 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
       }
       stats.pairs += links.length;
       await upsertLinks(tid, links);
+    };
+    for (let i = 0; i < scopeIds.length; i += CANDIDATE_BATCH) {
+      const batch = scopeIds.slice(i, i + CANDIDATE_BATCH);
+      const sqlPairs = await candidatePairs(tid, batch, { nameThreshold: NAME_THRESHOLD, nameTopK: NAME_TOP_K, name: false });
+      // Bu partideki isim adaylarını ekle (çift başına bir kez: a partide olduğunda).
+      const inBatch = new Set(batch);
+      const pairs = new Map(sqlPairs.map((x) => [`${x.a}|${x.b}`, { a: x.a, b: x.b, trgm: undefined as number | undefined }]));
+      for (const [k, j] of nameMap) { const [a, b] = k.split("|"); if (inBatch.has(a) && !pairs.has(k)) pairs.set(k, { a, b, trgm: j }); }
+      await scorePairs([...pairs.values()]);
       p.done += batch.length; await push();
+    }
+    // Partilerde a tarafı hiç gelmeyen isim çiftleri (artımlıda b değişmiş olabilir) — kalanları da puanla.
+    if (!full) {
+      const done = new Set(scopeIds);
+      const rest = [...nameMap].filter(([k]) => !done.has(k.split("|")[0])).map(([k, j]) => { const [a, b] = k.split("|"); return { a, b, trgm: j }; });
+      if (rest.length) await scorePairs(rest);
     }
     await deleteStaleLinks(tid, startedAt, full ? null : changed);
 

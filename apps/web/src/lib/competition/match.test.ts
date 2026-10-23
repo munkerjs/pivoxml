@@ -87,3 +87,21 @@ describe("net maliyet ve gruplama", () => {
     expect(buildGroups([n("a"), n("b")], [{ a: "a", b: "b", strong: true }])).toEqual([]);
   });
 });
+
+import { nameCandidates } from "./candidates";
+describe("isim adayları (bellekte)", () => {
+  const it2 = (id: string, sup: string, brand: string, name: string) => ({ id, supplierKey: sup, brand, tokens: name.split(" ") });
+  it("yalnız aynı marka + farklı tedarikçi, benzerlik eşiği", () => {
+    const pairs = nameCandidates([
+      it2("1", "s1", "faber", "kursun kalem grip hb"), it2("2", "s2", "faber", "grip kursun kalem hb"),
+      it2("3", "s1", "faber", "grip kursun kalem hb siyah"), it2("4", "s2", "staedtler", "kursun kalem grip hb"),
+      it2("5", "s2", "faber", "silgi beyaz"),
+    ], null);
+    const keys = pairs.map((p) => `${p.a}-${p.b}`).sort();
+    expect(keys).toEqual(["1-2", "2-3"]);
+  });
+  it("kapsam verilince yalnız o ürünlerin adayları", () => {
+    const items = [it2("1", "s1", "x", "a b c"), it2("2", "s2", "x", "a b c"), it2("3", "s3", "x", "a b c")];
+    expect(nameCandidates(items, new Set(["1"])).every((p) => p.a === "1" || p.b === "1")).toBe(true);
+  });
+});
