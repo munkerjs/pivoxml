@@ -222,3 +222,10 @@ export * from "./msc-orders";
 export { categoryPathCond, normCategorySql, type CategoryCount } from "./category-path";
 export { insertStudioImage, listStudioImages, markStudioImagesApplied, deleteStudioImage, getStudioDefaults, setStudioDefaults, categoryMaxDimension, listCategoryPeers, type StudioImageRow } from "./studio-images";
 export { listBannerTemplates, getBannerTemplate, createBannerTemplate, updateBannerTemplate, deleteBannerTemplate, insertBanner, listBanners, deleteBanner, type BannerTemplateRow, type BannerRow } from "./banners";
+export {
+  listTermSources, getTermHashes, upsertTerms, pruneTerms, getTerms, candidatePairs, upsertLinks, deleteStaleLinks, listTermIds, listAiPending, setAiVerdicts,
+  listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, listCompetitionGroupsPage, competitionSummary, getCompetitionGroup,
+  setCompetitionDecision, rejectMemberFromGroup, listCompetitionTenants,
+  type TermSourceRow, type TermRow, type CandidatePair, type GroupWrite, type CompetitionGroupRow, type CompetitionFilters, type CompetitionSummary,
+  type CompetitionMemberDetail, type CompetitionLinkDetail,
+} from "./competition";

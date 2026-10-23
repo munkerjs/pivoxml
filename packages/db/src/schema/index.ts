@@ -37,3 +37,4 @@ export * from "./desi-analysis";
 export * from "./site-feeds";
 export * from "./msc-temp-changes";
 export * from "./banners";
+export * from "./competition";

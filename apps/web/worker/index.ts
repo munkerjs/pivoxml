@@ -26,7 +26,10 @@ import { runSeoItem } from "../src/lib/seo/engine";
 import { SITE_FEED_QUEUE, scheduleSiteFeeds, type SiteFeedJob } from "../src/lib/siteFeeds/queue";
 import { runSiteFeedJob } from "../src/lib/siteFeeds/run";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
-import { runDailyManualFx } from "../src/lib/fx/manualFx";
+import { runDailyManualFx, istanbulClock } from "../src/lib/fx/manualFx";
+import { COMPETITION_QUEUE, enqueueCompetition, type CompetitionJob } from "../src/lib/competition/queue";
+import { runCompetition } from "../src/lib/competition/run";
+import { getCompetitionState, listCompetitionTenants } from "@velocity/db";
 
 import {GROWTH_QUEUE,scheduleGrowth,type GrowthJob} from "../src/lib/growth/queue";
 import {analyzeSite,monitorSite} from "../src/lib/growth/service";
@@ -135,6 +138,10 @@ const worker = new Worker<FeedRunJob>(
       // ediliyordu ama attempts:1 olduğundan yeniden DENENMİYOR, yalnız "başarısız (yeniden denenecek)"
       // gösteriyordu — yanıltıcı. Eşzamanlı tetik zararsız (feed zaten işleniyor) → sessizce atla.
       if (ran === null) { console.log(`[feed-worker] ${feedId} zaten çalışıyor — eşzamanlı tetik atlandı`); return; }
+      // Rekabet Analizi açılmış hesaplarda değişen ürünleri birkaç dk sonra artımlı analiz et (birden çok feed bitişi birleşir).
+      if (await getCompetitionState(tenantId).catch(() => null)) {
+        await enqueueCompetition({ tenantId, mode: "incremental", trigger: "feed" }, 3 * 60_000).catch(() => {});
+      }
       // Feed senkronu bitti → bu feed'den beslenen ürünleri içeren AKTİF XML feed'lerini yeniden üret
       // (fiyat/stok/görsel/kur tazelenir). Kural-tabanlı exportlar da kapsanır.
       // Süre sınırlı: yavaş bir export/görsel indirmesi feed job'unu (ve tenant slotunu) uzun tutmasın.
@@ -200,6 +207,24 @@ const imageStudioWorker = new Worker<ImageStudioJob>(IMAGE_STUDIO_QUEUE, async (
   catch (e) { console.error("[image-studio] failed", (e as Error).message); }
 }, { connection: connection as unknown as ConnectionOptions, concurrency: 1, lockDuration: 600_000, maxStalledCount: 0 });
 imageStudioWorker.on("error", (e) => console.error("[image-studio-worker] error", e.message));
+
+// Rekabet Analizi (tedarikçiler arası eşleştirme): tek eşzamanlı iş; tekrar-güvenli (kesilirse yeniden koşar → maxStalledCount 1).
+const competitionWorker = new Worker<CompetitionJob>(COMPETITION_QUEUE, async (job) => {
+  const r = await runCompetition(job.data);
+  console.log(`[competition] ${job.data.tenantId} ${job.data.mode}`, { state: r.state, ...r.stats, error: r.error });
+}, { connection: connection as unknown as ConnectionOptions, concurrency: 1, lockDuration: 30 * 60_000, maxStalledCount: 1 });
+competitionWorker.on("error", (e) => console.error("[competition-worker] error", e.message));
+// Gece tam tur: İstanbul 03:00–06:00 arası günde bir (Rekabet Analizi açılmış hesaplar). Son tarih Redis'te → deploy
+// sonrası yeniden başlayan worker gün içinde tekrar tam tur başlatmaz.
+setInterval(async () => {
+  const { date, hour } = istanbulClock(new Date());
+  if (hour < 3 || hour >= 6) return;
+  try {
+    if ((await connection.get("competition:nightly-date")) === date) return;
+    await connection.set("competition:nightly-date", date, "EX", 2 * 86400);
+    for (const tid of await listCompetitionTenants()) await enqueueCompetition({ tenantId: tid, mode: "full", trigger: "nightly" });
+  } catch (e) { console.error("[competition-nightly]", (e as Error).message); }
+}, 10 * 60_000);
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 

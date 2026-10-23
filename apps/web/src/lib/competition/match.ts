@@ -1,0 +1,187 @@
+// Rekabet Analizi — saf eşleştirme motoru (DB/IO yok; worker ve testler kullanır). Feed ürünü adını Türkçe-duyarlı
+// normalize eder, model kodlarını / sayısal nitelikleri / renkleri çıkarır, iki ürün için puan + gerekçe + ret üretir.
+
+/** Türkçe-duyarlı ASCII katlama: İ/ı/ş/ğ/ü/ö/ç → i/i/s/g/u/o/c, küçük harf. */
+export function fold(s: string): string {
+  return (s ?? "")
+    .replace(/İ/g, "i").replace(/I/g, "ı").toLocaleLowerCase("tr-TR")
+    .replace(/ı/g, "i").replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c")
+    .normalize("NFKD").replace(/[̀-ͯ]/g, "");
+}
+
+/** Marka: katlanmış, yalnız harf/rakam ("CASİO" = "Casio" = "casıo"). */
+export function brandNorm(b: string | null | undefined): string {
+  return fold(b ?? "").replace(/[^a-z0-9]/g, "");
+}
+
+// Adet/paket: "12'li", "12 li", "12li", "24 lü", "10'lu", "50 adet", "3 lü"
+const PACK_RE = /(\d+)\s*['’`]?\s*(?:li|lu|lı|lü|adet|ad\.?|pcs|pk)\b/g;
+// Ölçü/kapasite: sayı + birim (ondalık nokta/virgül)
+const UNIT_RE = /(\d+(?:[.,]\d+)?)\s*(mm|cm|mt|metre|m|ml|lt|l|gr|g|kg|mah|w|v|gb|tb|inch|inc|"|yaprak|sayfa|sf|hane)\b/g;
+const UNIT_ALIAS: Record<string, string> = { metre: "m", mt: "m", lt: "l", gr: "g", inc: "inch", '"': "inch", sf: "sayfa" };
+
+const COLORS = ["siyah", "beyaz", "kirmizi", "mavi", "lacivert", "yesil", "sari", "turuncu", "mor", "pembe", "gri", "kahverengi", "bordo",
+  "turkuaz", "lila", "eflatun", "fusya", "gumus", "altin", "bej", "krem", "seffaf", "renkli", "cyan", "magenta", "yellow", "black"];
+// "renkli" çok renkli setleri anlatır; tek-renk ile çelişki sayılmaz.
+const NEUTRAL_COLOR = new Set(["renkli"]);
+
+export interface Terms {
+  normName: string;          // karşılaştırma için katlanmış, sadeleşmiş ad
+  tokens: string[];          // anlamlı kelimeler (benzersiz)
+  /** Kodlar: "f:<tam kod>" (ms20ucbu), "p:<önek>" (ms20uc — aday arama/varyant ayrımı), "a:<üretici no>" (1904446). */
+  codes: string[];
+  /** Birim → değer ("pack", "mm", "hane"…) + "ints" (çıplak model no'lar, virgüllü) + "dec" (birimsiz ondalık). */
+  nums: Record<string, string>;
+  colors: string[];
+}
+
+const UNIT_TAIL = /^\d+(li|lu|adet|mm|cm|ml|gr|g|kg|lt|l|mt|m|gb|tb|mah|hane|yaprak|sayfa|w|v)$/;
+const isCode = (c: string) => c.length >= 4 && /[a-z]/.test(c) && /\d/.test(c) && !UNIT_TAIL.test(c);
+
+/** Ad + MPN + SKU'dan terimler. Marka adı token'lardan çıkarılır (benzerliği şişirmesin). */
+export function extractTerms(name: string, opts: { mpn?: string | null; sku?: string | null; brand?: string | null } = {}): Terms {
+  const raw = fold(name);
+  const nums: Record<string, string> = {};
+  for (const m of raw.matchAll(PACK_RE)) nums.pack = String(Number(m[1]));
+  for (const m of raw.matchAll(UNIT_RE)) {
+    const unit = UNIT_ALIAS[m[2]] ?? m[2];
+    nums[unit] = String(Number(m[1].replace(",", ".")));
+  }
+  const codes = new Set<string>();
+  // Tireli/bitişik kodlar: "ms-20uc-bu" → tam "ms20ucbu" + önekler "ms20uc"; yalnız tire ayraç (boşluk değil).
+  const addCode = (seq: string) => {
+    const parts = seq.split("-").filter(Boolean);
+    const full = parts.join("");
+    if (!isCode(full)) return;
+    codes.add(`f:${full}`);
+    for (let k = 1; k <= parts.length; k++) { const pre = parts.slice(0, k).join(""); if (isCode(pre)) codes.add(`p:${pre}`); }
+  };
+  const codeSrc = `${raw} ${fold(opts.mpn ?? "")}`;
+  for (const m of codeSrc.matchAll(/\b[a-z0-9]+(?:-[a-z0-9]+)*\b/g)) addCode(m[0]);
+  // Üretici/artikel numaraları (5–13 hane, yalnız rakam): iki tedarikçide aynıysa güçlü kanıt, farklıysa farklı ürün.
+  for (const m of raw.matchAll(/\b(\d{5,13})\b/g)) codes.add(`a:${m[1].replace(/^0+/, "")}`);
+  // Çıplak model no'ları (1–4 hane; birim/adet olmayan) ve birimsiz ondalıklar (0.5 / 0.7 uç kalınlığı vb.).
+  const stripped = raw.replace(PACK_RE, " ").replace(UNIT_RE, " ");
+  const ints = [...new Set([...stripped.matchAll(/(?:^|[\s(])(\d{1,4})(?=$|[\s),])/g)].map((m) => String(Number(m[1]))))];
+  if (ints.length) nums.ints = ints.sort().join(",");
+  const dec = [...stripped.matchAll(/(?:^|\s)(\d+[.,]\d+)(?=$|\s)/g)].map((m) => String(Number(m[1].replace(",", "."))));
+  if (dec.length) nums.dec = [...new Set(dec)].sort().join(",");
+  const brand = brandNorm(opts.brand);
+  // Kelimeler: sayı/adet/birim parçaları hariç (onlar nums'ta, çelişki kontrolü orada) → "Pastel Boya 12 Li" ile "24 Lü"
+  // ad olarak aynı görünür, adet çelişkisiyle reddedilir.
+  const words = stripped.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((t) => t.length >= 2 && t !== brand && !/^\d+$/.test(t) && !["li", "lu", "adet"].includes(t));
+  // Renkler ayrıca çelişki kontrolünde; benzerliğe katılmaz (renk farkı benzerliği düşürüp reddi atlatmasın).
+  const colors = [...new Set(words.filter((t) => COLORS.includes(t)))];
+  const tokens = [...new Set(words.filter((t) => !COLORS.includes(t)))];
+  return { normName: tokens.join(" "), tokens, codes: [...codes], nums, colors };
+}
+
+const listOf = (v: string | undefined) => (v ? v.split(",") : []);
+// Set/çoklu sunum sözcükleri: bir tarafta varsa öbüründe yoksa farklı ürün (tekli ↔ set/stand/koli).
+const SET_WORDS = ["set", "seti", "stand", "standi", "paket", "paketi", "kutu", "kutusu", "koli", "kolisi", "takim", "takimi", "display"];
+const hasSet = (t: Terms) => t.tokens.some((w) => SET_WORDS.includes(w));
+/** Üretici numaraları eşit sayılır: biri diğerinin öneki (≥6 hane; "5020348199" ↔ "5020348199000"). */
+const artEq = (x: string, y: string) => x === y || (Math.min(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x)));
+const arts = (t: Terms) => t.codes.filter((c) => c.startsWith("a:")).map((c) => c.slice(2));
+const disjoint = (a: string[], b: string[]) => a.length > 0 && b.length > 0 && !a.some((x) => b.includes(x));
+
+/** Sayısal nitelik / renk / üretici no çelişkisi: varsa gerekçesini döner (ret). */
+export function conflictOf(a: Terms, b: Terms): string | null {
+  for (const k of Object.keys(a.nums)) {
+    if (k === "ints" || k === "dec") continue;
+    if (b.nums[k] !== undefined && b.nums[k] !== a.nums[k]) return k === "pack" ? `Adet farklı (${a.nums[k]} / ${b.nums[k]})` : `${k} farklı (${a.nums[k]} / ${b.nums[k]})`;
+  }
+  if (disjoint(listOf(a.nums.dec), listOf(b.nums.dec))) return `Ölçü farklı (${a.nums.dec} / ${b.nums.dec})`;
+  if (disjoint(listOf(a.nums.ints), listOf(b.nums.ints))) return `Model no farklı (${a.nums.ints} / ${b.nums.ints})`;
+  const aa = arts(a), ab = arts(b);
+  if (aa.length && ab.length && !aa.some((x) => ab.some((y) => artEq(x, y)))) return "Üretici numarası farklı";
+  if (hasSet(a) !== hasSet(b)) return "Tekli / set farkı";
+  const ca = a.colors.filter((c) => !NEUTRAL_COLOR.has(c)), cb = b.colors.filter((c) => !NEUTRAL_COLOR.has(c));
+  if (ca.length && cb.length && !ca.some((c) => cb.includes(c))) return `Renk farklı (${ca.join("/")} / ${cb.join("/")})`;
+  return null;
+}
+
+/** Kod ilişkisi: tam kod eşit / üretici no eşit (güçlü) · ortak önek ama iki tarafın varyant eki farklı (ret) ·
+ *  ortak önek, bir taraf eksiz (belirsiz varyant → AI). */
+export function codeRelation(a: Terms, b: Terms): { kind: "same" | "variant" | "base"; code: string } | null {
+  const fa = a.codes.filter((c) => c.startsWith("f:")).map((c) => c.slice(2)), fb = b.codes.filter((c) => c.startsWith("f:")).map((c) => c.slice(2));
+  const same = fa.find((c) => fb.includes(c));
+  if (same) return { kind: "same", code: same };
+  const art = arts(a).find((x) => arts(b).some((y) => artEq(x, y)));
+  if (art) return { kind: "same", code: art };
+  const pa = a.codes.filter((c) => c.startsWith("p:")).map((c) => c.slice(2)), pb = new Set(b.codes.filter((c) => c.startsWith("p:")).map((c) => c.slice(2)));
+  const shared = pa.filter((c) => pb.has(c)).sort((x, y) => y.length - x.length)[0];
+  if (!shared) return null;
+  const extA = fa.filter((c) => c.startsWith(shared) && c !== shared), extB = fb.filter((c) => c.startsWith(shared) && c !== shared);
+  if (extA.length && extB.length) return { kind: "variant", code: `${extA[0]}/${extB[0]}` };
+  return { kind: "base", code: shared };
+}
+
+/** Kelime Jaccard benzerliği. */
+export function jaccard(a: string[], b: string[]): number {
+  if (!a.length || !b.length) return 0;
+  const sb = new Set(b);
+  const inter = a.filter((t) => sb.has(t)).length;
+  return inter / (a.length + b.length - inter);
+}
+
+export type MatchMethod = "gtin" | "model" | "name";
+export type MatchVerdict = "accept" | "ai" | "reject";
+export interface PairInput {
+  a: { terms: Terms; brand: string; gtin: string; netCost: number | null };
+  b: { terms: Terms; brand: string; gtin: string; netCost: number | null };
+  /** Veritabanının trigram benzerliği (aday üretiminden), yoksa 0. */
+  trgm?: number;
+}
+export interface PairResult { method: MatchMethod; score: number; verdict: MatchVerdict; reasons: string[] }
+
+export const NAME_ACCEPT = 0.86;
+export const NAME_AI = 0.62;
+export const PRICE_RATIO_SUSPECT = 3;
+
+export const gtinNorm = (g: string | null | undefined) => (g ?? "").replace(/\s+/g, "").replace(/^0+/, "");
+
+/** İki farklı tedarikçi ürünü için karar. Barkod kesin (ret kuralı uygulanmaz); diğerleri çelişki/fiyat kontrolünden geçer. */
+export function scorePair(p: PairInput): PairResult | null {
+  const { a, b } = p;
+  const ga = gtinNorm(a.gtin), gb = gtinNorm(b.gtin);
+  if (ga.length >= 8 && ga === gb) return { method: "gtin", score: 1, verdict: "accept", reasons: ["Barkod aynı"] };
+
+  const conflict = conflictOf(a.terms, b.terms);
+  const brandOk = !a.brand || !b.brand || a.brand === b.brand;
+  const ratio = a.netCost && b.netCost && a.netCost > 0 && b.netCost > 0 ? Math.max(a.netCost, b.netCost) / Math.min(a.netCost, b.netCost) : 1;
+  const priceNote = ratio > PRICE_RATIO_SUSPECT ? `Fiyat farkı ${ratio.toFixed(1)} kat — şüpheli` : null;
+
+  const rel = codeRelation(a.terms, b.terms);
+  if (rel && brandOk) {
+    const label = rel.code.toUpperCase();
+    if (rel.kind === "variant") return { method: "model", score: 0, verdict: "reject", reasons: [`Aynı seri, farklı varyant (${label})`] };
+    if (conflict) return { method: "model", score: 0, verdict: "reject", reasons: [`Model kodu ${label}`, conflict] };
+    if (rel.kind === "base") return { method: "model", score: 0.75, verdict: "ai", reasons: [`Model kodu ${label} ortak, varyant belirsiz`, ...(priceNote ? [priceNote] : [])] };
+    const reasons = [`Model kodu ${label} aynı`, a.brand && b.brand ? "Marka aynı" : "Marka biri boş"];
+    if (priceNote) return { method: "model", score: 0.8, verdict: "ai", reasons: [...reasons, priceNote] };
+    return { method: "model", score: 0.95, verdict: "accept", reasons };
+  }
+
+  // İsim katmanı yalnız iki markası da dolu ve aynı ise (markasız isim eşleşmesi çok gürültülü).
+  if (!a.brand || !b.brand || a.brand !== b.brand) return null;
+  // Farklı model kodları açıkça farklı ürün (ör. DX-120B ↔ DX-120ST).
+  const fullCodes = (t: Terms) => t.codes.filter((c) => c.startsWith("f:"));
+  if (fullCodes(a.terms).length && fullCodes(b.terms).length && !rel) return null;
+  const j = jaccard(a.terms.tokens, b.terms.tokens);
+  const score = Math.round((0.55 * (p.trgm ?? j) + 0.45 * j) * 1000) / 1000;
+  if (score < NAME_AI) return null;
+  if (conflict) return { method: "name", score, verdict: "reject", reasons: [`Ad benzerliği %${Math.round(score * 100)}`, conflict] };
+  const reasons = [`Ad benzerliği %${Math.round(score * 100)}`, "Marka aynı"];
+  // Yalnız isimden eşleşmede fiyat 3 kattan fazla farklıysa büyük olasılıkla farklı paket/ürün → AI'a gönderme, reddet.
+  if (priceNote) return { method: "name", score, verdict: "reject", reasons: [...reasons, priceNote] };
+  return { method: "name", score, verdict: score >= NAME_ACCEPT ? "accept" : "ai", reasons };
+}
+
+/** XML net maliyet (TL, KDV hariç): TL karşılığı × feed iskontoları (feed'de iskonto açıksa). */
+export function netCost(priceConverted: number | null, discounts: (number | null)[], discountsEnabled: boolean): number | null {
+  // 0,10 ₺ altı fiyatlar tedarikçi veri hatası (0,01 vb.) → maliyet yok sayılır.
+  if (priceConverted == null || !Number.isFinite(priceConverted) || priceConverted < 0.1) return null;
+  const f = discountsEnabled ? discounts.reduce<number>((acc, d) => acc * (1 - (Number(d) || 0) / 100), 1) : 1;
+  return Math.round(priceConverted * f * 100) / 100;
+}

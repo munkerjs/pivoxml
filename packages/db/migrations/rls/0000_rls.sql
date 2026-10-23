@@ -59,7 +59,9 @@ BEGIN
     -- 2026-10: Görsel Stüdyosu geçmişi
     'msc_studio_images',
     -- 2026-10: Banner Yönetimi
-    'banner_templates','banners'
+    'banner_templates','banners',
+    -- 2026-10: Rekabet Analizi
+    'competition_terms','competition_links','competition_groups','competition_group_members','competition_state'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);

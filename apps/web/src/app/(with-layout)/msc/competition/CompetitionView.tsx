@@ -1,0 +1,320 @@
+"use client";
+// Rekabet Analizi: tedarikçiler arası aynı ürün grupları, en uygun net maliyet, makas ve eşleşme gerekçeleri.
+// Yalnız analiz — ürün kartlarına dokunmaz. Kararlar (Doğru / Bu grupta değil) bir sonraki analizde gruplara yansır.
+import React from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Loader2, RefreshCw, Trophy, Layers, Percent, TrendingDown, ImageIcon, Check, X, ExternalLink, AlertTriangle } from "lucide-react";
+import type { CompetitionGroupRow, CompetitionSummary, CompetitionFilters, CompetitionMemberDetail, CompetitionLinkDetail } from "@velocity/db";
+import type { CompetitionProgress } from "@/lib/competition/queue";
+import { DataGrid } from "@/components/Common/DataGrid";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/Modal";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { confirmDialog } from "@/lib/confirm";
+import {
+  fetchCompetitionPage, getCompetitionSummaryAction, getCompetitionDetail, decidePairAction, removeMemberAction,
+  startCompetitionAction, getCompetitionProgressAction,
+} from "./actions";
+
+const tl = (n: number | null | undefined) => (n == null ? "—" : `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const pct = (n: number | null | undefined) => (n == null ? "—" : `%${n.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`);
+const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "henüz yok");
+
+const CONF: Record<string, { label: string; cls: string; hint: string }> = {
+  confirmed: { label: "Onaylı", cls: "bg-emerald-600 text-white", hint: "Sen onayladın" },
+  gtin: { label: "Kesin", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300", hint: "Barkod aynı" },
+  model: { label: "Güçlü", cls: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300", hint: "Model kodu / üretici no aynı" },
+  name: { label: "Benzer ad", cls: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300", hint: "Ad ve marka çok benzer" },
+  ai: { label: "AI", cls: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300", hint: "AI hakemi aynı ürün dedi" },
+};
+const METHOD: Record<string, string> = { gtin: "Barkod", model: "Model kodu", name: "Ad benzerliği" };
+const STATUS: Record<string, string> = { auto: "Otomatik", ai_yes: "AI: aynı", ai_no: "AI: farklı", confirmed: "Onaylandı", rejected: "Reddedildi" };
+
+interface Draft { supplierKey: string; brand: string; confidence: string; minSpread: string; onlyMsc: boolean; onlyCheaper: boolean }
+const EMPTY: Draft = { supplierKey: "", brand: "", confidence: "", minSpread: "", onlyMsc: false, onlyCheaper: false };
+const toFilters = (d: Draft): CompetitionFilters => ({
+  supplierKey: d.supplierKey || undefined, brand: d.brand || undefined, confidence: d.confidence || undefined,
+  minSpread: d.minSpread ? Number(d.minSpread.replace(",", ".")) || undefined : undefined, onlyMsc: d.onlyMsc || undefined, onlyCheaper: d.onlyCheaper || undefined,
+});
+
+export function CompetitionView({ summary: initialSummary, initial, initialProgress }: {
+  summary: CompetitionSummary; initial: { rows: CompetitionGroupRow[]; total: number }; initialProgress: CompetitionProgress | null;
+}) {
+  const [summary, setSummary] = React.useState(initialSummary);
+  const [progress, setProgress] = React.useState(initialProgress);
+  const [draft, setDraft] = React.useState<Draft>(EMPTY);
+  const [filters, setFilters] = React.useState<CompetitionFilters>({});
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [includeOos, setIncludeOos] = React.useState(false);
+  const running = progress?.state === "running" || progress?.state === "queued";
+
+  // Analiz sürerken ilerlemeyi izle; bitince özet + grid tazelenir.
+  React.useEffect(() => {
+    if (!running) return;
+    const h = setInterval(async () => {
+      const p = await getCompetitionProgressAction().catch(() => null);
+      setProgress(p);
+      if (p && p.state !== "running" && p.state !== "queued") {
+        clearInterval(h);
+        const s = await getCompetitionSummaryAction().catch(() => null);
+        if (s) setSummary(s);
+        setReloadKey((k) => k + 1);
+        if (p.state === "done") toast.success("Rekabet analizi tamamlandı.");
+        else if (p.state === "error") toast.error(`Analiz hata verdi: ${p.error ?? ""}`);
+      }
+    }, 2500);
+    return () => clearInterval(h);
+  }, [running]);
+
+  const start = async (mode: "full" | "incremental") => {
+    const r = await startCompetitionAction(mode);
+    if (!r.ok) { toast.error(r.error ?? "Başlatılamadı."); return; }
+    toast.info(r.queued ? "Analiz başlatıldı — büyük katalogda birkaç dakika sürebilir." : "Analiz zaten sırada / çalışıyor.");
+    setProgress({ state: "queued", mode, phase: "Sırada", done: 0, total: 0, startedAt: Date.now(), finishedAt: null });
+  };
+
+  const columns = React.useMemo<ColumnDef<CompetitionGroupRow, unknown>[]>(() => [
+    {
+      id: "title", accessorKey: "title", header: "Ürün",
+      cell: ({ row }) => {
+        const g = row.original;
+        return (
+          <button type="button" onClick={() => setDetailId(g.id)} className="flex min-w-[260px] items-center gap-2 text-left">
+            <span className="relative block size-11 shrink-0 overflow-hidden rounded border bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {g.image ? <img src={g.image} alt="" className="absolute inset-0 h-full w-full object-contain p-0.5" loading="lazy" /> : <span className="absolute inset-0 flex items-center justify-center"><ImageIcon className="size-4 text-muted-foreground" /></span>}
+            </span>
+            <span className="min-w-0">
+              <span className="line-clamp-2 font-medium text-primary hover:underline">{g.title}</span>
+              <span className="block truncate text-xs text-muted-foreground">{[g.brand, g.category].filter(Boolean).join(" · ") || "—"}{g.mixed ? " · ⚠ karışık" : ""}</span>
+            </span>
+          </button>
+        );
+      },
+    },
+    { id: "suppliers", accessorKey: "supplierCount", header: "Tedarikçi", cell: ({ row }) => <span className="tabular-nums">{row.original.supplierCount}</span> },
+    {
+      id: "min", accessorKey: "minCost", header: "En uygun (net)",
+      cell: ({ row }) => {
+        const g = row.original; const v = includeOos ? g.minCostAny : g.minCost;
+        return <div className="min-w-[130px]"><div className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{tl(v)}</div><div className="flex items-center gap-1 text-xs text-muted-foreground"><Trophy className="size-3" /> {g.bestSupplier ?? "—"}</div></div>;
+      },
+    },
+    { id: "max", accessorKey: "maxCost", header: "En yüksek", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{tl(row.original.maxCost)}</span> },
+    {
+      id: "spread", accessorKey: "spreadPct", header: "Makas",
+      cell: ({ row }) => { const v = row.original.spreadPct; return <span className={`tabular-nums font-medium ${v != null && v >= 20 ? "text-amber-600" : ""}`}>{pct(v)}</span>; },
+    },
+    {
+      id: "saving", accessorKey: "saving", header: "Senin tedarikçin",
+      cell: ({ row }) => {
+        const g = row.original;
+        if (!g.mscId) return <span className="text-xs text-muted-foreground">Kartın yok</span>;
+        return (
+          <div className="min-w-[150px] text-xs">
+            <div className="truncate">{g.currentSupplier ?? "—"} · <span className="tabular-nums">{tl(g.currentCost)}</span></div>
+            {g.saving != null && g.saving > 0
+              ? <div className="font-medium text-emerald-700 dark:text-emerald-400">{tl(g.saving)} daha ucuzu var</div>
+              : <div className="text-muted-foreground">En uygun sende</div>}
+          </div>
+        );
+      },
+    },
+    {
+      id: "confidence", accessorKey: "confidence", header: "Güven", enableSorting: false,
+      cell: ({ row }) => { const c = CONF[row.original.confidence] ?? CONF.name; return <span title={c.hint} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${c.cls}`}>{c.label}</span>; },
+    },
+  ], [includeOos]);
+
+  const activeCount = Object.values(toFilters(draft)).filter((v) => v !== undefined).length;
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const filtersSlot = (
+    <div className="space-y-3">
+      <div className="space-y-1.5"><Label>Tedarikçi</Label><SearchSelect value={draft.supplierKey} onChange={(v) => set("supplierKey", v)} options={summary.suppliers.map((s) => ({ value: s.key, label: s.name }))} /></div>
+      <div className="space-y-1.5"><Label>Marka</Label><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={summary.brands.map((b) => ({ value: b, label: b }))} /></div>
+      <div className="space-y-1.5"><Label>Eşleşme güveni</Label>
+        <SearchSelect value={draft.confidence} onChange={(v) => set("confidence", v)} options={Object.entries(CONF).map(([k, c]) => ({ value: k, label: `${c.label} — ${c.hint}` }))} />
+      </div>
+      <div className="space-y-1.5"><Label>En az fiyat makası (%)</Label><Input inputMode="decimal" value={draft.minSpread} onChange={(e) => set("minSpread", e.target.value)} placeholder="ör. 10" /></div>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Yalnız kartı olanlar</Label><Switch checked={draft.onlyMsc} onCheckedChange={(v) => set("onlyMsc", v)} /></div>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Daha ucuz tedarikçisi olanlar</Label><Switch checked={draft.onlyCheaper} onCheckedChange={(v) => set("onlyCheaper", v)} /></div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <p className="max-w-4xl text-sm text-muted-foreground">
+        Tedarikçi feed&apos;lerindeki aynı ürünler barkod, model kodu, üretici numarası ve ad benzerliğiyle eşleştirilir; adet/ölçü/renk/varyant çelişkisi olanlar elenir,
+        belirsizler AI hakemine sorulur. Fiyatlar XML&apos;den gelen <strong>net maliyettir</strong> (TL, KDV hariç, iskontolar dahil). Yalnız analiz — ürünlerine dokunulmaz.
+      </p>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat icon={<Layers className="size-5" />} label="Birden çok tedarikçide bulunan ürün" value={summary.groups.toLocaleString("tr-TR")} sub={`${summary.products.toLocaleString("tr-TR")} tedarikçi ürünü eşleşti`} />
+        <Stat icon={<Percent className="size-5" />} label="Ortalama fiyat makası" value={pct(summary.avgSpread)} sub="En ucuz ↔ en pahalı tedarikçi" />
+        <Stat icon={<TrendingDown className="size-5" />} label="Daha ucuz tedarikçisi olan kartın" value={summary.cheaperCount.toLocaleString("tr-TR")} sub={`Toplam fark ${tl(summary.cheaperSaving)} (birim başı)`} tone="good" />
+        <Stat icon={<RefreshCw className="size-5" />} label="Son analiz" value={ago(summary.lastRunAt)} sub={`Tam tarama: ${ago(summary.lastFullAt)}`} />
+      </div>
+
+      {running && progress && (
+        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+          <div className="flex items-center gap-2"><Loader2 className="size-4 animate-spin" /> <strong>{progress.phase}</strong> <span className="text-muted-foreground">({progress.mode === "full" ? "tam tarama" : "değişenler"})</span></div>
+          {progress.total > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${Math.min(100, (progress.done / progress.total) * 100)}%` }} /></div>}
+          {progress.stats && <div className="mt-1 text-xs text-muted-foreground tabular-nums">{progress.stats.terms ?? 0} ürün · {progress.stats.pairs ?? 0} aday çift · {progress.stats.accepted ?? 0} eşleşme · {progress.stats.ai ?? 0} belirsiz</div>}
+        </div>
+      )}
+      {!running && progress?.state === "error" && <div className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"><AlertTriangle className="size-4" /> Son analiz hata verdi: {progress.error}</div>}
+      {summary.groups === 0 && !running && (
+        <div className="rounded-lg border border-dashed p-6 text-center text-sm">
+          Henüz analiz yapılmadı. İlk tam tarama tüm tedarikçi havuzunu tarar (büyük katalogda 10–30 dk sürebilir); sonrasında her feed güncellemesinde değişenler ve her gece tamamı otomatik analiz edilir.
+          <div className="mt-3"><Button onClick={() => start("full")}><RefreshCw className="size-4" /> İlk analizi başlat</Button></div>
+        </div>
+      )}
+
+      <DataGrid<CompetitionGroupRow>
+        columns={columns}
+        fetcher={(q) => fetchCompetitionPage(q, filters)}
+        getRowId={(r) => r.id}
+        initialData={initial}
+        reloadKey={reloadKey}
+        searchPlaceholder="Ürün, marka, SKU, barkod…"
+        defaultSort={[{ id: "spread", desc: true }]}
+        filtersSlot={filtersSlot}
+        activeFilterCount={activeCount}
+        onApplyFilters={() => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); }}
+        onClearFilters={() => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); }}
+        toolbarExtra={() => (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-sm"><Switch checked={includeOos} onCheckedChange={setIncludeOos} /> Stoksuzları en uygun say</label>
+            <Button variant="outline" size="sm" disabled={running} onClick={() => start("incremental")} title="Son analizden beri değişen ürünler"><RefreshCw className="size-4" /> Değişenleri analiz et</Button>
+            <Button size="sm" disabled={running} onClick={async () => { if (await confirmDialog({ title: "Tam tarama", text: "Tüm tedarikçi havuzu baştan taranır; büyük katalogda 10–30 dk sürebilir.", confirmText: "Başlat" })) start("full"); }}>
+              {running ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Tam tarama
+            </Button>
+          </div>
+        )}
+        onRowDoubleClick={(r) => setDetailId(r.id)}
+      />
+
+      {detailId && <DetailModal id={detailId} onClose={() => setDetailId(null)} onChanged={() => setReloadKey((k) => k + 1)} />}
+    </div>
+  );
+}
+
+function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+  const [data, setData] = React.useState<Awaited<ReturnType<typeof getCompetitionDetail>> | "loading">("loading");
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const load = React.useCallback(() => getCompetitionDetail(id).then((d) => setData(d)).catch(() => setData(null)), [id]);
+  React.useEffect(() => { load(); }, [load]);
+
+  const g = data && data !== "loading" ? data.group : null;
+  const members = data && data !== "loading" ? data.members : [];
+  const links = data && data !== "loading" ? data.links : [];
+  const best = members.find((m) => m.isBest) ?? members[0];
+  const linksOf = (fp: string) => links.filter((l) => l.a === fp || l.b === fp);
+
+  const confirm = async (m: CompetitionMemberDetail) => {
+    if (!best || m.feedProductId === best.feedProductId) return;
+    setBusy(m.feedProductId);
+    const r = await decidePairAction(best.feedProductId, m.feedProductId, true);
+    setBusy(null);
+    if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi."); return; }
+    toast.success("Onaylandı — sonraki analizde 'Onaylı' olarak kalır.");
+    load();
+  };
+  const remove = async (m: CompetitionMemberDetail) => {
+    if (!g) return;
+    setBusy(m.feedProductId);
+    const r = await removeMemberAction(g.id, m.feedProductId);
+    setBusy(null);
+    if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi."); return; }
+    toast.success("Gruptan çıkarıldı — bu eşleşme bir daha önerilmez.");
+    onChanged(); load();
+  };
+
+  return (
+    <Modal open onClose={onClose} title={g?.title ?? "Rekabet detayı"} className="w-[96vw] max-w-[1300px]">
+      {data === "loading" ? <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>
+        : !g ? <div className="py-10 text-center text-sm text-muted-foreground">Grup bulunamadı (analiz yenilenmiş olabilir).</div>
+        : (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <Mini label="En uygun (stokta)" value={tl(g.minCost)} sub={g.bestSupplier ?? ""} tone="good" />
+              <Mini label="Ortalama" value={tl(g.avgCost)} />
+              <Mini label="En yüksek" value={tl(g.maxCost)} />
+              <Mini label="Makas" value={pct(g.spreadPct)} />
+              <Mini label="Güven" value={(CONF[g.confidence] ?? CONF.name).label} sub={(CONF[g.confidence] ?? CONF.name).hint} />
+            </div>
+            {g.mixed && <div className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-800 dark:text-amber-300"><AlertTriangle className="size-4" /> Bu grupta birbiriyle çelişen üyeler olabilir — yanlış olanı “Bu grupta değil” ile çıkarın.</div>}
+            {g.mscId && <div className="text-sm">Senin kartın: <Link href={`/msc/${g.mscId}`} className="inline-flex items-center gap-1 text-primary hover:underline">ürün kartını aç <ExternalLink className="size-3" /></Link> · şu anki tedarikçi <strong>{g.currentSupplier}</strong> ({tl(g.currentCost)}){g.saving ? <> · <span className="font-medium text-emerald-700 dark:text-emerald-400">{tl(g.saving)} daha ucuzu var</span></> : null}</div>}
+
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[1050px] text-sm">
+                <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                  <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Liste fiyatı</th><th className="px-3 py-2 text-right">TL karşılığı</th><th className="px-3 py-2">İskonto</th><th className="px-3 py-2 text-right">Net maliyet</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2">Eşleşme gerekçesi</th><th className="px-3 py-2" /></tr>
+                </thead>
+                <tbody className="divide-y">
+                  {members.map((m) => {
+                    const ls = linksOf(m.feedProductId);
+                    const confirmed = ls.some((l) => l.status === "confirmed");
+                    return (
+                      <tr key={m.feedProductId} className={m.isBest ? "bg-emerald-50/60 dark:bg-emerald-950/30" : undefined}>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-2">
+                            <span className="relative block size-10 shrink-0 overflow-hidden rounded border bg-white">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              {m.image ? <img src={m.image} alt="" className="absolute inset-0 h-full w-full object-contain p-0.5" loading="lazy" /> : null}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 font-medium">{m.supplierName}{m.isBest && <Badge className="bg-emerald-600 text-white">En uygun</Badge>}{m.mscId && <Badge variant="outline">Kartın kaynağı</Badge>}</div>
+                              <div className="line-clamp-1 text-xs">{m.name}</div>
+                              <div className="text-[11px] text-muted-foreground">{[m.sku && `SKU ${m.sku}`, m.gtin && `Barkod ${m.gtin}`, `güncellendi ${new Date(m.updatedAt).toLocaleDateString("tr-TR")}`].filter(Boolean).join(" · ")}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{m.price != null ? `${m.price.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ${m.currency ?? ""}` : "—"}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{tl(m.priceConverted)}</td>
+                        <td className="px-3 py-2 text-xs">{m.discounts.length ? (m.discountsEnabled ? m.discounts.map((d) => `%${d}`).join(" + ") : <span className="text-muted-foreground" title="Feed'de iskonto kapalı">yok sayıldı</span>) : "—"}</td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums">{tl(m.netCost)}</td>
+                        <td className={`px-3 py-2 text-right tabular-nums ${(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}`}>{m.stock ?? 0}</td>
+                        <td className="max-w-[300px] px-3 py-2 text-xs">
+                          {ls.length === 0 ? <span className="text-muted-foreground">—</span> : ls.slice(0, 3).map((l, i) => (
+                            <div key={i} className="truncate" title={[...l.reasons, l.aiReason].filter(Boolean).join(" · ")}>
+                              <span className="font-medium">{METHOD[l.method] ?? l.method}</span> · {STATUS[l.status] ?? l.status}: {l.aiReason || l.reasons.join(", ")}
+                            </div>
+                          ))}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right">
+                          {!m.isBest && !confirmed && <Button variant="ghost" size="sm" disabled={busy === m.feedProductId} onClick={() => confirm(m)} title="Bu ürün en uygunla aynı — onayla"><Check className="size-4" /> Doğru</Button>}
+                          <Button variant="ghost" size="sm" className="text-destructive" disabled={busy === m.feedProductId} onClick={() => remove(m)} title="Bu ürün bu grupta değil — eşleşmeyi reddet"><X className="size-4" /> Bu grupta değil</Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">Net maliyet = TL karşılığı × feed iskontoları (feed&apos;de iskonto açıksa), KDV hariç. Aykırı fiyatlar (diğerlerinin 5 katından fazla/5&apos;te birinden az) makasa katılmaz. Kararların bir sonraki analizde gruplara uygulanır.</p>
+          </div>
+        )}
+    </Modal>
+  );
+}
+
+function Stat({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: string; value: string; sub?: string; tone?: "good" }) {
+  return (
+    <div className="rounded-lg border bg-card p-3">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">{icon}{label}</div>
+      <div className={`mt-1 text-xl font-semibold tabular-nums ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{value}</div>
+      {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
+    </div>
+  );
+}
+function Mini({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" }) {
+  return <div className="rounded-md border p-2"><div className="text-xs text-muted-foreground">{label}</div><div className={`font-semibold tabular-nums ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{value}</div>{sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}</div>;
+}

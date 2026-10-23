@@ -1,0 +1,25 @@
+import { redirect } from "next/navigation";
+import { currentTenantId } from "@/lib/tenant";
+import { requireModule } from "@/lib/moduleGate";
+import PageHeader from "@/components/layout/PageHeader";
+import { competitionSummary, listCompetitionGroupsPage } from "@velocity/db";
+import { readCompetitionProgress } from "@/lib/competition/queue";
+import { CompetitionView } from "./CompetitionView";
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Rekabet Analizi" };
+
+export default async function CompetitionPage() {
+  const gate = await requireModule("msc");
+  if (gate) return gate;
+  const tid = await currentTenantId();
+  if (!tid) redirect("/login");
+  const [summary, first, progress] = await Promise.all([
+    competitionSummary(tid), listCompetitionGroupsPage(tid, { pageIndex: 0, pageSize: 10 }, {}), readCompetitionProgress(tid),
+  ]);
+  return (
+    <div className="min-w-0 space-y-4">
+      <PageHeader title="Rekabet Analizi" parent="Ürünler" parentHref="/msc" />
+      <CompetitionView summary={summary} initial={first} initialProgress={progress} />
+    </div>
+  );
+}

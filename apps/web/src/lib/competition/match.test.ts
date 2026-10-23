@@ -1,0 +1,89 @@
+import { describe, it, expect } from "vitest";
+import { brandNorm, extractTerms, conflictOf, scorePair, netCost, fold } from "./match";
+import { buildGroups } from "./group";
+
+const P = (name: string, brand = "Casio", gtin = "", cost: number | null = 100, mpn: string | null = null) =>
+  ({ terms: extractTerms(name, { brand, mpn }), brand: brandNorm(brand), gtin, netCost: cost });
+
+describe("normalizasyon", () => {
+  it("Türkçe katlama ve marka", () => {
+    expect(fold("CASİO Işık Şeffaf")).toBe("casio isik seffaf");
+    expect(brandNorm("CASİO")).toBe(brandNorm("Casıo"));
+    expect(brandNorm("Casio")).toBe("casio");
+  });
+  it("model kodu ayraçsız, adet/ölçü çıkarımı", () => {
+    const t = extractTerms("Casio Dx-120st 12 Hane Oynar Başlıklı Hesap Makinesi", { brand: "Casio" });
+    expect(t.codes).toContain("f:dx120st");
+    expect(t.nums.hane).toBe("12");
+    expect(t.tokens).not.toContain("casio");
+    const k = extractTerms("Kraf Kids Pastel Boya 12 Li Çantalı Kk530", { brand: "Kraf" });
+    expect(k.nums.pack).toBe("12");
+    expect(k.codes).toContain("f:kk530");
+    expect(k.codes.some((c) => c.includes("12li"))).toBe(false);
+  });
+});
+
+describe("eşleştirme", () => {
+  it("barkod: baştaki 0 farkı dahil kesin", () => {
+    const r = scorePair({ a: P("Ürün A", "X", "0196068029999"), b: P("Tamamen başka ad", "Y", "196068029999") });
+    expect(r?.method).toBe("gtin"); expect(r?.verdict).toBe("accept");
+  });
+  it("Casio DX-120ST farklı adlarla: model kodu + marka", () => {
+    const r = scorePair({ a: P("Casio Dx-120st 12 Hane Oynar Başlıklı Masa Üstü Hesap Makinesi", "CASIO"), b: P("Casıo Hesap Makinesi Masaüstü Dx-120st 12 Hane", "Casio") });
+    expect(r?.method).toBe("model"); expect(r?.verdict).toBe("accept");
+  });
+  it("DX-120B ile DX-120ST eşleşmez (farklı model kodu)", () => {
+    expect(scorePair({ a: P("Casio Dx-120b 12 Hane Masa Üstü Hesap Makinesi"), b: P("Casio Dx-120st 12 Hane Masa Üstü Hesap Makinesi") })).toBeNull();
+  });
+  it("12'li ↔ 24'lü reddedilir", () => {
+    const a = P("Kraf Kids Pastel Boya 12 Li", "Kraf"), b = P("Kraf Kids Pastel Boya 24 Lü", "Kraf");
+    expect(conflictOf(a.terms, b.terms)).toMatch(/Adet/);
+    expect(scorePair({ a, b })?.verdict).toBe("reject");
+  });
+  it("0.5 mm ↔ 0.7 mm reddedilir, renk farkı reddedilir", () => {
+    expect(scorePair({ a: P("Rotring Tikky Versatil Kalem 0.5 mm", "Rotring"), b: P("Rotring Tikky Versatil Kalem 0.7 mm", "Rotring") })?.verdict).toBe("reject");
+    expect(scorePair({ a: P("Faber Keçeli Kalem Kırmızı", "Faber"), b: P("Faber Keçeli Kalem Mavi", "Faber") })?.verdict).toBe("reject");
+  });
+  it("isim: yüksek benzerlik kabul, orta AI, fiyat 3 kat → AI", () => {
+    const hi = scorePair({ a: P("Faber Castell Grip 2001 Kurşun Kalem HB", "Faber"), b: P("Faber Castell Kurşun Kalem Grip 2001 HB", "Faber") });
+    expect(hi?.verdict).toBe("accept");
+    const pr = scorePair({ a: P("Pritt Stick Yapıştırıcı 43 g", "Pritt", "", 50), b: P("Pritt Stick Yapıştırıcı 43 g", "Pritt", "", 400) });
+    expect(pr?.verdict).toBe("reject"); // yalnız isim + fiyat 8 kat → farklı paket sayılır
+    expect(scorePair({ a: P("Stabilo Fosforlu Kalem Swing Cool Set 6 Lı", "Stabilo"), b: P("Stabilo Fosforlu Kalem Swing Cool", "Stabilo") })?.verdict).toBe("reject");
+    expect(scorePair({ a: P("Faber Roller Free Ink 07 Siyah 5020348199", "Faber"), b: P("Faber Roller Free Ink 07 Siyah 5020348199000", "Faber") })?.verdict).toBe("accept");
+  });
+  it("aynı seri farklı varyant eki reddedilir (renk kodu)", () => {
+    expect(scorePair({ a: P("Casio Ms-20uc-bu 12 Hane Masaüstü"), b: P("Casio Ms-20uc-gn 12 Hane Masaüstü") })?.verdict).toBe("reject");
+    expect(scorePair({ a: P("Staedtler Kurşun Kalem Mars Lumograph 100b-2b", "Staedtler"), b: P("Staedtler Kurşun Kalem Mars Lumograph 100b-4b", "Staedtler") })?.verdict).toBe("reject");
+  });
+  it("kodun bir yanı eksiz → AI'a sorulur", () => {
+    expect(scorePair({ a: P("Casio Ms-20uc-bu 12 Hane"), b: P("Casio Ms-20uc 12 Hane Masa Tipi") })?.verdict).toBe("ai");
+  });
+  it("model no ve birimsiz ölçü farkı reddedilir; aynı üretici no güçlü", () => {
+    expect(scorePair({ a: P("Rotring Versatil Kalem 600 0.7 Siyah", "Rotring"), b: P("Rotring Versatil Kalem 800 0.7 Siyah", "Rotring") })?.verdict).toBe("reject");
+    expect(scorePair({ a: P("Rotring Versatil Kalem Tıkky 0.5 Siyah", "Rotring"), b: P("Rotring Versatil Kalem Tikky 0.9 Siyah", "Rotring") })?.verdict).toBe("reject");
+    const r = scorePair({ a: P("Rotring Kurşun Kalem Sınav 2b 2090068", "Rotring"), b: P("Rotring Sınav Kalemi 2B 2090068", "Rotring") });
+    expect(r?.method).toBe("model"); expect(r?.verdict).toBe("accept");
+  });
+  it("marka farklıysa isimden eşleşmez", () => {
+    expect(scorePair({ a: P("Kurşun Kalem HB", "Faber"), b: P("Kurşun Kalem HB", "Staedtler") })).toBeNull();
+  });
+});
+
+describe("net maliyet ve gruplama", () => {
+  it("iskonto yalnız açıksa uygulanır", () => {
+    expect(netCost(609.12, [45], true)).toBe(335.02);
+    expect(netCost(609.12, [45], false)).toBe(609.12);
+    expect(netCost(0, [], true)).toBeNull();
+  });
+  it("zincir hatası: çelişen üyeler zayıf kenarla bağlanmışsa bölünür", () => {
+    const n = (id: string, s: string, name: string) => ({ id, supplierId: s, terms: extractTerms(name, { brand: "Kraf" }) });
+    const nodes = [n("a", "s1", "Pastel Boya 12 Li"), n("b", "s2", "Pastel Boya 12 Li Set"), n("c", "s3", "Pastel Boya 24 Lü")];
+    const groups = buildGroups(nodes, [{ a: "a", b: "b", strong: true }, { a: "b", b: "c", strong: false }]);
+    expect(groups.map((g) => g.members.sort())).toEqual([["a", "b"]]);
+  });
+  it("tek tedarikçili bileşen grup olmaz", () => {
+    const n = (id: string) => ({ id, supplierId: "s1", terms: extractTerms("X 100", {}) });
+    expect(buildGroups([n("a"), n("b")], [{ a: "a", b: "b", strong: true }])).toEqual([]);
+  });
+});
