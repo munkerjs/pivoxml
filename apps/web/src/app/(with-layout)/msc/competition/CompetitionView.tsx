@@ -6,7 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Loader2, RefreshCw, Trophy, Layers, Percent, TrendingDown, ImageIcon, Check, X, ExternalLink, AlertTriangle } from "lucide-react";
-import type { CompetitionGroupRow, CompetitionSummary, CompetitionFilters, CompetitionMemberDetail, CompetitionLinkDetail } from "@velocity/db";
+import type { CompetitionGroupRow, CompetitionSummary, CompetitionFilters, CompetitionMemberDetail, CompetitionLinkDetail, CompetitionSettings } from "@velocity/db";
 import type { CompetitionProgress } from "@/lib/competition/queue";
 import { DataGrid } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import {
   fetchCompetitionPage, getCompetitionSummaryAction, getCompetitionDetail, decidePairAction, removeMemberAction,
-  startCompetitionAction, getCompetitionProgressAction,
+  startCompetitionAction, getCompetitionProgressAction, saveCompetitionSettingsAction,
 } from "./actions";
 
 const tl = (n: number | null | undefined) => (n == null ? "—" : `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -43,8 +43,8 @@ const toFilters = (d: Draft): CompetitionFilters => ({
   minSpread: d.minSpread ? Number(d.minSpread.replace(",", ".")) || undefined : undefined, onlyMsc: d.onlyMsc || undefined, onlyCheaper: d.onlyCheaper || undefined,
 });
 
-export function CompetitionView({ summary: initialSummary, initial, initialProgress }: {
-  summary: CompetitionSummary; initial: { rows: CompetitionGroupRow[]; total: number }; initialProgress: CompetitionProgress | null;
+export function CompetitionView({ summary: initialSummary, initial, initialProgress, initialSettings }: {
+  summary: CompetitionSummary; initial: { rows: CompetitionGroupRow[]; total: number }; initialProgress: CompetitionProgress | null; initialSettings: CompetitionSettings;
 }) {
   const [summary, setSummary] = React.useState(initialSummary);
   const [progress, setProgress] = React.useState(initialProgress);
@@ -154,6 +154,8 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         Tedarikçi feed&apos;lerindeki aynı ürünler barkod, model kodu, üretici numarası ve ad benzerliğiyle eşleştirilir; adet/ölçü/renk/varyant çelişkisi olanlar elenir,
         belirsizler AI hakemine sorulur. Fiyatlar XML&apos;den gelen <strong>net maliyettir</strong> (TL, KDV hariç, iskontolar dahil). Yalnız analiz — ürünlerine dokunulmaz.
       </p>
+
+      <SyncSettings initial={initialSettings} lastRunAt={summary.lastRunAt} lastFullAt={summary.lastFullAt} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat icon={<Layers className="size-5" />} label="Birden çok tedarikçide bulunan ürün" value={summary.groups.toLocaleString("tr-TR")} sub={`${summary.products.toLocaleString("tr-TR")} tedarikçi ürünü eşleşti`} />
@@ -317,4 +319,47 @@ function Stat({ icon, label, value, sub, tone }: { icon: React.ReactNode; label:
 }
 function Mini({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" }) {
   return <div className="rounded-md border p-2"><div className="text-xs text-muted-foreground">{label}</div><div className={`font-semibold tabular-nums ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{value}</div>{sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}</div>;
+}
+
+/** Senkron ayarları: gece tam tarama (saat) + feed sonrası yeni/değişen ürünleri otomatik karşılaştırma. Değişiklik anında kaydedilir. */
+function SyncSettings({ initial, lastRunAt, lastFullAt }: { initial: CompetitionSettings; lastRunAt: string | null; lastFullAt: string | null }) {
+  const [s, setS] = React.useState(initial);
+  const [saving, setSaving] = React.useState(false);
+  const save = async (patch: Partial<CompetitionSettings>) => {
+    const prev = s;
+    setS({ ...s, ...patch });
+    setSaving(true);
+    const r = await saveCompetitionSettingsAction(patch);
+    setSaving(false);
+    if (!r.ok || !r.settings) { setS(prev); toast.error(r.error ?? "Kaydedilemedi."); return; }
+    setS(r.settings);
+    toast.success("Senkron ayarı kaydedildi.");
+  };
+  const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  return (
+    <div className="rounded-lg border bg-card p-3">
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><RefreshCw className="size-4 text-primary" /> Senkron ayarları {saving && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}</div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="flex items-start gap-3 rounded-md border p-2.5">
+          <Switch checked={s.nightly} onCheckedChange={(v) => save({ nightly: v })} aria-label="Her gece tam tarama" />
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="flex flex-wrap items-center gap-2 font-medium">
+              Her gece tam tarama
+              <select className="h-7 rounded-md border bg-background px-1.5 text-xs" value={s.nightlyHour} disabled={!s.nightly} onChange={(e) => save({ nightlyHour: Number(e.target.value) })} aria-label="Tarama saati">
+                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hh(h)}</option>)}
+              </select>
+            </div>
+            <div className="text-xs text-muted-foreground">Tüm tedarikçi havuzu baştan taranır; kur ve iskonto değişiklikleri de yakalanır. Son tam tarama: {ago(lastFullAt)}</div>
+          </div>
+        </div>
+        <div className="flex items-start gap-3 rounded-md border p-2.5">
+          <Switch checked={s.autoIncremental} onCheckedChange={(v) => save({ autoIncremental: v })} aria-label="Yeni ürünleri otomatik karşılaştır" />
+          <div className="min-w-0 text-sm">
+            <div className="font-medium">Yeni ve değişen ürünleri otomatik karşılaştır</div>
+            <div className="text-xs text-muted-foreground">Bir feed güncellendiğinde yeni eklenen ya da fiyatı/stoğu değişen ürünler birkaç dakika içinde karşılaştırılır. Son analiz: {ago(lastRunAt)}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }

@@ -225,7 +225,8 @@ export { listBannerTemplates, getBannerTemplate, createBannerTemplate, updateBan
 export {
   listTermSources, getTermHashes, upsertTerms, pruneTerms, getTerms, candidatePairs, upsertLinks, deleteStaleLinks, listTermIds, getTermsByBrands, listAiPending, setAiVerdicts,
   listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, listCompetitionGroupsPage, competitionSummary, getCompetitionGroup,
-  setCompetitionDecision, rejectMemberFromGroup, listCompetitionTenants,
+  setCompetitionDecision, rejectMemberFromGroup, listCompetitionTenants, getCompetitionSettings, saveCompetitionSettings, listCompetitionTenantSettings,
+  DEFAULT_COMPETITION_SETTINGS, type CompetitionSettings,
   type TermSourceRow, type TermRow, type CandidatePair, type GroupWrite, type CompetitionGroupRow, type CompetitionFilters, type CompetitionSummary,
   type CompetitionMemberDetail, type CompetitionLinkDetail,
 } from "./competition";

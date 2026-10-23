@@ -217,7 +217,7 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   PivoSEO Companion'da işaretli alanları yazar (`settings.pivoseo.fields`; tanımsız = hepsi, varsayılan). `lib/channels/pivoseo.ts`
   (`pivoseoAllowedFields` + `restrictForPivoseo`; publishOne/publishCore/seo-sync/inline edit), katalog `pivoseoFields.ts`.
   Woo ürününe YENİ yazma yolu eklersen bu kapıdan geçir.
-- Rekabet Analizi (Ürünler > `/msc/competition`): tedarikçi havuzunda aynı ürünü bulur. Eşleştirme sırası: barkod → model kodu/üretici no → pg_trgm isim → ret kuralları → AI hakemi → kullanıcı onayı. En uygun XML net maliyeti gösterir; YALNIZ analiz (karta dokunmaz). `lib/competition/match.ts` saf motordur (varyant eki farkı, adet/ölçü/model no/renk/set çelişkisi = ret). Kuyruk `competition-runs`: feed turu sonrası artımlı, gece 03–06 tam. Tablolar `competition_*` (0167). Tasarım: docs/superpowers/specs/2026-10-23-rekabet-analizi-design.md.
+- Rekabet Analizi (Ürünler > `/msc/competition`): tedarikçi havuzunda aynı ürünü bulur. Eşleştirme sırası: barkod → model kodu/üretici no → pg_trgm isim → ret kuralları → AI hakemi → kullanıcı onayı. En uygun XML net maliyeti gösterir; YALNIZ analiz (karta dokunmaz). `lib/competition/match.ts` saf motordur (varyant eki farkı, adet/ölçü/model no/renk/set çelişkisi = ret). Kuyruk `competition-runs`: feed turu sonrası artımlı + gece tam tarama. İkisi de sayfadaki Senkron ayarlarından açılıp kapanır, saat seçilir (`competition_state.settings`). Tablolar `competition_*` (0167, 0168). Tasarım: docs/superpowers/specs/2026-10-23-rekabet-analizi-design.md.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## WordPress eklentisi sürümleme

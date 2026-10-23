@@ -66,4 +66,5 @@ export const competitionState = pgTable("competition_state", {
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   lastFullAt: timestamp("last_full_at", { withTimezone: true }),
   stats: jsonb("stats").$type<Record<string, unknown>>().notNull().default({}),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
 });

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { currentTenantId } from "@/lib/tenant";
 import { requireModule } from "@/lib/moduleGate";
 import PageHeader from "@/components/layout/PageHeader";
-import { competitionSummary, listCompetitionGroupsPage } from "@velocity/db";
+import { competitionSummary, listCompetitionGroupsPage, getCompetitionSettings } from "@velocity/db";
 import { readCompetitionProgress } from "@/lib/competition/queue";
 import { CompetitionView } from "./CompetitionView";
 import { CompetitionFeatureTip } from "./FeatureTip";
@@ -14,13 +14,13 @@ export default async function CompetitionPage() {
   if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
-  const [summary, first, progress] = await Promise.all([
-    competitionSummary(tid), listCompetitionGroupsPage(tid, { pageIndex: 0, pageSize: 10 }, {}), readCompetitionProgress(tid),
+  const [summary, first, progress, settings] = await Promise.all([
+    competitionSummary(tid), listCompetitionGroupsPage(tid, { pageIndex: 0, pageSize: 10 }, {}), readCompetitionProgress(tid), getCompetitionSettings(tid),
   ]);
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader title="Rekabet Analizi" titleExtra={<CompetitionFeatureTip />} parent="Ürünler" parentHref="/msc" />
-      <CompetitionView summary={summary} initial={first} initialProgress={progress} />
+      <CompetitionView summary={summary} initial={first} initialProgress={progress} initialSettings={{ nightly: settings.nightly, nightlyHour: settings.nightlyHour, autoIncremental: settings.autoIncremental }} />
     </div>
   );
 }

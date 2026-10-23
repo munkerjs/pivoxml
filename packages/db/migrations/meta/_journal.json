@@ -1177,6 +1177,13 @@
 			"when": 1790913700000,
 			"tag": "0167_competition",
 			"breakpoints": true
+		},
+		{
+			"idx": 168,
+			"version": "7",
+			"when": 1790913800000,
+			"tag": "0168_competition_settings",
+			"breakpoints": true
 		}
 	]
 }

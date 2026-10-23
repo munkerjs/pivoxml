@@ -381,3 +381,40 @@ export async function getTermsByBrands(tenantId: string, brands: string[]): Prom
     return rows.map((r) => String(r.feed_product_id));
   }).then((ids) => getTerms(tenantId, ids));
 }
+
+/** Senkron ayarları: gece tam tarama (açık/kapalı + İstanbul saati) ve feed sonrası otomatik (artımlı) karşılaştırma. */
+export interface CompetitionSettings { nightly: boolean; nightlyHour: number; autoIncremental: boolean }
+export const DEFAULT_COMPETITION_SETTINGS: CompetitionSettings = { nightly: true, nightlyHour: 3, autoIncremental: true };
+const cleanSettings = (raw: unknown): CompetitionSettings => {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const h = Math.round(Number(r.nightlyHour));
+  return {
+    nightly: typeof r.nightly === "boolean" ? r.nightly : DEFAULT_COMPETITION_SETTINGS.nightly,
+    nightlyHour: Number.isFinite(h) && h >= 0 && h <= 23 ? h : DEFAULT_COMPETITION_SETTINGS.nightlyHour,
+    autoIncremental: typeof r.autoIncremental === "boolean" ? r.autoIncremental : DEFAULT_COMPETITION_SETTINGS.autoIncremental,
+  };
+};
+
+export async function getCompetitionSettings(tenantId: string): Promise<CompetitionSettings & { enabled: boolean }> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`select settings from competition_state where tenant_id = ${tenantId}::uuid`)) as unknown as { settings: unknown }[];
+    return { ...cleanSettings(r?.settings), enabled: !!r };
+  });
+}
+
+/** Ayarları kaydet (satır yoksa oluşturur — ilk analizden önce de ayarlanabilir). */
+export async function saveCompetitionSettings(tenantId: string, patch: Partial<CompetitionSettings>): Promise<CompetitionSettings> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`select settings from competition_state where tenant_id = ${tenantId}::uuid`)) as unknown as { settings: unknown }[];
+    const next = cleanSettings({ ...cleanSettings(r?.settings), ...patch });
+    await tx.execute(sql`insert into competition_state (tenant_id, settings) values (${tenantId}::uuid, ${JSON.stringify(next)}::jsonb)
+      on conflict (tenant_id) do update set settings = excluded.settings`);
+    return next;
+  });
+}
+
+/** Worker cron (RLS-bypass): ayarlarıyla birlikte Rekabet Analizi açılmış tenant'lar. */
+export async function listCompetitionTenantSettings(): Promise<{ tenantId: string; settings: CompetitionSettings }[]> {
+  const rows = (await getDb().execute(sql`select tenant_id, settings from competition_state`)) as unknown as { tenant_id: string; settings: unknown }[];
+  return rows.map((r) => ({ tenantId: String(r.tenant_id), settings: cleanSettings(r.settings) }));
+}

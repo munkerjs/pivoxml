@@ -1,7 +1,8 @@
 "use server";
 // Rekabet Analizi sunucu eylemleri: grid sayfası, grup detayı, eşleşme kararları, analiz başlatma ve ilerleme.
 import {
-  listCompetitionGroupsPage, competitionSummary, getCompetitionGroup, setCompetitionDecision, rejectMemberFromGroup,
+  listCompetitionGroupsPage, competitionSummary, getCompetitionGroup, setCompetitionDecision, rejectMemberFromGroup, saveCompetitionSettings,
+  type CompetitionSettings,
   type CompetitionGroupRow, type CompetitionFilters, type CompetitionSummary, type CompetitionMemberDetail, type CompetitionLinkDetail,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -55,4 +56,11 @@ export async function startCompetitionAction(mode: "full" | "incremental"): Prom
 export async function getCompetitionProgressAction(): Promise<CompetitionProgress | null> {
   const tid = await currentTenantId();
   return tid ? readCompetitionProgress(tid) : null;
+}
+
+export async function saveCompetitionSettingsAction(patch: Partial<CompetitionSettings>): Promise<{ ok: boolean; settings?: CompetitionSettings; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, settings: await saveCompetitionSettings(tid, patch) }; }
+  catch (e) { return { ok: false, error: (e as Error).message.slice(0, 200) }; }
 }
