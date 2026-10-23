@@ -48,6 +48,11 @@ export const competitionGroups = pgTable("competition_groups", {
   confidence: text("confidence").notNull(),
   mixed: boolean("mixed").notNull().default(false),
   mscId: uuid("msc_id"), currentCost: numeric("current_cost", { precision: 14, scale: 2 }), currentSupplier: text("current_supplier"), saving: numeric("saving", { precision: 14, scale: 2 }),
+  hasManual: boolean("has_manual").notNull().default(false),
+  currentStock: integer("current_stock"),
+  backupFeedProductId: uuid("backup_feed_product_id"), backupSupplier: text("backup_supplier"),
+  backupCost: numeric("backup_cost", { precision: 14, scale: 2 }), backupStock: integer("backup_stock"),
+  sold30d: integer("sold_30d"), impact30d: numeric("impact_30d", { precision: 14, scale: 2 }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("competition_groups_tenant_idx").on(t.tenantId, t.spreadPct) }));
 

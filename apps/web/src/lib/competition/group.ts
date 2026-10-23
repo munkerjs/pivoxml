@@ -3,7 +3,11 @@
 // yeniden kurulur; yine çelişki kalırsa "karışık" işaretlenir.
 import { conflictOf, type Terms } from "./match";
 
-export interface Edge { a: string; b: string; strong: boolean }
+export interface Edge {
+  a: string; b: string; strong: boolean;
+  /** Kullanıcının doğrudan bağladığı çift (onay / manuel muadil): adet/renk farkı olsa da çelişki sayılmaz. */
+  trusted?: boolean;
+}
 export interface GroupNode { id: string; supplierId: string; terms: Terms }
 
 function components(ids: string[], edges: Edge[]): string[][] {
@@ -15,9 +19,11 @@ function components(ids: string[], edges: Edge[]): string[][] {
   return [...by.values()];
 }
 
-function hasConflict(members: string[], nodes: Map<string, GroupNode>): boolean {
+function hasConflict(members: string[], nodes: Map<string, GroupNode>, trusted: Set<string>): boolean {
   for (let i = 0; i < members.length; i++) for (let j = i + 1; j < members.length; j++) {
     const a = nodes.get(members[i]), b = nodes.get(members[j]);
+    const key = members[i] < members[j] ? `${members[i]}|${members[j]}` : `${members[j]}|${members[i]}`;
+    if (trusted.has(key)) continue;
     if (a && b && conflictOf(a.terms, b.terms)) return true;
   }
   return false;
@@ -28,16 +34,17 @@ export interface BuiltGroup { members: string[]; mixed: boolean }
 /** En az iki farklı tedarikçiyi içeren gruplar. */
 export function buildGroups(nodes: GroupNode[], edges: Edge[]): BuiltGroup[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const trusted = new Set(edges.filter((e) => e.trusted).map((e) => (e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`)));
   const out: BuiltGroup[] = [];
   const multiSupplier = (m: string[]) => new Set(m.map((id) => byId.get(id)?.supplierId)).size >= 2;
   for (const comp of components(nodes.map((n) => n.id), edges)) {
     if (comp.length < 2) continue;
-    if (comp.length > 60 || hasConflict(comp, byId)) {
+    if (comp.length > 60 || hasConflict(comp, byId, trusted)) {
       // Zayıf kenarları (isim/AI) at, yalnız güçlülerle yeniden böl.
       const set = new Set(comp);
       const strong = edges.filter((e) => e.strong && set.has(e.a) && set.has(e.b));
       for (const sub of components(comp, strong)) {
-        if (sub.length >= 2 && multiSupplier(sub)) out.push({ members: sub, mixed: hasConflict(sub, byId) });
+        if (sub.length >= 2 && multiSupplier(sub)) out.push({ members: sub, mixed: hasConflict(sub, byId, trusted) });
       }
       continue;
     }

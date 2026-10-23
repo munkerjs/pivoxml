@@ -205,6 +205,9 @@ export interface GroupWrite {
   minCost: number | null; minCostAny: number | null; avgCost: number | null; maxCost: number | null; spreadPct: number | null;
   bestFeedProductId: string | null; bestSupplier: string | null; confidence: string; mixed: boolean;
   mscId: string | null; currentCost: number | null; currentSupplier: string | null; saving: number | null;
+  hasManual: boolean; currentStock: number | null;
+  backupFeedProductId: string | null; backupSupplier: string | null; backupCost: number | null; backupStock: number | null;
+  sold30d: number | null; impact30d: number | null;
   members: { feedProductId: string; supplierKey: string; netCost: number | null; stock: number | null; isBest: boolean }[];
 }
 
@@ -215,9 +218,11 @@ export async function replaceGroups(tenantId: string, groups: GroupWrite[], stat
     for (let i = 0; i < groups.length; i += 300) {
       const part = groups.slice(i, i + 300);
       const ids = (await tx.execute(sql`insert into competition_groups (tenant_id, title, brand, category, image, supplier_count, member_count, min_cost, min_cost_any, avg_cost, max_cost, spread_pct,
-          best_feed_product_id, best_supplier, confidence, mixed, msc_id, current_cost, current_supplier, saving)
+          best_feed_product_id, best_supplier, confidence, mixed, msc_id, current_cost, current_supplier, saving,
+          has_manual, current_stock, backup_feed_product_id, backup_supplier, backup_cost, backup_stock, sold_30d, impact_30d)
         values ${sql.join(part.map((g) => sql`(${tenantId}::uuid, ${g.title}, ${g.brand}, ${g.category}, ${g.image}, ${g.supplierCount}, ${g.memberCount}, ${g.minCost}, ${g.minCostAny}, ${g.avgCost}, ${g.maxCost}, ${g.spreadPct},
-          ${g.bestFeedProductId}::uuid, ${g.bestSupplier}, ${g.confidence}, ${g.mixed}, ${g.mscId}::uuid, ${g.currentCost}, ${g.currentSupplier}, ${g.saving})`), sql`, `)}
+          ${g.bestFeedProductId}::uuid, ${g.bestSupplier}, ${g.confidence}, ${g.mixed}, ${g.mscId}::uuid, ${g.currentCost}, ${g.currentSupplier}, ${g.saving},
+          ${g.hasManual}, ${g.currentStock}, ${g.backupFeedProductId}::uuid, ${g.backupSupplier}, ${g.backupCost}, ${g.backupStock}, ${g.sold30d}, ${g.impact30d})`), sql`, `)}
         returning id`)) as unknown as { id: string }[];
       const members = part.flatMap((g, k) => g.members.map((m) => sql`(${String(ids[k].id)}::uuid, ${tenantId}::uuid, ${m.feedProductId}::uuid, ${m.supplierKey}::uuid, ${m.netCost}, ${m.stock}, ${m.isBest})`));
       for (let j = 0; j < members.length; j += 1000) {
@@ -242,14 +247,17 @@ export interface CompetitionGroupRow {
   id: string; title: string; brand: string | null; category: string | null; image: string | null; supplierCount: number; memberCount: number;
   minCost: number | null; minCostAny: number | null; avgCost: number | null; maxCost: number | null; spreadPct: number | null;
   bestSupplier: string | null; confidence: string; mixed: boolean; mscId: string | null; currentCost: number | null; currentSupplier: string | null; saving: number | null;
+  hasManual: boolean; currentStock: number | null; backupSupplier: string | null; backupCost: number | null; backupStock: number | null;
+  sold30d: number | null; impact30d: number | null;
 }
 export interface CompetitionFilters {
   search?: string; supplierKey?: string; brand?: string; category?: string; confidence?: string; minSpread?: number;
   onlyMsc?: boolean; onlyCheaper?: boolean; includeOutOfStock?: boolean;
   /** Ürün kartı filtreleri (Yayınlanan Ürünler filtreleri) sonucu: yalnız bu kartlara bağlı gruplar. */
   mscIds?: string[];
+  onlyBackup?: boolean; onlyManual?: boolean;
 }
-const GROUP_SORT: Record<string, string> = { title: "title", spread: "spread_pct", suppliers: "supplier_count", min: "min_cost", saving: "saving", brand: "brand" };
+const GROUP_SORT: Record<string, string> = { title: "title", spread: "spread_pct", suppliers: "supplier_count", min: "min_cost", saving: "saving", brand: "brand", impact: "impact_30d", sold: "sold_30d" };
 
 export async function listCompetitionGroupsPage(tenantId: string, q: { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean } }, f: CompetitionFilters = {}): Promise<{ rows: CompetitionGroupRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
@@ -262,12 +270,14 @@ export async function listCompetitionGroupsPage(tenantId: string, q: { pageIndex
     if (f.minSpread != null && f.minSpread > 0) conds.push(sql`g.spread_pct >= ${f.minSpread}`);
     if (f.onlyMsc) conds.push(sql`g.msc_id is not null`);
     if (f.onlyCheaper) conds.push(sql`g.saving > 0`);
+    if (f.onlyBackup) conds.push(sql`g.backup_feed_product_id is not null`);
+    if (f.onlyManual) conds.push(sql`g.has_manual`);
     if (f.mscIds) conds.push(f.mscIds.length ? sql`g.msc_id = any(${uuids(f.mscIds)})` : sql`false`);
     const where = sql.join(conds, sql` and `);
     const col = GROUP_SORT[q.sort?.id ?? ""] ?? "spread_pct";
     const dir = q.sort ? (q.sort.desc ? sql`desc` : sql`asc`) : sql`desc`;
     const rows = (await tx.execute(sql`select g.*, g.min_cost::float8 min_c, g.min_cost_any::float8 min_a, g.avg_cost::float8 avg_c, g.max_cost::float8 max_c, g.spread_pct::float8 spr,
-        g.current_cost::float8 cur_c, g.saving::float8 sav from competition_groups g where ${where}
+        g.current_cost::float8 cur_c, g.saving::float8 sav, g.backup_cost::float8 bk_c, g.impact_30d::float8 imp from competition_groups g where ${where}
       order by ${sql.raw(col)} ${dir} nulls last, g.id limit ${q.pageSize} offset ${q.pageIndex * q.pageSize}`)) as unknown as Record<string, unknown>[];
     const [cnt] = (await tx.execute(sql`select count(*)::int c from competition_groups g where ${where}`)) as unknown as { c: number }[];
     return {
@@ -278,16 +288,23 @@ export async function listCompetitionGroupsPage(tenantId: string, q: { pageIndex
         avgCost: r.avg_c == null ? null : Number(r.avg_c), maxCost: r.max_c == null ? null : Number(r.max_c), spreadPct: r.spr == null ? null : Number(r.spr),
         bestSupplier: (r.best_supplier as string) ?? null, confidence: String(r.confidence), mixed: !!r.mixed, mscId: (r.msc_id as string) ?? null,
         currentCost: r.cur_c == null ? null : Number(r.cur_c), currentSupplier: (r.current_supplier as string) ?? null, saving: r.sav == null ? null : Number(r.sav),
+        hasManual: !!r.has_manual, currentStock: r.current_stock == null ? null : Number(r.current_stock), backupSupplier: (r.backup_supplier as string) ?? null,
+        backupCost: r.bk_c == null ? null : Number(r.bk_c), backupStock: r.backup_stock == null ? null : Number(r.backup_stock),
+        sold30d: r.sold_30d == null ? null : Number(r.sold_30d), impact30d: r.imp == null ? null : Number(r.imp),
       })),
     };
   });
 }
 
-export interface CompetitionSummary { groups: number; products: number; avgSpread: number | null; cheaperCount: number; cheaperSaving: number; suppliers: { key: string; name: string }[]; brands: string[]; lastRunAt: string | null; lastFullAt: string | null }
+export interface CompetitionSummary { groups: number; products: number; avgSpread: number | null; cheaperCount: number; cheaperSaving: number;
+  impactTotal: number; impactCount: number; backupCount: number; manualCount: number; pendingCount: number; suppliers: { key: string; name: string }[]; brands: string[]; lastRunAt: string | null; lastFullAt: string | null }
 export async function competitionSummary(tenantId: string): Promise<CompetitionSummary> {
   return withTenant(tenantId, async (tx) => {
     const [s] = (await tx.execute(sql`select count(*)::int groups, coalesce(sum(member_count), 0)::int products, avg(spread_pct)::float8 avg_spread,
-        count(*) filter (where saving > 0)::int cheaper, coalesce(sum(saving) filter (where saving > 0), 0)::float8 saving
+        count(*) filter (where saving > 0)::int cheaper, coalesce(sum(saving) filter (where saving > 0), 0)::float8 saving,
+        coalesce(sum(impact_30d) filter (where impact_30d > 0), 0)::float8 impact, count(*) filter (where impact_30d > 0)::int impact_n,
+        count(*) filter (where backup_feed_product_id is not null)::int backup_n, count(*) filter (where has_manual)::int manual_n,
+        (select count(*)::int from competition_links l where l.tenant_id = ${tenantId}::uuid and l.verdict = 'ai' and l.status = 'auto') pending_n
       from competition_groups where tenant_id = ${tenantId}::uuid`)) as unknown as Record<string, unknown>[];
     const sup = (await tx.execute(sql`select distinct m.supplier_key, coalesce(s.name, sf.name) name from competition_group_members m
       join feed_products fp on fp.id = m.feed_product_id join supplier_feeds sf on sf.id = fp.feed_id left join suppliers s on s.id = sf.supplier_id
@@ -298,6 +315,8 @@ export async function competitionSummary(tenantId: string): Promise<CompetitionS
     return {
       groups: Number(s?.groups ?? 0), products: Number(s?.products ?? 0), avgSpread: s?.avg_spread == null ? null : Number(s.avg_spread),
       cheaperCount: Number(s?.cheaper ?? 0), cheaperSaving: Number(s?.saving ?? 0),
+      impactTotal: Number(s?.impact ?? 0), impactCount: Number(s?.impact_n ?? 0), backupCount: Number(s?.backup_n ?? 0),
+      manualCount: Number(s?.manual_n ?? 0), pendingCount: Number(s?.pending_n ?? 0),
       suppliers: [...bySup].map(([key, name]) => ({ key, name })), brands: brands.map((b) => b.brand),
       lastRunAt: st?.last_run_at ? new Date(st.last_run_at).toISOString() : null, lastFullAt: st?.last_full_at ? new Date(st.last_full_at).toISOString() : null,
     };
@@ -313,7 +332,7 @@ export interface CompetitionLinkDetail { a: string; b: string; method: string; s
 export async function getCompetitionGroup(tenantId: string, id: string): Promise<{ group: CompetitionGroupRow; members: CompetitionMemberDetail[]; links: CompetitionLinkDetail[] } | null> {
   return withTenant(tenantId, async (tx) => {
     const [g] = (await tx.execute(sql`select g.*, g.min_cost::float8 min_c, g.min_cost_any::float8 min_a, g.avg_cost::float8 avg_c, g.max_cost::float8 max_c, g.spread_pct::float8 spr,
-        g.current_cost::float8 cur_c, g.saving::float8 sav from competition_groups g where g.id = ${id}::uuid`)) as unknown as Record<string, unknown>[];
+        g.current_cost::float8 cur_c, g.saving::float8 sav, g.backup_cost::float8 bk_c, g.impact_30d::float8 imp from competition_groups g where g.id = ${id}::uuid`)) as unknown as Record<string, unknown>[];
     if (!g) return null;
     const ms = (await tx.execute(sql`select m.feed_product_id, m.net_cost::float8 nc, m.stock, m.is_best, coalesce(s.name, sf.name) supplier_name, sf.name feed_name,
         coalesce(fp.name, fp.match_value, '') name, fp.sku, fp.gtin, fp.images->>0 image, fp.price::float8 price, fp.currency, fp.price_converted::float8 pc,
@@ -330,6 +349,9 @@ export async function getCompetitionGroup(tenantId: string, id: string): Promise
       avgCost: g.avg_c == null ? null : Number(g.avg_c), maxCost: g.max_c == null ? null : Number(g.max_c), spreadPct: g.spr == null ? null : Number(g.spr),
       bestSupplier: (g.best_supplier as string) ?? null, confidence: String(g.confidence), mixed: !!g.mixed, mscId: (g.msc_id as string) ?? null,
       currentCost: g.cur_c == null ? null : Number(g.cur_c), currentSupplier: (g.current_supplier as string) ?? null, saving: g.sav == null ? null : Number(g.sav),
+      hasManual: !!g.has_manual, currentStock: g.current_stock == null ? null : Number(g.current_stock), backupSupplier: (g.backup_supplier as string) ?? null,
+      backupCost: g.bk_c == null ? null : Number(g.bk_c), backupStock: g.backup_stock == null ? null : Number(g.backup_stock),
+      sold30d: g.sold_30d == null ? null : Number(g.sold_30d), impact30d: g.imp == null ? null : Number(g.imp),
     };
     return {
       group,
@@ -420,4 +442,142 @@ export async function saveCompetitionSettings(tenantId: string, patch: Partial<C
 export async function listCompetitionTenantSettings(): Promise<{ tenantId: string; settings: CompetitionSettings }[]> {
   const rows = (await getDb().execute(sql`select tenant_id, settings from competition_state`)) as unknown as { tenant_id: string; settings: unknown }[];
   return rows.map((r) => ({ tenantId: String(r.tenant_id), settings: cleanSettings(r.settings) }));
+}
+
+// ——— Kâr etkisi / manuel eşleştirme / fiyat trendi / toplu onay ———
+
+/** Son N günde kart başına satılan adet (gerçekleşen siparişler: hazırlanan/kargoda/teslim). */
+export async function mscSalesSince(tenantId: string, mscIds: string[], days = 30): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!mscIds.length) return out;
+  await withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`select i.msc_id, coalesce(sum(i.quantity), 0)::int q from order_items i join orders o on o.id = i.order_id
+      where i.msc_id = any(${uuids(mscIds)}) and o.normalized_status in ('processing','shipped','delivered') and o.order_date >= now() - make_interval(days => ${days})
+      group by 1`)) as unknown as { msc_id: string; q: number }[];
+    for (const r of rows) out.set(String(r.msc_id), Number(r.q));
+  });
+  return out;
+}
+
+export interface PoolProductHit {
+  id: string; name: string; supplierKey: string; supplierName: string; sku: string | null; gtin: string | null; brand: string | null;
+  image: string | null; netCost: number | null; stock: number | null; mscId: string | null;
+}
+const hitSelect = sql`fp.id, coalesce(fp.name, fp.match_value, '') name, coalesce(sf.supplier_id, sf.id) supplier_key, coalesce(s.name, sf.name) supplier_name,
+  fp.sku, fp.gtin, fp.brand, fp.images->>0 image, t.net_cost::float8 nc, coalesce(t.stock, fp.stock) stock,
+  (select m.id from master_stock_cards m where m.source_feed_product_id = fp.id and m.deleted_at is null limit 1) msc_id`;
+const hitFrom = sql`feed_products fp join supplier_feeds sf on sf.id = fp.feed_id left join suppliers s on s.id = sf.supplier_id left join competition_terms t on t.feed_product_id = fp.id`;
+const mapHit = (r: Record<string, unknown>): PoolProductHit => ({
+  id: String(r.id), name: String(r.name), supplierKey: String(r.supplier_key), supplierName: String(r.supplier_name ?? ""), sku: (r.sku as string) ?? null,
+  gtin: (r.gtin as string) ?? null, brand: (r.brand as string) ?? null, image: (r.image as string) ?? null, netCost: r.nc == null ? null : Number(r.nc),
+  stock: r.stock == null ? null : Number(r.stock), mscId: (r.msc_id as string) ?? null,
+});
+
+/** Havuz araması (tüm tedarikçiler): her kelime ad/SKU/barkod/MPN/markada geçmeli. excludeSupplierKey → o tedarikçi hariç. */
+export async function searchPoolProducts(tenantId: string, q: string, opts: { excludeSupplierKey?: string | null; onlyMsc?: boolean; limit?: number } = {}): Promise<PoolProductHit[]> {
+  const tokens = q.trim().slice(0, 120).split(/\s+/).filter(Boolean).slice(0, 6);
+  if (!tokens.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const esc = (t: string) => `%${t.replace(/[\\%_]/g, (x) => "\\" + x)}%`;
+    const conds = tokens.map((t) => sql`(fp.name ilike ${esc(t)} or fp.sku ilike ${esc(t)} or fp.gtin ilike ${esc(t)} or fp.mpn ilike ${esc(t)} or fp.brand ilike ${esc(t)})`);
+    const rows = (await tx.execute(sql`select ${hitSelect} from ${hitFrom}
+      where fp.removed_at is null and ${sql.join(conds, sql` and `)}
+        ${opts.excludeSupplierKey ? sql`and coalesce(sf.supplier_id, sf.id) <> ${opts.excludeSupplierKey}::uuid` : sql``}
+        ${opts.onlyMsc ? sql`and exists (select 1 from master_stock_cards m where m.source_feed_product_id = fp.id and m.deleted_at is null)` : sql``}
+      order by (fp.sku ilike ${tokens[0]} or fp.gtin ilike ${tokens[0]}) desc, fp.name limit ${opts.limit ?? 40}`)) as unknown as Record<string, unknown>[];
+    return rows.map(mapHit);
+  });
+}
+
+export async function getPoolProduct(tenantId: string, id: string): Promise<PoolProductHit | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`select ${hitSelect} from ${hitFrom} where fp.id = ${id}::uuid`)) as unknown as Record<string, unknown>[];
+    return r ? mapHit(r) : null;
+  });
+}
+
+/** Muadil önerileri: diğer tedarikçilerde aynı marka (varsa) + ad benzerliği (trigram), en benzer önce. */
+export async function suggestEquivalents(tenantId: string, feedProductId: string, limit = 20): Promise<(PoolProductHit & { sim: number })[]> {
+  return withTenant(tenantId, async (tx) => {
+    await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', '0.3', true)`);
+    const rows = (await tx.execute(sql`select ${hitSelect}, similarity(t.norm_name, a.norm_name)::float8 sim
+      from competition_terms a join competition_terms t on t.tenant_id = a.tenant_id and t.supplier_key <> a.supplier_key and t.norm_name % a.norm_name
+        and (a.brand_norm = '' or t.brand_norm = '' or t.brand_norm = a.brand_norm)
+      join feed_products fp on fp.id = t.feed_product_id join supplier_feeds sf on sf.id = fp.feed_id left join suppliers s on s.id = sf.supplier_id
+      where a.feed_product_id = ${feedProductId}::uuid and fp.removed_at is null
+      order by t.norm_name <-> a.norm_name limit ${limit}`)) as unknown as Record<string, unknown>[];
+    return rows.map((r) => ({ ...mapHit(r), sim: Number(r.sim ?? 0) }));
+  });
+}
+
+/** Manuel (muadil) eşleştirme: temel ürün ↔ seçilenler; kullanıcı kararı gibi kalıcı (status confirmed, method manual). */
+export async function addManualMatches(tenantId: string, baseId: string, ids: string[]): Promise<number> {
+  const list = [...new Set(ids)].filter((x) => x !== baseId);
+  if (!list.length) return 0;
+  await withTenant(tenantId, async (tx) => {
+    for (const id of list) {
+      const [a, b] = order(baseId, id);
+      await tx.execute(sql`insert into competition_links (tenant_id, a_id, b_id, method, score, verdict, status, reasons, updated_at)
+        values (${tenantId}::uuid, ${a}::uuid, ${b}::uuid, 'manual', 1, 'accept', 'confirmed', '["Manuel eşleştirme (muadil)"]'::jsonb, now())
+        on conflict (a_id, b_id) do update set method = 'manual', status = 'confirmed', verdict = 'accept', reasons = excluded.reasons, updated_at = now()`);
+    }
+  });
+  return list.length;
+}
+
+/** Bir ürünün manuel eşleştiği ürünler (anında karşılaştırma için). */
+export async function listManualMatches(tenantId: string, baseId: string): Promise<PoolProductHit[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`select ${hitSelect} from ${hitFrom}
+      where fp.id in (select case when l.a_id = ${baseId}::uuid then l.b_id else l.a_id end from competition_links l
+        where (l.a_id = ${baseId}::uuid or l.b_id = ${baseId}::uuid) and l.status = 'confirmed')`)) as unknown as Record<string, unknown>[];
+    return rows.map(mapHit);
+  });
+}
+
+export interface PriceTrend { current: number | null; past: number | null; changePct: number | null; lastChangeAt: string | null }
+/** Son N günde liste fiyatı değişimi (feed geçmişinden): dönem başındaki fiyat ↔ güncel; son değişim tarihi. */
+export async function getPriceTrends(tenantId: string, ids: string[], days = 30): Promise<Map<string, PriceTrend>> {
+  const out = new Map<string, PriceTrend>();
+  if (!ids.length) return out;
+  await withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`select fp.id, fp.price::float8 cur,
+        (select h.price::float8 from feed_product_history h where h.product_id = fp.id and h.recorded_at <= now() - make_interval(days => ${days}) order by h.recorded_at desc limit 1) past_before,
+        (select h.price::float8 from feed_product_history h where h.product_id = fp.id and h.recorded_at > now() - make_interval(days => ${days}) order by h.recorded_at asc limit 1) past_after,
+        (select max(h.recorded_at) from feed_product_history h where h.product_id = fp.id) last_at
+      from feed_products fp where fp.id = any(${uuids(ids)})`)) as unknown as Record<string, unknown>[];
+    for (const r of rows) {
+      const cur = r.cur == null ? null : Number(r.cur);
+      const past = r.past_before != null ? Number(r.past_before) : r.past_after != null ? Number(r.past_after) : null;
+      const changePct = cur != null && past != null && past > 0 ? Math.round(((cur - past) / past) * 1000) / 10 : null;
+      out.set(String(r.id), { current: cur, past, changePct, lastChangeAt: r.last_at ? new Date(r.last_at as string).toISOString() : null });
+    }
+  });
+  return out;
+}
+
+export interface PendingPair { a: PoolProductHit; b: PoolProductHit; method: string; score: number; reasons: string[] }
+/** Toplu onay ekranı: AI/kullanıcı kararı bekleyen belirsiz çiftler (sayfalı, en güçlü önce). */
+export async function listPendingPairs(tenantId: string, q: { pageIndex: number; pageSize: number; search?: string }): Promise<{ rows: PendingPair[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const like = q.search?.trim() ? `%${q.search.trim().replace(/[\\%_]/g, (x) => "\\" + x)}%` : null;
+    const cond = sql`l.tenant_id = ${tenantId}::uuid and l.verdict = 'ai' and l.status = 'auto'
+      ${like ? sql`and exists (select 1 from feed_products f where f.id in (l.a_id, l.b_id) and (f.name ilike ${like} or f.sku ilike ${like} or f.gtin ilike ${like}))` : sql``}`;
+    const links = (await tx.execute(sql`select a_id, b_id, method, score::float8 score, reasons from competition_links l where ${cond}
+      order by score desc, a_id limit ${q.pageSize} offset ${q.pageIndex * q.pageSize}`)) as unknown as { a_id: string; b_id: string; method: string; score: number; reasons: string[] }[];
+    const [cnt] = (await tx.execute(sql`select count(*)::int c from competition_links l where ${cond}`)) as unknown as { c: number }[];
+    const ids = [...new Set(links.flatMap((l) => [String(l.a_id), String(l.b_id)]))];
+    const prods = ids.length ? ((await tx.execute(sql`select ${hitSelect} from ${hitFrom} where fp.id = any(${uuids(ids)})`)) as unknown as Record<string, unknown>[]).map(mapHit) : [];
+    const by = new Map(prods.map((p) => [p.id, p]));
+    return {
+      total: cnt?.c ?? 0,
+      rows: links.filter((l) => by.has(String(l.a_id)) && by.has(String(l.b_id))).map((l) => ({ a: by.get(String(l.a_id))!, b: by.get(String(l.b_id))!, method: l.method, score: Number(l.score), reasons: l.reasons ?? [] })),
+    };
+  });
+}
+
+/** Toplu karar: çiftleri aynı/farklı olarak işaretle (kullanıcı kararı — AI'ın önüne geçer). */
+export async function decidePairs(tenantId: string, pairs: { a: string; b: string }[], same: boolean): Promise<number> {
+  for (const p of pairs) await setCompetitionDecision(tenantId, p.a, p.b, same);
+  return pairs.length;
 }

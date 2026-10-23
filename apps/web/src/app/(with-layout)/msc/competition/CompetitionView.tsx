@@ -5,7 +5,7 @@ import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Loader2, RefreshCw, Trophy, Layers, Percent, TrendingDown, ImageIcon, Check, X, ExternalLink, AlertTriangle, Clock, Save } from "lucide-react";
+import { Loader2, RefreshCw, Trophy, Layers, Percent, TrendingDown, ImageIcon, Check, X, ExternalLink, AlertTriangle, Clock, Save, Coins, PackageX, Link2 } from "lucide-react";
 import type { CompetitionGroupRow, CompetitionSummary, CompetitionFilters, CompetitionMemberDetail, CompetitionLinkDetail, CompetitionSettings } from "@velocity/db";
 import type { CompetitionProgress } from "@/lib/competition/queue";
 import { DataGrid } from "@/components/Common/DataGrid";
@@ -21,6 +21,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import type { MscFacets, MscFilters } from "@velocity/db";
 import { MscFilterPanel, EMPTY as MSC_EMPTY, toFilters as mscToFilters, type Draft as MscDraft } from "../MscFilterPanel";
 import { fetchMscFacets } from "../actions";
+import { ManualMatchModal, TrendBadge } from "./ManualMatchModal";
+import { PendingReview } from "./PendingReview";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import {
@@ -33,6 +35,7 @@ const pct = (n: number | null | undefined) => (n == null ? "—" : `%${n.toLocal
 const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "henüz yok");
 
 const CONF: Record<string, { label: string; cls: string; hint: string }> = {
+  manual: { label: "Manuel", cls: "bg-indigo-600 text-white", hint: "Sen muadil olarak bağladın" },
   confirmed: { label: "Onaylı", cls: "bg-emerald-600 text-white", hint: "Sen onayladın" },
   gtin: { label: "Kesin", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300", hint: "Barkod aynı" },
   model: { label: "Güçlü", cls: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300", hint: "Model kodu / üretici no aynı" },
@@ -42,11 +45,12 @@ const CONF: Record<string, { label: string; cls: string; hint: string }> = {
 const METHOD: Record<string, string> = { gtin: "Barkod", model: "Model kodu", name: "Ad benzerliği" };
 const STATUS: Record<string, string> = { auto: "Otomatik", ai_yes: "AI: aynı", ai_no: "AI: farklı", confirmed: "Onaylandı", rejected: "Reddedildi" };
 
-interface Draft { supplierKey: string; brand: string; confidence: string; minSpread: string; onlyMsc: boolean; onlyCheaper: boolean }
-const EMPTY: Draft = { supplierKey: "", brand: "", confidence: "", minSpread: "", onlyMsc: false, onlyCheaper: false };
+interface Draft { supplierKey: string; brand: string; confidence: string; minSpread: string; onlyMsc: boolean; onlyCheaper: boolean; onlyBackup: boolean; onlyManual: boolean }
+const EMPTY: Draft = { supplierKey: "", brand: "", confidence: "", minSpread: "", onlyMsc: false, onlyCheaper: false, onlyBackup: false, onlyManual: false };
 const toFilters = (d: Draft): CompetitionFilters => ({
   supplierKey: d.supplierKey || undefined, brand: d.brand || undefined, confidence: d.confidence || undefined,
   minSpread: d.minSpread ? Number(d.minSpread.replace(",", ".")) || undefined : undefined, onlyMsc: d.onlyMsc || undefined, onlyCheaper: d.onlyCheaper || undefined,
+  onlyBackup: d.onlyBackup || undefined, onlyManual: d.onlyManual || undefined,
 });
 
 export function CompetitionView({ summary: initialSummary, initial, initialProgress, initialSettings }: {
@@ -65,6 +69,8 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
   const [reloadKey, setReloadKey] = React.useState(0);
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [includeOos, setIncludeOos] = React.useState(false);
+  const [view, setView] = React.useState<"groups" | "pending">("groups");
+  const [manualOpen, setManualOpen] = React.useState(false);
   const running = progress?.state === "running" || progress?.state === "queued";
 
   // Analiz sürerken ilerlemeyi izle; bitince özet + grid tazelenir.
@@ -135,13 +141,35 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
             {g.saving != null && g.saving > 0
               ? <div className="font-medium text-emerald-700 dark:text-emerald-400">{tl(g.saving)} daha ucuzu var</div>
               : <div className="text-muted-foreground">En uygun sende</div>}
+            {g.backupSupplier && <div className="mt-0.5 rounded bg-amber-100 px-1 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300" title="Tedarikçinde stok bitti">⚠ Stok yok · Yedek: {g.backupSupplier} {tl(g.backupCost)} ({g.backupStock} adet)</div>}
+          </div>
+        );
+      },
+    },
+    {
+      id: "impact", accessorKey: "impact30d", header: "Kâr etkisi (30g)",
+      cell: ({ row }) => {
+        const g = row.original;
+        if (!g.mscId) return <span className="text-xs text-muted-foreground">—</span>;
+        return (
+          <div className="min-w-[110px] text-xs" title="Son 30 günde sattığın adet × en ucuz stoklu tedarikçiyle birim fark (KDV hariç)">
+            <div className={`font-semibold tabular-nums ${g.impact30d ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>{g.impact30d ? `+${tl(g.impact30d)}` : "—"}</div>
+            <div className="text-muted-foreground">{(g.sold30d ?? 0).toLocaleString("tr-TR")} adet satıldı</div>
           </div>
         );
       },
     },
     {
       id: "confidence", accessorKey: "confidence", header: "Güven", enableSorting: false,
-      cell: ({ row }) => { const c = CONF[row.original.confidence] ?? CONF.name; return <span title={c.hint} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${c.cls}`}>{c.label}</span>; },
+      cell: ({ row }) => {
+        const c = CONF[row.original.confidence] ?? CONF.name;
+        return (
+          <span className="flex flex-wrap gap-1">
+            <span title={c.hint} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${c.cls}`}>{c.label}</span>
+            {row.original.hasManual && row.original.confidence !== "manual" && <span title={CONF.manual.hint} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${CONF.manual.cls}`}>Manuel</span>}
+          </span>
+        );
+      },
     },
   ], [includeOos]);
 
@@ -157,6 +185,8 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
       <div className="space-y-1.5"><Label>En az fiyat makası (%)</Label><Input inputMode="decimal" value={draft.minSpread} onChange={(e) => set("minSpread", e.target.value)} placeholder="ör. 10" /></div>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Yalnız kartı olanlar</Label><Switch checked={draft.onlyMsc} onCheckedChange={(v) => set("onlyMsc", v)} /></div>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Daha ucuz tedarikçisi olanlar</Label><Switch checked={draft.onlyCheaper} onCheckedChange={(v) => set("onlyCheaper", v)} /></div>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Stok yedeği olanlar (tedarikçinde bitti)</Label><Switch checked={draft.onlyBackup} onCheckedChange={(v) => set("onlyBackup", v)} /></div>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Manuel eşleşmeler (muadil)</Label><Switch checked={draft.onlyManual} onCheckedChange={(v) => set("onlyManual", v)} /></div>
     </div>
   );
   const filtersSlot = (
@@ -182,10 +212,12 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         belirsizler AI hakemine sorulur. Fiyatlar XML&apos;den gelen <strong>net maliyettir</strong> (TL, KDV hariç, iskontolar dahil). Yalnız analiz — ürünlerine dokunulmaz.
       </p>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={<Layers className="size-5" />} label="Birden çok tedarikçide bulunan ürün" value={summary.groups.toLocaleString("tr-TR")} sub={`${summary.products.toLocaleString("tr-TR")} tedarikçi ürünü eşleşti`} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        <Stat icon={<Layers className="size-5" />} label="Birden çok tedarikçide bulunan ürün" value={summary.groups.toLocaleString("tr-TR")} sub={`${summary.products.toLocaleString("tr-TR")} tedarikçi ürünü · ${summary.manualCount} manuel`} />
+        <Stat icon={<Coins className="size-5" />} label="Kâr etkisi (son 30 gün)" value={summary.impactTotal ? `+${tl(summary.impactTotal)}` : "—"} sub={`${summary.impactCount} sattığın üründe, en ucuzdan alsaydın`} tone="good" />
+        <Stat icon={<TrendingDown className="size-5" />} label="Daha ucuz tedarikçisi olan kartın" value={summary.cheaperCount.toLocaleString("tr-TR")} sub={`Toplam fark ${tl(summary.cheaperSaving)} (birim başı)`} />
+        <Stat icon={<PackageX className="size-5" />} label="Stok yedeği" value={summary.backupCount.toLocaleString("tr-TR")} sub="Tedarikçinde bitti, başkasında var" tone={summary.backupCount ? "warn" : undefined} />
         <Stat icon={<Percent className="size-5" />} label="Ortalama fiyat makası" value={pct(summary.avgSpread)} sub="En ucuz ↔ en pahalı tedarikçi" />
-        <Stat icon={<TrendingDown className="size-5" />} label="Daha ucuz tedarikçisi olan kartın" value={summary.cheaperCount.toLocaleString("tr-TR")} sub={`Toplam fark ${tl(summary.cheaperSaving)} (birim başı)`} tone="good" />
         <Stat icon={<RefreshCw className="size-5" />} label="Son analiz" value={ago(summary.lastRunAt)} sub={`Tam tarama: ${ago(summary.lastFullAt)}`} />
       </div>
 
@@ -204,6 +236,13 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         </div>
       )}
 
+      <Tabs value={view} onValueChange={(v) => setView(v as "groups" | "pending")}>
+        <TabsList>
+          <TabsTrigger value="groups">Gruplar</TabsTrigger>
+          <TabsTrigger value="pending">Onay bekleyenler {summary.pendingCount > 0 && <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-xs text-white">{summary.pendingCount.toLocaleString("tr-TR")}</span>}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="pending" className="pt-3"><PendingReview onDecided={() => setReloadKey((k) => k + 1)} /></TabsContent>
+        <TabsContent value="groups" className="pt-3">
       <DataGrid<CompetitionGroupRow>
         columns={columns}
         fetcher={(q) => fetchCompetitionPage(q, filters, mscFilters)}
@@ -219,6 +258,7 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         toolbarExtra={() => (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm"><Switch checked={includeOos} onCheckedChange={setIncludeOos} /> Stoksuzları en uygun say</label>
+            <Button variant="outline" size="sm" onClick={() => setManualOpen(true)} title="Ürününü diğer tedarikçilerdeki muadilleriyle elle eşleştir"><Link2 className="size-4" /> Manuel eşleştir</Button>
             <SyncSettings initial={initialSettings} lastRunAt={summary.lastRunAt} lastFullAt={summary.lastFullAt} running={running} onRun={start} />
             <Button variant="outline" size="sm" disabled={running} onClick={() => start("incremental")} title="Son analizden beri değişen ürünler"><RefreshCw className="size-4" /> Değişenleri analiz et</Button>
             <Button size="sm" disabled={running} onClick={async () => { if (await confirmDialog({ title: "Tam tarama", text: "Tüm tedarikçi havuzu baştan taranır; büyük katalogda 10–30 dk sürebilir.", confirmText: "Başlat" })) start("full"); }}>
@@ -228,6 +268,9 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         )}
         onRowClick={(r) => setDetailId(r.id)}
       />
+        </TabsContent>
+      </Tabs>
+      <ManualMatchModal open={manualOpen} onClose={() => setManualOpen(false)} onChanged={() => setReloadKey((k) => k + 1)} />
 
       {detailId && <DetailModal id={detailId} onClose={() => setDetailId(null)} onChanged={() => setReloadKey((k) => k + 1)} />}
     </div>
@@ -244,6 +287,8 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const members = data && data !== "loading" ? data.members : [];
   const links = data && data !== "loading" ? data.links : [];
   const best = members.find((m) => m.isBest) ?? members[0];
+  const trends = data && data !== "loading" ? data.trends : {};
+  const [muadilBase, setMuadilBase] = React.useState<string | null>(null);
   const linksOf = (fp: string) => links.filter((l) => l.a === fp || l.b === fp);
 
   const confirm = async (m: CompetitionMemberDetail) => {
@@ -332,12 +377,15 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
               })}
             </div>
 
+            <div className="flex justify-end">
+              <Button variant="outline" size="sm" onClick={() => setMuadilBase((members.find((m) => m.mscId) ?? best)?.feedProductId ?? null)} title="Bu ürüne diğer tedarikçilerden muadil bağla"><Link2 className="size-4" /> Muadil ekle</Button>
+            </div>
             {g.mscId && <div className="text-sm">Senin kartın: <Link href={`/msc/${g.mscId}`} className="inline-flex items-center gap-1 text-primary hover:underline">ürün kartını aç <ExternalLink className="size-3" /></Link> · şu anki tedarikçi <strong>{g.currentSupplier}</strong> ({tl(g.currentCost)}){g.saving ? <> · <span className="font-medium text-emerald-700 dark:text-emerald-400">{tl(g.saving)} daha ucuzu var</span></> : null}</div>}
 
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full min-w-[1050px] text-sm">
                 <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                  <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Liste fiyatı</th><th className="px-3 py-2 text-right">TL karşılığı</th><th className="px-3 py-2">İskonto</th><th className="px-3 py-2 text-right">Net maliyet</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2">Eşleşme gerekçesi</th><th className="px-3 py-2" /></tr>
+                  <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Liste fiyatı</th><th className="px-3 py-2 text-right">TL karşılığı</th><th className="px-3 py-2">İskonto</th><th className="px-3 py-2 text-right">Net maliyet</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">30 gün</th><th className="px-3 py-2">Eşleşme gerekçesi</th><th className="px-3 py-2" /></tr>
                 </thead>
                 <tbody className="divide-y">
                   {members.map((m) => {
@@ -363,6 +411,7 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
                         <td className="px-3 py-2 text-xs">{m.discounts.length ? (m.discountsEnabled ? m.discounts.map((d) => `%${d}`).join(" + ") : <span className="text-muted-foreground" title="Feed'de iskonto kapalı">yok sayıldı</span>) : "—"}</td>
                         <td className="px-3 py-2 text-right font-semibold tabular-nums">{tl(m.netCost)}</td>
                         <td className={`px-3 py-2 text-right tabular-nums ${(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}`}>{m.stock ?? 0}</td>
+                        <td className="px-3 py-2 text-right"><TrendBadge t={trends[m.feedProductId]} /></td>
                         <td className="max-w-[300px] px-3 py-2 text-xs">
                           {ls.length === 0 ? <span className="text-muted-foreground">—</span> : ls.slice(0, 3).map((l, i) => (
                             <div key={i} className="truncate" title={[...l.reasons, l.aiReason].filter(Boolean).join(" · ")}>
@@ -383,15 +432,16 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
             <p className="text-xs text-muted-foreground">Net maliyet = TL karşılığı × feed iskontoları (feed&apos;de iskonto açıksa), KDV hariç. Aykırı fiyatlar (diğerlerinin 5 katından fazla/5&apos;te birinden az) makasa katılmaz. Kararların bir sonraki analizde gruplara uygulanır.</p>
           </div>
         )}
+      <ManualMatchModal open={!!muadilBase} baseId={muadilBase} onClose={() => setMuadilBase(null)} onChanged={() => { onChanged(); load(); }} />
     </Modal>
   );
 }
 
-function Stat({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: string; value: string; sub?: string; tone?: "good" }) {
+function Stat({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: string; value: string; sub?: string; tone?: "good" | "warn" }) {
   return (
     <div className="rounded-lg border bg-card p-3">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">{icon}{label}</div>
-      <div className={`mt-1 text-xl font-semibold tabular-nums ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{value}</div>
+      <div className={`mt-1 text-xl font-semibold tabular-nums ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : tone === "warn" ? "text-amber-600" : ""}`}>{value}</div>
       {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
     </div>
   );

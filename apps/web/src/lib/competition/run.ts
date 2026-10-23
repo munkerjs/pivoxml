@@ -2,7 +2,7 @@
 // → gruplama → grup metrikleri. Yalnız analiz tablolarına yazar; ürün kartlarına/fiyatlara dokunmaz.
 import {
   listTermSources, getTermHashes, upsertTerms, pruneTerms, getTerms, candidatePairs, upsertLinks, deleteStaleLinks, listTermIds, getTermsByBrands,
-  listAiPending, setAiVerdicts, listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, getActiveAiConfigForTenant,
+  listAiPending, setAiVerdicts, listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, getActiveAiConfigForTenant, mscSalesSince,
   type TermRow, type GroupWrite,
 } from "@velocity/db";
 import { brandNorm, extractTerms, gtinNorm, netCost, scorePair, type Terms } from "./match";
@@ -157,12 +157,14 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
     const allTerms = new Map((await getTerms(tid, nodeIds)).map((t) => [t.feedProductId, t]));
     const built = buildGroups(
       nodeIds.filter((id) => allTerms.has(id)).map((id) => ({ id, supplierId: allTerms.get(id)!.supplierKey, terms: termsOf(allTerms.get(id)!) })),
-      edges.map((e) => ({ a: e.a, b: e.b, strong: e.status === "confirmed" || e.method === "gtin" || (e.method === "model" && e.status !== "ai_yes") })),
+      edges.map((e) => ({ a: e.a, b: e.b, strong: e.status === "confirmed" || e.method === "gtin" || (e.method === "model" && e.status !== "ai_yes"), trusted: e.status === "confirmed" })),
     );
     const info = await getProductInfo(tid, [...new Set(built.flatMap((g) => g.members))]);
-    const edgeKind = new Map(edges.map((e) => [`${e.a}|${e.b}`, e.status === "confirmed" ? "confirmed" : e.status === "ai_yes" ? "ai" : e.method]));
-    const RANK: Record<string, number> = { confirmed: 5, gtin: 4, model: 3, name: 2, ai: 1 };
-    const groups: GroupWrite[] = built.map((g) => groupMetrics(g.members, g.mixed, allTerms, info, edgeKind, RANK));
+    const edgeKind = new Map(edges.map((e) => [`${e.a}|${e.b}`, e.method === "manual" ? "manual" : e.status === "confirmed" ? "confirmed" : e.status === "ai_yes" ? "ai" : e.method]));
+    const RANK: Record<string, number> = { manual: 5, confirmed: 5, gtin: 4, model: 3, name: 2, ai: 1 };
+    // Kâr etkisi için kartların son 30 gün satış adedi (tek sorgu).
+    const sales = await mscSalesSince(tid, [...new Set([...info.values()].map((x) => x.mscId).filter((x): x is string => !!x))], 30);
+    const groups: GroupWrite[] = built.map((g) => groupMetrics(g.members, g.mixed, allTerms, info, edgeKind, RANK, sales));
     stats.groups = groups.length;
     await replaceGroups(tid, groups, stats, full);
 
@@ -176,7 +178,7 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
 }
 
 type Info = Awaited<ReturnType<typeof getProductInfo>>;
-function groupMetrics(members: string[], mixed: boolean, terms: Map<string, TermRow>, info: Info, edgeKind: Map<string, string>, rank: Record<string, number>): GroupWrite {
+function groupMetrics(members: string[], mixed: boolean, terms: Map<string, TermRow>, info: Info, edgeKind: Map<string, string>, rank: Record<string, number>, sales: Map<string, number>): GroupWrite {
   const rows = members.map((id) => ({ id, t: terms.get(id)!, i: info.get(id) }));
   // Tedarikçi başına en ucuz üye (aynı tedarikçinin kopyaları tek sayılır).
   const bySupplier = new Map<string, typeof rows[number]>();
@@ -202,17 +204,26 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
   const spread = minAny && max ? Math.round(((max - minAny) / minAny) * 10000) / 100 : null;
   // Güven: gruptaki üyeler arasındaki en zayıf kenar.
   let weakest = "confirmed";
+  let hasManual = false;
   for (let i = 0; i < members.length; i++) for (let j = i + 1; j < members.length; j++) {
     const [a, b] = members[i] < members[j] ? [members[i], members[j]] : [members[j], members[i]];
     const k = edgeKind.get(`${a}|${b}`);
+    if (k === "manual") hasManual = true;
     if (k && rank[k] < rank[weakest]) weakest = k;
   }
+  if (hasManual && weakest === "confirmed") weakest = "manual";
   const titleSrc = best?.i ?? rows.find((r) => r.i)?.i;
   const withMsc = rows.find((r) => r.i?.mscId);
   // Kartın kaynağının fiyatı aykırıysa (tedarikçi veri hatası: ×1000 vb.) "daha ucuzu var" farkı hesaplanmaz.
   const rawCurrent = withMsc?.t.netCost ?? null;
   const currentOutlier = rawCurrent != null && median > 0 && (rawCurrent > median * 5 || rawCurrent < median / 5);
   const currentCost = currentOutlier ? null : rawCurrent;
+  // Stok yedeği: kartının tedarikçisinde stok yoksa, başka tedarikçide stoklu en ucuz (aykırı olmayan) üye.
+  const currentStock = withMsc ? (withMsc.t.stock ?? 0) : null;
+  const backup = currentStock != null && currentStock <= 0
+    ? [...reps].filter((r) => r.t.supplierKey !== withMsc!.t.supplierKey && (r.t.stock ?? 0) > 0).sort((x, y) => (x.t.netCost ?? 0) - (y.t.netCost ?? 0))[0] ?? null
+    : null;
+  const sold30d = withMsc?.i?.mscId ? sales.get(withMsc.i.mscId) ?? 0 : null;
   return {
     title: titleSrc?.name ?? "Ürün", brand: titleSrc?.brand ?? null, category: titleSrc?.category ?? null, image: rows.find((r) => r.i?.image)?.i?.image ?? null,
     supplierCount: bySupplier.size, memberCount: members.length,
@@ -221,6 +232,11 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
     mscId: withMsc?.i?.mscId ?? null, currentCost, currentSupplier: withMsc?.i?.supplierName ?? null,
     saving: currentCost != null && minStock != null && currentCost > minStock ? Math.round((currentCost - minStock) * 100) / 100 : currentCost != null ? 0 : null,
     // (currentOutlier → currentCost null → fark yok; ızgarada kart yine görünür)
+    hasManual, currentStock,
+    backupFeedProductId: backup?.id ?? null, backupSupplier: backup?.i?.supplierName ?? null, backupCost: backup?.t.netCost ?? null, backupStock: backup?.t.stock ?? null,
+    sold30d,
+    // Kâr etkisi: son 30 günde satılan adet × birim fark (en ucuz stoklu tedarikçiden alınsaydı), KDV hariç.
+    impact30d: sold30d && currentCost != null && minStock != null && currentCost > minStock ? Math.round((currentCost - minStock) * sold30d * 100) / 100 : null,
     members: rows.map((r) => ({ feedProductId: r.id, supplierKey: r.t.supplierKey, netCost: r.t.netCost, stock: r.t.stock, isBest: r.id === best?.id })),
   };
 }

@@ -12,16 +12,18 @@ const ACTIVE: [string, string][] = [
   ["Senin kararın", "“Doğru / Bu grupta değil” ile düzelt; sistem hatırlar, aynı hatayı bir daha önermez."],
   ["Kendiliğinden güncel", "Her feed güncellemesinden sonra değişenler, her gece tüm havuz yeniden analiz edilir."],
   ["Aykırı fiyat koruması", "Tedarikçi veri hataları (0,01 ₺ gibi) kıyaslamayı bozmaz."],
+  ["Manuel eşleştirme (muadil)", "Ürününü diğer tedarikçilerdeki muadilleriyle elle bağla; net maliyet, stok ve 30 gün fiyat değişimi anında yan yana."],
+  ["Kâr etkisi", "Satış adedinle birlikte: “son 30 günde en ucuzdan alsaydın X ₺ daha kâr ederdin”."],
+  ["Stok yedeği", "Tedarikçin stoksuz kalınca aynı ürünü stokta tutan tedarikçiyi gösterir."],
+  ["Fiyat trendi", "Her tedarikçinin son 30 günde fiyatı düştü mü arttı mı (▼ / ▲ %)."],
+  ["Toplu onay ekranı", "Belirsiz eşleşmeleri iki ürünü yan yana görerek hızla “aynı / farklı” işaretle."],
 ];
 const SOON: [string, string][] = [
-  ["Kâr etkisi", "Satış adedinle birlikte: “en ucuzdan alsaydın bu ay X ₺ daha kâr ederdin”."],
-  ["Stok yedeği", "Tedarikçin stoksuz kalınca aynı ürünü stokta tutan tedarikçiyi önerir."],
   ["Fiyat alarmı", "Daha ucuz teklif çıkınca ya da tedarikçin zam yapınca bildirim."],
   ["Tedarikçi karnesi", "Kim kaç üründe en ucuz, stok derinliği, fiyat güncelleme sıklığı."],
   ["Pazarlık listesi", "Rakip tedarikçi fiyatlarıyla Excel / e-posta — pazarlık için hazır."],
   ["Fırsat ürünleri", "Henüz satmadığın ama birden çok tedarikçide ucuz ve stoklu ürünler."],
   ["Mükerrer kart tespiti", "Aynı ürüne açılmış iki kartı bulur, birleştirmeyi önerir."],
-  ["Toplu onay ekranı", "Belirsiz eşleşmeleri hızla “aynı / farklı” işaretleme."],
   ["Tek tıkla geçiş", "“Bu tedarikçiye geç” ve “en ucuzdan otomatik al” (stok bitince sıradakine)."],
 ];
 
