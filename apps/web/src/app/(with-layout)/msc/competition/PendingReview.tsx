@@ -3,10 +3,11 @@
 // Kararlar AI'ın önüne geçer ve kalıcıdır; "Grupları güncelle" ile listeye yansır.
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Check, X, Search, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2, Check, X, Search, RefreshCw, ChevronLeft, ChevronRight, Images, ImageIcon } from "lucide-react";
 import type { PendingPair, PoolProductHit } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/Modal";
 import { Thumb } from "./Thumb";
 import { listPendingPairsAction, decidePairsAction, regroupAction } from "./actions";
 
@@ -42,6 +43,8 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
   const load = React.useCallback(async () => { setData(await listPendingPairsAction({ pageIndex: page, pageSize: PAGE, search: q }).catch(() => ({ rows: [], total: 0 }))); setSel(new Set()); }, [page, q]);
   React.useEffect(() => { load(); }, [load]);
 
+  // Görsel karşılaştırma: sayfadaki çiftin sırası; karar verilince liste tazelenir, aynı sıra bir sonraki çifti gösterir.
+  const [cmp, setCmp] = React.useState<number | null>(null);
   const decide = async (pairs: PendingPair[], same: boolean) => {
     if (!pairs.length) return;
     setBusy(true);
@@ -50,7 +53,7 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
     if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi."); return; }
     setDecidedCount((n) => n + (r.count ?? 0));
     toast.success(`${r.count} çift “${same ? "Aynı" : "Farklı"}” olarak işaretlendi.`);
-    load();
+    await load();
   };
   const regroup = async () => {
     const r = await regroupAction();
@@ -62,6 +65,8 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
   const allOn = rows.length > 0 && rows.every((p) => sel.has(keyOf(p)));
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE));
   const selected = rows.filter((p) => sel.has(keyOf(p)));
+  const cmpPair = cmp != null ? rows[cmp] ?? null : null;
+  React.useEffect(() => { if (cmp != null && data && !rows[cmp]) setCmp(rows.length ? rows.length - 1 : null); }, [cmp, data, rows]);
 
   return (
     <div className="space-y-3">
@@ -85,7 +90,7 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
                 <tr>
                   <th className="w-8 px-2 py-2"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map(keyOf)))} aria-label="Sayfadakileri seç" /></th>
                   <th className="px-2 py-2">Ürün A</th><th className="w-14 px-1 py-2 text-center">Benzerlik</th><th className="px-2 py-2">Ürün B</th>
-                  <th className="w-56 px-2 py-2">Neden belirsiz</th><th className="w-24 px-2 py-2 text-right">Karar</th>
+                  <th className="w-56 px-2 py-2">Neden belirsiz</th><th className="w-32 px-2 py-2 text-right">Karar</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -99,6 +104,7 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
                       <td className="max-w-[340px] px-2 py-1.5"><Side p={p.b} /></td>
                       <td className="px-2 py-1.5 text-xs text-muted-foreground">{p.reasons.join(" · ") || "—"}</td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                        <Button size="icon" variant="outline" className="size-8" onClick={() => setCmp(rows.indexOf(p))} title="Görsel karşılaştır"><Images className="size-4" /></Button>{" "}
                         <Button size="icon" variant="outline" className="size-8 text-emerald-700" disabled={busy} onClick={() => decide([p], true)} title="Aynı ürün"><Check className="size-4" /></Button>{" "}
                         <Button size="icon" variant="outline" className="size-8 text-destructive" disabled={busy} onClick={() => decide([p], false)} title="Farklı ürün"><X className="size-4" /></Button>
                       </td>
@@ -110,6 +116,11 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
           </div>
         )}
 
+      {cmpPair && (
+        <CompareModal pair={cmpPair} index={cmp!} count={rows.length} busy={busy}
+          onDecide={(same) => decide([cmpPair], same)} onMove={(d) => setCmp((i) => Math.min(Math.max((i ?? 0) + d, 0), rows.length - 1))} onClose={() => setCmp(null)} />
+      )}
+
       {data && data.total > PAGE && (
         <div className="flex items-center justify-end gap-1 text-sm">
           <Button variant="outline" size="icon" className="size-8" disabled={page === 0} onClick={() => setPage((x) => x - 1)} aria-label="Önceki"><ChevronLeft className="size-4" /></Button>
@@ -118,5 +129,60 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** İki ürünün görselini ekranın ortasında yan yana (1:1) gösterir; altında Aynı / Farklı. Kısayol: A = aynı, F = farklı, ←/→ gezin. */
+function CompareModal({ pair, index, count, busy, onDecide, onMove, onClose }: {
+  pair: PendingPair; index: number; count: number; busy: boolean;
+  onDecide: (same: boolean) => void; onMove: (delta: number) => void; onClose: () => void;
+}) {
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowLeft") onMove(-1);
+      else if (e.key === "ArrowRight") onMove(1);
+      else if (!busy && (e.key === "a" || e.key === "A")) onDecide(true);
+      else if (!busy && (e.key === "f" || e.key === "F")) onDecide(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onDecide, onMove, onClose]);
+
+  const Box = ({ p }: { p: PoolProductHit }) => (
+    <div className="min-w-0 space-y-2">
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg border bg-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {p.image ? <img src={p.image} alt="" className="absolute inset-0 h-full w-full object-contain p-2" />
+          : <span className="absolute inset-0 flex items-center justify-center text-muted-foreground"><ImageIcon className="size-8" /></span>}
+      </div>
+      <div className="text-sm">
+        <div className="font-semibold">{p.supplierName}</div>
+        <div className="line-clamp-2 leading-snug" title={p.name}>{p.name}</div>
+        <div className="truncate text-xs text-muted-foreground">{[p.sku && `SKU ${p.sku}`, p.gtin && `Barkod ${p.gtin}`].filter(Boolean).join(" · ") || "SKU/barkod yok"}</div>
+        <div className="text-xs tabular-nums"><strong>{tl(p.netCost)}</strong>{p.minQty > 1 && <span className="text-amber-700 dark:text-amber-400"> · min {p.minQty} adet</span>} <span className="text-muted-foreground">· stok</span> {p.stock ?? 0}</div>
+      </div>
+    </div>
+  );
+
+  return (
+    <Modal open onClose={onClose} title={`Görsel karşılaştır · ${index + 1} / ${count}`} className="w-[96vw] max-w-[920px]">
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <Box p={pair.a} />
+          <Box p={pair.b} />
+        </div>
+        <div className="text-center text-xs text-muted-foreground">{pair.reasons.join(" · ")}</div>
+        <div className="flex items-center justify-between gap-2 border-t pt-3">
+          <Button variant="ghost" size="icon" className="size-9" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Önceki çift"><ChevronLeft className="size-5" /></Button>
+          <div className="flex gap-2">
+            <Button size="lg" className="bg-emerald-600 text-white hover:bg-emerald-700" disabled={busy} onClick={() => onDecide(true)}><Check className="size-5" /> Aynı ürün <kbd className="ml-1 rounded bg-white/20 px-1 text-[10px]">A</kbd></Button>
+            <Button size="lg" variant="destructive" disabled={busy} onClick={() => onDecide(false)}><X className="size-5" /> Farklı <kbd className="ml-1 rounded bg-white/20 px-1 text-[10px]">F</kbd></Button>
+          </div>
+          <Button variant="ghost" size="icon" className="size-9" disabled={index + 1 >= count} onClick={() => onMove(1)} aria-label="Sonraki çift"><ChevronRight className="size-5" /></Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
