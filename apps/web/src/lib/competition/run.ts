@@ -131,6 +131,7 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
       if (pending.length) {
         const info = await getProductInfo(tid, [...new Set(pending.flatMap((x) => [x.a, x.b]))]);
         const terms = new Map((await getTerms(tid, [...new Set(pending.flatMap((x) => [x.a, x.b]))])).map((t) => [t.feedProductId, t]));
+        let failures = 0;
         for (let i = 0; i < pending.length; i += AI_PAIRS_PER_CALL) {
           const chunk = pending.slice(i, i + AI_PAIRS_PER_CALL);
           try {
@@ -140,7 +141,11 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
             })));
             await setAiVerdicts(tid, chunk.map((c, k) => verdicts[k] ? { a: c.a, b: c.b, same: verdicts[k]!.same, reason: verdicts[k]!.reason } : null).filter((x): x is { a: string; b: string; same: boolean; reason: string } => !!x));
             stats.aiCalls++;
-          } catch { break; /* kota/hata: kalanlar sonraki tura */ }
+            failures = 0;
+          } catch (e) {
+            // Ücretsiz modellerde geçici 429/5xx olur → hemen bırakma; art arda 3 hata olursa kalanlar sonraki tura.
+            if (++failures >= 3) { console.error("[competition-ai]", (e as Error).message.slice(0, 200)); break; }
+          }
         }
       }
     }
@@ -204,7 +209,10 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
   }
   const titleSrc = best?.i ?? rows.find((r) => r.i)?.i;
   const withMsc = rows.find((r) => r.i?.mscId);
-  const currentCost = withMsc?.t.netCost ?? null;
+  // Kartın kaynağının fiyatı aykırıysa (tedarikçi veri hatası: ×1000 vb.) "daha ucuzu var" farkı hesaplanmaz.
+  const rawCurrent = withMsc?.t.netCost ?? null;
+  const currentOutlier = rawCurrent != null && median > 0 && (rawCurrent > median * 5 || rawCurrent < median / 5);
+  const currentCost = currentOutlier ? null : rawCurrent;
   return {
     title: titleSrc?.name ?? "Ürün", brand: titleSrc?.brand ?? null, category: titleSrc?.category ?? null, image: rows.find((r) => r.i?.image)?.i?.image ?? null,
     supplierCount: bySupplier.size, memberCount: members.length,
@@ -212,6 +220,7 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
     bestFeedProductId: best?.id ?? null, bestSupplier: best?.i?.supplierName ?? null, confidence: weakest, mixed,
     mscId: withMsc?.i?.mscId ?? null, currentCost, currentSupplier: withMsc?.i?.supplierName ?? null,
     saving: currentCost != null && minStock != null && currentCost > minStock ? Math.round((currentCost - minStock) * 100) / 100 : currentCost != null ? 0 : null,
+    // (currentOutlier → currentCost null → fark yok; ızgarada kart yine görünür)
     members: rows.map((r) => ({ feedProductId: r.id, supplierKey: r.t.supplierKey, netCost: r.t.netCost, stock: r.t.stock, isBest: r.id === best?.id })),
   };
 }
