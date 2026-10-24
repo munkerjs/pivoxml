@@ -80,7 +80,8 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
   let origin: string;
   try { origin = new URL(t.baseUrl || t.sitemapUrl || "").origin; } catch { await patchTargetDiscovery(tenantId, targetId, { state: "error", error: "Sitenin adresi (Base URL) tanımlı değil." }); return { error: "baseUrl yok" }; }
   const host = new URL(origin).hostname;
-  const progress = (phase: string, extra: Record<string, unknown> = {}) => patchTargetDiscovery(tenantId, targetId, { state: "running", mode, phase, ...extra });
+  // İzleme turu ("watch") keşif durumuna dokunmaz — sırada/çalışan bir keşfin "Tamamlandı" diye ezilmemesi için yalnız kendi alanlarını yazar.
+  const progress = (phase: string, extra: Record<string, unknown> = {}) => (mode === "watch" ? Promise.resolve() : patchTargetDiscovery(tenantId, targetId, { state: "running", mode, phase, ...extra }));
   try {
     await progress("robots.txt okunuyor");
     const robotsTxt = await fetchText(`${origin}/robots.txt`, ua, "text/plain,*/*");
@@ -108,7 +109,7 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
     const watch = { at: new Date().toISOString(), tracked: tracked.length, withLastmod: updates.length + tracked.filter((l) => l.sitemapLastmod && byKey.get(urlKey(l.url)) === l.sitemapLastmod).length, changed: changed.length, rescraped };
 
     if (mode === "watch") {
-      await patchTargetDiscovery(tenantId, targetId, { state: "done", phase: "Tamamlandı", watch, lastmod });
+      await patchTargetDiscovery(tenantId, targetId, { watch, lastmod });
       return { watch };
     }
 
@@ -186,6 +187,7 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
     await patchTargetDiscovery(tenantId, targetId, summary);
     return summary;
   } catch (e) {
+    if (mode === "watch") throw e;
     await patchTargetDiscovery(tenantId, targetId, { state: "error", error: (e as Error).message.slice(0, 300) });
     throw e;
   }

@@ -4,7 +4,7 @@
 import React from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Bot, Check, ChevronLeft, ChevronRight, ExternalLink, ImageIcon, Images, Loader2, Sparkles, X } from "lucide-react";
+import { Bot, Check, ChevronLeft, ChevronRight, ExternalLink, ImageIcon, Loader2, Sparkles, X } from "lucide-react";
 import type { ScrapeTargetRow } from "@velocity/db";
 import { DataGrid } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -148,14 +148,9 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
     },
     { id: "diff", header: "Fark", enableSorting: true, cell: ({ row }) => <div className="min-w-[80px] text-right"><PriceVerdict diffPct={row.original.diffPct} /></div> },
     {
-      id: "reasons", header: "Neden", enableSorting: false,
-      cell: ({ row }) => <div className="max-w-[200px] text-[11px] text-muted-foreground">{row.original.reasons.join(" · ")}{row.original.lastmod ? <div>güncellendi {new Date(row.original.lastmod).toLocaleDateString("tr-TR")}</div> : null}</div>,
-    },
-    {
       id: "actions", header: "", enableSorting: false,
       cell: ({ row }) => { const r = row.original; return (
-        <div className="flex justify-end gap-1 whitespace-nowrap">
-          <Button size="icon" variant="outline" className="size-8" onClick={() => setCmp(pageRows.findIndex((x) => x.id === r.id))} title="Görsel karşılaştır"><Images className="size-4" /></Button>
+        <div className="flex min-w-[76px] justify-end gap-1 whitespace-nowrap">
           <Button size="icon" variant="outline" className="size-8 text-emerald-700" disabled={busy} onClick={() => accept({ ids: [r.id] })} title="Takibe al"><Check className="size-4" /></Button>
           <Button size="icon" variant="outline" className="size-8 text-destructive" disabled={busy} onClick={() => reject([r.id])} title="Yanlış eşleşme — reddet"><X className="size-4" /></Button>
         </div>
@@ -235,6 +230,7 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
           { label: "Reddet", confirm: "Seçili öneriler reddedilsin mi? Bir daha önerilmezler.", run: async (ids) => { await reject(ids); } },
         ]}
         onSelectAllMatching={(search) => getSuggestionIds(filters, search)}
+        onRowClick={(r) => setCmp(pageRows.findIndex((x) => x.id === r.id))}
         filtersSlot={filtersSlot}
         activeFilterCount={activeCount}
         onApplyFilters={() => { setFilters(toFilters(draft)); reload(); }}
@@ -291,7 +287,7 @@ function CompareModal({ r, index, count, busy, onAccept, onReject, onMove, onClo
   );
 
   return (
-    <Modal open onClose={onClose} title={`Görsel karşılaştır · ${index + 1} / ${count}`} className="w-[96vw] max-w-[920px]">
+    <Modal open onClose={onClose} title={`Öneri detayı · ${index + 1} / ${count}`} className="w-[96vw] max-w-[920px]">
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <Box img={r.mscImage} who={<>Senin ürünün <span className="font-normal text-muted-foreground">· {r.mscSupplier ?? "Manuel"}</span></>} name={r.mscName} price={r.ourPrice}
@@ -304,7 +300,19 @@ function CompareModal({ r, index, count, busy, onAccept, onReject, onMove, onClo
             {r.pageInStock != null && <span className={`text-xs ${r.pageInStock ? "text-[var(--sev-success)]" : "text-destructive"}`}>{r.pageInStock ? "stokta" : "stokta yok"}</span>}
           </Box>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground"><Confidence r={r} /> {r.reasons.join(" · ")}</div>
+        <div className="grid gap-2 rounded-lg border bg-muted/20 p-3 text-xs sm:grid-cols-[auto_1fr]">
+          <div className="flex items-start justify-center sm:pr-2"><Confidence r={r} /></div>
+          <div className="space-y-1">
+            <div><span className="font-medium">Neden eşleşti:</span> {r.reasons.join(" · ") || "—"}</div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+              <span>Senin barkodun: <b className="text-foreground">{r.mscBarcode ?? "—"}</b></span>
+              <span>Rakip barkodu: <b className="text-foreground">{r.pageGtin ?? "—"}</b></span>
+              {r.packNormalized && r.pagePrice != null && <span>Birim fiyat: rakip {packText(r.compPack)} {money(r.pagePrice)} → senin {packText(r.ourPack)} paketine {money(r.compPrice)}</span>}
+              {r.lastmod && <span>Rakipte son güncelleme: {new Date(r.lastmod).toLocaleDateString("tr-TR")}</span>}
+              {r.aiPriority && <span className="text-[var(--progress)]">Rakibin llms.txt'inde (AI'a öne çıkarıyor)</span>}
+            </div>
+          </div>
+        </div>
         <div className="flex items-center justify-between gap-2 border-t pt-3">
           <Button variant="ghost" size="icon" className="size-9" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Önceki öneri"><ChevronLeft className="size-5" /></Button>
           <div className="flex gap-2">
