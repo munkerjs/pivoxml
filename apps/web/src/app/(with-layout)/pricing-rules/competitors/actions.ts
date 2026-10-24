@@ -354,11 +354,11 @@ export async function startDiscovery(targetId: string): Promise<{ ok: boolean; e
 
 /** Öneri satırı + fiyat kıyası (Fiyat Karşılaştırma ile aynı hesap): ikisi de KDV dahil; rakip fiyatı BİZİM paket ölçeğine çevrilir
  *  (birim fiyat kıyası). diffPct + = biz pahalıyız. */
-export type SuggestionView = CompetitorSuggestionRow & { ourPrice: number | null; compPrice: number | null; diffPct: number | null; ourPack: number; compPack: number; packNormalized: boolean };
+export type SuggestionView = CompetitorSuggestionRow & { ourPrice: number | null; ourStock: number | null; compPrice: number | null; diffPct: number | null; ourPack: number; compPack: number; packNormalized: boolean };
 /** Ürün Önerileri filtreleri (offcanvas): SQL tarafı (rakip/güven/AI/arama) + fiyat/tedarikçi/yöntem/stok (hesaplanan alanlar). */
 export interface SuggestionViewFilters extends SuggestionFilters {
   method?: "gtin" | "model" | "name"; verified?: boolean; priceStatus?: "expensive" | "cheaper" | "equal" | "nodata";
-  minDiff?: number; maxDiff?: number; supplier?: string; stock?: "in" | "out"; hasImage?: boolean;
+  minDiff?: number; maxDiff?: number; supplier?: string; stock?: "in" | "out"; hasImage?: boolean; ourStock?: "in" | "out";
 }
 export interface SuggestionFacets { suppliers: string[] }
 
@@ -379,7 +379,7 @@ async function suggestionViewAll(t: string, f: SuggestionViewFilters, search: st
     const sc = rawComp != null ? scaleToOurPack(rawComp, compPack, ourPack, ourPrice) : null;
     const compPrice = sc?.price ?? null;
     const diffPct = ourPrice != null && compPrice ? ((ourPrice - compPrice) / compPrice) * 100 : null;
-    return { ...r, ourPrice, compPrice, diffPct, ourPack, compPack, packNormalized: !!sc?.normalized };
+    return { ...r, ourPrice, ourStock: m ? m.stock ?? 0 : null, compPrice, diffPct, ourPack, compPack, packNormalized: !!sc?.normalized };
   });
   const suppliers = [...new Set(all.map((r) => r.mscSupplier ?? "Manuel"))].sort((a, b) => a.localeCompare(b, "tr"));
   const status = (r: SuggestionView) => (r.diffPct == null ? "nodata" : Math.abs(r.diffPct) <= 1 ? "equal" : r.diffPct > 0 ? "expensive" : "cheaper");
@@ -388,7 +388,8 @@ async function suggestionViewAll(t: string, f: SuggestionViewFilters, search: st
     && (f.minDiff == null || (r.diffPct != null && r.diffPct >= f.minDiff)) && (f.maxDiff == null || (r.diffPct != null && r.diffPct <= f.maxDiff))
     && (!f.supplier || (r.mscSupplier ?? "Manuel") === f.supplier)
     && (!f.stock || (f.stock === "in" ? r.pageInStock === true : r.pageInStock === false))
-    && (!f.hasImage || !!r.pageImage));
+    && (!f.hasImage || !!r.pageImage)
+    && (!f.ourStock || (f.ourStock === "in" ? (r.ourStock ?? 0) > 0 : (r.ourStock ?? 0) <= 0)));
   return { rows, facets: { suppliers } };
 }
 

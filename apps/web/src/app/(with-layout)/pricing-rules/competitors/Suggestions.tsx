@@ -24,14 +24,15 @@ const packText = (n: number) => (n > 1 ? `${n}'li` : "tekli");
 
 interface Draft {
   targetId: string; confidence: string; method: string; verified: boolean; onlyAi: boolean; priceStatus: string;
-  minDiff: string; maxDiff: string; supplier: string; stock: string; hasImage: boolean;
+  minDiff: string; maxDiff: string; supplier: string; stock: string; hasImage: boolean; ourStock: string;
 }
-const EMPTY: Draft = { targetId: "", confidence: "", method: "", verified: false, onlyAi: false, priceStatus: "", minDiff: "", maxDiff: "", supplier: "", stock: "", hasImage: false };
+const EMPTY: Draft = { targetId: "", confidence: "", method: "", verified: false, onlyAi: false, priceStatus: "", minDiff: "", maxDiff: "", supplier: "", stock: "", hasImage: false, ourStock: "" };
 const num = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v.replace(",", "."))) ? undefined : Number(v.replace(",", ".")));
 const toFilters = (d: Draft): SuggestionViewFilters => ({
   targetId: d.targetId || undefined, confidence: (d.confidence || undefined) as SuggestionViewFilters["confidence"], method: (d.method || undefined) as SuggestionViewFilters["method"],
   verified: d.verified || undefined, onlyAi: d.onlyAi || undefined, priceStatus: (d.priceStatus || undefined) as SuggestionViewFilters["priceStatus"],
   minDiff: num(d.minDiff), maxDiff: num(d.maxDiff), supplier: d.supplier || undefined, stock: (d.stock || undefined) as SuggestionViewFilters["stock"], hasImage: d.hasImage || undefined,
+  ourStock: (d.ourStock || undefined) as SuggestionViewFilters["ourStock"],
 });
 
 /** Senin fiyatın rakibe göre: + = pahalısın. ±%1 aynı. */
@@ -41,6 +42,12 @@ function PriceVerdict({ diffPct }: { diffPct: number | null }) {
   return diffPct > 0
     ? <span className="text-[11px] font-medium text-[var(--sev-critical)]">%{Math.round(diffPct)} pahalısın</span>
     : <span className="text-[11px] font-medium text-[var(--sev-success)]">%{Math.round(-diffPct)} ucuzsun</span>;
+}
+
+/** Senin kartının stoğu (rakip tarafındaki "stokta" ile aynı dil). */
+function OurStock({ n }: { n: number | null }) {
+  if (n == null) return null;
+  return <div className={`text-xs ${n > 0 ? "text-[var(--sev-success)]" : "text-destructive"}`}>{n > 0 ? `stok ${n.toLocaleString("tr-TR")}` : "stok yok"}</div>;
 }
 
 function Confidence({ r }: { r: SuggestionView }) {
@@ -133,6 +140,7 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
         <div className="min-w-[90px] text-right text-xs tabular-nums">
           <div className="font-semibold">{money(r.ourPrice)}</div>
           {r.ourPack > 1 && r.ourPrice != null && <div className="text-[11px] text-muted-foreground">{packText(r.ourPack)} · adet {money(r.ourPrice / r.ourPack)}</div>}
+          <OurStock n={r.ourStock} />
         </div>
       ); },
     },
@@ -196,10 +204,17 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
         </div>
         <p className="text-[11px] text-muted-foreground">+ = rakipten pahalısın, − = ucuzsun. Ör. “10 – ” pahalı olduğun ve farkı %10'u aşanlar.</p>
       </div>
-      <div className="space-y-1.5"><Label>Rakipte stok</Label>
-        <select className={sel} value={draft.stock} onChange={(e) => set("stock", e.target.value)}>
-          <option value="">Hepsi</option><option value="in">Stokta</option><option value="out">Stokta yok</option>
-        </select>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1.5"><Label>Senin stoğun</Label>
+          <select className={sel} value={draft.ourStock} onChange={(e) => set("ourStock", e.target.value)}>
+            <option value="">Hepsi</option><option value="in">Stokta</option><option value="out">Stokta yok</option>
+          </select>
+        </div>
+        <div className="space-y-1.5"><Label>Rakipte stok</Label>
+          <select className={sel} value={draft.stock} onChange={(e) => set("stock", e.target.value)}>
+            <option value="">Hepsi</option><option value="in">Stokta</option><option value="out">Stokta yok</option>
+          </select>
+        </div>
       </div>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Rakip sayfasıyla doğrulananlar</Label><Switch checked={draft.verified} onCheckedChange={(v) => set("verified", v)} /></div>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">AI öncelikli (rakibin llms.txt'i)</Label><Switch checked={draft.onlyAi} onCheckedChange={(v) => set("onlyAi", v)} /></div>
@@ -292,7 +307,7 @@ function CompareModal({ r, index, count, busy, onAccept, onReject, onMove, onClo
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <Box img={r.mscImage} who={<>Senin ürünün <span className="font-normal text-muted-foreground">· {r.mscSupplier ?? "Manuel"}</span></>} name={r.mscName} price={r.ourPrice}
             sub={[r.mscSku && `SKU ${r.mscSku}`, r.mscBarcode && `Barkod ${r.mscBarcode}`].filter(Boolean).join(" · ") || "SKU/barkod yok"}>
-            <PriceVerdict diffPct={r.diffPct} />
+            <PriceVerdict diffPct={r.diffPct} /><OurStock n={r.ourStock} />
           </Box>
           <Box img={r.pageImage} price={r.compPrice ?? r.pagePrice} name={r.pageName ?? r.urlTitle ?? r.url}
             who={<span className="flex items-center gap-1">{r.aiPriority && <Bot className="size-4 text-[var(--progress)]" />}{r.targetName}</span>}
