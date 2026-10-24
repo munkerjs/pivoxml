@@ -67,6 +67,8 @@ export async function replaceTargetSuggestions(tenantId: string, targetId: strin
 
 export interface CompetitorSuggestionRow {
   id: string; targetId: string; targetName: string; mscId: string; mscName: string; mscSku: string | null; mscBarcode: string | null; mscImage: string | null;
+  /** Kartın yayınlandığı tedarikçi (feed/tedarikçi adı); kaynaksız kart = null (Manuel). */
+  mscSupplier: string | null;
   url: string; urlTitle: string | null; method: string; score: number; verdict: string; reasons: string[]; verified: boolean;
   pageName: string | null; pageGtin: string | null; pagePrice: number | null; pageInStock: boolean | null; pageImage: string | null;
   aiPriority: boolean; lastmod: string | null; status: string;
@@ -84,8 +86,10 @@ const suggestionWhere = (tenantId: string, f: SuggestionFilters) => {
 export async function listCompetitorSuggestions(tenantId: string, q: { pageIndex: number; pageSize: number }, f: SuggestionFilters = {}): Promise<{ rows: CompetitorSuggestionRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const where = suggestionWhere(tenantId, f);
-    const rows = (await tx.execute(sql`select s.*, s.score::float8 sc, s.page_price::float8 pp, t.name target_name, m.name msc_name, m.sku msc_sku, m.barcode msc_barcode, m.images->>0 msc_image
+    const rows = (await tx.execute(sql`select s.*, s.score::float8 sc, s.page_price::float8 pp, t.name target_name, m.name msc_name, m.sku msc_sku, m.barcode msc_barcode, m.images->>0 msc_image,
+        coalesce(sup.name, fsup.name, sf.name) msc_supplier
       from competitor_suggestions s join scrape_targets t on t.id = s.target_id join master_stock_cards m on m.id = s.msc_id
+      left join suppliers sup on sup.id = m.supplier_id left join supplier_feeds sf on sf.id = m.feed_id left join suppliers fsup on fsup.id = sf.supplier_id
       where ${where} order by (s.verdict = 'accept') desc, s.verified desc, s.ai_priority desc, s.score desc, s.id
       limit ${q.pageSize} offset ${q.pageIndex * q.pageSize}`)) as unknown as Record<string, unknown>[];
     const [cnt] = (await tx.execute(sql`select count(*)::int c from competitor_suggestions s join master_stock_cards m on m.id = s.msc_id where ${where}`)) as unknown as { c: number }[];
@@ -94,6 +98,7 @@ export async function listCompetitorSuggestions(tenantId: string, q: { pageIndex
       rows: rows.map((r) => ({
         id: String(r.id), targetId: String(r.target_id), targetName: String(r.target_name), mscId: String(r.msc_id), mscName: String(r.msc_name ?? ""),
         mscSku: (r.msc_sku as string) ?? null, mscBarcode: (r.msc_barcode as string) ?? null, mscImage: (r.msc_image as string) ?? null,
+        mscSupplier: (r.msc_supplier as string) ?? null,
         url: String(r.url), urlTitle: (r.url_title as string) ?? null, method: String(r.method), score: Number(r.sc ?? 0), verdict: String(r.verdict),
         reasons: (r.reasons as string[]) ?? [], verified: !!r.verified, pageName: (r.page_name as string) ?? null, pageGtin: (r.page_gtin as string) ?? null,
         pagePrice: r.pp == null ? null : Number(r.pp), pageInStock: r.page_in_stock == null ? null : !!r.page_in_stock, pageImage: (r.page_image as string) ?? null,

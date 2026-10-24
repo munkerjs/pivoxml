@@ -134,6 +134,7 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
                         <div className="flex items-center gap-2">
                           <Thumb src={r.mscImage} title={r.mscName} className="size-10" />
                           <div className="min-w-0 text-xs leading-tight">
+                            <div className="font-semibold text-muted-foreground">{r.mscSupplier ?? "Manuel"}</div>
                             <div className="line-clamp-2 text-[13px] font-medium" title={r.mscName}>{r.mscName}</div>
                             <div className="truncate text-muted-foreground">{[r.mscSku && `SKU ${r.mscSku}`, r.mscBarcode && `Barkod ${r.mscBarcode}`].filter(Boolean).join(" · ")}</div>
                           </div>
@@ -231,7 +232,7 @@ function CompareModal({ r, index, count, busy, onAccept, onReject, onMove, onClo
     <Modal open onClose={onClose} title={`Görsel karşılaştır · ${index + 1} / ${count}`} className="w-[96vw] max-w-[920px]">
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
-          <Box img={r.mscImage} who="Senin ürünün" name={r.mscName} price={r.ourPrice}
+          <Box img={r.mscImage} who={<>Senin ürünün <span className="font-normal text-muted-foreground">· {r.mscSupplier ?? "Manuel"}</span></>} name={r.mscName} price={r.ourPrice}
             sub={[r.mscSku && `SKU ${r.mscSku}`, r.mscBarcode && `Barkod ${r.mscBarcode}`].filter(Boolean).join(" · ") || "SKU/barkod yok"}>
             <PriceVerdict diffPct={r.diffPct} />
           </Box>
