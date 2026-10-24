@@ -12,7 +12,7 @@ const selectorsOf = (t: NonNullable<Awaited<ReturnType<typeof getScrapeTarget>>>
   nameSel: t.nameSel, nameType: t.nameType,
   brandSel: t.brandSel, brandType: t.brandType, breadcrumbSel: t.breadcrumbSel, breadcrumbType: t.breadcrumbType,
   priceSel: t.priceSel, priceType: t.priceType, salePriceSel: t.salePriceSel, salePriceType: t.salePriceType,
-  skuSel: t.skuSel, skuType: t.skuType, stockSel: t.stockSel, stockType: t.stockType,
+  skuSel: t.skuSel, skuType: t.skuType, stockSel: t.stockSel, stockType: t.stockType, imageSel: t.imageSel, imageType: t.imageType,
 });
 
 function ruleMatches(r: RepricingRuleRow, msc: { id: string; brand: string | null; category: string | null }): boolean {

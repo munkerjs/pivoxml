@@ -10,10 +10,13 @@ export interface Selectors {
   salePriceSel?: string | null; salePriceType: "css" | "xpath";
   skuSel?: string | null; skuType: "css" | "xpath";
   stockSel?: string | null; stockType: "css" | "xpath";
+  imageSel?: string | null; imageType?: "css" | "xpath";
 }
 export interface Extracted {
   name: string | null; brand: string | null; category: string | null; price: number | null; salePrice: number | null;
   sku: string | null; stock: string | null;
+  /** Görsel adresi (göreli olabilir — çağıran sayfa adresine göre çözer). */
+  image: string | null;
 }
 
 export function parsePrice(s: string | null): number | null {
@@ -25,6 +28,32 @@ export function parsePrice(s: string | null): number | null {
   const norm = numStrOrNull(m[0]);
   const n = norm == null ? NaN : parseFloat(norm);
   return Number.isFinite(n) ? n : null;
+}
+
+// Görsel: metin değil öznitelik — lazy-load (data-src/data-original/data-lazy) önce, sonra src, srcset ilk aday, meta content, link href.
+const IMG_ATTRS = ["data-src", "data-original", "data-lazy", "data-zoom-image", "data-large", "src", "srcset", "data-srcset", "content", "href"];
+const firstSrc = (v: string | null | undefined) => (v ? v.split(",")[0].trim().split(/\s+/)[0] || null : null);
+function cssImage($: cheerio.CheerioAPI, sel: string): string | null {
+  try {
+    const el = $(sel).first();
+    if (!el.length) return null;
+    for (const a of IMG_ATTRS) { const v = firstSrc(el.attr(a)); if (v && !v.startsWith("data:")) return v; }
+    const inner = el.find("img").first();
+    for (const a of IMG_ATTRS) { const v = firstSrc(inner.attr(a)); if (v && !v.startsWith("data:")) return v; }
+    return null;
+  } catch { return null; }
+}
+function xpathImage(win: { document: unknown; XPathResult: { FIRST_ORDERED_NODE_TYPE: number } }, sel: string): string | null {
+  try {
+    const doc = win.document as { evaluate: (s: string, c: unknown, r: null, t: number, n: null) => { singleNodeValue: { nodeType: number; textContent?: string | null; getAttribute?: (n: string) => string | null; querySelector?: (s: string) => { getAttribute: (n: string) => string | null } | null } | null } };
+    const node = doc.evaluate(sel, doc, null, win.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    if (!node) return null;
+    if (node.nodeType === 2) return firstSrc(node.textContent); // //img/@src
+    for (const a of IMG_ATTRS) { const v = firstSrc(node.getAttribute?.(a)); if (v && !v.startsWith("data:")) return v; }
+    const img = node.querySelector?.("img");
+    for (const a of IMG_ATTRS) { const v = firstSrc(img?.getAttribute(a)); if (v && !v.startsWith("data:")) return v; }
+    return null;
+  } catch { return null; }
 }
 
 function cssTexts($: cheerio.CheerioAPI, sel: string): string[] {
@@ -76,6 +105,7 @@ export function extract(html: string, s: Selectors): Extracted {
     salePrice: parsePrice(first(s.salePriceSel, s.salePriceType)),
     sku: first(s.skuSel, s.skuType),
     stock: first(s.stockSel, s.stockType),
+    image: !s.imageSel ? null : (s.imageType ?? "css") === "xpath" ? xpathImage((win ??= new JSDOM(html).window), s.imageSel) : cssImage($, s.imageSel),
   };
   if (win) win.close();
   return result;

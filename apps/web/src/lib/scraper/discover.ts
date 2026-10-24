@@ -141,6 +141,7 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
     const sels: Selectors = {
       nameSel: t.nameSel, nameType: t.nameType, brandSel: t.brandSel, brandType: t.brandType, breadcrumbSel: t.breadcrumbSel, breadcrumbType: t.breadcrumbType,
       priceSel: t.priceSel, priceType: t.priceType, salePriceSel: t.salePriceSel, salePriceType: t.salePriceType, skuSel: t.skuSel, skuType: t.skuType, stockSel: t.stockSel, stockType: t.stockType,
+      imageSel: t.imageSel, imageType: t.imageType,
     };
     const out: SuggestionWrite[] = [];
     let verified = 0, dropped = 0, opened = 0;
@@ -164,7 +165,11 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
           if (v) { base.method = v.method; base.score = v.score; base.verdict = v.verdict; base.reasons = v.reasons; base.verified = true; verified++; }
           base.pageName = name; base.pageGtin = page?.gtin ?? null; base.pageBrand = page?.brand ?? sel.brand;
           base.pagePrice = sel.salePrice ?? sel.price ?? page?.price ?? null; base.pageCurrency = page?.currency ?? null;
-          base.pageInStock = page?.inStock ?? null; base.pageImage = page?.image ?? null;
+          // Görsel: sitenin görsel seçicisi (tanımlıysa) önce, sonra JSON-LD / microdata / og:image; göreli adres sayfaya göre çözülür.
+          const img = sel.image ?? page?.image ?? null;
+          let imgAbs: string | null = null;
+          try { imgAbs = img ? new URL(img, s.url).href : null; } catch { imgAbs = null; }
+          base.pageInStock = page?.inStock ?? null; base.pageImage = imgAbs;
         }
         if (opened % 20 === 0) await progress(`Aday sayfalar doğrulanıyor (${opened}/${Math.min(MAX_VERIFY, ordered.length)})`);
       }

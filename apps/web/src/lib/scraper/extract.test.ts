@@ -44,3 +44,15 @@ describe("extract (css)", () => {
     expect(r.price).toBeNull();
   });
 });
+
+describe("görsel seçicisi", () => {
+  const base = { brandType: "css", breadcrumbType: "css", priceType: "css", salePriceType: "css", skuType: "css", stockType: "css" } as const;
+  const html = `<div class="gallery"><img class="main" src="data:image/gif;base64,R0" data-src="/img/kalem-buyuk.jpg"></div>
+    <picture id="p"><img srcset="https://cdn.r.com/a-800.jpg 800w, https://cdn.r.com/a-400.jpg 400w"></picture>`;
+  it("lazy-load data-src (placeholder data: atlanır), kapsayıcı içi img + srcset ilk aday, XPath @src", () => {
+    expect(extract(html, { ...base, imageSel: ".gallery img" }).image).toBe("/img/kalem-buyuk.jpg");
+    expect(extract(html, { ...base, imageSel: "#p" }).image).toBe("https://cdn.r.com/a-800.jpg");
+    expect(extract(html, { ...base, imageSel: "//div[@class='gallery']/img/@data-src", imageType: "xpath" }).image).toBe("/img/kalem-buyuk.jpg");
+    expect(extract(html, { ...base }).image).toBeNull();
+  });
+});

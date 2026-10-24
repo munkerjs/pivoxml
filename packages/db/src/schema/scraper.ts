@@ -21,6 +21,8 @@ export const scrapeTargets = pgTable("scrape_targets", {
   salePriceSel: text("sale_price_sel"), salePriceType: selectorType("sale_price_type").notNull().default("css"),
   skuSel: text("sku_sel"), skuType: selectorType("sku_type").notNull().default("css"),
   stockSel: text("stock_sel"), stockType: selectorType("stock_type").notNull().default("css"),
+  /** Ürün görseli seçicisi (0174): src/data-src/srcset/content okunur; boşsa JSON-LD / microdata / og:image. */
+  imageSel: text("image_sel"), imageType: selectorType("image_type").notNull().default("css"),
   // Bu sitedeki fiyatlar KDV DAHİL mi yayınlanıyor? (Hariç ise repricing öncesi KDV eklenmeden karşılaştırılır.)
   pricesVatIncluded: boolean("prices_vat_included").notNull().default(true),
   cron: text("cron").notNull().default("manual"),

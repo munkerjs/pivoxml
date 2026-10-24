@@ -15,6 +15,7 @@ import { mscPricingOf, syncManyPublished } from "@/lib/msc/publishCore";
 import { fetchHtml, userAgentFor } from "@/lib/scraper/fetchBasic";
 import { extract, type Selectors } from "@/lib/scraper/extract";
 import { compPackOf, namePack, scaleToOurPack } from "@/lib/scraper/pack";
+import { parsePageProduct } from "@/lib/scraper/discoverParse";
 
 export async function getTargets(): Promise<ScrapeTargetRow[]> { const t = await currentTenantId(); return t ? listScrapeTargets(t) : []; }
 export async function saveTarget(id: string | null, input: ScrapeTargetInput & { name: string }): Promise<{ ok: boolean; error?: string }> {
@@ -298,7 +299,7 @@ export async function setRuleActive(id: string, isActive: boolean): Promise<{ ok
   return saveRule(id, { isActive } as RepricingRuleInput & { name: string });
 }
 
-export interface SelectorTestResult { ok: boolean; error?: string; ms?: number; values?: Record<string, string | number | null>; effectivePrice?: number | null }
+export interface SelectorTestResult { ok: boolean; error?: string; ms?: number; values?: Record<string, string | number | null>; effectivePrice?: number | null; imageAuto?: boolean }
 /** Rakip site formunda "Seçicileri test et": örnek ürün sayfasını çekip her alanın ne okunduğunu gösterir (kaydetmez). */
 export async function testTargetSelectors(input: { url: string; uaPreset: string; uaCustom?: string | null; selectors: Selectors }): Promise<SelectorTestResult> {
   const t = await currentTenantId(); if (!t) return { ok: false, error: "Oturum yok." };
@@ -309,9 +310,15 @@ export async function testTargetSelectors(input: { url: string; uaPreset: string
   if (!res.ok || !res.html) return { ok: false, error: `Sayfa açılamadı: ${res.error ?? "bilinmeyen hata"}`, ms: Date.now() - t0 };
   try {
     const d = extract(res.html, input.selectors);
+    // Görsel seçicisi boşsa otomatik okunan görsel (JSON-LD / microdata / og:image) gösterilir — seçiciye gerek var mı anlaşılsın.
+    const auto = d.image ? null : parsePageProduct(res.html)?.image ?? null;
+    const img = d.image ?? auto;
+    let image: string | null = null;
+    try { image = img ? new URL(img, url).href : null; } catch { image = null; }
     return {
       ok: true, ms: Date.now() - t0,
-      values: { name: d.name, brand: d.brand, breadcrumb: d.category, price: d.price, salePrice: d.salePrice, sku: d.sku, stock: d.stock },
+      values: { name: d.name, brand: d.brand, breadcrumb: d.category, price: d.price, salePrice: d.salePrice, sku: d.sku, stock: d.stock, image },
+      imageAuto: !!image && !d.image,
       effectivePrice: d.salePrice != null && d.salePrice > 0 ? d.salePrice : d.price,
     };
   } catch (e) { return { ok: false, error: (e as Error).message, ms: Date.now() - t0 }; }
@@ -327,6 +334,7 @@ export async function testSavedTarget(targetId: string, url?: string): Promise<S
   return testTargetSelectors({ url: sample, uaPreset: x.uaPreset, uaCustom: x.uaCustom, selectors: {
     nameSel: x.nameSel, nameType: x.nameType, brandSel: x.brandSel, brandType: x.brandType, breadcrumbSel: x.breadcrumbSel, breadcrumbType: x.breadcrumbType,
     priceSel: x.priceSel, priceType: x.priceType, salePriceSel: x.salePriceSel, salePriceType: x.salePriceType, skuSel: x.skuSel, skuType: x.skuType, stockSel: x.stockSel, stockType: x.stockType,
+    imageSel: x.imageSel, imageType: x.imageType,
   } });
 }
 

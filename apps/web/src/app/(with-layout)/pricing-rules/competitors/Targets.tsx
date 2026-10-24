@@ -26,7 +26,7 @@ const CRON_PRESETS: { v: string; label: string }[] = [
 const FIELDS: { key: string; label: string; vat?: boolean }[] = [
   { key: "name", label: "Ürün Adı" }, { key: "brand", label: "Marka" }, { key: "breadcrumb", label: "Kategori" },
   { key: "price", label: "Fiyat", vat: true }, { key: "salePrice", label: "İndirimli Fiyat", vat: true },
-  { key: "sku", label: "SKU" }, { key: "stock", label: "Stok Durumu" },
+  { key: "sku", label: "SKU" }, { key: "stock", label: "Stok Durumu" }, { key: "image", label: "Görsel" },
 ];
 
 export function Targets({ summary, reload, onSuggestions }: { summary: CompetitorDashboard["targets"]; reload: () => void; onSuggestions?: (targetId: string) => void }) {
@@ -154,7 +154,7 @@ function SavedTest({ target }: { target: ScrapeTargetRow }) {
   );
 }
 
-const TEST_LABELS: Record<string, string> = { name: "Ürün adı", brand: "Marka", breadcrumb: "Kategori", price: "Fiyat", salePrice: "İndirimli fiyat", sku: "SKU", stock: "Stok" };
+const TEST_LABELS: Record<string, string> = { name: "Ürün adı", brand: "Marka", breadcrumb: "Kategori", price: "Fiyat", salePrice: "İndirimli fiyat", sku: "SKU", stock: "Stok", image: "Görsel" };
 function TestResult({ res, busy, configured }: { res: SelectorTestResult | null; busy: boolean; configured?: Record<string, boolean> }) {
   if (busy && !res) return <div className="vt-skel h-40 rounded-lg" />;
   if (!res) return null;
@@ -176,7 +176,13 @@ function TestResult({ res, busy, configured }: { res: SelectorTestResult | null;
             return (
               <tr key={k}>
                 <td className="w-32 py-1.5 text-muted-foreground">{label}</td>
-                <td className="py-1.5">{has ? <span className="break-all">{typeof v === "number" ? v.toLocaleString("tr-TR") : String(v).slice(0, 160)}</span> : <span className="text-muted-foreground">{skipped ? "seçici yok" : "okunamadı"}</span>}</td>
+                <td className="py-1.5">{has && k === "image"
+                  ? <span className="flex items-center gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={String(v)} alt="" className="size-14 shrink-0 rounded border bg-white object-contain" />
+                      <span className="min-w-0 break-all text-xs text-muted-foreground">{res.imageAuto && <b className="text-foreground">(otomatik) </b>}{String(v).slice(0, 120)}</span>
+                    </span>
+                  : has ? <span className="break-all">{typeof v === "number" ? v.toLocaleString("tr-TR") : String(v).slice(0, 160)}</span> : <span className="text-muted-foreground">{skipped ? "seçici yok" : "okunamadı"}</span>}</td>
                 <td className="w-6 py-1.5 text-right">{has ? <CheckCircle2 className="size-4 text-[var(--sev-success)]" /> : skipped ? null : <XCircle className="size-4 text-[var(--sev-critical)]" />}</td>
               </tr>
             );
