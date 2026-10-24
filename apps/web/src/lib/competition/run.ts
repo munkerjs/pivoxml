@@ -7,6 +7,7 @@ import {
 } from "@velocity/db";
 import { brandNorm, extractTerms, gtinNorm, netCost, packOf, scorePair, unitCost, type Terms } from "./match";
 import { buildGroups } from "./group";
+import { scaleToOurPack } from "../scraper/pack";
 import { nameCandidates } from "./candidates";
 import { writeCompetitionProgress, type CompetitionJob, type CompetitionProgress } from "./queue";
 import { generateText, extractJson, AiFreeExhaustedError } from "../ai/generate";
@@ -196,7 +197,17 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
 type Info = Awaited<ReturnType<typeof getProductInfo>>;
 function groupMetrics(members: string[], mixed: boolean, terms: Map<string, TermRow>, info: Info, edgeKind: Map<string, string>, rank: Record<string, number>, sales: Map<string, number>): GroupWrite {
   // Kıyas BİRİM (adet) fiyatıyla: feed fiyatı paket fiyatıdır ("Kart Kabı 50 Li" ₺220 → adet ₺4,40 ↔ tekli ₺5).
-  const rows = members.map((id) => { const t = terms.get(id)!; const pack = packOf(t.nums); return { id, t, i: info.get(id), pack, u: unitCost(t.netCost, pack) }; });
+  const raw = members.map((id) => { const t = terms.get(id)!; return { id, t, i: info.get(id), pack: packOf(t.nums) }; });
+  // "5 Li" her zaman paket değildir ("Evrak Rafı 5 Li" = 5 çekmeceli tek raf). Paket adedi farklı görünen teklif, referansa
+  // (kartın kaynağı; yoksa orta fiyatlı üye) paket ölçeğine çevrildiğinde daha yakın düşüyorsa gerçekten farklı pakettir;
+  // ham fiyatı daha yakınsa aynı paket sayılır (sahte "daha ucuzu var" önlenir).
+  const priced = raw.filter((r) => r.t.netCost != null && r.t.netCost > 0).sort((x, y) => (x.t.netCost as number) - (y.t.netCost as number));
+  const ref = raw.find((r) => r.i?.mscId && r.t.netCost != null && r.t.netCost > 0) ?? priced[Math.floor((priced.length - 1) / 2)] ?? null;
+  const effPack = (r: typeof raw[number]) => {
+    if (!ref || r === ref || r.pack === ref.pack || !(r.t.netCost && r.t.netCost > 0)) return r.pack;
+    return scaleToOurPack(r.t.netCost, r.pack, ref.pack, ref.t.netCost).normalized ? r.pack : ref.pack;
+  };
+  const rows = raw.map((r) => { const pack = effPack(r); return { ...r, pack, u: unitCost(r.t.netCost, pack) }; });
   // Tedarikçi başına en ucuz üye (aynı tedarikçinin kopyaları tek sayılır).
   const bySupplier = new Map<string, typeof rows[number]>();
   for (const r of rows) {

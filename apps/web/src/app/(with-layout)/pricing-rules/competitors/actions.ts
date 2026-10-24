@@ -5,7 +5,7 @@ import {
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
   listCompetitorLinksForTenant, getMasterStockCard, searchProducts as searchCatalog, type ProductSearchHit, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
   getTenantLimit, countTrackedProducts, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
-  patchTargetDiscovery, listCompetitorSuggestions, suggestionCounts, listSuggestionIds, getPendingSuggestionsByIds, setSuggestionsStatus,
+  patchTargetDiscovery, listCompetitorSuggestions, suggestionCounts, getPendingSuggestionsByIds, setSuggestionsStatus,
   type SuggestionFilters, type CompetitorSuggestionRow,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets,
 } from "@velocity/db";
@@ -344,23 +344,74 @@ export async function startDiscovery(targetId: string): Promise<{ ok: boolean; e
   return { ok: true };
 }
 
-/** Öneri satırı + fiyat kıyası (Fiyat Karşılaştırma ile aynı hesap): ikisi de KDV dahil; fark + = biz pahalıyız. */
-export type SuggestionView = CompetitorSuggestionRow & { ourPrice: number | null; compPrice: number | null; diffPct: number | null };
-export async function getSuggestions(q: { pageIndex: number; pageSize: number }, f: SuggestionFilters): Promise<{ rows: SuggestionView[]; total: number; counts: Awaited<ReturnType<typeof suggestionCounts>> }> {
-  const t = await currentTenantId();
-  if (!t) return { rows: [], total: 0, counts: [] };
-  const [page, counts, targets] = await Promise.all([listCompetitorSuggestions(t, q, f), suggestionCounts(t), listScrapeTargets(t)]);
+/** Öneri satırı + fiyat kıyası (Fiyat Karşılaştırma ile aynı hesap): ikisi de KDV dahil; rakip fiyatı BİZİM paket ölçeğine çevrilir
+ *  (birim fiyat kıyası). diffPct + = biz pahalıyız. */
+export type SuggestionView = CompetitorSuggestionRow & { ourPrice: number | null; compPrice: number | null; diffPct: number | null; ourPack: number; compPack: number; packNormalized: boolean };
+/** Ürün Önerileri filtreleri (offcanvas): SQL tarafı (rakip/güven/AI/arama) + fiyat/tedarikçi/yöntem/stok (hesaplanan alanlar). */
+export interface SuggestionViewFilters extends SuggestionFilters {
+  method?: "gtin" | "model" | "name"; verified?: boolean; priceStatus?: "expensive" | "cheaper" | "equal" | "nodata";
+  minDiff?: number; maxDiff?: number; supplier?: string; stock?: "in" | "out"; hasImage?: boolean;
+}
+export interface SuggestionFacets { suppliers: string[] }
+
+async function suggestionViewAll(t: string, f: SuggestionViewFilters, search: string): Promise<{ rows: SuggestionView[]; facets: SuggestionFacets }> {
+  const [page, targets] = await Promise.all([
+    listCompetitorSuggestions(t, { pageIndex: 0, pageSize: 20000 }, { targetId: f.targetId, confidence: f.confidence, onlyAi: f.onlyAi, search: search || f.search }),
+    listScrapeTargets(t),
+  ]);
   const vatIncl = new Map(targets.map((x) => [x.id, x.pricesVatIncluded]));
   const mscs = new Map((await listMscsByIdsOrSkus(t, [...new Set(page.rows.map((r) => r.mscId))], [])).map((m) => [m.id, m]));
-  const rows = page.rows.map((r): SuggestionView => {
+  const all = page.rows.map((r): SuggestionView => {
     const m = mscs.get(r.mscId);
     const vat = parseFloat(m?.vatRate ?? "") || 0;
     const ourPrice = m ? mscPricingOf(m).saleExVatTRY * (1 + vat / 100) : null;
-    const compPrice = r.pagePrice != null && r.pagePrice > 0 ? (vatIncl.get(r.targetId) === false ? r.pagePrice * (1 + vat / 100) : r.pagePrice) : null;
+    const ourPack = namePack(r.mscName);
+    const compPack = namePack(r.pageName || r.urlTitle || "");
+    const rawComp = r.pagePrice != null && r.pagePrice > 0 ? (vatIncl.get(r.targetId) === false ? r.pagePrice * (1 + vat / 100) : r.pagePrice) : null;
+    const sc = rawComp != null ? scaleToOurPack(rawComp, compPack, ourPack, ourPrice) : null;
+    const compPrice = sc?.price ?? null;
     const diffPct = ourPrice != null && compPrice ? ((ourPrice - compPrice) / compPrice) * 100 : null;
-    return { ...r, ourPrice, compPrice, diffPct };
+    return { ...r, ourPrice, compPrice, diffPct, ourPack, compPack, packNormalized: !!sc?.normalized };
   });
-  return { rows, total: page.total, counts };
+  const suppliers = [...new Set(all.map((r) => r.mscSupplier ?? "Manuel"))].sort((a, b) => a.localeCompare(b, "tr"));
+  const status = (r: SuggestionView) => (r.diffPct == null ? "nodata" : Math.abs(r.diffPct) <= 1 ? "equal" : r.diffPct > 0 ? "expensive" : "cheaper");
+  const rows = all.filter((r) =>
+    (!f.method || r.method === f.method) && (!f.verified || r.verified) && (!f.priceStatus || status(r) === f.priceStatus)
+    && (f.minDiff == null || (r.diffPct != null && r.diffPct >= f.minDiff)) && (f.maxDiff == null || (r.diffPct != null && r.diffPct <= f.maxDiff))
+    && (!f.supplier || (r.mscSupplier ?? "Manuel") === f.supplier)
+    && (!f.stock || (f.stock === "in" ? r.pageInStock === true : r.pageInStock === false))
+    && (!f.hasImage || !!r.pageImage));
+  return { rows, facets: { suppliers } };
+}
+
+const SUG_SORT: Record<string, (r: SuggestionView) => number | string | null> = {
+  name: (r) => r.mscName, supplier: (r) => r.mscSupplier ?? "", score: (r) => (r.verdict === "accept" ? 10 : 0) + r.score + (r.verified ? 1 : 0),
+  target: (r) => r.targetName, our: (r) => r.ourPrice, comp: (r) => r.compPrice, diff: (r) => r.diffPct,
+};
+export async function getSuggestions(q: { pageIndex: number; pageSize: number; sorting?: { id: string; desc: boolean }[]; globalFilter?: string }, f: SuggestionViewFilters):
+  Promise<{ rows: SuggestionView[]; total: number; counts: Awaited<ReturnType<typeof suggestionCounts>>; facets: SuggestionFacets }> {
+  const t = await currentTenantId();
+  if (!t) return { rows: [], total: 0, counts: [], facets: { suppliers: [] } };
+  const [{ rows, facets }, counts] = await Promise.all([suggestionViewAll(t, f, q.globalFilter ?? ""), suggestionCounts(t)]);
+  const s = q.sorting?.[0];
+  const key = s ? SUG_SORT[s.id] : null;
+  if (key) {
+    const dir = s!.desc ? -1 : 1;
+    // Boş değerler (fiyat yok) yönden bağımsız en sonda.
+    rows.sort((a, b) => {
+      const x = key(a), y = key(b);
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (typeof x === "string" ? x.localeCompare(y as string, "tr") : x - (y as number)) * dir;
+    });
+  }
+  return { rows: rows.slice(q.pageIndex * q.pageSize, (q.pageIndex + 1) * q.pageSize), total: rows.length, counts, facets };
+}
+/** Filtreye uyan TÜM önerilerin id'leri (grid "eşleşen tümünü seç" ve toplu takibe al). */
+export async function getSuggestionIds(f: SuggestionViewFilters, search: string): Promise<string[]> {
+  const t = await currentTenantId();
+  return t ? (await suggestionViewAll(t, f, search)).rows.map((r) => r.id) : [];
 }
 export async function getSuggestionCounts(): Promise<Awaited<ReturnType<typeof suggestionCounts>>> {
   const t = await currentTenantId();
@@ -369,10 +420,10 @@ export async function getSuggestionCounts(): Promise<Awaited<ReturnType<typeof s
 
 /** Önerileri takibe al (ids ya da filtreye uyanların hepsi). Paket limiti aşılırsa kalanlar öneri olarak bekler.
  *  Takibe alınan sitelerin fiyatı hemen çekilir. */
-export async function acceptSuggestions(input: { ids?: string[]; filter?: SuggestionFilters }): Promise<{ ok: boolean; accepted: number; skipped: number; error?: string }> {
+export async function acceptSuggestions(input: { ids?: string[]; filter?: SuggestionViewFilters; search?: string }): Promise<{ ok: boolean; accepted: number; skipped: number; error?: string }> {
   const t = await currentTenantId();
   if (!t) return { ok: false, accepted: 0, skipped: 0, error: "Oturum yok." };
-  const ids = input.ids ?? (input.filter ? await listSuggestionIds(t, input.filter) : []);
+  const ids = input.ids ?? (input.filter ? (await suggestionViewAll(t, input.filter, input.search ?? "")).rows.map((r) => r.id) : []);
   const rows = await getPendingSuggestionsByIds(t, ids);
   const ok: string[] = [], targets = new Set<string>();
   let skipped = 0;

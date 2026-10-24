@@ -9,7 +9,7 @@ import {
 import { safeFetch } from "../safeFetch";
 import { userAgentFor, fetchHtml } from "./fetchBasic";
 import { extract, type Selectors } from "./extract";
-import { parseRobots, robotsAllows, parseLlms, parseSitemap, isProductSitemap, isLikelyProductUrl, slugTitle, parseJsonLdProduct, type RobotsInfo, type SitemapEntry } from "./discoverParse";
+import { parseRobots, robotsAllows, parseLlms, parseSitemap, isProductSitemap, isLikelyProductUrl, slugTitle, parsePageProduct, type RobotsInfo, type SitemapEntry } from "./discoverParse";
 import { matchCompetitorUrls, verifyWithPage, type OurProduct } from "./discoverMatch";
 import { runScrapeTarget } from "./engine";
 
@@ -155,7 +155,7 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
         if (opened > 1) await sleep(VERIFY_DELAY_MS);
         const res = await fetchHtml(s.url, ua);
         if (res.ok && res.html) {
-          const page = parseJsonLdProduct(res.html);
+          const page = parsePageProduct(res.html);
           const sel = extract(res.html, sels);
           const name = page?.name ?? sel.name;
           const v = verifyWithPage(ourById.get(s.mscId)!, { name, gtin: page?.gtin ?? null, brand: page?.brand ?? sel.brand, mpn: page?.mpn ?? null, sku: page?.sku ?? sel.sku });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseRobots, robotsAllows, parseLlms, parseSitemap, isLikelyProductUrl, slugTitle, parseJsonLdProduct } from "./discoverParse";
+import { parseRobots, robotsAllows, parseLlms, parseSitemap, isLikelyProductUrl, slugTitle, parseJsonLdProduct, parsePageProduct } from "./discoverParse";
 
 describe("robots.txt", () => {
   const txt = `User-agent: *
@@ -64,5 +64,18 @@ describe("JSON-LD Product", () => {
     const html = `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage"},{"@type":"Product","name":"Sarff Kart Kabı 50 Li","sku":"SR-1","gtin13":"8698534227257","brand":{"@type":"Brand","name":"Sarff"},"image":["https://r.com/a.jpg"],"offers":{"@type":"Offer","price":"219.90","priceCurrency":"TRY","availability":"https://schema.org/InStock"}}]}</script>`;
     expect(parseJsonLdProduct(html)).toEqual({ name: "Sarff Kart Kabı 50 Li", sku: "SR-1", mpn: null, gtin: "8698534227257", brand: "Sarff", price: 219.9, currency: "TRY", inStock: true, image: "https://r.com/a.jpg" });
     expect(parseJsonLdProduct("<html></html>")).toBeNull();
+  });
+});
+
+describe("microdata + og (Ideasoft)", () => {
+  it("itemprop ile ad, SKU, barkod, marka, indirimli fiyat, stok, görsel", () => {
+    const html = `<meta property='og:image' content='https://r.com/og.jpg' /><h1 itemprop="name">KRAF DELGEÇ 180G</h1><span itemprop="sku">181952</span>
+      <meta itemprop="gtin13" content="8680454916823"/><div itemprop="brand" itemscope><meta itemprop="name" content="Kraf" /></div>
+      <img itemprop="image" src="//r.com/p.jpg" /><div itemprop='offers'><meta itemprop='priceCurrency' content="TRY" /><meta itemprop='price' content="664.85" />
+      <div itemprop="priceSpecification"><meta itemprop="price" content="738.72" /></div><link itemprop='availability' href='https://schema.org/InStock'></div>`;
+    expect(parsePageProduct(html)).toEqual({ name: "KRAF DELGEÇ 180G", sku: "181952", mpn: null, gtin: "8680454916823", brand: "Kraf", price: 664.85, currency: "TRY", inStock: true, image: "https://r.com/p.jpg" });
+  });
+  it("yalnız og varsa görsel ve ad", () => {
+    expect(parsePageProduct(`<meta property="og:title" content="Kalem &amp; Silgi"><meta property="og:image" content="//cdn.r.com/a.jpg">`)).toMatchObject({ name: "Kalem & Silgi", image: "https://cdn.r.com/a.jpg" });
   });
 });

@@ -1,23 +1,38 @@
 "use client";
 // Ürün keşfi önerileri: rakibin sitemap'inden bulunan ürün URL'leri ↔ senin yayındaki kartların. Tek tuşla (ya da toplu)
-// takibe al — takip linki açılır, fiyat hemen çekilir; reddedilen öneri bir daha gelmez.
+// takibe al — takip linki açılır, fiyat hemen çekilir; reddedilen öneri bir daha gelmez. Fiyatlar birim fiyatla kıyaslanır.
 import React from "react";
 import { toast } from "sonner";
-import { Bot, Check, ChevronLeft, ChevronRight, ExternalLink, ImageIcon, Images, Loader2, Search, Sparkles, X } from "lucide-react";
-import type { ScrapeTargetRow, SuggestionFilters } from "@velocity/db";
-import { Modal } from "@/components/ui/Modal";
-import { imgUrl } from "@/lib/img";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Bot, Check, ChevronLeft, ChevronRight, ExternalLink, ImageIcon, Images, Loader2, Sparkles, X } from "lucide-react";
+import type { ScrapeTargetRow } from "@velocity/db";
+import { DataGrid } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Modal } from "@/components/ui/Modal";
+import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
+import { imgUrl } from "@/lib/img";
 import { Thumb } from "../../msc/competition/Thumb";
-import { getSuggestions, acceptSuggestions, rejectSuggestions, getTargets, type SuggestionView } from "./actions";
+import { getSuggestions, getSuggestionIds, acceptSuggestions, rejectSuggestions, getTargets, type SuggestionView, type SuggestionViewFilters, type SuggestionFacets } from "./actions";
 import { Pill, domainOf } from "./ui";
 
-const PAGE = 50;
-const sel = "h-9 rounded-md border border-input bg-transparent px-2 text-sm";
 const money = (n: number | null) => (n == null ? "—" : `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const packText = (n: number) => (n > 1 ? `${n}'li` : "tekli");
+
+interface Draft {
+  targetId: string; confidence: string; method: string; verified: boolean; onlyAi: boolean; priceStatus: string;
+  minDiff: string; maxDiff: string; supplier: string; stock: string; hasImage: boolean;
+}
+const EMPTY: Draft = { targetId: "", confidence: "", method: "", verified: false, onlyAi: false, priceStatus: "", minDiff: "", maxDiff: "", supplier: "", stock: "", hasImage: false };
+const num = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v.replace(",", "."))) ? undefined : Number(v.replace(",", ".")));
+const toFilters = (d: Draft): SuggestionViewFilters => ({
+  targetId: d.targetId || undefined, confidence: (d.confidence || undefined) as SuggestionViewFilters["confidence"], method: (d.method || undefined) as SuggestionViewFilters["method"],
+  verified: d.verified || undefined, onlyAi: d.onlyAi || undefined, priceStatus: (d.priceStatus || undefined) as SuggestionViewFilters["priceStatus"],
+  minDiff: num(d.minDiff), maxDiff: num(d.maxDiff), supplier: d.supplier || undefined, stock: (d.stock || undefined) as SuggestionViewFilters["stock"], hasImage: d.hasImage || undefined,
+});
 
 /** Senin fiyatın rakibe göre: + = pahalısın. ±%1 aynı. */
 function PriceVerdict({ diffPct }: { diffPct: number | null }) {
@@ -43,151 +58,198 @@ function Confidence({ r }: { r: SuggestionView }) {
 
 export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: string; onChanged?: () => void }) {
   const [targets, setTargets] = React.useState<ScrapeTargetRow[]>([]);
-  const [f, setF] = React.useState<SuggestionFilters>({ targetId: initialTargetId });
-  const [search, setSearch] = React.useState("");
-  const [page, setPage] = React.useState(0);
-  const [data, setData] = React.useState<Awaited<ReturnType<typeof getSuggestions>> | null>(null);
-  const [sel2, setSel] = React.useState<Set<string>>(new Set());
+  const [draft, setDraft] = React.useState<Draft>({ ...EMPTY, targetId: initialTargetId ?? "" });
+  const [filters, setFilters] = React.useState<SuggestionViewFilters>(toFilters({ ...EMPTY, targetId: initialTargetId ?? "" }));
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [pageRows, setPageRows] = React.useState<SuggestionView[]>([]);
+  const [meta, setMeta] = React.useState<{ counts: Awaited<ReturnType<typeof getSuggestions>>["counts"]; facets: SuggestionFacets; total: number }>({ counts: [], facets: { suppliers: [] }, total: 0 });
   const [busy, setBusy] = React.useState(false);
+  const searchRef = React.useRef("");
   // Görsel karşılaştırma: sayfadaki sıra; karar verilince liste tazelenir, aynı sıra sıradaki öneriyi gösterir.
   const [cmp, setCmp] = React.useState<number | null>(null);
-
   React.useEffect(() => { getTargets().then(setTargets).catch(() => {}); }, []);
-  React.useEffect(() => { const h = setTimeout(() => { setF((x) => ({ ...x, search: search.trim() || undefined })); setPage(0); }, 300); return () => clearTimeout(h); }, [search]);
-  const load = React.useCallback(async () => { setData(await getSuggestions({ pageIndex: page, pageSize: PAGE }, f).catch(() => null)); setSel(new Set()); }, [page, f]);
-  React.useEffect(() => { load(); }, [load]);
 
-  const rows = data?.rows ?? [];
-  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE));
-  const strongTotal = (data?.counts ?? []).filter((c) => !f.targetId || c.targetId === f.targetId).reduce((s, c) => s + c.strong, 0);
-  const allOn = rows.length > 0 && rows.every((r) => sel2.has(r.id));
-  const cmpRow = cmp != null ? rows[cmp] ?? null : null;
-  React.useEffect(() => { if (cmp != null && data && !rows[cmp]) setCmp(rows.length ? rows.length - 1 : null); }, [cmp, data, rows]);
-  React.useEffect(() => {
-    const next = cmp != null ? rows[cmp + 1] : null;
-    for (const src of [next?.mscImage, next?.pageImage]) { const u = imgUrl(src, 800); if (u) new Image().src = u; }
-  }, [cmp, rows]);
-
-  const accept = async (input: Parameters<typeof acceptSuggestions>[0], label: string) => {
+  const reload = () => setReloadKey((k) => k + 1);
+  const accept = async (input: Parameters<typeof acceptSuggestions>[0]) => {
     setBusy(true);
     const r = await acceptSuggestions(input);
     setBusy(false);
     if (!r.ok) { toast.error(r.error ?? "Takibe alınamadı."); return; }
-    toast.success(`${r.accepted} ürün takibe alındı${label} — fiyatlar birkaç dakika içinde çekilir.`);
+    toast.success(`${r.accepted} ürün takibe alındı — fiyatlar birkaç dakika içinde çekilir.`);
     if (r.error) toast.warning(r.error);
-    await load(); onChanged?.();
+    reload(); onChanged?.();
   };
   const reject = async (ids: string[]) => {
     setBusy(true); const r = await rejectSuggestions(ids); setBusy(false);
-    if (r.ok) { toast.success(`${r.count} öneri reddedildi — bir daha önerilmez.`); await load(); }
+    if (r.ok) { toast.success(`${r.count} öneri reddedildi — bir daha önerilmez.`); reload(); }
   };
+  const strongTotal = meta.counts.filter((c) => !filters.targetId || c.targetId === filters.targetId).reduce((s, c) => s + c.strong, 0);
   const acceptAllStrong = async () => {
-    if (!(await confirmDialog({ title: "Güçlü önerileri takibe al", text: `${strongTotal} güçlü öneri (barkod / model kodu eşleşmesi) takibe alınacak. Paket limitiniz dolarsa kalanlar öneri olarak bekler.`, confirmText: "Takibe al" }))) return;
-    accept({ filter: { ...f, confidence: "strong" } }, "");
+    if (!(await confirmDialog({ title: "Güçlü önerileri takibe al", text: `${strongTotal} güçlü öneri (barkod / model kodu / doğrulanmış ad) takibe alınacak. Paket limitiniz dolarsa kalanlar öneri olarak bekler.`, confirmText: "Takibe al" }))) return;
+    accept({ filter: { ...filters, confidence: "strong" }, search: searchRef.current });
   };
+
+  const cmpRow = cmp != null ? pageRows[cmp] ?? null : null;
+  React.useEffect(() => { if (cmp != null && !pageRows[cmp]) setCmp(pageRows.length ? pageRows.length - 1 : null); }, [cmp, pageRows]);
+  React.useEffect(() => {
+    const next = cmp != null ? pageRows[cmp + 1] : null;
+    for (const src of [next?.mscImage, next?.pageImage]) { const u = imgUrl(src, 800); if (u) new Image().src = u; }
+  }, [cmp, pageRows]);
+
+  const columns = React.useMemo<ColumnDef<SuggestionView, unknown>[]>(() => [
+    {
+      id: "name", header: "Senin ürünün", enableSorting: true,
+      cell: ({ row }) => { const r = row.original; return (
+        <div className="flex min-w-[240px] max-w-[320px] items-center gap-2">
+          <Thumb src={r.mscImage} title={r.mscName} className="size-10" />
+          <div className="min-w-0 text-xs leading-tight">
+            <div className="font-semibold text-muted-foreground">{r.mscSupplier ?? "Manuel"}</div>
+            <div className="line-clamp-2 text-[13px] font-medium" title={r.mscName}>{r.mscName}</div>
+            <div className="truncate text-muted-foreground">{[r.mscSku && `SKU ${r.mscSku}`, r.mscBarcode && `Barkod ${r.mscBarcode}`].filter(Boolean).join(" · ")}</div>
+          </div>
+        </div>
+      ); },
+    },
+    { id: "score", header: "Güven", enableSorting: true, cell: ({ row }) => <Confidence r={row.original} /> },
+    {
+      id: "target", header: "Rakipteki ürün", enableSorting: true,
+      cell: ({ row }) => { const r = row.original; return (
+        <div className="flex min-w-[240px] max-w-[340px] items-center gap-2">
+          <Thumb src={r.pageImage} title={r.pageName ?? r.urlTitle ?? ""} className="size-10" />
+          <div className="min-w-0 text-xs leading-tight">
+            <div className="flex items-center gap-1 text-[13px] font-medium">
+              {r.aiPriority && <span title="Rakibin llms.txt'inde — AI'a öne çıkarıyor"><Bot className="size-3.5 shrink-0 text-[var(--progress)]" /></span>}
+              <span className="line-clamp-2" title={r.pageName ?? r.urlTitle ?? ""}>{r.pageName ?? r.urlTitle ?? r.url}</span>
+            </div>
+            <a href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-[var(--link)] hover:underline">{r.targetName} · {domainOf(r.url)} <ExternalLink className="size-3 shrink-0" /></a>
+            {r.pageGtin && <div className="text-muted-foreground">Barkod {r.pageGtin}</div>}
+          </div>
+        </div>
+      ); },
+    },
+    {
+      id: "our", header: "Senin fiyatın", enableSorting: true,
+      cell: ({ row }) => { const r = row.original; return (
+        <div className="min-w-[90px] text-right text-xs tabular-nums">
+          <div className="font-semibold">{money(r.ourPrice)}</div>
+          {r.ourPack > 1 && r.ourPrice != null && <div className="text-[11px] text-muted-foreground">{packText(r.ourPack)} · adet {money(r.ourPrice / r.ourPack)}</div>}
+        </div>
+      ); },
+    },
+    {
+      id: "comp", header: "Rakip fiyatı", enableSorting: true,
+      cell: ({ row }) => { const r = row.original; return (
+        <div className="min-w-[90px] text-right text-xs tabular-nums">
+          <div className="font-semibold">{money(r.compPrice ?? r.pagePrice)}</div>
+          {r.packNormalized && r.pagePrice != null && <div className="text-[11px] text-muted-foreground" title="Birim fiyat kıyası: rakip fiyatı senin paketine çevrildi">{packText(r.compPack)} {money(r.pagePrice)} → senin paketine</div>}
+          {r.pageInStock != null && <div className={r.pageInStock ? "text-[var(--sev-success)]" : "text-destructive"}>{r.pageInStock ? "stokta" : "stokta yok"}</div>}
+        </div>
+      ); },
+    },
+    { id: "diff", header: "Fark", enableSorting: true, cell: ({ row }) => <div className="min-w-[80px] text-right"><PriceVerdict diffPct={row.original.diffPct} /></div> },
+    {
+      id: "reasons", header: "Neden", enableSorting: false,
+      cell: ({ row }) => <div className="max-w-[200px] text-[11px] text-muted-foreground">{row.original.reasons.join(" · ")}{row.original.lastmod ? <div>güncellendi {new Date(row.original.lastmod).toLocaleDateString("tr-TR")}</div> : null}</div>,
+    },
+    {
+      id: "actions", header: "", enableSorting: false,
+      cell: ({ row }) => { const r = row.original; return (
+        <div className="flex justify-end gap-1 whitespace-nowrap">
+          <Button size="icon" variant="outline" className="size-8" onClick={() => setCmp(pageRows.findIndex((x) => x.id === r.id))} title="Görsel karşılaştır"><Images className="size-4" /></Button>
+          <Button size="icon" variant="outline" className="size-8 text-emerald-700" disabled={busy} onClick={() => accept({ ids: [r.id] })} title="Takibe al"><Check className="size-4" /></Button>
+          <Button size="icon" variant="outline" className="size-8 text-destructive" disabled={busy} onClick={() => reject([r.id])} title="Yanlış eşleşme — reddet"><X className="size-4" /></Button>
+        </div>
+      ); },
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [busy, pageRows]);
+
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const sel = "h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm";
+  const activeCount = Object.values(toFilters(draft)).filter((v) => v !== undefined).length;
+  const filtersSlot = (
+    <div className="space-y-3">
+      <div className="space-y-1.5"><Label>Rakip site</Label>
+        <select className={sel} value={draft.targetId} onChange={(e) => set("targetId", e.target.value)}>
+          <option value="">Tüm rakipler</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </div>
+      <div className="space-y-1.5"><Label>Senin tedarikçin</Label>
+        <SearchSelect value={draft.supplier} onChange={(v) => set("supplier", v)} options={meta.facets.suppliers.map((x) => ({ value: x, label: x }))} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1.5"><Label>Güven</Label>
+          <select className={sel} value={draft.confidence} onChange={(e) => set("confidence", e.target.value)}>
+            <option value="">Hepsi</option><option value="strong">Güçlü</option><option value="review">İncelenecek</option>
+          </select>
+        </div>
+        <div className="space-y-1.5"><Label>Eşleşme yöntemi</Label>
+          <select className={sel} value={draft.method} onChange={(e) => set("method", e.target.value)}>
+            <option value="">Hepsi</option><option value="gtin">Barkod</option><option value="model">Model kodu</option><option value="name">Ad benzerliği</option>
+          </select>
+        </div>
+      </div>
+      <div className="space-y-1.5"><Label>Fiyat durumu (birim fiyata göre)</Label>
+        <select className={sel} value={draft.priceStatus} onChange={(e) => set("priceStatus", e.target.value)}>
+          <option value="">Hepsi</option><option value="expensive">Rakipten pahalı olduklarım</option><option value="cheaper">Rakipten ucuz olduklarım</option><option value="equal">Aynı fiyat (±%1)</option><option value="nodata">Rakip fiyatı okunamayanlar</option>
+        </select>
+      </div>
+      <div className="space-y-1.5"><Label>Fark aralığı (%)</Label>
+        <div className="grid grid-cols-2 gap-2">
+          <Input inputMode="decimal" placeholder="en az ör. 10" value={draft.minDiff} onChange={(e) => set("minDiff", e.target.value)} />
+          <Input inputMode="decimal" placeholder="en çok ör. 50" value={draft.maxDiff} onChange={(e) => set("maxDiff", e.target.value)} />
+        </div>
+        <p className="text-[11px] text-muted-foreground">+ = rakipten pahalısın, − = ucuzsun. Ör. “10 – ” pahalı olduğun ve farkı %10'u aşanlar.</p>
+      </div>
+      <div className="space-y-1.5"><Label>Rakipte stok</Label>
+        <select className={sel} value={draft.stock} onChange={(e) => set("stock", e.target.value)}>
+          <option value="">Hepsi</option><option value="in">Stokta</option><option value="out">Stokta yok</option>
+        </select>
+      </div>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Rakip sayfasıyla doğrulananlar</Label><Switch checked={draft.verified} onCheckedChange={(v) => set("verified", v)} /></div>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">AI öncelikli (rakibin llms.txt'i)</Label><Switch checked={draft.onlyAi} onCheckedChange={(v) => set("onlyAi", v)} /></div>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Rakip görseli olanlar</Label><Switch checked={draft.hasImage} onCheckedChange={(v) => set("hasImage", v)} /></div>
+    </div>
+  );
 
   return (
     <div className="space-y-3">
       <p className="max-w-4xl text-sm text-muted-foreground">
-        Rakibin sitemap'indeki ürün sayfaları, yayındaki kartlarınla model kodu, barkod ve adla eşleştirildi; adaylar rakip sayfasındaki ürün verisiyle (JSON-LD) doğrulandı.
-        Doğru olanları <strong>takibe al</strong> — fiyat takibi ve otomatik fiyatlama hemen başlar. <Bot className="inline size-3.5" /> = rakibin llms.txt'inde AI'a öne çıkardığı ürün.
+        Rakibin sitemap'indeki ürün sayfaları, yayındaki kartlarınla model kodu, barkod ve adla eşleştirildi; adaylar rakip sayfasındaki ürün verisiyle doğrulandı.
+        Fiyatlar <strong>birim fiyatla</strong> kıyaslanır (rakip tekli, sen 6'lı satıyorsan rakip fiyatı senin paketine çevrilir). Doğru olanları <strong>takibe al</strong>. <Bot className="inline size-3.5" /> = rakibin llms.txt'inde AI'a öne çıkardığı ürün.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-52 flex-1 sm:max-w-xs">
-          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-          <Input className="h-9 pl-8" placeholder="Ürün, SKU, barkod, URL…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <select className={sel} value={f.targetId ?? ""} onChange={(e) => { setF((x) => ({ ...x, targetId: e.target.value || undefined })); setPage(0); }}>
-          <option value="">Tüm rakipler</option>
-          {targets.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-        <select className={sel} value={f.confidence ?? ""} onChange={(e) => { setF((x) => ({ ...x, confidence: (e.target.value || undefined) as SuggestionFilters["confidence"] })); setPage(0); }}>
-          <option value="">Tüm güvenler</option><option value="strong">Güçlü (barkod / model / doğrulanmış)</option><option value="review">İncelenecek</option>
-        </select>
-        <label className="flex items-center gap-2 text-sm"><Switch checked={!!f.onlyAi} onCheckedChange={(v) => { setF((x) => ({ ...x, onlyAi: v || undefined })); setPage(0); }} /> AI öncelikli</label>
-        <div className="ml-auto flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={busy || !sel2.size} onClick={() => accept({ ids: [...sel2] }, "")}><Check className="size-4" /> Seçilenleri takibe al ({sel2.size})</Button>
-          <Button size="sm" variant="outline" className="text-destructive" disabled={busy || !sel2.size} onClick={() => reject([...sel2])}><X className="size-4" /> Reddet</Button>
-          <Button size="sm" disabled={busy || !strongTotal} onClick={acceptAllStrong}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Güçlülerin hepsini takibe al ({strongTotal})</Button>
-        </div>
-      </div>
-
-      {!data ? <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>
-        : rows.length === 0 ? <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">Bekleyen öneri yok. Rakip Siteler'de bir sitenin “Ürünleri bul” butonuyla keşfi başlatın.</div>
-        : (
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full min-w-[1000px] text-sm">
-              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="w-8 px-2 py-2"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((r) => r.id)))} aria-label="Sayfadakileri seç" /></th>
-                  <th className="px-2 py-2">Senin ürünün</th><th className="w-32 px-1 py-2 text-center">Güven</th><th className="px-2 py-2">Rakipteki ürün</th>
-                  <th className="w-28 px-2 py-2 text-right">Senin fiyatın</th><th className="w-24 px-2 py-2 text-right">Rakip fiyatı</th><th className="w-48 px-2 py-2">Neden</th><th className="w-32 px-2 py-2 text-right">Karar</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {rows.map((r) => {
-                  const on = sel2.has(r.id);
-                  return (
-                    <tr key={r.id} className={on ? "bg-primary/5" : "hover:bg-muted/30"}>
-                      <td className="px-2 py-1.5"><input type="checkbox" checked={on} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Seç" /></td>
-                      <td className="max-w-[320px] px-2 py-1.5">
-                        <div className="flex items-center gap-2">
-                          <Thumb src={r.mscImage} title={r.mscName} className="size-10" />
-                          <div className="min-w-0 text-xs leading-tight">
-                            <div className="font-semibold text-muted-foreground">{r.mscSupplier ?? "Manuel"}</div>
-                            <div className="line-clamp-2 text-[13px] font-medium" title={r.mscName}>{r.mscName}</div>
-                            <div className="truncate text-muted-foreground">{[r.mscSku && `SKU ${r.mscSku}`, r.mscBarcode && `Barkod ${r.mscBarcode}`].filter(Boolean).join(" · ")}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-1 py-1.5"><Confidence r={r} /></td>
-                      <td className="max-w-[340px] px-2 py-1.5">
-                        <div className="flex items-center gap-2">
-                          <Thumb src={r.pageImage} title={r.pageName ?? r.urlTitle ?? ""} className="size-10" />
-                          <div className="min-w-0 text-xs leading-tight">
-                            <div className="flex items-center gap-1 text-[13px] font-medium">
-                              {r.aiPriority && <span title="Rakibin llms.txt'inde — AI'a öne çıkarıyor"><Bot className="size-3.5 shrink-0 text-[var(--progress)]" /></span>}
-                              <span className="line-clamp-2" title={r.pageName ?? r.urlTitle ?? ""}>{r.pageName ?? r.urlTitle ?? r.url}</span>
-                            </div>
-                            <a href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-[var(--link)] hover:underline">{r.targetName} · {domainOf(r.url)}{(() => { try { return new URL(r.url).pathname; } catch { return ""; } })().slice(0, 40)} <ExternalLink className="size-3 shrink-0" /></a>
-                            {r.pageGtin && <div className="text-muted-foreground">Barkod {r.pageGtin}</div>}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-2 py-1.5 text-right text-xs tabular-nums">
-                        <div className="font-semibold">{money(r.ourPrice)}</div>
-                        <PriceVerdict diffPct={r.diffPct} />
-                      </td>
-                      <td className="px-2 py-1.5 text-right text-xs tabular-nums">
-                        <div className="font-semibold">{money(r.compPrice ?? r.pagePrice)}</div>
-                        {r.pageInStock != null && <div className={r.pageInStock ? "text-[var(--sev-success)]" : "text-destructive"}>{r.pageInStock ? "stokta" : "stokta yok"}</div>}
-                      </td>
-                      <td className="px-2 py-1.5 text-[11px] text-muted-foreground">{r.reasons.join(" · ")}{r.lastmod ? <div>güncellendi {new Date(r.lastmod).toLocaleDateString("tr-TR")}</div> : null}</td>
-                      <td className="whitespace-nowrap px-2 py-1.5 text-right">
-                        <Button size="icon" variant="outline" className="size-8" onClick={() => setCmp(rows.indexOf(r))} title="Görsel karşılaştır"><Images className="size-4" /></Button>{" "}
-                        <Button size="icon" variant="outline" className="size-8 text-emerald-700" disabled={busy} onClick={() => accept({ ids: [r.id] }, "")} title="Takibe al"><Check className="size-4" /></Button>{" "}
-                        <Button size="icon" variant="outline" className="size-8 text-destructive" disabled={busy} onClick={() => reject([r.id])} title="Yanlış eşleşme — reddet"><X className="size-4" /></Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+      <DataGrid<SuggestionView>
+        columns={columns}
+        fetcher={async (q) => {
+          searchRef.current = q.globalFilter;
+          const r = await getSuggestions(q, filters);
+          setPageRows(r.rows); setMeta({ counts: r.counts, facets: r.facets, total: r.total });
+          return { rows: r.rows, total: r.total };
+        }}
+        getRowId={(r) => r.id}
+        reloadKey={reloadKey}
+        searchPlaceholder="Ürün, SKU, barkod, URL…"
+        enableSelection
+        bulkActions={[
+          { label: "Takibe al", run: async (ids) => { await accept({ ids }); } },
+          { label: "Reddet", confirm: "Seçili öneriler reddedilsin mi? Bir daha önerilmezler.", run: async (ids) => { await reject(ids); } },
+        ]}
+        onSelectAllMatching={(search) => getSuggestionIds(filters, search)}
+        filtersSlot={filtersSlot}
+        activeFilterCount={activeCount}
+        onApplyFilters={() => { setFilters(toFilters(draft)); reload(); }}
+        onClearFilters={() => { setDraft(EMPTY); setFilters({}); reload(); }}
+        toolbarExtra={() => (
+          <Button size="sm" disabled={busy || !strongTotal} onClick={acceptAllStrong}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Güçlülerin hepsini takibe al ({strongTotal})
+          </Button>
         )}
+      />
 
       {cmpRow && (
-        <CompareModal r={cmpRow} index={cmp!} count={rows.length} busy={busy} onClose={() => setCmp(null)}
-          onMove={(d) => setCmp((i) => Math.min(Math.max((i ?? 0) + d, 0), rows.length - 1))}
-          onAccept={() => accept({ ids: [cmpRow.id] }, "")} onReject={() => reject([cmpRow.id])} />
-      )}
-
-      {data && data.total > PAGE && (
-        <div className="flex items-center justify-end gap-1 text-sm">
-          <Button variant="outline" size="icon" className="size-8" disabled={page === 0} onClick={() => setPage((x) => x - 1)} aria-label="Önceki"><ChevronLeft className="size-4" /></Button>
-          <span className="px-2 tabular-nums">{page + 1} / {pages} · {data.total.toLocaleString("tr-TR")} öneri</span>
-          <Button variant="outline" size="icon" className="size-8" disabled={page + 1 >= pages} onClick={() => setPage((x) => x + 1)} aria-label="Sonraki"><ChevronRight className="size-4" /></Button>
-        </div>
+        <CompareModal r={cmpRow} index={cmp!} count={pageRows.length} busy={busy} onClose={() => setCmp(null)}
+          onMove={(d) => setCmp((i) => Math.min(Math.max((i ?? 0) + d, 0), pageRows.length - 1))}
+          onAccept={() => accept({ ids: [cmpRow.id] })} onReject={() => reject([cmpRow.id])} />
       )}
     </div>
   );

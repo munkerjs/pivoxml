@@ -133,6 +133,62 @@ export interface PageProduct {
   name: string | null; sku: string | null; mpn: string | null; gtin: string | null; brand: string | null;
   price: number | null; currency: string | null; inStock: boolean | null; image: string | null;
 }
+/** Sayfadaki ürün verisi: JSON-LD (schema.org Product) → microdata (itemprop; Ideasoft/Ticimax vb.) → og:image/og:title.
+ *  Hiçbiri yoksa null. */
+export function parsePageProduct(html: string): PageProduct | null {
+  const ld = parseJsonLdProduct(html);
+  const md = parseMicrodataProduct(html);
+  const og = parseOpenGraph(html);
+  if (!ld && !md && !og.image && !og.title) return null;
+  const pick = <K extends keyof PageProduct>(k: K): PageProduct[K] => (ld?.[k] ?? md?.[k] ?? null) as PageProduct[K];
+  return {
+    name: pick("name") ?? og.title, sku: pick("sku"), mpn: pick("mpn"), gtin: pick("gtin"), brand: pick("brand"),
+    price: pick("price"), currency: pick("currency"), inStock: pick("inStock"), image: pick("image") ?? og.image,
+  };
+}
+
+const absUrl = (u: string | null) => (u ? (u.startsWith("//") ? `https:${u}` : u) : null);
+const decodeEnt = (v: string) => v.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+
+/** og:image / og:title (+ product:price:amount). */
+export function parseOpenGraph(html: string): { image: string | null; title: string | null } {
+  const meta = (prop: string) => {
+    const re = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*>`, "i");
+    const tag = (html ?? "").match(re)?.[0];
+    const c = tag?.match(/content=["']([^"']*)["']/i)?.[1];
+    return c ? decodeEnt(c) : null;
+  };
+  return { image: absUrl(meta("og:image")), title: meta("og:title") };
+}
+
+/** schema.org microdata (itemprop) — JSON-LD yayınlamayan altyapılar (Ideasoft, Ticimax, eski temalar). */
+export function parseMicrodataProduct(html: string): PageProduct | null {
+  const h = html ?? "";
+  if (!/itemprop=["'](?:name|price|sku|image)["']/i.test(h)) return null;
+  // İlk eşleşen itemprop'un değeri: content/src/href özniteliği ya da etiket içi metin.
+  const prop = (name: string): string | null => {
+    const re = new RegExp(`<([a-z0-9]+)([^>]*\\bitemprop=["']${name}["'][^>]*)>([^<]*)`, "i");
+    const m = h.match(re);
+    if (!m) return null;
+    const attrs = m[2];
+    const attr = attrs.match(/\b(?:content|src|href)=["']([^"']*)["']/i)?.[1];
+    const v = attr ?? m[3];
+    return v && v.trim() ? decodeEnt(v) : null;
+  };
+  const priceRaw = prop("price");
+  const price = priceRaw == null ? null : Number(priceRaw.replace(/[^\d.,]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+  const avail = prop("availability");
+  // Marka çoğu zaman iç içe: <div itemprop="brand"><span itemprop="name">Kraf</span></div> — önce content, sonra iç ad.
+  const brandBlock = h.match(/itemprop=["']brand["'][^>]*>([\s\S]{0,400}?)<\//i);
+  const brandInner = brandBlock ? (brandBlock[1].match(/\bcontent=["']([^"']+)["']/i)?.[1] ?? brandBlock[1].replace(/<[^>]+>/g, " ")) : null;
+  const brand = prop("brand") ?? (brandInner && decodeEnt(brandInner) ? decodeEnt(brandInner) : null);
+  return {
+    name: prop("name"), sku: prop("sku"), mpn: prop("mpn"), gtin: prop("gtin13") ?? prop("gtin") ?? prop("gtin12") ?? prop("gtin8"),
+    brand, price: price != null && Number.isFinite(price) && price > 0 ? price : null, currency: prop("priceCurrency"),
+    inStock: avail ? /InStock|LimitedAvailability|PreOrder/i.test(avail) : null, image: absUrl(prop("image")),
+  };
+}
+
 /** Sayfadaki JSON-LD (schema.org Product) — ad, SKU, MPN, barkod, marka, fiyat, stok. Yoksa null. */
 export function parseJsonLdProduct(html: string): PageProduct | null {
   const blocks = [...(html ?? "").matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
