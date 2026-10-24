@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import { Thumb } from "./Thumb";
+import { imgUrl } from "@/lib/img";
 import { listPendingPairsAction, decidePairsAction, regroupAction } from "./actions";
 
 const tl = (n: number | null | undefined) => (n == null ? "—" : `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -66,6 +67,11 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE));
   const selected = rows.filter((p) => sel.has(keyOf(p)));
   const cmpPair = cmp != null ? rows[cmp] ?? null : null;
+  // Sıradaki çiftin görsellerini önceden yükle: karar verince yeni çift beklemeden açılsın.
+  React.useEffect(() => {
+    const next = cmp != null ? rows[cmp + 1] : null;
+    for (const src of [next?.a.image, next?.b.image]) { const u = imgUrl(src, 800); if (u) new Image().src = u; }
+  }, [cmp, rows]);
   React.useEffect(() => { if (cmp != null && data && !rows[cmp]) setCmp(rows.length ? rows.length - 1 : null); }, [cmp, data, rows]);
 
   return (
@@ -154,7 +160,7 @@ function CompareModal({ pair, index, count, busy, onDecide, onMove, onClose }: {
     <div className="min-w-0 space-y-2">
       <div className="relative aspect-square w-full overflow-hidden rounded-lg border bg-white">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {p.image ? <img src={p.image} alt="" className="absolute inset-0 h-full w-full object-contain p-2" />
+        {p.image ? <img src={imgUrl(p.image, 800) ?? p.image} alt="" className="absolute inset-0 h-full w-full object-contain p-2" />
           : <span className="absolute inset-0 flex items-center justify-center text-muted-foreground"><ImageIcon className="size-8" /></span>}
       </div>
       <div className="text-sm">
