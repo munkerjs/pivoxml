@@ -232,3 +232,8 @@ export {
   type TermSourceRow, type TermRow, type CandidatePair, type GroupWrite, type CompetitionGroupRow, type CompetitionFilters, type CompetitionSummary,
   type CompetitionMemberDetail, type CompetitionLinkDetail,
 } from "./competition";
+export {
+  listDiscoveryProducts, patchTargetDiscovery, listTrackedLinksForTarget, setLinkLastmods, getSuggestionSkipKeys, replaceTargetSuggestions,
+  listCompetitorSuggestions, setSuggestionsStatus, listSuggestionIds, suggestionCounts, listWatchTargets, setTargetLastWatch, getPendingSuggestionsByIds,
+} from "./competitor-discovery";
+export type { TrackedLink, SuggestionWrite, CompetitorSuggestionRow, SuggestionFilters } from "./competitor-discovery";

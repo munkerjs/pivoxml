@@ -21,10 +21,11 @@ const UNIT_RE = /(\d+(?:[.,]\d+)?)\s*(mm|cm|mt|metre|m|ml|lt|l|gr|g|kg|mah|w|v|g
 const UNIT_ALIAS: Record<string, string> = { metre: "m", mt: "m", lt: "l", gr: "g", inc: "inch", '"': "inch", sf: "sayfa" };
 // Boyut: "17x24", "16,5*22,5", "90 x 120 cm", "20x30x40" → nums.dim ("17x24"). Model kodu DEĞİL (aksi halde aynı ebattaki
 // yüzlerce farklı defter/tahta tek "model" grubunda birleşir).
-const DIM_RE = /(?<![a-z0-9])(\d+(?:[.,]\d+)?)\s*[x*×]\s*(\d+(?:[.,]\d+)?)(?:\s*[x*×]\s*(\d+(?:[.,]\d+)?))?(?:\s*(?:cm|mm|m)\b)?/g;
+const DIM_RE = /(?<![a-z0-9])(\d+(?:[.,]\d+)?)\s*(?:cm|mm|mt|m)?\s*[x*×]\s*(\d+(?:[.,]\d+)?)(?:\s*(?:cm|mm|mt|m)?\s*[x*×]\s*(\d+(?:[.,]\d+)?))?(?:\s*(?:cm|mm|mt|m)\b)?/g;
 
 const COLORS = ["siyah", "beyaz", "kirmizi", "mavi", "lacivert", "yesil", "sari", "turuncu", "mor", "pembe", "gri", "kahverengi", "bordo",
-  "turkuaz", "lila", "eflatun", "fusya", "gumus", "altin", "bej", "krem", "seffaf", "renkli", "cyan", "magenta", "yellow", "black"];
+  "turkuaz", "lila", "eflatun", "fusya", "gumus", "altin", "bej", "krem", "seffaf", "renkli", "cyan", "magenta", "yellow", "black",
+  "fume", "antrasit", "haki", "mint", "somon", "vizon", "hardal", "kayisi", "pudra", "lime", "lavanta", "petrol"];
 // "renkli" çok renkli setleri anlatır; tek-renk ile çelişki sayılmaz.
 const NEUTRAL_COLOR = new Set(["renkli"]);
 
@@ -38,7 +39,7 @@ export interface Terms {
   colors: string[];
 }
 
-const UNIT_TAIL = /^\d+(li|lu|adet|mm|cm|ml|gr|g|kg|lt|l|mt|m|gb|tb|mah|hane|yaprak|sayfa|w|v)$/;
+const UNIT_TAIL = /^\d+(li|lu|adet|mm|cm|ml|gr|g|kg|lt|l|mt|m|gb|tb|mah|hane|yaprak|sayfa|w|v|mb|mbs|kb|mhz|ghz|hz|dpi|mp|mpx|rpm|wh|k)$/;
 const DIM_TOKEN = /^\d+x\d+(x\d+)?$/;
 const isCode = (c: string) => c.length >= 4 && /[a-z]/.test(c) && /\d/.test(c) && !UNIT_TAIL.test(c) && !DIM_TOKEN.test(c);
 
@@ -103,9 +104,16 @@ export function conflictOf(a: Terms, b: Terms): string | null {
   if (disjoint(listOf(a.nums.ints), listOf(b.nums.ints))) return `Model no farklı (${a.nums.ints} / ${b.nums.ints})`;
   const aa = arts(a), ab = arts(b);
   if (aa.length && ab.length && !aa.some((x) => ab.some((y) => artEq(x, y)))) return "Üretici numarası farklı";
+  // Bir tarafta 4 haneli ürün kodu, öbüründe 5+ haneli kod var ve hiçbiri öbüründe geçmiyorsa ("Numaratör 15910" ↔ "Numaratör 5830").
+  const longInts = (t: Terms) => listOf(t.nums.ints).filter((x) => x.length >= 4);
+  const ia = longInts(a), ib = longInts(b);
+  if ((ia.length && ab.length && !ia.some((x) => ab.includes(x)) && !ab.some((y) => ia.includes(y))) ||
+      (ib.length && aa.length && !ib.some((x) => aa.includes(x)) && !aa.some((y) => ib.includes(y)))) return "Ürün kodu farklı";
   if (hasSet(a) !== hasSet(b)) return "Tekli / set farkı";
   const ca = a.colors.filter((c) => !NEUTRAL_COLOR.has(c)), cb = b.colors.filter((c) => !NEUTRAL_COLOR.has(c));
-  if (ca.length && cb.length && !ca.some((c) => cb.includes(c))) return `Renk farklı (${ca.join("/")} / ${cb.join("/")})`;
+  // İki tarafta da geçen renk bağlamdır ("Beyaz Tahta Kalemi Kırmızı" ↔ "… Beyaz Tahta … Mavi"): ortaklar düşülür, kalanlar çelişirse farklı.
+  const oa = ca.filter((c) => !cb.includes(c)), ob = cb.filter((c) => !ca.includes(c));
+  if (oa.length && ob.length) return `Renk farklı (${oa.join("/")} / ${ob.join("/")})`;
   return null;
 }
 
@@ -201,7 +209,13 @@ export function scorePair(p: PairInput): PairResult | null {
   const reasons = [`Ad benzerliği %${Math.round(score * 100)}`, "Marka aynı"];
   // Yalnız isimden eşleşmede fiyat 3 kattan fazla farklıysa büyük olasılıkla farklı paket/ürün → AI'a gönderme, reddet.
   if (priceNote) return { method: "name", score, verdict: "reject", reasons: [...reasons, priceNote] };
-  return { method: "name", score, verdict: score >= NAME_ACCEPT ? "accept" : "ai", reasons };
+  // Ad tek kelimeye iniyorsa (ör. "Numaratör") benzerlik %100 çıkar ama bilgi taşımaz → kesin sayma.
+  const shared = a.terms.tokens.filter((w) => b.terms.tokens.includes(w)).length;
+  // İki tarafta da hacim/ağırlık var ama ortak birim yok ("40 ml" ↔ "55 g") → kesin sayma.
+  const SIZE = ["ml", "l", "g", "kg"];
+  const sa = SIZE.filter((u) => a.terms.nums[u] !== undefined), sb = SIZE.filter((u) => b.terms.nums[u] !== undefined);
+  const sizeUnclear = sa.length > 0 && sb.length > 0 && !sa.some((u) => sb.includes(u));
+  return { method: "name", score, verdict: score >= NAME_ACCEPT && shared >= 2 && !sizeUnclear ? "accept" : "ai", reasons: sizeUnclear ? [...reasons, "Ölçü birimi farklı (ml / g)"] : reasons };
 }
 
 /** XML net maliyet (TL, KDV hariç): TL karşılığı × feed iskontoları (feed'de iskonto açıksa). */

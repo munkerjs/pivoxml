@@ -10,9 +10,11 @@ import { Comparison } from "./Comparison";
 import { Targets } from "./Targets";
 import { Rules } from "./Rules";
 import { Schedule } from "./Schedule";
+import { Suggestions } from "./Suggestions";
+import { getSuggestionCounts } from "./actions";
 import { pct } from "./ui";
 
-type Tab = "compare" | "targets" | "rules" | "activity";
+type Tab = "compare" | "suggestions" | "targets" | "rules" | "activity";
 
 export function CompetitorsView() {
   const [data, setData] = React.useState<CompetitorDashboard | null>(null);
@@ -20,7 +22,15 @@ export function CompetitorsView() {
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [running, setRunning] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
-  const load = React.useCallback(async () => { setRefreshing(true); try { setData(await getCompetitorDashboard()); } finally { setRefreshing(false); } }, []);
+  const [sugTarget, setSugTarget] = React.useState<string | undefined>(undefined);
+  const [sugCount, setSugCount] = React.useState(0);
+  const load = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const [d, c] = await Promise.all([getCompetitorDashboard(), getSuggestionCounts().catch(() => [])]);
+      setData(d); setSugCount(c.reduce((s, x) => s + x.pending, 0));
+    } finally { setRefreshing(false); }
+  }, []);
   React.useEffect(() => { void load(); }, [load]);
 
   if (!data) return (
@@ -49,6 +59,7 @@ export function CompetitorsView() {
 
   const TABS: { key: Tab; label: string; count?: number; alert?: boolean }[] = [
     { key: "compare", label: "Fiyat Karşılaştırma", count: data.products.length },
+    { key: "suggestions", label: "Ürün Önerileri", count: sugCount || undefined },
     { key: "targets", label: "Rakip Siteler", count: data.targets.length, alert: failing > 0 },
     { key: "rules", label: "Otomatik Fiyatlama", count: data.rules.filter((r) => r.isActive).length },
     { key: "activity", label: "Etkinlik ve Takvim" },
@@ -91,7 +102,8 @@ export function CompetitorsView() {
       </div>
 
       {tab === "compare" && <Comparison data={data} reload={load} status={statusFilter} onStatus={setStatusFilter} />}
-      {tab === "targets" && <Targets summary={data.targets} reload={load} />}
+      {tab === "suggestions" && <Suggestions key={sugTarget ?? "all"} initialTargetId={sugTarget} onChanged={load} />}
+      {tab === "targets" && <Targets summary={data.targets} reload={load} onSuggestions={(id) => { setSugTarget(id); setTab("suggestions"); }} />}
       {tab === "rules" && <Rules rules={data.rules} products={data.products} reload={load} />}
       {tab === "activity" && <Schedule />}
       {!data.targets.length && tab !== "targets" && (

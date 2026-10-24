@@ -61,7 +61,7 @@ BEGIN
     -- 2026-10: Banner Yönetimi
     'banner_templates','banners',
     -- 2026-10: Rekabet Analizi
-    'competition_terms','competition_links','competition_groups','competition_group_members','competition_state'
+    'competition_terms','competition_links','competition_groups','competition_group_members','competition_state','competitor_suggestions'
   ]
   LOOP
     -- Yalnız EKSİK olanı yapılandır: zaten açık RLS / doğru politika varsa ALTER/DROP/CREATE çalışmaz → tabloda kilit

@@ -5,6 +5,8 @@ import {
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
   listCompetitorLinksForTenant, getMasterStockCard, searchProducts as searchCatalog, type ProductSearchHit, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
   getTenantLimit, countTrackedProducts, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
+  patchTargetDiscovery, listCompetitorSuggestions, suggestionCounts, listSuggestionIds, getPendingSuggestionsByIds, setSuggestionsStatus,
+  type SuggestionFilters, type CompetitorSuggestionRow,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -310,4 +312,53 @@ export async function testSavedTarget(targetId: string, url?: string): Promise<S
     nameSel: x.nameSel, nameType: x.nameType, brandSel: x.brandSel, brandType: x.brandType, breadcrumbSel: x.breadcrumbSel, breadcrumbType: x.breadcrumbType,
     priceSel: x.priceSel, priceType: x.priceType, salePriceSel: x.salePriceSel, salePriceType: x.salePriceType, skuSel: x.skuSel, skuType: x.skuType, stockSel: x.stockSel, stockType: x.stockType,
   } });
+}
+
+// ——— Ürün keşfi (sitemap + robots.txt + llms.txt → eşleştirme önerileri) ———
+
+/** Rakip sitede ürünleri bul: sitemap/robots/llms okunur, yayındaki kartlarınla eşleştirilip öneri listesi üretilir. */
+export async function startDiscovery(targetId: string): Promise<{ ok: boolean; error?: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, error: "Oturum yok." };
+  const target = await getScrapeTarget(t, targetId);
+  if (!target) return { ok: false, error: "Rakip site bulunamadı." };
+  if (!target.baseUrl && !target.sitemapUrl) return { ok: false, error: "Önce sitenin adresini (Base URL) girin." };
+  await patchTargetDiscovery(t, targetId, { state: "queued", phase: "Sırada" });
+  await enqueueScrape({ tenantId: t, targetId, trigger: "manual", kind: "discover" });
+  return { ok: true };
+}
+
+export async function getSuggestions(q: { pageIndex: number; pageSize: number }, f: SuggestionFilters): Promise<{ rows: CompetitorSuggestionRow[]; total: number; counts: Awaited<ReturnType<typeof suggestionCounts>> }> {
+  const t = await currentTenantId();
+  if (!t) return { rows: [], total: 0, counts: [] };
+  const [page, counts] = await Promise.all([listCompetitorSuggestions(t, q, f), suggestionCounts(t)]);
+  return { ...page, counts };
+}
+export async function getSuggestionCounts(): Promise<Awaited<ReturnType<typeof suggestionCounts>>> {
+  const t = await currentTenantId();
+  return t ? suggestionCounts(t) : [];
+}
+
+/** Önerileri takibe al (ids ya da filtreye uyanların hepsi). Paket limiti aşılırsa kalanlar öneri olarak bekler.
+ *  Takibe alınan sitelerin fiyatı hemen çekilir. */
+export async function acceptSuggestions(input: { ids?: string[]; filter?: SuggestionFilters }): Promise<{ ok: boolean; accepted: number; skipped: number; error?: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, accepted: 0, skipped: 0, error: "Oturum yok." };
+  const ids = input.ids ?? (input.filter ? await listSuggestionIds(t, input.filter) : []);
+  const rows = await getPendingSuggestionsByIds(t, ids);
+  const ok: string[] = [], targets = new Set<string>();
+  let skipped = 0;
+  for (const r of rows) {
+    if (await checkTrackLimit(t, r.mscId)) { skipped++; continue; }
+    await addCompetitorLink(t, { mscId: r.mscId, targetId: r.targetId, url: r.url });
+    ok.push(r.id); targets.add(r.targetId);
+  }
+  await setSuggestionsStatus(t, ok, "accepted");
+  for (const targetId of targets) await enqueueScrape({ tenantId: t, targetId, trigger: "manual" });
+  return { ok: true, accepted: ok.length, skipped, error: skipped ? `Paket limiti doldu: ${skipped} öneri takibe alınamadı.` : undefined };
+}
+export async function rejectSuggestions(ids: string[]): Promise<{ ok: boolean; count: number }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, count: 0 };
+  return { ok: true, count: (await setSuggestionsStatus(t, ids, "rejected")).length };
 }

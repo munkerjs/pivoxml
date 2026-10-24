@@ -1,14 +1,15 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Clock, FlaskConical, Globe, Link2, Loader2, Pencil, Play, Plus, ScrollText, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, Clock, FlaskConical, Globe, Link2, Loader2, Pencil, Play, Plus, ScrollText, Search, Trash2, XCircle } from "lucide-react";
 import type { ScrapeTargetRow, ScrapeEventRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { confirmDialog } from "@/lib/confirm";
-import { getTargets, saveTarget, removeTarget, runTargetNow, getTargetEvents, testTargetSelectors, testSavedTarget, type CompetitorDashboard, type SelectorTestResult } from "./actions";
+import { getTargets, saveTarget, removeTarget, runTargetNow, getTargetEvents, testTargetSelectors, testSavedTarget, startDiscovery, getSuggestionCounts, type CompetitorDashboard, type SelectorTestResult } from "./actions";
+import { DiscoveryProfile, discoveryOf } from "./Discovery";
 import { Pill, ago, cronLabel, domainOf, until } from "./ui";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
@@ -28,14 +29,26 @@ const FIELDS: { key: string; label: string; vat?: boolean }[] = [
   { key: "sku", label: "SKU" }, { key: "stock", label: "Stok Durumu" },
 ];
 
-export function Targets({ summary, reload }: { summary: CompetitorDashboard["targets"]; reload: () => void }) {
+export function Targets({ summary, reload, onSuggestions }: { summary: CompetitorDashboard["targets"]; reload: () => void; onSuggestions?: (targetId: string) => void }) {
   const [rows, setRows] = React.useState<ScrapeTargetRow[] | null>(null);
   const [edit, setEdit] = React.useState<ScrapeTargetRow | null | "new">(null);
   const [logFor, setLogFor] = React.useState<ScrapeTargetRow | null>(null);
   const [testFor, setTestFor] = React.useState<ScrapeTargetRow | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
-  const load = React.useCallback(async () => setRows(await getTargets()), []);
+  const [profileFor, setProfileFor] = React.useState<ScrapeTargetRow | null>(null);
+  const [counts, setCounts] = React.useState<Map<string, { pending: number; strong: number; ai: number }>>(new Map());
+  const load = React.useCallback(async () => {
+    const [r, c] = await Promise.all([getTargets(), getSuggestionCounts().catch(() => [])]);
+    setRows(r); setCounts(new Map(c.map((x) => [x.targetId, x])));
+  }, []);
   React.useEffect(() => { load(); }, [load]);
+  // Keşif sürerken kartları tazele (aşama/ilerleme).
+  const discovering = (rows ?? []).some((t) => ["queued", "running"].includes(String(discoveryOf(t).state ?? "")));
+  React.useEffect(() => { if (!discovering) return; const h = setInterval(load, 4000); return () => clearInterval(h); }, [discovering, load]);
+  const discover = async (t: ScrapeTargetRow) => {
+    setBusy(t.id); const r = await startDiscovery(t.id); setBusy(null);
+    if (r.ok) { toast.success(`${t.name}: ürünler aranıyor — sitemap büyüklüğüne göre birkaç dakika sürebilir.`); load(); } else toast.error(r.error ?? "Başlatılamadı");
+  };
   const sum = new Map(summary.map((x) => [x.id, x]));
   const refresh = () => { load(); reload(); };
 
@@ -88,10 +101,14 @@ export function Targets({ summary, reload }: { summary: CompetitorDashboard["tar
                   <div><dt className="text-muted-foreground">Son çekim</dt><dd className="font-semibold">{ago(t.lastRunAt ? new Date(t.lastRunAt).toISOString() : null)}</dd></div>
                   <div><dt className="text-muted-foreground">Sıradaki</dt><dd className="flex items-center gap-1 font-semibold">{scheduled && x?.nextRunAt ? <><Clock className="size-3.5 text-muted-foreground" />{until(x.nextRunAt)}</> : "—"}</dd></div>
                 </dl>
+                <DiscoveryLine t={t} counts={counts.get(t.id)} onProfile={() => setProfileFor(t)} onSuggestions={onSuggestions ? () => onSuggestions(t.id) : undefined} />
                 {failing && <p className="mt-2 flex items-start gap-1.5 rounded-md bg-[var(--sev-critical-soft)] px-2 py-1.5 text-[11px] text-[var(--sev-critical-fg)]"><AlertTriangle className="mt-px size-3.5 shrink-0" /> Son çekimde hiçbir fiyat okunamadı. Seçicileri “Test et” ile kontrol edin.</p>}
                 <div className="mt-auto flex flex-wrap items-center gap-1 border-t pt-3 mt-3">
                   <Button size="sm" variant="outline" disabled={busy === t.id || !(x?.links)} onClick={() => run(t)} title={x?.links ? "Bu sitedeki fiyatları şimdi çek" : "Önce bu siteye ürün linki ekleyin"}>
                     {busy === t.id ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Şimdi çek
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={busy === t.id || ["queued", "running"].includes(String(discoveryOf(t).state ?? ""))} onClick={() => discover(t)} title="Sitemap, robots.txt ve llms.txt'ten rakibin ürünlerini bul, ürünlerinle eşleştir">
+                    <Search className="size-4" /> Ürünleri bul
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => setTestFor(t)}><FlaskConical className="size-4" /> Test et</Button>
                   <Button size="sm" variant="ghost" onClick={() => setLogFor(t)} title="Olaylar"><ScrollText className="size-4" /></Button>
@@ -108,6 +125,9 @@ export function Targets({ summary, reload }: { summary: CompetitorDashboard["tar
       </Modal>
       <Modal open={logFor !== null} onClose={() => setLogFor(null)} title={logFor ? `Olaylar · ${logFor.name}` : "Olaylar"} className="max-w-2xl">
         {logFor && <EventsLog targetId={logFor.id} />}
+      </Modal>
+      <Modal open={profileFor !== null} onClose={() => setProfileFor(null)} title={profileFor ? `Site profili · ${profileFor.name}` : "Site profili"} className="max-w-3xl">
+        {profileFor && <DiscoveryProfile target={profileFor} />}
       </Modal>
       <Modal open={testFor !== null} onClose={() => setTestFor(null)} title={testFor ? `Seçici testi · ${testFor.name}` : "Seçici testi"} className="max-w-xl">
         {testFor && <SavedTest target={testFor} />}
@@ -218,6 +238,7 @@ function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: (sav
       name: row?.name ?? "", baseUrl: row?.baseUrl ?? "", uaPreset: row?.uaPreset ?? "chrome", uaCustom: row?.uaCustom ?? "",
       cron: row?.cron ?? "manual", scheduleActive: row?.scheduleActive ? "1" : "",
       pricesVatIncluded: row ? (row.pricesVatIncluded ? "1" : "") : "1",
+      sitemapUrl: row?.sitemapUrl ?? "", sitemapWatch: row?.sitemapWatch ? "1" : "",
     };
     for (const x of FIELDS) { base[`${x.key}Sel`] = (row as unknown as Record<string, string>)?.[`${x.key}Sel`] ?? ""; base[`${x.key}Type`] = (row as unknown as Record<string, string>)?.[`${x.key}Type`] ?? "css"; }
     return base;
@@ -235,6 +256,7 @@ function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: (sav
     const input = {
       name: f.name.trim(), baseUrl: f.baseUrl.trim(), uaPreset: f.uaPreset as "chrome", uaCustom: f.uaCustom || null,
       cron: f.cron || "manual", scheduleActive: !!f.scheduleActive, pricesVatIncluded: !!f.pricesVatIncluded,
+      sitemapUrl: f.sitemapUrl.trim() || null, sitemapWatch: !!f.sitemapWatch,
       ...Object.fromEntries(FIELDS.flatMap((x) => [[`${x.key}Sel`, f[`${x.key}Sel`] || null], [`${x.key}Type`, f[`${x.key}Type`]]])),
     } as Parameters<typeof saveTarget>[1];
     const r = await saveTarget(row?.id ?? null, input);
@@ -287,6 +309,13 @@ function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: (sav
             </select>
             <p className="text-xs text-muted-foreground">{f.cron === "manual" ? "Otomatik çekme yok — yalnız elle \"Çek\" ile çalışır." : "Bu sıklıkta otomatik çekilir (zamanlama aktif)."}</p>
           </div>
+          <div className="space-y-1.5 sm:col-span-2"><Label>Sitemap adresi (isteğe bağlı)</Label>
+            <Input value={f.sitemapUrl} onChange={(e) => set("sitemapUrl", e.target.value)} placeholder="Boş bırakın — robots.txt / sitemap.xml'den otomatik bulunur" />
+          </div>
+          <label className="flex items-start gap-2 rounded-lg border bg-muted/20 p-3 text-sm sm:col-span-2">
+            <input type="checkbox" checked={!!f.sitemapWatch} onChange={(e) => set("sitemapWatch", e.target.checked ? "1" : "")} className="mt-0.5 size-4" />
+            <span>Sitemap ile <strong>değişiklik izleme</strong><br /><span className="text-xs text-muted-foreground">30 dakikada bir rakibin sitemap'i okunur; güncelleme zamanı (lastmod) değişen takipli ürünlerin fiyatı hemen çekilir. Haftada bir yeni ürün önerileri de yenilenir. Sitemap tek dosya olduğundan rakibe yük bindirmez.</span></span>
+          </label>
         </div>
       )}
 
@@ -323,6 +352,32 @@ function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: (sav
           {step > 0 && <Button variant="outline" onClick={() => setStep((s) => s - 1)}>Geri</Button>}
           {step < 2 ? <Button onClick={next}>İleri</Button> : <Button disabled={saving} onClick={submit}>{saving ? "Kaydediliyor…" : "Kaydet"}</Button>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Kart üzerindeki keşif özeti: durum/aşama, bulunan ürün URL'si, öneri sayısı, AI öncelikli, lastmod izleme. */
+function DiscoveryLine({ t, counts, onProfile, onSuggestions }: { t: ScrapeTargetRow; counts?: { pending: number; strong: number; ai: number }; onProfile: () => void; onSuggestions?: () => void }) {
+  const d = discoveryOf(t);
+  const state = String(d.state ?? "");
+  if (!state) return <p className="mt-2 text-[11px] text-muted-foreground">“Ürünleri bul” ile rakibin sitemap'inden ürünlerini bulup sizinkilerle eşleştirin.</p>;
+  if (state === "queued" || state === "running") return <p className="mt-2 flex items-center gap-1.5 rounded-md bg-muted px-2 py-1.5 text-[11px]"><Loader2 className="size-3.5 animate-spin" /> {String(d.phase ?? "Sırada")}{d.urlCount ? ` · ${Number(d.urlCount).toLocaleString("tr-TR")} URL` : ""}</p>;
+  if (state === "error") return <p className="mt-2 flex items-start gap-1.5 rounded-md bg-[var(--sev-critical-soft)] px-2 py-1.5 text-[11px] text-[var(--sev-critical-fg)]"><AlertTriangle className="mt-px size-3.5 shrink-0" /> Keşif hatası: {String(d.error ?? "")}</p>;
+  const llms = (d.llms ?? {}) as { found?: boolean; urlCount?: number };
+  return (
+    <div className="mt-2 space-y-1 rounded-md bg-muted/50 px-2 py-1.5 text-[11px]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span><b className="tabular-nums">{Number(d.productUrlCount ?? 0).toLocaleString("tr-TR")}</b> ürün sayfası</span>
+        {onSuggestions && (counts?.pending ?? 0) > 0
+          ? <button type="button" onClick={onSuggestions} className="font-semibold text-[var(--link)] hover:underline">{counts!.pending} öneri ({counts!.strong} güçlü) →</button>
+          : <span className="text-muted-foreground">bekleyen öneri yok</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground">
+        <button type="button" onClick={onProfile} className="inline-flex items-center gap-1 font-medium text-[var(--link)] hover:underline"><Bot className="size-3.5" /> AI profili</button>
+        <span>llms.txt: {llms.found ? `${llms.urlCount ?? 0} sayfa` : "yok"}</span>
+        {t.sitemapWatch && <span>· izleniyor</span>}
+        <span className="ml-auto">{ago(d.at ? String(d.at) : null)}</span>
       </div>
     </div>
   );

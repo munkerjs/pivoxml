@@ -1205,6 +1205,13 @@
 			"when": 1790915900000,
 			"tag": "0171_competition_unit_price",
 			"breakpoints": true
+		},
+		{
+			"idx": 172,
+			"version": "7",
+			"when": 1790916900000,
+			"tag": "0172_competitor_discovery",
+			"breakpoints": true
 		}
 	]
 }

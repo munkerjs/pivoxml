@@ -1,7 +1,8 @@
 import { Queue } from "bullmq";
 import { connection } from "../feeds/queue";
 
-export interface ScrapeJob { tenantId: string; targetId: string; trigger: "manual" | "scheduled" }
+/** kind: "scrape" (varsayılan, fiyat çekimi) | "discover" (sitemap/robots/llms → eşleştirme önerileri) | "watch" (sitemap lastmod izleme). */
+export interface ScrapeJob { tenantId: string; targetId: string; trigger: "manual" | "scheduled"; kind?: "scrape" | "discover" | "watch" }
 export const SCRAPE_QUEUE = "scrape-runs";
 export const scrapeQueue = new Queue<ScrapeJob>(SCRAPE_QUEUE, { connection });
 

@@ -91,6 +91,17 @@ describe("eşleştirme", () => {
     expect(scorePair({ a: one, b: fifty })?.verdict).toBe("accept");
     expect(scorePair({ a: one, b: P("Sarff Kart Kabı Siyah 50 Li 15323012", "Sarff", "", 2000) })?.verdict).toBe("ai"); // adet ₺40 ↔ ₺5
   });
+  it("ortak renk bağlamdır; ebat birimli yazılsa da tanınır; farklı ürün kodu ve tek kelimelik ad kesin sayılmaz", () => {
+    expect(scorePair({ a: P("Edding Beyaz Tahta Kalemi E-360xl Kırmızı", "Edding"), b: P("Edding Beyaz Tahta Kalemi Cap Off E-360xl Mavi", "Edding") })?.verdict).toBe("reject");
+    expect(scorePair({ a: P("Edding Beyaz Tahta Kalemi E-360xl Siyah", "Edding"), b: P("Edding Beyaz Tahta Kalemi E-360xl Siyah Cap Off", "Edding") })?.verdict).toBe("accept");
+    expect(extractTerms("Vege Çift Taraflı Bant 18 mm x 25 m", { brand: "Vege" }).nums.dim).toBe("18x25");
+    expect(extractTerms("Dymo Kabartma Şerit 9 Mmx3 Mt", { brand: "Dymo" }).nums.dim).toBe("9x3");
+    expect(scorePair({ a: P("Vege Çift Taraflı Bant 12x25", "Vege"), b: P("Vege Çift Taraflı Bant 18 mm x 25 m", "Vege") })?.verdict).toBe("reject");
+    expect(scorePair({ a: P("Sırdaş Numaratör 9mm 10 Hane 15910", "Sırdaş"), b: P("Sırdaş Numaratör 5830", "Sırdaş") })?.verdict ?? "reject").toBe("reject");
+    expect(scorePair({ a: P("Kraf Numaratör", "Kraf"), b: P("Kraf Numaratör", "Kraf") })?.verdict).toBe("ai");
+    expect(scorePair({ a: P("Pritt Yapıştırıcı Pen Sıvı 40 Ml", "Pritt"), b: P("Pritt Pen Sıvı Yapıştırıcı 55 g", "Pritt") })?.verdict).toBe("ai");
+    expect(extractTerms("Kingston Datatraveler 200mb-s Flash", { brand: "Kingston" }).codes.some((c) => c.includes("200mb"))).toBe(false);
+  });
   it("marka farklıysa isimden eşleşmez", () => {
     expect(scorePair({ a: P("Kurşun Kalem HB", "Faber"), b: P("Kurşun Kalem HB", "Staedtler") })).toBeNull();
   });

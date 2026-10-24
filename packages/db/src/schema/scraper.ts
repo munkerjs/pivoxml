@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { masterStockCards } from "./feeds";
 
@@ -27,6 +27,12 @@ export const scrapeTargets = pgTable("scrape_targets", {
   scheduleActive: boolean("schedule_active").notNull().default(false),
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   health: targetHealth("health").notNull().default("ok"),
+  // Ürün keşfi (0172): sitemap adresi (boş = robots.txt / standart yollardan bulunur), son keşif özeti (robots/llms/sitemap),
+  // sitemap lastmod izleme (zamanı değişen takipli ürün hemen yeniden çekilir).
+  sitemapUrl: text("sitemap_url"),
+  discovery: jsonb("discovery").$type<Record<string, unknown>>().notNull().default({}),
+  sitemapWatch: boolean("sitemap_watch").notNull().default(false),
+  lastWatchAt: timestamp("last_watch_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("scrape_targets_tenant_idx").on(t.tenantId) }));
@@ -44,6 +50,8 @@ export const competitorLinks = pgTable("competitor_links", {
   lastStock: text("last_stock"),
   lastScrapedAt: timestamp("last_scraped_at", { withTimezone: true }),
   lastError: text("last_error"),
+  /** Rakip sitemap'indeki son güncelleme zamanı (lastmod) — değişince fiyat hemen yeniden çekilir. */
+  sitemapLastmod: text("sitemap_lastmod"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   mscIdx: index("competitor_links_msc_idx").on(t.mscId),
@@ -96,3 +104,31 @@ export const repricingRules = pgTable("repricing_rules", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("repricing_rules_tenant_idx").on(t.tenantId) }));
+
+/** Rakip ürün keşfi önerisi: bizim yayındaki kart ↔ rakip ürün URL'si (sitemap'ten bulunur, sayfa JSON-LD'siyle doğrulanır). */
+export const competitorSuggestions = pgTable("competitor_suggestions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  targetId: uuid("target_id").notNull().references(() => scrapeTargets.id, { onDelete: "cascade" }),
+  mscId: uuid("msc_id").notNull().references(() => masterStockCards.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  urlTitle: text("url_title"),
+  method: text("method").notNull(),
+  score: numeric("score", { precision: 5, scale: 3 }).notNull().default("0"),
+  verdict: text("verdict").notNull(),
+  reasons: jsonb("reasons").$type<string[]>().notNull().default([]),
+  verified: boolean("verified").notNull().default(false),
+  pageName: text("page_name"), pageGtin: text("page_gtin"), pageBrand: text("page_brand"),
+  pagePrice: numeric("page_price", { precision: 14, scale: 4 }), pageCurrency: text("page_currency"),
+  pageInStock: boolean("page_in_stock"), pageImage: text("page_image"),
+  /** Rakibin llms.txt'inde (AI'a öne çıkardığı sayfalar) geçiyor. */
+  aiPriority: boolean("ai_priority").notNull().default(false),
+  lastmod: text("lastmod"),
+  /** suggested | accepted | rejected */
+  status: text("status").notNull().default("suggested"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("competitor_suggestions_uniq").on(t.targetId, t.mscId, t.url),
+  tenantIdx: index("competitor_suggestions_tenant_idx").on(t.tenantId, t.status),
+}));

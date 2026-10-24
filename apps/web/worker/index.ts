@@ -2,7 +2,7 @@ import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { writeMonitorScheduler } from "../src/lib/syncMonitor/telemetry";
 import { Worker, type ConnectionOptions } from "bullmq";
 import * as cron from "cron-parser";
-import { expireExcelOffers, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
+import { expireExcelOffers, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, listWatchTargets, setTargetLastWatch, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
@@ -11,6 +11,7 @@ import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type Feed
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 import { SCRAPE_QUEUE, enqueueScrape, type ScrapeJob } from "../src/lib/scraper/queue";
 import { runScrapeTarget } from "../src/lib/scraper/engine";
+import { runDiscovery } from "../src/lib/scraper/discover";
 import { BLOG_QUEUE, enqueueBlogGenerate, type BlogJob } from "../src/lib/blog/queue";
 import { runBlogPlan } from "../src/lib/blog/runPlan";
 import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/lib/aiVisibility/queue";
@@ -162,8 +163,11 @@ worker.on("failed", (job, err) => console.error(`[feed-worker] ${job?.data?.feed
 worker.on("completed", (job) => console.log(`[feed-worker] ${job.data.feedId} tamam`));
 
 const scrapeWorker = new Worker<ScrapeJob>(SCRAPE_QUEUE, async (job) => {
-  const { tenantId, targetId } = job.data;
-  try { const r = await runScrapeTarget(tenantId, targetId); console.log(`[scrape] ${targetId} tamam`, r); }
+  const { tenantId, targetId, kind } = job.data;
+  try {
+    if (kind === "discover" || kind === "watch") { const r = await runDiscovery(tenantId, targetId, kind === "discover" ? "full" : "watch"); console.log(`[scrape-${kind}] ${targetId}`, { suggestions: r.suggestions, watch: r.watch }); }
+    else { const r = await runScrapeTarget(tenantId, targetId); console.log(`[scrape] ${targetId} tamam`, r); }
+  }
   catch (e) { console.error(`[scrape] ${targetId} hata`, (e as Error).message); }
 }, { connection, concurrency: 2 });
 scrapeWorker.on("error", (e) => console.error("[scrape-worker] error", e.message));
@@ -294,6 +298,14 @@ setInterval(async () => {
         // dakikada bir tetikliyor, bildirim seli + tedarikçi bombardımanı üretiyordu).
         await setFeedLastRun(f.tenantId, f.id).catch(() => {});
       }
+    }
+
+    // Rakip sitemap izleme: 30 dk'da bir lastmod (değişen takipli ürün hemen çekilir); haftada bir yeniden keşif (yeni ürün önerileri).
+    for (const w of await listWatchTargets().catch(() => [])) {
+      if (w.lastWatchAt && now.getTime() - w.lastWatchAt.getTime() < 30 * 60_000) continue;
+      const stale = !w.discoveredAt || now.getTime() - new Date(w.discoveredAt).getTime() > 7 * 86_400_000;
+      await setTargetLastWatch(w.id, now);
+      await enqueueScrape({ tenantId: w.tenantId, targetId: w.id, trigger: "scheduled", kind: stale ? "discover" : "watch" });
     }
 
     for (const t of await listScheduledTargets()) {

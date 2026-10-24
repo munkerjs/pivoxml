@@ -22,13 +22,14 @@ function ruleMatches(r: RepricingRuleRow, msc: { id: string; brand: string | nul
   return (msc.category ?? "").toLocaleLowerCase("tr").includes(v);
 }
 
-/** Bir target'ın tüm linklerini çeker, kaydeder, repricing uygular. */
-export async function runScrapeTarget(tenantId: string, targetId: string): Promise<{ scraped: number; repriced: number; failed: number }> {
+/** Bir target'ın tüm linklerini (ya da yalnız linkIds'i — sitemap lastmod'u değişenler) çeker, kaydeder, repricing uygular. */
+export async function runScrapeTarget(tenantId: string, targetId: string, opts: { linkIds?: string[] } = {}): Promise<{ scraped: number; repriced: number; failed: number }> {
   const t = await getScrapeTarget(tenantId, targetId);
   if (!t) return { scraped: 0, repriced: 0, failed: 0 };
   const ua = userAgentFor(t.uaPreset, t.uaCustom);
   const sels = selectorsOf(t);
-  const links = (await listLinksForTargetAdmin(targetId)).filter((l) => l.tenantId === tenantId);
+  const only = opts.linkIds ? new Set(opts.linkIds) : null;
+  const links = (await listLinksForTargetAdmin(targetId)).filter((l) => l.tenantId === tenantId && (!only || only.has(l.id)));
   const rules = await listActiveRepricingRules(tenantId);
 
   let scraped = 0, repriced = 0, failed = 0;

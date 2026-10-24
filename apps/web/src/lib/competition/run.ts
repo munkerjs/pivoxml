@@ -21,7 +21,7 @@ const AI_CALLS_PER_RUN = 60;
 const AI_MAX_WAIT_MS = 10 * 60_000;
 const AI_PAIRS_PER_CALL = 15;
 /** Terim çıkarıcı sürümü: extractTerms mantığı değişince artır → sonraki turda tüm terimler yeniden üretilir. */
-const TERMS_VERSION = "2";
+const TERMS_VERSION = "3";
 
 const termsOf = (t: TermRow): Terms => ({ normName: t.normName, tokens: t.normName.split(" ").filter(Boolean), codes: t.codes, nums: t.nums, colors: t.colors });
 
