@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { brandNorm, extractTerms, conflictOf, scorePair, netCost, fold } from "./match";
+import { brandNorm, extractTerms, conflictOf, scorePair, netCost, fold, packOf, unitCost } from "./match";
 import { buildGroups } from "./group";
 
 const P = (name: string, brand = "Casio", gtin = "", cost: number | null = 100, mpn: string | null = null) =>
@@ -82,6 +82,14 @@ describe("eşleştirme", () => {
     expect(scorePair({ a, b })?.verdict ?? null).not.toBe("accept");
     expect(scorePair({ a: P("Buket Bayrak 20x30 Bkt-101", "Buket"), b: P("Buket Bayrak 70x105 Bkt-101", "Buket") })?.verdict).toBe("reject");
     expect(scorePair({ a: P("Buket Bayrak 20x30 Bkt-101", "Buket"), b: P("Buket Masa Bayrağı Bkt-101 20 x 30", "Buket") })?.verdict).toBe("accept");
+  });
+  it("paket farkı birim fiyatla kıyaslanır: 50'li ₺220 ↔ tekli ₺5 şüpheli değil", () => {
+    const one = P("Sarff Kart Kabı Muhafaza Yatay Siyah 15323012", "Sarff", "", 5);
+    const fifty = P("Sarff Kart Kabı Siyah 50 Li 15323012", "Sarff", "", 220);
+    expect(packOf(fifty.terms.nums)).toBe(50);
+    expect(unitCost(220, 50)).toBe(4.4);
+    expect(scorePair({ a: one, b: fifty })?.verdict).toBe("accept");
+    expect(scorePair({ a: one, b: P("Sarff Kart Kabı Siyah 50 Li 15323012", "Sarff", "", 2000) })?.verdict).toBe("ai"); // adet ₺40 ↔ ₺5
   });
   it("marka farklıysa isimden eşleşmez", () => {
     expect(scorePair({ a: P("Kurşun Kalem HB", "Faber"), b: P("Kurşun Kalem HB", "Staedtler") })).toBeNull();

@@ -41,21 +41,23 @@ export const competitionGroups = pgTable("competition_groups", {
   brand: text("brand"), category: text("category"), image: text("image"),
   supplierCount: integer("supplier_count").notNull(),
   memberCount: integer("member_count").notNull(),
-  minCost: numeric("min_cost", { precision: 14, scale: 2 }), minCostAny: numeric("min_cost_any", { precision: 14, scale: 2 }),
-  avgCost: numeric("avg_cost", { precision: 14, scale: 2 }), maxCost: numeric("max_cost", { precision: 14, scale: 2 }),
+  minCost: numeric("min_cost", { precision: 16, scale: 4 }), minCostAny: numeric("min_cost_any", { precision: 16, scale: 4 }),
+  avgCost: numeric("avg_cost", { precision: 16, scale: 4 }), maxCost: numeric("max_cost", { precision: 16, scale: 4 }),
   spreadPct: numeric("spread_pct", { precision: 9, scale: 2 }),
   bestFeedProductId: uuid("best_feed_product_id"), bestSupplier: text("best_supplier"),
   confidence: text("confidence").notNull(),
   mixed: boolean("mixed").notNull().default(false),
-  mscId: uuid("msc_id"), currentCost: numeric("current_cost", { precision: 14, scale: 2 }), currentSupplier: text("current_supplier"), saving: numeric("saving", { precision: 14, scale: 2 }),
+  mscId: uuid("msc_id"), currentCost: numeric("current_cost", { precision: 16, scale: 4 }), currentSupplier: text("current_supplier"), saving: numeric("saving", { precision: 16, scale: 4 }),
   hasManual: boolean("has_manual").notNull().default(false),
   currentStock: integer("current_stock"),
   backupFeedProductId: uuid("backup_feed_product_id"), backupSupplier: text("backup_supplier"),
-  backupCost: numeric("backup_cost", { precision: 14, scale: 2 }), backupStock: integer("backup_stock"),
+  backupCost: numeric("backup_cost", { precision: 16, scale: 4 }), backupStock: integer("backup_stock"),
   sold30d: integer("sold_30d"), impact30d: numeric("impact_30d", { precision: 14, scale: 2 }),
   // Min. satış adedi (koli şartı): kartın kaynağınınki + yalnız koli alımında daha ucuz olan teklif.
   currentMinQty: integer("current_min_qty"),
-  boxCost: numeric("box_cost", { precision: 14, scale: 2 }), boxMinQty: integer("box_min_qty"), boxSupplier: text("box_supplier"),
+  boxCost: numeric("box_cost", { precision: 16, scale: 4 }), boxMinQty: integer("box_min_qty"), boxSupplier: text("box_supplier"),
+  // Fiyat alanları ADET fiyatıdır (0171); paket adedi: en uygun teklifin ve kartın kaynağının.
+  bestPack: integer("best_pack"), currentPack: integer("current_pack"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("competition_groups_tenant_idx").on(t.tenantId, t.spreadPct) }));
 
@@ -67,6 +69,8 @@ export const competitionGroupMembers = pgTable("competition_group_members", {
   netCost: numeric("net_cost", { precision: 14, scale: 2 }),
   stock: integer("stock"),
   minQty: integer("min_qty"),
+  /** Paket adedi (addaki "50 Li"); net_cost paket fiyatıdır, birim = net_cost / pack. */
+  pack: integer("pack"),
   isBest: boolean("is_best").notNull().default(false),
 }, (t) => ({ pk: primaryKey({ columns: [t.groupId, t.feedProductId] }) }));
 

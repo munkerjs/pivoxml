@@ -12,6 +12,7 @@ import type { FeedProductLinkHit, FeedSourceConflict, CompetitionMemberDetail } 
 import { Badge } from "@/components/ui/badge";
 import { confirmDialog } from "@/lib/confirm";
 import { Thumb } from "../competition/Thumb";
+import { unitOf, UnitPrice, UnitVerdict, packLabel } from "../competition/unit";
 
 export function SourcesTab({ mscId }: { mscId: string }) {
   const [data, setData] = React.useState<SourceInfo | null | "loading">("loading");
@@ -71,8 +72,9 @@ export function SourcesTab({ mscId }: { mscId: string }) {
 /** Rekabet Analizi: aynı ürünün diğer tedarikçilerdeki fiyatları; "Bu kaynağa geç" ile kart o feed'e bağlanır. */
 function Alternatives({ members, onSwitch }: { members: CompetitionMemberDetail[]; onSwitch: (m: CompetitionMemberDetail) => void }) {
   const current = members.find((m) => m.mscId);
-  const cur = current?.netCost ?? null;
-  const rows = [...members].sort((a, b) => (a.netCost ?? Infinity) - (b.netCost ?? Infinity));
+  // Kıyas birim (adet) fiyatıyla: "50 Li" ₺220 → adet ₺4,40.
+  const cur = current ? unitOf(current.netCost, current.pack) : null;
+  const rows = [...members].sort((a, b) => (unitOf(a.netCost, a.pack) ?? Infinity) - (unitOf(b.netCost, b.pack) ?? Infinity));
   return (
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -82,12 +84,15 @@ function Alternatives({ members, onSwitch }: { members: CompetitionMemberDetail[
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-            <tr><th className="px-3 py-1.5">Tedarikçi / Ürün</th><th className="px-3 py-1.5 text-right">Net maliyet</th><th className="px-3 py-1.5 text-right">Fark</th><th className="px-3 py-1.5 text-right">Min. adet</th><th className="px-3 py-1.5 text-right">Stok</th><th className="px-3 py-1.5" /></tr>
+            <tr><th className="px-3 py-1.5">Tedarikçi / Ürün</th><th className="px-3 py-1.5 text-right">Birim fiyat</th><th className="px-3 py-1.5 text-right">Adet farkı</th><th className="px-3 py-1.5 text-right">Min. adet</th><th className="px-3 py-1.5 text-right">Stok</th><th className="px-3 py-1.5" /></tr>
           </thead>
           <tbody className="divide-y">
             {rows.map((m) => {
               const isCur = m === current;
-              const diff = !isCur && cur != null && m.netCost != null ? m.netCost - cur : null;
+              const u = unitOf(m.netCost, m.pack);
+              const diff = !isCur && cur != null && u != null ? u - cur : null;
+              // Paket adedi farklı kaynağa geçmek kartın maliyetini paket fiyatına çevirir (tekli kart → 50'li fiyat) → kapalı.
+              const packMismatch = !!current && m.pack !== current.pack;
               return (
                 <tr key={m.feedProductId} className={isCur ? "bg-sky-50/70 dark:bg-sky-950/30" : undefined}>
                   <td className="px-3 py-1.5">
@@ -99,14 +104,19 @@ function Alternatives({ members, onSwitch }: { members: CompetitionMemberDetail[
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{m.netCost != null ? fmtTRY(m.netCost) : "—"}</td>
+                  <td className="px-3 py-1.5 text-right">
+                    <UnitPrice cost={m.netCost} pack={m.pack} />
+                    {!isCur && current && <div className="mt-0.5 flex justify-end"><UnitVerdict mine={{ cost: m.netCost, pack: m.pack }} other={{ cost: current.netCost, pack: current.pack }} /></div>}
+                  </td>
                   <td className={`px-3 py-1.5 text-right text-xs tabular-nums ${diff == null ? "text-muted-foreground" : diff < 0 ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}`}>
                     {diff == null ? "—" : `${diff < 0 ? "−" : "+"}${fmtTRY(Math.abs(diff))}${cur ? ` (%${Math.round((Math.abs(diff) / cur) * 100)})` : ""}`}
                   </td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{m.minQty > 1 ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">{m.minQty} adet</span> : <span className="text-muted-foreground">1</span>}</td>
                   <td className={`px-3 py-1.5 text-right tabular-nums ${(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}`}>{m.stock ?? 0}</td>
                   <td className="whitespace-nowrap px-3 py-1.5 text-right">
-                    {!isCur && !m.mscId && <Button variant="outline" size="sm" onClick={() => onSwitch(m)}><Link2 className="size-4" /> Bu kaynağa geç</Button>}
+                    {!isCur && !m.mscId && (packMismatch
+                      ? <span className="text-[11px] text-muted-foreground" title="Kaynağı farklı paket adedine geçirmek kartın maliyetini paket fiyatına çevirir; satış fiyatın bozulur. Bu ürün için ayrı kart açın.">Paket farklı ({m.pack > 1 ? packLabel(m.pack) : "tekli"} ↔ {(current!.pack > 1 ? packLabel(current!.pack) : "tekli")})</span>
+                      : <Button variant="outline" size="sm" onClick={() => onSwitch(m)}><Link2 className="size-4" /> Bu kaynağa geç</Button>)}
                     {!isCur && m.mscId && <a href={`/msc/${m.mscId}`} className="text-xs text-primary hover:underline" title="Bu tedarikçi ürününden açılmış başka bir kart var">Başka kart →</a>}
                   </td>
                 </tr>
@@ -115,7 +125,7 @@ function Alternatives({ members, onSwitch }: { members: CompetitionMemberDetail[
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground">Net maliyet adet başı, KDV hariç. Min. adet = tedarikçinin koli/asgari satış şartı.</p>
+      <p className="text-xs text-muted-foreground">Birim fiyat = paket net maliyeti ÷ paket adedi, KDV hariç. Min. adet = tedarikçinin koli/asgari satış şartı. Paket adedi farklı kaynağa geçiş kapalıdır (kart maliyeti paket fiyatı olurdu).</p>
     </div>
   );
 }

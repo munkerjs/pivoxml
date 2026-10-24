@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Modal } from "@/components/ui/Modal";
+import { tlu, unitOf, UnitPrice, UnitVerdict } from "./unit";
 import { searchPoolAction, manualCompareAction, manualMatchAction, manualUnmatchAction, type ManualCompare } from "./actions";
 
-const tl = (n: number | null | undefined) => (n == null ? "—" : `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
 export function TrendBadge({ t }: { t?: PriceTrend | null }) {
   if (!t || t.changePct == null) return <span className="text-xs text-muted-foreground" title="Son 30 günde fiyat geçmişi yok">—</span>;
@@ -38,7 +38,7 @@ function ProductLine({ p, right }: { p: PoolProductHit; right?: React.ReactNode 
         <div className="text-muted-foreground">{[p.brand, p.sku && `SKU ${p.sku}`, p.gtin && `Barkod ${p.gtin}`].filter(Boolean).join(" · ")}</div>
       </div>
       <div className="shrink-0 text-right text-xs tabular-nums">
-        <div className="font-semibold">{tl(p.netCost)}</div>
+        <UnitPrice cost={p.netCost} pack={p.pack} />
         <div className={(p.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}>Stok {p.stock ?? 0}</div>
       </div>
       {right}
@@ -94,7 +94,9 @@ export function ManualMatchModal({ open, onClose, baseId: initialBaseId, onChang
 
   const base = data?.base;
   const rows = base ? [base, ...data!.matches] : [];
-  const minCost = Math.min(...rows.map((r) => r.netCost ?? Infinity));
+  // Kıyas birim (adet) fiyatıyla ("50 Li" ₺220 → adet ₺4,40).
+  const u = (r: PoolProductHit) => unitOf(r.netCost, r.pack);
+  const minCost = Math.min(...rows.map((r) => u(r) ?? Infinity));
 
   return (
     <Modal open={open} onClose={onClose} title="Manuel eşleştirme (muadil)" className="w-[96vw] max-w-[1100px]">
@@ -129,17 +131,18 @@ export function ManualMatchModal({ open, onClose, baseId: initialBaseId, onChang
               <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full min-w-[760px] text-sm">
                   <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                    <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Net maliyet</th><th className="px-3 py-2 text-right">Senin ürününe göre</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">30 gün fiyat</th><th className="px-3 py-2" /></tr>
+                    <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Birim fiyat</th><th className="px-3 py-2 text-right">Senin ürününe göre (adet)</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">30 gün fiyat</th><th className="px-3 py-2" /></tr>
                   </thead>
                   <tbody className="divide-y">
                     {rows.map((r, i) => {
-                      const diff = r.netCost != null && base!.netCost != null && i > 0 ? r.netCost - base!.netCost : null;
+                      const ur = u(r), ub = u(base!);
+                      const diff = ur != null && ub != null && i > 0 ? ur - ub : null;
                       return (
-                        <tr key={r.id} className={i === 0 ? "bg-sky-50/60 dark:bg-sky-950/30" : r.netCost === minCost ? "bg-emerald-50/60 dark:bg-emerald-950/30" : undefined}>
-                          <td className="px-3 py-2"><div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{i === 0 ? "Senin ürünün" : r.netCost === minCost ? "En uygun muadil" : "Muadil"}</div><ProductLine p={r} /></td>
-                          <td className="px-3 py-2 text-right font-semibold tabular-nums">{tl(r.netCost)}</td>
+                        <tr key={r.id} className={i === 0 ? "bg-sky-50/60 dark:bg-sky-950/30" : u(r) === minCost ? "bg-emerald-50/60 dark:bg-emerald-950/30" : undefined}>
+                          <td className="px-3 py-2"><div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{i === 0 ? "Senin ürünün" : u(r) === minCost ? "En uygun muadil" : "Muadil"}</div><ProductLine p={r} /></td>
+                          <td className="px-3 py-2 text-right"><UnitPrice cost={r.netCost} pack={r.pack} /></td>
                           <td className={`px-3 py-2 text-right tabular-nums ${diff == null ? "text-muted-foreground" : diff < 0 ? "text-emerald-600" : diff > 0 ? "text-destructive" : ""}`}>
-                            {i === 0 ? "—" : diff == null ? "—" : `${diff > 0 ? "+" : ""}${tl(diff)}${base!.netCost ? ` (%${((diff / base!.netCost) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })})` : ""}`}
+                            {i === 0 ? "—" : diff == null ? "—" : <>{`${diff > 0 ? "+" : ""}${tlu(diff)}${ub ? ` (%${((diff / ub) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })})` : ""}`}<div className="mt-0.5 flex justify-end"><UnitVerdict mine={{ cost: r.netCost, pack: r.pack }} other={{ cost: base!.netCost, pack: base!.pack }} /></div></>}
                           </td>
                           <td className={`px-3 py-2 text-right tabular-nums ${(r.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}`}>{r.stock ?? 0}</td>
                           <td className="px-3 py-2 text-right"><TrendBadge t={data.trends[r.id]} /></td>

@@ -10,14 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import { Thumb } from "./Thumb";
 import { imgUrl } from "@/lib/img";
+import { tlu, unitOf, packLabel, UnitVerdict } from "./unit";
 import { listPendingPairsAction, decidePairsAction, regroupAction } from "./actions";
 
-const tl = (n: number | null | undefined) => (n == null ? "—" : `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const keyOf = (p: PendingPair) => `${p.a.id}|${p.b.id}`;
 const PAGE = 25;
 
 /** Çiftin bir tarafı (grid hücresi): görsel (tıkla büyüt) + tedarikçi + ad + kod + net/min adet/stok. */
-function Side({ p }: { p: PoolProductHit }) {
+function Side({ p, other }: { p: PoolProductHit; other: PoolProductHit }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
       <Thumb src={p.image} title={p.name} className="size-12" />
@@ -25,7 +25,8 @@ function Side({ p }: { p: PoolProductHit }) {
         <div className="font-semibold">{p.supplierName}</div>
         <div className="line-clamp-2 text-[13px]" title={p.name}>{p.name}</div>
         <div className="truncate text-muted-foreground">{[p.sku && `SKU ${p.sku}`, p.gtin && `Barkod ${p.gtin}`].filter(Boolean).join(" · ")}</div>
-        <div className="tabular-nums"><strong>{tl(p.netCost)}</strong>{p.minQty > 1 && <span className="text-amber-700 dark:text-amber-400"> · min {p.minQty}</span>} <span className="text-muted-foreground">· stok</span> {p.stock ?? 0}</div>
+        <div className="tabular-nums"><strong>{tlu(unitOf(p.netCost, p.pack))}</strong>/adet{p.pack > 1 && <span className="text-muted-foreground"> ({packLabel(p.pack)} {tlu(p.netCost)})</span>}{p.minQty > 1 && <span className="text-amber-700 dark:text-amber-400"> · min {p.minQty}</span>} <span className="text-muted-foreground">· stok</span> {p.stock ?? 0}</div>
+        <div className="mt-0.5"><UnitVerdict mine={{ cost: p.netCost, pack: p.pack }} other={{ cost: other.netCost, pack: other.pack }} /></div>
       </div>
     </div>
   );
@@ -105,9 +106,9 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
                   return (
                     <tr key={k} className={on ? "bg-primary/5" : "hover:bg-muted/30"}>
                       <td className="px-2 py-1.5"><input type="checkbox" checked={on} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })} aria-label="Seç" /></td>
-                      <td className="max-w-[340px] px-2 py-1.5"><Side p={p.a} /></td>
+                      <td className="max-w-[340px] px-2 py-1.5"><Side p={p.a} other={p.b} /></td>
                       <td className="px-1 py-1.5 text-center text-xs tabular-nums text-muted-foreground">{p.score ? `%${Math.round(p.score * 100)}` : "⇄"}</td>
-                      <td className="max-w-[340px] px-2 py-1.5"><Side p={p.b} /></td>
+                      <td className="max-w-[340px] px-2 py-1.5"><Side p={p.b} other={p.a} /></td>
                       <td className="px-2 py-1.5 text-xs text-muted-foreground">{p.reasons.join(" · ") || "—"}</td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-right">
                         <Button size="icon" variant="outline" className="size-8" onClick={() => setCmp(rows.indexOf(p))} title="Görsel karşılaştır"><Images className="size-4" /></Button>{" "}
@@ -156,7 +157,7 @@ function CompareModal({ pair, index, count, busy, onDecide, onMove, onClose }: {
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onDecide, onMove, onClose]);
 
-  const Box = ({ p }: { p: PoolProductHit }) => (
+  const Box = ({ p, other }: { p: PoolProductHit; other: PoolProductHit }) => (
     <div className="min-w-0 space-y-2">
       <div className="relative aspect-square w-full overflow-hidden rounded-lg border bg-white">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -167,7 +168,8 @@ function CompareModal({ pair, index, count, busy, onDecide, onMove, onClose }: {
         <div className="font-semibold">{p.supplierName}</div>
         <div className="line-clamp-2 leading-snug" title={p.name}>{p.name}</div>
         <div className="truncate text-xs text-muted-foreground">{[p.sku && `SKU ${p.sku}`, p.gtin && `Barkod ${p.gtin}`].filter(Boolean).join(" · ") || "SKU/barkod yok"}</div>
-        <div className="text-xs tabular-nums"><strong>{tl(p.netCost)}</strong>{p.minQty > 1 && <span className="text-amber-700 dark:text-amber-400"> · min {p.minQty} adet</span>} <span className="text-muted-foreground">· stok</span> {p.stock ?? 0}</div>
+        <div className="text-xs tabular-nums"><strong className="text-sm">{tlu(unitOf(p.netCost, p.pack))}</strong>/adet{p.pack > 1 && <span className="text-muted-foreground"> · {packLabel(p.pack)} paket {tlu(p.netCost)}</span>}{p.minQty > 1 && <span className="text-amber-700 dark:text-amber-400"> · min {p.minQty} adet</span>} <span className="text-muted-foreground">· stok</span> {p.stock ?? 0}</div>
+        <div className="mt-1"><UnitVerdict mine={{ cost: p.netCost, pack: p.pack }} other={{ cost: other.netCost, pack: other.pack }} /></div>
       </div>
     </div>
   );
@@ -176,8 +178,8 @@ function CompareModal({ pair, index, count, busy, onDecide, onMove, onClose }: {
     <Modal open onClose={onClose} title={`Görsel karşılaştır · ${index + 1} / ${count}`} className="w-[96vw] max-w-[920px]">
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
-          <Box p={pair.a} />
-          <Box p={pair.b} />
+          <Box p={pair.a} other={pair.b} />
+          <Box p={pair.b} other={pair.a} />
         </div>
         <div className="text-center text-xs text-muted-foreground">{pair.reasons.join(" · ")}</div>
         <div className="flex items-center justify-between gap-2 border-t pt-3">

@@ -125,6 +125,14 @@ export function codeRelation(a: Terms, b: Terms): { kind: "same" | "variant" | "
   return { kind: "base", code: shared };
 }
 
+/** Paket adedi (addaki "50 Li", "12'li", "100 adet"); yoksa 1. Fiyatlar paket fiyatıdır → birim = fiyat / paket. */
+export function packOf(nums: Record<string, string> | null | undefined): number {
+  const n = Number(nums?.pack);
+  return Number.isInteger(n) && n >= 1 && n <= 10000 ? n : 1;
+}
+/** Adet (birim) fiyatı: paket net maliyeti / paket adedi. */
+export const unitCost = (cost: number | null | undefined, pack: number) => (cost == null ? null : Math.round((cost / Math.max(1, pack)) * 10000) / 10000);
+
 /** Kelime Jaccard benzerliği. */
 export function jaccard(a: string[], b: string[]): number {
   if (!a.length || !b.length) return 0;
@@ -155,7 +163,9 @@ export const gtinNorm = (g: string | null | undefined) => (g ?? "").replace(/\s+
 export function scorePair(p: PairInput): PairResult | null {
   const { a, b } = p;
   const ga = gtinNorm(a.gtin), gb = gtinNorm(b.gtin);
-  const ratio = a.netCost && b.netCost && a.netCost > 0 && b.netCost > 0 ? Math.max(a.netCost, b.netCost) / Math.min(a.netCost, b.netCost) : 1;
+  // Fiyat şüphesi BİRİM fiyatla: "50 Li" ₺220 ile tekli ₺5 aynı ürünün paketi olabilir (adet ₺4,40 ↔ ₺5).
+  const ua = unitCost(a.netCost, packOf(a.terms.nums)), ub = unitCost(b.netCost, packOf(b.terms.nums));
+  const ratio = ua && ub && ua > 0 && ub > 0 ? Math.max(ua, ub) / Math.min(ua, ub) : 1;
   if (ga.length >= 8 && ga === gb) {
     // Tedarikçi barkod hatası (ör. işlemciye çanta barkodu girilmiş): ad neredeyse hiç örtüşmüyor VE fiyat 3 kattan fazla
     // farklıysa kesin sayma → AI hakemi / kullanıcı onayı. Yalnız ad farkı yetmez (kısaltma/İngilizce adlar çok).
@@ -166,7 +176,7 @@ export function scorePair(p: PairInput): PairResult | null {
 
   const conflict = conflictOf(a.terms, b.terms);
   const brandOk = !a.brand || !b.brand || a.brand === b.brand;
-  const priceNote = ratio > PRICE_RATIO_SUSPECT ? `Fiyat farkı ${ratio.toFixed(1)} kat — şüpheli` : null;
+  const priceNote = ratio > PRICE_RATIO_SUSPECT ? `Birim fiyat farkı ${ratio.toFixed(1)} kat — şüpheli` : null;
 
   const rel = codeRelation(a.terms, b.terms);
   if (rel && brandOk) {

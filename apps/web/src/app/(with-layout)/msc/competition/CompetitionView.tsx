@@ -24,6 +24,7 @@ import { fetchMscFacets } from "../actions";
 import { ManualMatchModal, TrendBadge } from "./ManualMatchModal";
 import { PendingReview } from "./PendingReview";
 import { Thumb } from "./Thumb";
+import { tlu, unitOf, packLabel, UnitPrice, UnitVerdict } from "./unit";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import {
@@ -115,19 +116,20 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
     },
     { id: "suppliers", accessorKey: "supplierCount", header: "Tedarikçi", cell: ({ row }) => <span className="tabular-nums">{row.original.supplierCount}</span> },
     {
-      id: "min", accessorKey: "minCost", header: "En uygun (net)",
+      id: "min", accessorKey: "minCost", header: "En uygun (adet)",
       cell: ({ row }) => {
         const g = row.original; const v = includeOos ? g.minCostAny : g.minCost;
         return (
           <div className="min-w-[130px]">
-            <div className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{tl(v)}</div>
+            <div className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{tlu(v)}<span className="text-[11px] font-normal text-muted-foreground"> /adet</span></div>
+            {(g.bestPack ?? 1) > 1 && v != null && <div className="text-[11px] text-muted-foreground tabular-nums">{packLabel(g.bestPack!)} paket {tlu(v * g.bestPack!)}</div>}
             <div className="flex items-center gap-1 text-xs text-muted-foreground"><Trophy className="size-3" /> {g.bestSupplier ?? "—"}</div>
-            {g.boxCost != null && <div className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400" title={`${g.boxSupplier} yalnız ${g.boxMinQty}'li alımda bu fiyattan satıyor`}>Koli: {tl(g.boxCost)} · min {g.boxMinQty}</div>}
+            {g.boxCost != null && <div className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400" title={`${g.boxSupplier} yalnız ${g.boxMinQty}'li alımda bu fiyattan satıyor`}>Koli: {tlu(g.boxCost)}/adet · min {g.boxMinQty}</div>}
           </div>
         );
       },
     },
-    { id: "max", accessorKey: "maxCost", header: "En yüksek", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{tl(row.original.maxCost)}</span> },
+    { id: "max", accessorKey: "maxCost", header: "En yüksek", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{tlu(row.original.maxCost)}<span className="text-[11px]"> /adet</span></span> },
     {
       id: "spread", accessorKey: "spreadPct", header: "Makas",
       cell: ({ row }) => { const v = row.original.spreadPct; return <span className={`tabular-nums font-medium ${v != null && v >= 20 ? "text-amber-600" : ""}`}>{pct(v)}</span>; },
@@ -139,11 +141,11 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         if (!g.mscId) return <span className="text-xs text-muted-foreground">Kartın yok</span>;
         return (
           <div className="min-w-[150px] text-xs">
-            <div className="truncate">{g.currentSupplier ?? "—"} · <span className="tabular-nums">{tl(g.currentCost)}</span></div>
+            <div className="truncate">{g.currentSupplier ?? "—"} · <span className="tabular-nums">{tlu(g.currentCost)}/adet</span>{(g.currentPack ?? 1) > 1 && <span className="text-muted-foreground"> ({packLabel(g.currentPack!)})</span>}</div>
             {g.saving != null && g.saving > 0
-              ? <div className="font-medium text-emerald-700 dark:text-emerald-400">{tl(g.saving)} daha ucuzu var</div>
+              ? <div className="font-medium text-emerald-700 dark:text-emerald-400">Adet başı {tlu(g.saving)} daha ucuzu var</div>
               : <div className="text-muted-foreground">En uygun sende</div>}
-            {g.backupSupplier && <div className="mt-0.5 rounded bg-amber-100 px-1 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300" title="Tedarikçinde stok bitti">⚠ Stok yok · Yedek: {g.backupSupplier} {tl(g.backupCost)} ({g.backupStock} adet)</div>}
+            {g.backupSupplier && <div className="mt-0.5 rounded bg-amber-100 px-1 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300" title="Tedarikçinde stok bitti">⚠ Stok yok · Yedek: {g.backupSupplier} {tlu(g.backupCost)}/adet ({g.backupStock} stok)</div>}
           </div>
         );
       },
@@ -217,7 +219,7 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <Stat icon={<Layers className="size-5" />} label="Birden çok tedarikçide bulunan ürün" value={summary.groups.toLocaleString("tr-TR")} sub={`${summary.products.toLocaleString("tr-TR")} tedarikçi ürünü · ${summary.manualCount} manuel`} />
         <Stat icon={<Coins className="size-5" />} label="Kâr etkisi (son 30 gün)" value={summary.impactTotal ? `+${tl(summary.impactTotal)}` : "—"} sub={`${summary.impactCount} sattığın üründe, en ucuzdan alsaydın`} tone="good" />
-        <Stat icon={<TrendingDown className="size-5" />} label="Daha ucuz tedarikçisi olan kartın" value={summary.cheaperCount.toLocaleString("tr-TR")} sub={`Toplam fark ${tl(summary.cheaperSaving)} (birim başı)`} />
+        <Stat icon={<TrendingDown className="size-5" />} label="Daha ucuz tedarikçisi olan kartın" value={summary.cheaperCount.toLocaleString("tr-TR")} sub={`Toplam fark ${tl(summary.cheaperSaving)} (adet başı)`} />
         <Stat icon={<PackageX className="size-5" />} label="Stok yedeği" value={summary.backupCount.toLocaleString("tr-TR")} sub="Tedarikçinde bitti, başkasında var" tone={summary.backupCount ? "warn" : undefined} />
         <Stat icon={<Percent className="size-5" />} label="Ortalama fiyat makası" value={pct(summary.avgSpread)} sub="En ucuz ↔ en pahalı tedarikçi" />
         <Stat icon={<RefreshCw className="size-5" />} label="Son analiz" value={ago(summary.lastRunAt)} sub={`Tam tarama: ${ago(summary.lastFullAt)}`} />
@@ -319,6 +321,8 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
     onChanged(); load();
   };
   const conf = g ? CONF[g.confidence] ?? CONF.name : CONF.name;
+  // Kıyas noktası: satıştaki kartın kaynağı, yoksa en uygun teklif.
+  const ref = members.find((m) => m.published) ?? members.find((m) => m.mscId) ?? best;
   const breakdown = (m: CompetitionMemberDetail) => [
     m.price != null ? `Liste: ${m.price.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ${m.currency ?? ""}` : null,
     m.priceConverted != null ? `TL: ${tl(m.priceConverted)}` : null,
@@ -337,16 +341,16 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
               <div className="min-w-0 space-y-1 text-sm">
                 {g.mscId ? (
                   <>
-                    <div>Satıştaki kartın: <strong>{g.currentSupplier}</strong> · <span className="tabular-nums">{tl(g.currentCost)}</span>{(g.currentMinQty ?? 1) > 1 && <span className="text-muted-foreground"> (min {g.currentMinQty} adet)</span>}</div>
+                    <div>Satıştaki kartın: <strong>{g.currentSupplier}</strong> · <span className="tabular-nums">{tlu(g.currentCost)}/adet</span>{(g.currentPack ?? 1) > 1 && <span className="text-muted-foreground"> ({packLabel(g.currentPack!)} paket {tlu((g.currentCost ?? 0) * g.currentPack!)})</span>}{(g.currentMinQty ?? 1) > 1 && <span className="text-muted-foreground"> · min {g.currentMinQty} adet</span>}</div>
                     {g.saving
-                      ? <div className="text-base font-semibold text-emerald-700 dark:text-emerald-400">{g.bestSupplier}&apos;de {tl(g.minCost)} → adet başı {tl(g.saving)} daha ucuz</div>
+                      ? <div className="text-base font-semibold text-emerald-700 dark:text-emerald-400">{g.bestSupplier}&apos;de {tlu(g.minCost)}/adet → adet başı {tlu(g.saving)} daha ucuz</div>
                       : <div className="text-base font-semibold">En uygun fiyat zaten sende ✓</div>}
                   </>
                 ) : (
-                  <div className="text-base font-semibold">En uygun: <span className="text-emerald-700 dark:text-emerald-400">{g.bestSupplier} · {tl(g.minCost)}</span></div>
+                  <div className="text-base font-semibold">En uygun: <span className="text-emerald-700 dark:text-emerald-400">{g.bestSupplier} · {tlu(g.minCost)}/adet</span></div>
                 )}
-                {g.boxCost != null && <div className="text-amber-700 dark:text-amber-400">Koli alımında: {g.boxSupplier} {tl(g.boxCost)} — yalnız <strong>min {g.boxMinQty} adet</strong> alırsan.</div>}
-                {g.backupSupplier && <div className="text-amber-700 dark:text-amber-400">⚠ Tedarikçinde stok yok · yedek: {g.backupSupplier} {tl(g.backupCost)} ({g.backupStock} adet)</div>}
+                {g.boxCost != null && <div className="text-amber-700 dark:text-amber-400">Koli alımında: {g.boxSupplier} {tlu(g.boxCost)}/adet — yalnız <strong>min {g.boxMinQty} adet</strong> alırsan.</div>}
+                {g.backupSupplier && <div className="text-amber-700 dark:text-amber-400">⚠ Tedarikçinde stok yok · yedek: {g.backupSupplier} {tlu(g.backupCost)}/adet ({g.backupStock} stok)</div>}
                 {g.mixed && <div className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><AlertTriangle className="size-4" /> Grupta çelişen ürünler olabilir — “Eşleşmeler”den kontrol et.</div>}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
@@ -365,7 +369,7 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
                 <div className="overflow-x-auto rounded-lg border">
                   <table className="w-full min-w-[760px] text-sm">
                     <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                      <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Net maliyet</th><th className="px-3 py-2 text-right">Min. adet</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">30 gün</th><th className="px-3 py-2" /></tr>
+                      <tr><th className="px-3 py-2">Tedarikçi / Ürün</th><th className="px-3 py-2 text-right">Birim fiyat</th><th className="px-3 py-2">Kıyas</th><th className="px-3 py-2 text-right">Min. adet</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">30 gün</th><th className="px-3 py-2" /></tr>
                     </thead>
                     <tbody className="divide-y">
                       {members.map((m) => (
@@ -383,7 +387,8 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
                               </div>
                             </div>
                           </td>
-                          <td className="px-3 py-1.5 text-right font-semibold tabular-nums" title={breakdown(m)}>{tl(m.netCost)}</td>
+                          <td className="px-3 py-1.5 text-right" title={breakdown(m)}><UnitPrice cost={m.netCost} pack={m.pack} /></td>
+                          <td className="px-3 py-1.5">{ref && ref !== m ? <UnitVerdict mine={{ cost: m.netCost, pack: m.pack }} other={{ cost: ref.netCost, pack: ref.pack }} /> : ref === m ? <span className="text-[11px] text-muted-foreground">{m.published || m.mscId ? "kıyas noktası (senin kartın)" : "kıyas noktası"}</span> : null}</td>
                           <td className="px-3 py-1.5 text-right tabular-nums">{m.minQty > 1 ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">{m.minQty} adet</span> : <span className="text-muted-foreground">1</span>}</td>
                           <td className={`px-3 py-1.5 text-right tabular-nums ${(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}`}>{m.stock ?? 0}</td>
                           <td className="px-3 py-1.5 text-right"><TrendBadge t={trends[m.feedProductId]} /></td>
@@ -395,7 +400,7 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">Net maliyet: adet başı, KDV hariç, iskontolar dahil (üstüne gelince döküm). Min. adedi senin kartından yüksek olan tedarikçi “en uygun” sayılmaz.</p>
+                <p className="mt-1.5 text-xs text-muted-foreground">Birim fiyat = paket net maliyeti ÷ paket adedi (addaki “50 Li” vb.), KDV hariç, iskontolar dahil (üstüne gelince döküm). Min. adedi senin kartından yüksek olan tedarikçi “en uygun” sayılmaz.</p>
               </TabsContent>
 
               <TabsContent value="pairs" className="space-y-2 pt-2">
@@ -516,7 +521,7 @@ function PairSide({ m }: { m: CompetitionMemberDetail }) {
         <div className="flex flex-wrap items-center gap-1 font-semibold">{m.supplierName}{m.published && <Badge className="h-4 bg-sky-600 px-1 text-[10px] text-white">Satıştaki Kart</Badge>}</div>
         <div className="text-sm leading-snug">{m.name}</div>
         <div className="text-muted-foreground">{[m.sku && `SKU ${m.sku}`, m.gtin && `Barkod ${m.gtin}`].filter(Boolean).join(" · ") || "SKU/barkod yok"}</div>
-        <div className="mt-0.5 tabular-nums"><strong>{tl(m.netCost)}</strong>{m.minQty > 1 && <span className="text-amber-700 dark:text-amber-400"> · min {m.minQty} adet</span>} <span className="text-muted-foreground">· stok</span> <span className={(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}>{m.stock ?? 0}</span></div>
+        <div className="mt-0.5 tabular-nums"><strong>{tlu(unitOf(m.netCost, m.pack))}</strong>/adet{m.pack > 1 && <span className="text-muted-foreground"> ({packLabel(m.pack)} {tlu(m.netCost)})</span>}{m.minQty > 1 && <span className="text-amber-700 dark:text-amber-400"> · min {m.minQty} adet</span>} <span className="text-muted-foreground">· stok</span> <span className={(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}>{m.stock ?? 0}</span></div>
       </div>
     </div>
   );

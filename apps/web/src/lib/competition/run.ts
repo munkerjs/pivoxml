@@ -5,7 +5,7 @@ import {
   listAiPending, setAiVerdicts, listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, getActiveAiConfigForTenant, mscSalesSince,
   type TermRow, type GroupWrite,
 } from "@velocity/db";
-import { brandNorm, extractTerms, gtinNorm, netCost, scorePair, type Terms } from "./match";
+import { brandNorm, extractTerms, gtinNorm, netCost, packOf, scorePair, unitCost, type Terms } from "./match";
 import { buildGroups } from "./group";
 import { nameCandidates } from "./candidates";
 import { writeCompetitionProgress, type CompetitionJob, type CompetitionProgress } from "./queue";
@@ -139,8 +139,8 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
           const chunk = pending.slice(i, i + AI_PAIRS_PER_CALL);
           try {
             const verdicts = await judgePairs({ ...cfg, tenantId: tid }, chunk.map((c) => ({
-              a: { name: info.get(c.a)?.name ?? "", brand: info.get(c.a)?.brand ?? "", cost: terms.get(c.a)?.netCost ?? null },
-              b: { name: info.get(c.b)?.name ?? "", brand: info.get(c.b)?.brand ?? "", cost: terms.get(c.b)?.netCost ?? null },
+              a: { name: info.get(c.a)?.name ?? "", brand: info.get(c.a)?.brand ?? "", cost: unitCost(terms.get(c.a)?.netCost, packOf(terms.get(c.a)?.nums)) },
+              b: { name: info.get(c.b)?.name ?? "", brand: info.get(c.b)?.brand ?? "", cost: unitCost(terms.get(c.b)?.netCost, packOf(terms.get(c.b)?.nums)) },
             })));
             await setAiVerdicts(tid, chunk.map((c, k) => verdicts[k] ? { a: c.a, b: c.b, same: verdicts[k]!.same, reason: verdicts[k]!.reason } : null).filter((x): x is { a: string; b: string; same: boolean; reason: string } => !!x));
             stats.aiCalls++;
@@ -182,20 +182,21 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
 
 type Info = Awaited<ReturnType<typeof getProductInfo>>;
 function groupMetrics(members: string[], mixed: boolean, terms: Map<string, TermRow>, info: Info, edgeKind: Map<string, string>, rank: Record<string, number>, sales: Map<string, number>): GroupWrite {
-  const rows = members.map((id) => ({ id, t: terms.get(id)!, i: info.get(id) }));
+  // Kıyas BİRİM (adet) fiyatıyla: feed fiyatı paket fiyatıdır ("Kart Kabı 50 Li" ₺220 → adet ₺4,40 ↔ tekli ₺5).
+  const rows = members.map((id) => { const t = terms.get(id)!; const pack = packOf(t.nums); return { id, t, i: info.get(id), pack, u: unitCost(t.netCost, pack) }; });
   // Tedarikçi başına en ucuz üye (aynı tedarikçinin kopyaları tek sayılır).
   const bySupplier = new Map<string, typeof rows[number]>();
   for (const r of rows) {
     const cur = bySupplier.get(r.t.supplierKey);
     const inStock = (x: typeof r) => (x.t.stock ?? 0) > 0;
-    const better = !cur || (inStock(r) && !inStock(cur)) || (inStock(r) === inStock(cur) && (r.t.netCost ?? Infinity) < (cur.t.netCost ?? Infinity));
+    const better = !cur || (inStock(r) && !inStock(cur)) || (inStock(r) === inStock(cur) && (r.u ?? Infinity) < (cur.u ?? Infinity));
     if (better) bySupplier.set(r.t.supplierKey, r);
   }
   // Aykırı fiyatlar (tedarikçi veri hatası: medyanın 5 katından fazla / 5'te birinden az) metriklere katılmaz.
-  const all = [...bySupplier.values()].filter((r) => r.t.netCost != null);
-  const sorted = all.map((r) => r.t.netCost as number).sort((x, y) => x - y);
+  const all = [...bySupplier.values()].filter((r) => r.u != null);
+  const sorted = all.map((r) => r.u as number).sort((x, y) => x - y);
   const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0;
-  const reps = all.filter((r) => !median || ((r.t.netCost as number) <= median * 5 && (r.t.netCost as number) >= median / 5));
+  const reps = all.filter((r) => !median || ((r.u as number) <= median * 5 && (r.u as number) >= median / 5));
   const withMsc = rows.find((r) => r.i?.mscId);
   // Min. satış adedi (koli şartı): fiyatlar adet başıdır ama bazı tedarikçiler (ör. Güçlü) yalnız N'li alımda satar.
   // Adil kıyas = kartın kaynağıyla aynı ya da daha az adet şartı (kart yoksa grubun en küçük şartı).
@@ -205,17 +206,17 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
   const fair = reps.filter((r) => qty(r) <= refQty);
   const inStock = fair.filter((r) => (r.t.stock ?? 0) > 0);
   const pool = inStock.length ? inStock : fair;
-  const byCost = (x: typeof rows[number], y: typeof rows[number]) => (x.t.netCost ?? 0) - (y.t.netCost ?? 0);
+  const byCost = (x: typeof rows[number], y: typeof rows[number]) => (x.u ?? 0) - (y.u ?? 0);
   const best = [...pool].sort(byCost)[0] ?? null;
-  const costs = reps.map((r) => r.t.netCost as number);
+  const costs = reps.map((r) => r.u as number);
   const minAny = costs.length ? Math.min(...costs) : null;
-  const minStock = best ? (best.t.netCost as number) : null;
+  const minStock = best ? (best.u as number) : null;
   const boxPool = reps.filter((r) => qty(r) > refQty);
   const boxStocked = boxPool.filter((r) => (r.t.stock ?? 0) > 0);
   const boxBest = [...(boxStocked.length ? boxStocked : boxPool)].sort(byCost)[0] ?? null;
-  const box = boxBest && (minStock == null || (boxBest.t.netCost as number) < minStock) ? boxBest : null;
+  const box = boxBest && (minStock == null || (boxBest.u as number) < minStock) ? boxBest : null;
   const max = costs.length ? Math.max(...costs) : null;
-  const avg = costs.length ? Math.round((costs.reduce((a, b) => a + b, 0) / costs.length) * 100) / 100 : null;
+  const avg = costs.length ? Math.round((costs.reduce((a, b) => a + b, 0) / costs.length) * 10000) / 10000 : null;
   const spread = minAny && max ? Math.round(((max - minAny) / minAny) * 10000) / 100 : null;
   // Güven: gruptaki üyeler arasındaki en zayıf kenar.
   let weakest = "confirmed";
@@ -229,7 +230,7 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
   if (hasManual && weakest === "confirmed") weakest = "manual";
   const titleSrc = best?.i ?? rows.find((r) => r.i)?.i;
   // Kartın kaynağının fiyatı aykırıysa (tedarikçi veri hatası: ×1000 vb.) "daha ucuzu var" farkı hesaplanmaz.
-  const rawCurrent = withMsc?.t.netCost ?? null;
+  const rawCurrent = withMsc?.u ?? null;
   const currentOutlier = rawCurrent != null && median > 0 && (rawCurrent > median * 5 || rawCurrent < median / 5);
   const currentCost = currentOutlier ? null : rawCurrent;
   // Stok yedeği: kartının tedarikçisinde stok yoksa, başka tedarikçide stoklu en ucuz (aykırı olmayan) üye.
@@ -238,22 +239,25 @@ function groupMetrics(members: string[], mixed: boolean, terms: Map<string, Term
     ? [...reps].filter((r) => r.t.supplierKey !== withMsc!.t.supplierKey && (r.t.stock ?? 0) > 0).sort((x, y) => (qty(x) > refQty ? 1 : 0) - (qty(y) > refQty ? 1 : 0) || byCost(x, y))[0] ?? null
     : null;
   const sold30d = withMsc?.i?.mscId ? sales.get(withMsc.i.mscId) ?? 0 : null;
+  const r4 = (n: number) => Math.round(n * 10000) / 10000;
   return {
     title: titleSrc?.name ?? "Ürün", brand: titleSrc?.brand ?? null, category: titleSrc?.category ?? null, image: rows.find((r) => r.i?.image)?.i?.image ?? null,
     supplierCount: bySupplier.size, memberCount: members.length,
     minCost: minStock, minCostAny: minAny, avgCost: avg, maxCost: max, spreadPct: spread,
     bestFeedProductId: best?.id ?? null, bestSupplier: best?.i?.supplierName ?? null, confidence: weakest, mixed,
     mscId: withMsc?.i?.mscId ?? null, currentCost, currentSupplier: withMsc?.i?.supplierName ?? null,
-    saving: currentCost != null && minStock != null && currentCost > minStock ? Math.round((currentCost - minStock) * 100) / 100 : currentCost != null ? 0 : null,
+    // Fark adet başıdır (birim fiyat).
+    saving: currentCost != null && minStock != null && currentCost > minStock ? r4(currentCost - minStock) : currentCost != null ? 0 : null,
     // (currentOutlier → currentCost null → fark yok; ızgarada kart yine görünür)
     hasManual, currentStock,
-    backupFeedProductId: backup?.id ?? null, backupSupplier: backup?.i?.supplierName ?? null, backupCost: backup?.t.netCost ?? null, backupStock: backup?.t.stock ?? null,
+    backupFeedProductId: backup?.id ?? null, backupSupplier: backup?.i?.supplierName ?? null, backupCost: backup?.u ?? null, backupStock: backup?.t.stock ?? null,
     sold30d,
-    // Kâr etkisi: son 30 günde satılan adet × birim fark (en ucuz stoklu tedarikçiden alınsaydı), KDV hariç.
-    impact30d: sold30d && currentCost != null && minStock != null && currentCost > minStock ? Math.round((currentCost - minStock) * sold30d * 100) / 100 : null,
+    // Kâr etkisi: son 30 günde satılan kart × kartın paket adedi × adet farkı (en ucuz stoklu tedarikçiden alınsaydı), KDV hariç.
+    impact30d: sold30d && currentCost != null && minStock != null && currentCost > minStock ? Math.round((currentCost - minStock) * withMsc!.pack * sold30d * 100) / 100 : null,
     currentMinQty: withMsc ? qty(withMsc) : null,
-    boxCost: box?.t.netCost ?? null, boxMinQty: box ? qty(box) : null, boxSupplier: box?.i?.supplierName ?? null,
-    members: rows.map((r) => ({ feedProductId: r.id, supplierKey: r.t.supplierKey, netCost: r.t.netCost, stock: r.t.stock, minQty: qty(r), isBest: r.id === best?.id })),
+    boxCost: box?.u ?? null, boxMinQty: box ? qty(box) : null, boxSupplier: box?.i?.supplierName ?? null,
+    bestPack: best?.pack ?? null, currentPack: withMsc?.pack ?? null,
+    members: rows.map((r) => ({ feedProductId: r.id, supplierKey: r.t.supplierKey, netCost: r.t.netCost, stock: r.t.stock, minQty: qty(r), pack: r.pack, isBest: r.id === best?.id })),
   };
 }
 
@@ -261,9 +265,9 @@ interface JudgeItem { a: { name: string; brand: string; cost: number | null }; b
 /** AI hakemi: her çift için "aynı ürün mü?" (evet/hayır + kısa gerekçe). Sıra korunur; eksik cevap = null. */
 async function judgePairs(cfg: Parameters<typeof generateText>[0], items: JudgeItem[]): Promise<({ same: boolean; reason: string } | null)[]> {
   const system = `Sen e-ticaret katalog uzmanısın. Farklı tedarikçilerin ürün adları verilir; her çiftin AYNI ÜRÜN (aynı model, aynı paket adedi, aynı ölçü/kapasite, aynı renk) olup olmadığına karar ver.
-Kurallar: Paket adedi (12'li/24'lü), ölçü (0.5mm/0.7mm), kapasite, renk ya da model kodu farklıysa AYNI DEĞİL. Yalnız yazım/sıra/kısaltma farkı varsa AYNI. Fiyatlar yalnız ipucu (koli/tekli farkı olabilir).
+Kurallar: İki tarafta da yazan paket adedi farklıysa (12'li/24'lü), ölçü (0.5mm/0.7mm), kapasite, renk ya da model kodu farklıysa AYNI DEĞİL. Yalnız bir tarafta paket adedi yazıyorsa (ör. "50 Li" ↔ tekli) ve model aynıysa AYNI say — fiyatları ADET (birim) fiyatına çevirdik. Yalnız yazım/sıra/kısaltma farkı varsa AYNI. Fiyatlar yalnız ipucu.
 Yalnız JSON döndür: {"results":[{"i":0,"same":true,"reason":"(TR, en fazla 12 kelime)"}]}`;
-  const user = items.map((x, i) => `${i}) A: ${x.a.name} [${x.a.brand}]${x.a.cost ? ` ~${x.a.cost}₺` : ""}\n   B: ${x.b.name} [${x.b.brand}]${x.b.cost ? ` ~${x.b.cost}₺` : ""}`).join("\n");
+  const user = items.map((x, i) => `${i}) A: ${x.a.name} [${x.a.brand}]${x.a.cost ? ` ~${x.a.cost}₺/adet` : ""}\n   B: ${x.b.name} [${x.b.brand}]${x.b.cost ? ` ~${x.b.cost}₺/adet` : ""}`).join("\n");
   const raw = await generateText(cfg, system, user, 1200, { feature: "competition_match", json: true });
   const j = extractJson<{ results?: { i?: number; same?: boolean; reason?: string }[] }>(raw);
   const out: ({ same: boolean; reason: string } | null)[] = items.map(() => null);
