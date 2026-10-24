@@ -19,8 +19,10 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     blurb: "Türkçe SEO metninde en iyi ücretsiz seçenek. Faturalandırması kapalı bir projede anahtar alın — ücretsiz katman kullanılır.",
     limits: "Ücretsiz: Flash / Flash-Lite, dakika ve gün başına istek sınırlı (Pro ücretli).",
     models: [
-      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", inputUsd: 0, outputUsd: 0, note: "Önerilen" },
-      { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite", inputUsd: 0, outputUsd: 0, note: "Daha hızlı, daha yüksek kota" },
+      // 2.5 Flash-Lite yeni kullanıcılara kapandı (Google 404, 2026-10) → 3.5 Flash-Lite.
+      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", inputUsd: 0, outputUsd: 0, note: "Önerilen — hızlı, yüksek kota" },
+      { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash", inputUsd: 0, outputUsd: 0, note: "Daha güçlü, kota düşük" },
+      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", inputUsd: 0, outputUsd: 0, note: "Günlük kota düşük" },
     ],
   },
   {

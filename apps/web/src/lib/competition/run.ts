@@ -9,14 +9,16 @@ import { brandNorm, extractTerms, gtinNorm, netCost, packOf, scorePair, unitCost
 import { buildGroups } from "./group";
 import { nameCandidates } from "./candidates";
 import { writeCompetitionProgress, type CompetitionJob, type CompetitionProgress } from "./queue";
-import { generateText, extractJson } from "../ai/generate";
+import { generateText, extractJson, AiFreeExhaustedError } from "../ai/generate";
 
 const SOURCE_PAGE = 2000;
 const CANDIDATE_BATCH = 1500;
 const NAME_THRESHOLD = 0.45;
 const NAME_TOP_K = 6;
 /** Tur başına AI hakemi çağrısı sınırı (her çağrı 15 çift; kalanlar sonraki turlara). */
-const AI_CALLS_PER_RUN = 30;
+const AI_CALLS_PER_RUN = 60;
+/** Ücretsiz model kısa süreli kotadaysa (dakikalık sınır) tur içinde en çok bu kadar beklenir; uzunsa kalanlar sonraki tura. */
+const AI_MAX_WAIT_MS = 10 * 60_000;
 const AI_PAIRS_PER_CALL = 15;
 /** Terim çıkarıcı sürümü: extractTerms mantığı değişince artır → sonraki turda tüm terimler yeniden üretilir. */
 const TERMS_VERSION = "2";
@@ -134,7 +136,7 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
       if (pending.length) {
         const info = await getProductInfo(tid, [...new Set(pending.flatMap((x) => [x.a, x.b]))]);
         const terms = new Map((await getTerms(tid, [...new Set(pending.flatMap((x) => [x.a, x.b]))])).map((t) => [t.feedProductId, t]));
-        let failures = 0;
+        let failures = 0, waited = 0;
         for (let i = 0; i < pending.length; i += AI_PAIRS_PER_CALL) {
           const chunk = pending.slice(i, i + AI_PAIRS_PER_CALL);
           try {
@@ -146,7 +148,18 @@ export async function runCompetition(job: CompetitionJob): Promise<CompetitionPr
             stats.aiCalls++;
             failures = 0;
           } catch (e) {
-            // Ücretsiz modellerde geçici 429/5xx olur → hemen bırakma; art arda 3 hata olursa kalanlar sonraki tura.
+            // Yalnız ücretsiz modeller: dakikalık kota → bekle ve aynı partiyi tekrar dene; günlük kota/uzun bekleme → sonraki tura.
+            if (e instanceof AiFreeExhaustedError) {
+              if (e.retryAfterMs <= 120_000 && waited + e.retryAfterMs <= AI_MAX_WAIT_MS) {
+                waited += e.retryAfterMs;
+                await new Promise((r) => setTimeout(r, e.retryAfterMs));
+                i -= AI_PAIRS_PER_CALL;
+                continue;
+              }
+              console.warn("[competition-ai]", e.message.slice(0, 200));
+              break;
+            }
+            // Geçici 5xx/bozuk JSON → hemen bırakma; art arda 3 hata olursa kalanlar sonraki tura.
             if (++failures >= 3) { console.error("[competition-ai]", (e as Error).message.slice(0, 200)); break; }
           }
         }
@@ -268,7 +281,8 @@ async function judgePairs(cfg: Parameters<typeof generateText>[0], items: JudgeI
 Kurallar: İki tarafta da yazan paket adedi farklıysa (12'li/24'lü), ölçü (0.5mm/0.7mm), kapasite, renk ya da model kodu farklıysa AYNI DEĞİL. Yalnız bir tarafta paket adedi yazıyorsa (ör. "50 Li" ↔ tekli) ve model aynıysa AYNI say — fiyatları ADET (birim) fiyatına çevirdik. Yalnız yazım/sıra/kısaltma farkı varsa AYNI. Fiyatlar yalnız ipucu.
 Yalnız JSON döndür: {"results":[{"i":0,"same":true,"reason":"(TR, en fazla 12 kelime)"}]}`;
   const user = items.map((x, i) => `${i}) A: ${x.a.name} [${x.a.brand}]${x.a.cost ? ` ~${x.a.cost}₺/adet` : ""}\n   B: ${x.b.name} [${x.b.brand}]${x.b.cost ? ` ~${x.b.cost}₺/adet` : ""}`).join("\n");
-  const raw = await generateText(cfg, system, user, 1200, { feature: "competition_match", json: true });
+  // Yalnız ücretsiz modeller (Entegrasyonlar > Ücretsiz Modeller rotası): binlerce çift ücretli modele düşmesin.
+  const raw = await generateText(cfg, system, user, 2000, { feature: "competition_match", json: true, freeOnly: true });
   const j = extractJson<{ results?: { i?: number; same?: boolean; reason?: string }[] }>(raw);
   const out: ({ same: boolean; reason: string } | null)[] = items.map(() => null);
   for (const r of j?.results ?? []) if (typeof r.i === "number" && r.i >= 0 && r.i < items.length && typeof r.same === "boolean") out[r.i] = { same: r.same, reason: String(r.reason ?? "").slice(0, 200) };
