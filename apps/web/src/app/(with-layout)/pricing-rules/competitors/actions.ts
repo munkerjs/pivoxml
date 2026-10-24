@@ -14,6 +14,7 @@ import { enqueueScrape } from "@/lib/scraper/queue";
 import { mscPricingOf, syncManyPublished } from "@/lib/msc/publishCore";
 import { fetchHtml, userAgentFor } from "@/lib/scraper/fetchBasic";
 import { extract, type Selectors } from "@/lib/scraper/extract";
+import { compPackOf, namePack, scaleToOurPack } from "@/lib/scraper/pack";
 
 export async function getTargets(): Promise<ScrapeTargetRow[]> { const t = await currentTenantId(); return t ? listScrapeTargets(t) : []; }
 export async function saveTarget(id: string | null, input: ScrapeTargetInput & { name: string }): Promise<{ ok: boolean; error?: string }> {
@@ -164,7 +165,9 @@ export async function getCompetitorComparison(): Promise<CompareRow[]> {
     const vat = parseFloat(l.vatRate ?? "") || 0;
     // KDV DAHİL göster (kullanıcı sezgisiyle uyumlu). Rakip KDV dahil çekiliyorsa raw zaten dahil; değilse KDV ekle.
     const ourInc = ourEx * (1 + vat / 100);
-    const compInc = compRaw > 0 ? (l.pricesVatIncluded ? compRaw : compRaw * (1 + vat / 100)) : null;
+    const compRawInc = compRaw > 0 ? (l.pricesVatIncluded ? compRaw : compRaw * (1 + vat / 100)) : null;
+    // Birim fiyat kıyası: rakip fiyatı bizim paket ölçeğine (adet fiyatı × bizim paket adedi).
+    const compInc = compRawInc != null ? scaleToOurPack(compRawInc, compPackOf(l), namePack(l.productName), ourInc).price : null;
     const diff = compInc != null ? ourInc - compInc : null; // + = biz pahalıyız
     const diffPct = compInc != null && compInc > 0 ? (diff! / compInc) * 100 : null;
     const status: CompareRow["status"] = compInc == null ? "nodata" : Math.abs(diff!) < 0.01 ? "equal" : diff! > 0 ? "expensive" : "cheaper";
@@ -177,6 +180,8 @@ export async function getCompetitorComparison(): Promise<CompareRow[]> {
 export interface CompOffer {
   linkId: string; targetId: string; targetName: string; url: string; price: number | null; stock: string | null;
   lastScrapedAt: string | null; lastError: string | null; history: number[];
+  /** Birim fiyat kıyası: rakibin paket adedi, adet fiyatı ve BİZİM paket ölçeğine çevrilmiş fiyatı (kıyas/sıralama bununla). */
+  pack: number; unitPrice: number | null; scaledPrice: number | null; normalized: boolean;
 }
 export interface CompProduct {
   key: string; mscId: string | null; name: string; sku: string | null; image: string | null; brand: string | null; category: string | null;
@@ -184,6 +189,8 @@ export interface CompProduct {
   ourPrice: number | null; basePrice: number | null; repriced: boolean; repriceRuleId: string | null; repriceUpdatedAt: string | null;
   offers: CompOffer[]; best: CompOffer | null; diff: number | null; diffPct: number | null;
   status: "expensive" | "cheaper" | "equal" | "nodata" | "external" | "error"; rank: number | null; competitors: number;
+  /** Bizim paket adedi (kart adından) ve adet fiyatımız; kartın adet artış miktarı (min. satış). */
+  ourPack: number; ourUnitPrice: number | null; minQty: number;
 }
 export interface CompetitorDashboard {
   products: CompProduct[];
@@ -213,6 +220,7 @@ export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
     const offer: CompOffer = {
       linkId: l.linkId, targetId: l.targetId, targetName: l.targetName, url: l.url, price: raw > 0 ? toInc(raw) : null, stock: l.lastStock,
       lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError, history: (hist.get(l.linkId) ?? []).map(toInc),
+      pack: compPackOf(l), unitPrice: null, scaledPrice: null, normalized: false,
     };
     const key = l.mscId ?? `ext:${l.linkId}`;
     let g = groups.get(key);
@@ -225,6 +233,7 @@ export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
         ourPrice: effEx != null ? effEx * (1 + vat / 100) : null, basePrice: baseEx != null ? baseEx * (1 + vat / 100) : null,
         repriced: rp > 0, repriceRuleId: l.repriceRuleId, repriceUpdatedAt: l.repriceUpdatedAt?.toISOString() ?? null,
         offers: [], best: null, diff: null, diffPct: null, status: "nodata", rank: null, competitors: 0,
+        ourPack: l.mscId ? namePack(l.productName) : 1, ourUnitPrice: null, minQty: Math.max(1, l.orderIncrement ?? 1),
       };
       groups.set(key, g);
     }
@@ -232,14 +241,21 @@ export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
   }
   for (const g of groups.values()) {
     g.competitors = g.offers.length;
-    const priced = g.offers.filter((o) => o.price != null).sort((a, b) => a.price! - b.price!);
+    g.ourUnitPrice = g.ourPrice != null ? g.ourPrice / Math.max(1, g.ourPack) : null;
+    // Birim fiyat kıyası: her teklif bizim paket ölçeğine çevrilir (rakip tekli ₺4, biz 6'lı → ₺24); sıralama/fark bununla.
+    for (const o of g.offers) {
+      if (o.price == null) continue;
+      const sc = scaleToOurPack(o.price, o.pack, g.ourPack, g.ourPrice);
+      o.scaledPrice = sc.price; o.unitPrice = sc.unit; o.normalized = sc.normalized;
+    }
+    const priced = g.offers.filter((o) => o.scaledPrice != null).sort((a, b) => a.scaledPrice! - b.scaledPrice!);
     g.best = priced[0] ?? null;
     if (!g.mscId) { g.status = "external"; continue; }
     if (!g.best || g.ourPrice == null) { g.status = g.offers.some((o) => o.lastError) ? "error" : "nodata"; continue; }
-    g.diff = g.ourPrice - g.best.price!;
-    g.diffPct = g.best.price! > 0 ? (g.diff / g.best.price!) * 100 : null;
+    g.diff = g.ourPrice - g.best.scaledPrice!;
+    g.diffPct = g.best.scaledPrice! > 0 ? (g.diff / g.best.scaledPrice!) * 100 : null;
     g.status = Math.abs(g.diff) < 0.01 ? "equal" : g.diff > 0 ? "expensive" : "cheaper";
-    g.rank = 1 + priced.filter((o) => o.price! < g!.ourPrice! - 0.005).length;
+    g.rank = 1 + priced.filter((o) => o.scaledPrice! < g!.ourPrice! - 0.005).length;
   }
   const now = new Date();
   const linkCount = new Map<string, number>();
@@ -362,7 +378,7 @@ export async function acceptSuggestions(input: { ids?: string[]; filter?: Sugges
   let skipped = 0;
   for (const r of rows) {
     if (await checkTrackLimit(t, r.mscId)) { skipped++; continue; }
-    await addCompetitorLink(t, { mscId: r.mscId, targetId: r.targetId, url: r.url });
+    await addCompetitorLink(t, { mscId: r.mscId, targetId: r.targetId, url: r.url, compName: r.compName, compPack: r.compName ? namePack(r.compName) : null });
     ok.push(r.id); targets.add(r.targetId);
   }
   await setSuggestionsStatus(t, ok, "accepted");

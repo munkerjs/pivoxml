@@ -1212,6 +1212,13 @@
 			"when": 1790916900000,
 			"tag": "0172_competitor_discovery",
 			"breakpoints": true
+		},
+		{
+			"idx": 173,
+			"version": "7",
+			"when": 1790917900000,
+			"tag": "0173_competitor_link_pack",
+			"breakpoints": true
 		}
 	]
 }

@@ -223,6 +223,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   başlık (`discoverParse.ts`, saf) → yayındaki kartlarla eşleştirme (`discoverMatch.ts`, Rekabet Analizi motoru) → aday sayfalar JSON-LD ile
   doğrulanır (≤300, 0,8 sn arayla, robots'a uyar) → `competitor_suggestions` (0172). Takibe al = `competitor_links` (paket limiti). Sitemap
   izleme (`scrape_targets.sitemap_watch`): 30 dk'da bir lastmod, değişen takipli link hemen çekilir (`runScrapeTarget` linkIds); haftada bir yeniden keşif.
+  Birim fiyat kıyası (0173): rakip paket adedi `competitor_links.comp_pack` (sayfadan okunan ad / öneri / URL), bizimki kart adından;
+  `lib/scraper/pack.ts scaleToOurPack` rakip fiyatını BİZİM paket ölçeğine çevirir (paket bilgisi şüpheliyse — ham fiyat bizimkine daha
+  yakınsa — çevirmez). Fiyat Karşılaştırma, Raporlar, ürün detayı ve OTOMATİK FİYATLAMA (engine) bununla çalışır.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## WordPress eklentisi sürümleme

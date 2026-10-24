@@ -2,6 +2,7 @@
 import { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, listObservations, listScrapeTargets, getMasterStockCard, listActiveRepricingRules, type CompetitorLinkRow, type RepricingRuleRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { mscPricingOf } from "@/lib/msc/publishCore";
+import { compPackOf, namePack, scaleToOurPack } from "@/lib/scraper/pack";
 
 function ruleMatches(r: RepricingRuleRow, msc: { id: string; brand: string | null; category: string | null }): boolean {
   if (r.scope === "all") return true;
@@ -15,7 +16,9 @@ const effectText = (t: string, v: string) => t === "close_on_removal" ? "kaldır
 export interface MscCompetitorSummary {
   ourPrice: number;
   activeRules: { name: string; effect: string }[];
-  links: { id: string; url: string; targetName: string; compPrice: number | null; status: "cheaper" | "expensive" | "equal" | "nodata"; lastStock: string | null; lastScrapedAt: string | null; lastError: string | null }[];
+  /** compPrice: BİZİM paket ölçeğine çevrilmiş (birim fiyat kıyası); rawPrice: rakibin sayfadaki fiyatı (KDV hariç), pack: rakip paket adedi. */
+  ourPack: number;
+  links: { id: string; url: string; targetName: string; compPrice: number | null; rawPrice: number | null; pack: number; normalized: boolean; status: "cheaper" | "expensive" | "equal" | "nodata"; lastStock: string | null; lastScrapedAt: string | null; lastError: string | null }[];
 }
 /** Ürün detayı özeti: bizim fiyat vs her rakip (KDV hariç) + geçerli kurallar. */
 export async function getCompetitorSummary(mscId: string): Promise<MscCompetitorSummary | null> {
@@ -26,14 +29,18 @@ export async function getCompetitorSummary(mscId: string): Promise<MscCompetitor
   const [links, targets, rules] = await Promise.all([listLinksForMsc(t, mscId), listScrapeTargets(t), listActiveRepricingRules(t)]);
   const tById = new Map(targets.map((x) => [x.id, x]));
   const activeRules = rules.filter((r) => ruleMatches(r, { id: msc.id, brand: msc.brand, category: msc.category })).map((r) => ({ name: r.name, effect: effectText(r.effectType, r.effectValue) }));
+  const ourPack = namePack(msc.name);
   const outLinks = links.map((l) => {
     const tgt = tById.get(l.targetId);
     const raw = parseFloat((l.lastSalePrice ?? l.lastPrice) ?? "") || 0;
-    const compExVat = raw > 0 ? (tgt?.pricesVatIncluded && vat > 0 ? raw / (1 + vat / 100) : raw) : null;
+    const rawExVat = raw > 0 ? (tgt?.pricesVatIncluded && vat > 0 ? raw / (1 + vat / 100) : raw) : null;
+    const pack = compPackOf(l);
+    const sc = rawExVat != null ? scaleToOurPack(rawExVat, pack, ourPack, our) : null;
+    const compExVat = sc?.price ?? null;
     const status: MscCompetitorSummary["links"][number]["status"] = compExVat == null ? "nodata" : Math.abs(our - compExVat) < 0.01 ? "equal" : our > compExVat ? "expensive" : "cheaper";
-    return { id: l.id, url: l.url, targetName: tgt?.name ?? "—", compPrice: compExVat, status, lastStock: l.lastStock, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError };
+    return { id: l.id, url: l.url, targetName: tgt?.name ?? "—", compPrice: compExVat, rawPrice: rawExVat, pack, normalized: !!sc?.normalized, status, lastStock: l.lastStock, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError };
   });
-  return { ourPrice: our, activeRules, links: outLinks };
+  return { ourPrice: our, ourPack, activeRules, links: outLinks };
 }
 
 export async function getLinks(mscId: string): Promise<{ links: CompetitorLinkRow[]; targets: { id: string; name: string }[] }> {

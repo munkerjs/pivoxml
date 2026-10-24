@@ -143,11 +143,11 @@ export async function setTargetLastWatch(id: string, at: Date): Promise<void> {
 }
 
 /** Bekleyen öneriler (id listesi) — takibe alırken paket limiti kontrolü için. */
-export async function getPendingSuggestionsByIds(tenantId: string, ids: string[]): Promise<{ id: string; mscId: string; targetId: string; url: string }[]> {
+export async function getPendingSuggestionsByIds(tenantId: string, ids: string[]): Promise<{ id: string; mscId: string; targetId: string; url: string; compName: string | null }[]> {
   if (!ids.length) return [];
   return withTenant(tenantId, async (tx) => {
-    const rows = (await tx.execute(sql`select id, msc_id, target_id, url from competitor_suggestions where id = any(${uuids(ids)}) and status = 'suggested'
+    const rows = (await tx.execute(sql`select id, msc_id, target_id, url, coalesce(page_name, url_title) comp_name from competitor_suggestions where id = any(${uuids(ids)}) and status = 'suggested'
       order by (verdict = 'accept') desc, score desc`)) as unknown as Record<string, unknown>[];
-    return rows.map((r) => ({ id: String(r.id), mscId: String(r.msc_id), targetId: String(r.target_id), url: String(r.url) }));
+    return rows.map((r) => ({ id: String(r.id), mscId: String(r.msc_id), targetId: String(r.target_id), url: String(r.url), compName: (r.comp_name as string) ?? null }));
   });
 }

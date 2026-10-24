@@ -5,6 +5,7 @@ import {
 import { userAgentFor, fetchHtml, fetchHtmlHeadless } from "./fetch";
 import { extract, type Selectors } from "./extract";
 import { computeReprice } from "./reprice";
+import { compPackOf, namePack, scaleToOurPack } from "./pack";
 import { mscPricingOf, syncPublishedPricesFor, markRemovedOnSites } from "../msc/publishCore";
 
 const selectorsOf = (t: NonNullable<Awaited<ReturnType<typeof getScrapeTarget>>>): Selectors => ({
@@ -33,7 +34,8 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
   const rules = await listActiveRepricingRules(tenantId);
 
   let scraped = 0, repriced = 0, failed = 0;
-  const bestByMsc = new Map<string, number>();
+  // Kart başına rakip teklifleri (paket adedi ile) — en ucuzu, BİZİM paket ölçeğine çevrildikten sonra seçilir.
+  const offersByMsc = new Map<string, { price: number; pack: number }[]>();
   const removed404 = new Set<string>(); // rakip sayfası 404 → "kaldırılırsa kapat" adayları
 
   for (const l of links) {
@@ -54,7 +56,9 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
       continue;
     }
     scraped++;
-    await recordObservation(tenantId, l.id, data);
+    // Sayfadan ürün adı okunduysa rakibin paket adedi onunla güncellenir ("Kalem 12'li Kutu").
+    const compPack = data.name ? namePack(data.name) : compPackOf(l);
+    await recordObservation(tenantId, l.id, { ...data, name: data.name, pack: data.name ? compPack : null });
     const eff = data.salePrice != null && data.salePrice > 0 ? data.salePrice : data.price;
     // Önceki gözleme göre fiyat değişimini logla (l.* recordObservation'dan önceki anlık değerlerdir).
     const prevEff = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
@@ -62,13 +66,10 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
       await logScrapeEvent(tenantId, { targetId, linkId: l.id, mscId: l.mscId, kind: "price_change", oldValue: prevEff, newValue: eff, message: l.url });
     }
     // Bize ait olmayan (mscId=null) linkler yalnız gözlemlenir, repricing'e girmez.
-    if (l.mscId) {
-      const prev = bestByMsc.get(l.mscId);
-      if (prev == null || eff < prev) bestByMsc.set(l.mscId, eff);
-    }
+    if (l.mscId) offersByMsc.set(l.mscId, [...(offersByMsc.get(l.mscId) ?? []), { price: eff, pack: compPack }]);
   }
 
-  for (const [mscId, comp] of bestByMsc) {
+  for (const [mscId, offers] of offersByMsc) {
     const msc = await getMasterStockCard(tenantId, mscId);
     if (!msc) continue;
     // close_on_removal fiyat kuralı değil → fiyatlandırmada atla.
@@ -86,7 +87,13 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
     const pricing = mscPricingOf(msc);
     // Rakip fiyatını KDV-HARİÇ'e normalize et: site KDV dahil yayınlıyorsa çıkar (bizim currentSalePrice de KDV hariç).
     const vat = parseFloat(msc.vatRate ?? "") || 0;
-    const compExVat = t.pricesVatIncluded && vat > 0 ? comp / (1 + vat / 100) : comp;
+    // Birim fiyat kıyası: rakip fiyatı bizim paket ölçeğine çevrilir (rakip tekli ₺4, biz 6'lı → ₺24). Paket bilgisi addan geldiği
+    // için şüpheliyse (ham fiyat bizimkine daha yakın) çevrilmez — otomatik fiyat yanlışlıkla şişmesin/çökmesin.
+    const ourPack = namePack(msc.name);
+    const compExVat = Math.min(...offers.map((o) => {
+      const ex = t.pricesVatIncluded && vat > 0 ? o.price / (1 + vat / 100) : o.price;
+      return scaleToOurPack(ex, o.pack, ourPack, pricing.saleExVatTRY).price;
+    }));
     const newPrice = computeReprice({
       competitorEffective: compExVat, netCostTRY: pricing.netCostTRY, currentSalePrice: pricing.saleExVatTRY,
       effectType: rule.effectType, effectValue: parseFloat(rule.effectValue) || 0, minMarginPct: parseFloat(rule.minMarginPct) || 0,

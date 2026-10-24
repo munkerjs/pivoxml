@@ -126,10 +126,12 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
                       </td>
                       <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
                         <div className="font-semibold">{tl(p.ourPrice)}</div>
+                        <OurUnit p={p} />
                         {p.repriced && p.basePrice != null && Math.abs(p.basePrice - (p.ourPrice ?? 0)) > 0.005 && <div className="text-[11px] text-muted-foreground line-through">{tl(p.basePrice)}</div>}
                       </td>
                       <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
-                        <div className="font-semibold">{tl(p.best?.price)}</div>
+                        <div className="font-semibold">{tl(p.best?.scaledPrice ?? p.best?.price)}</div>
+                        {p.best && <PackNote o={p.best} ourPack={p.ourPack} />}
                         <div className="max-w-36 truncate text-[11px] text-muted-foreground">{p.best?.targetName ?? "—"}</div>
                       </td>
                       <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
@@ -163,8 +165,8 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
                           {o.lastError && <div className="flex items-center gap-1 text-[11px] text-[var(--sev-warning-fg)]" title={o.lastError}><AlertTriangle className="size-3" /> {o.lastError.slice(0, 80)}</div>}
                         </td>
                         <td />
-                        <td className="px-3 py-1.5 text-right tabular-nums">{tl(o.price)}{o.stock && <div className="text-[11px] text-muted-foreground">{o.stock}</div>}</td>
-                        <td className="px-3 py-1.5 text-right tabular-nums text-[11px]">{p.ourPrice != null && o.price != null ? pct(((p.ourPrice - o.price) / o.price) * 100) : "—"}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{tl(o.scaledPrice ?? o.price)}<PackNote o={o} ourPack={p.ourPack} />{o.stock && <div className="text-[11px] text-muted-foreground">{o.stock}</div>}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums text-[11px]">{p.ourPrice != null && o.scaledPrice != null ? pct(((p.ourPrice - o.scaledPrice) / o.scaledPrice) * 100) : "—"}</td>
                         <td className="px-3 py-1.5"><Sparkline values={o.history} width={72} height={20} /></td>
                         <td className="px-3 py-1.5 text-[11px] text-muted-foreground" colSpan={2}>Son kontrol: {ago(o.lastScrapedAt)}</td>
                         <td className="px-3 py-1.5 text-right whitespace-nowrap">
@@ -234,7 +236,7 @@ function ProductDrawer({ product: p, data, onClose, onRule, onAdd, onEdit, onRem
       <div className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-4">
           <Mini label="Bizim fiyat" value={tl(p.ourPrice)} sub={p.repriced ? `Otomatik · kural öncesi ${tl(p.basePrice)}` : "Kural öncesi fiyat"} />
-          <Mini label="En ucuz rakip" value={tl(p.best?.price)} sub={p.best?.targetName ?? "—"} />
+          <Mini label="En ucuz rakip" value={tl(p.best?.scaledPrice ?? p.best?.price)} sub={p.best ? `${p.best.targetName}${p.best.normalized ? ` · ${p.best.pack > 1 ? `${p.best.pack}'li` : "tekli"} ${tl(p.best.price)} → senin paketine` : ""}` : "—"} />
           <Mini label="Fark" value={pct(p.diffPct)} sub={p.diff == null ? "—" : `${p.diff > 0 ? "+" : "−"}${tl(Math.abs(p.diff))}`} tone={p.diff == null ? undefined : p.diff > 0.005 ? "bad" : "good"} />
           <Mini label="Sıramız" value={p.rank != null ? `${p.rank} / ${p.competitors + 1}` : "—"} sub="1 = en ucuz" />
         </div>
@@ -252,7 +254,7 @@ function ProductDrawer({ product: p, data, onClose, onRule, onAdd, onEdit, onRem
         <section>
           <h4 className="mb-2 text-sm font-semibold">Rakipler ({p.offers.length})</h4>
           <ul className="divide-y rounded-xl border">
-            {[...p.offers].sort((a, b) => (a.price ?? 1e12) - (b.price ?? 1e12)).map((o, i) => (
+            {[...p.offers].sort((a, b) => (a.scaledPrice ?? 1e12) - (b.scaledPrice ?? 1e12)).map((o, i) => (
               <li key={o.linkId} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
                 <span className="size-2.5 shrink-0 rounded-full" style={{ background: LINE_COLORS[p.offers.indexOf(o) % LINE_COLORS.length] }} />
                 <div className="min-w-0 flex-1">
@@ -260,7 +262,7 @@ function ProductDrawer({ product: p, data, onClose, onRule, onAdd, onEdit, onRem
                   <div className="truncate text-[11px] text-muted-foreground">{o.stock ?? "Stok bilgisi yok"} · son kontrol {ago(o.lastScrapedAt)}</div>
                   {o.lastError && <div className="text-[11px] text-[var(--sev-warning-fg)]">{o.lastError}</div>}
                 </div>
-                <div className="text-right font-semibold tabular-nums">{tl(o.price)}</div>
+                <div className="text-right font-semibold tabular-nums">{tl(o.scaledPrice ?? o.price)}<PackNote o={o} ourPack={p.ourPack} /></div>
                 <div className="flex gap-0.5">
                   <a href={o.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası" className="p-1 text-muted-foreground hover:text-foreground"><ExternalLink className="size-4" /></a>
                   <button type="button" title="Düzenle" onClick={() => onEdit({ linkId: o.linkId, mscId: p.mscId, productName: p.name, targetName: o.targetName, url: o.url })} className="p-1 text-muted-foreground hover:text-foreground"><Pencil className="size-4" /></button>
@@ -489,6 +491,26 @@ function QuickRule({ ctx, onDone }: { ctx: { mscId: string; productName: string;
       <Opt v="close" icon={PackageX} title="Rakip kaldırırsa satışa kapat" desc="Rakip sayfası kaldırılırsa (404) ürününüzün stoğu sıfırlanır." />
       {kind !== "close" && <div className="flex items-center gap-2"><span className="text-sm">Yüzde</span><Input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} className="h-8 w-24" /><span className="text-sm text-muted-foreground">%</span></div>}
       <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={() => onDone(false)}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />} Oluştur</Button></div>
+    </div>
+  );
+}
+
+/** Bizim adet fiyatımız (paketliysek) ve adet artış miktarı. */
+function OurUnit({ p }: { p: CompProduct }) {
+  if (p.ourPack <= 1 && p.minQty <= 1) return null;
+  return (
+    <div className="text-[11px] font-normal text-muted-foreground">
+      {p.ourPack > 1 && p.ourUnitPrice != null && <>{p.ourPack}'li · adet {tl(p.ourUnitPrice)}</>}
+      {p.minQty > 1 && <>{p.ourPack > 1 ? " · " : ""}min {p.minQty} adet</>}
+    </div>
+  );
+}
+/** Rakip fiyatı bizim paket ölçeğine çevrildiyse: sayfadaki fiyat + paket + adet fiyatı. */
+function PackNote({ o, ourPack }: { o: CompOffer; ourPack: number }) {
+  if (!o.normalized || o.price == null) return null;
+  return (
+    <div className="text-[11px] font-normal text-muted-foreground" title={`Birim fiyat kıyası: rakip ${o.pack > 1 ? `${o.pack}'li` : "tekli"} satıyor; fiyatı senin ${ourPack > 1 ? `${ourPack}'li` : "tekli"} paketine çevrildi.`}>
+      {o.pack > 1 ? `${o.pack}'li` : "tekli"} {tl(o.price)} · adet {tl(o.unitPrice)}
     </div>
   );
 }

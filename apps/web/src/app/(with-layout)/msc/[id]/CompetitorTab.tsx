@@ -52,7 +52,7 @@ export function CompetitorTab({ mscId }: { mscId: string }) {
               {data.links.map((l) => (
                 <tr key={l.id} className="hover:bg-muted/20">
                   <td className="px-3 py-2 font-medium">{l.targetName}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{l.compPrice != null ? fmtTRY(l.compPrice) : l.lastError ? <span title={l.lastError} className="text-amber-600">okunamadı</span> : "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{l.compPrice != null ? <>{fmtTRY(l.compPrice)}{l.normalized && l.rawPrice != null && <div className="text-[11px] text-muted-foreground" title="Birim fiyat kıyası: rakibin fiyatı senin paketine çevrildi">{l.pack > 1 ? `${l.pack}'li` : "tekli"} {fmtTRY(l.rawPrice)} → senin {data && data.ourPack > 1 ? `${data.ourPack}'li` : "tekli"} paketine</div>}</> : l.lastError ? <span title={l.lastError} className="text-amber-600">okunamadı</span> : "—"}</td>
                   <td className="px-3 py-2">
                     {l.status === "expensive" ? <Badge variant="destructive"><TrendingUp className="mr-1 size-3" />Pahalıyız</Badge>
                       : l.status === "cheaper" ? <Badge variant="success"><TrendingDown className="mr-1 size-3" />Ucuzuz</Badge>

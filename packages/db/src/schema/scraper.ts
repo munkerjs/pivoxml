@@ -52,6 +52,9 @@ export const competitorLinks = pgTable("competitor_links", {
   lastError: text("last_error"),
   /** Rakip sitemap'indeki son güncelleme zamanı (lastmod) — değişince fiyat hemen yeniden çekilir. */
   sitemapLastmod: text("sitemap_lastmod"),
+  /** Rakip ürün adı (sayfadan okunan / öneriden) ve paket adedi ("50 Li") — birim fiyat kıyası için (0173). */
+  compName: text("comp_name"),
+  compPack: integer("comp_pack"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   mscIdx: index("competitor_links_msc_idx").on(t.mscId),

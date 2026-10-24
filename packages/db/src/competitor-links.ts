@@ -25,9 +25,9 @@ export async function isMscTracked(tenantId: string, mscId: string): Promise<boo
 export async function listLinksForMsc(tenantId: string, mscId: string): Promise<CompetitorLinkRow[]> {
   return withTenant(tenantId, (tx) => tx.select().from(schema.competitorLinks).where(eq(schema.competitorLinks.mscId, mscId)).orderBy(asc(schema.competitorLinks.createdAt)));
 }
-export async function addCompetitorLink(tenantId: string, input: { mscId: string | null; targetId: string; url: string; title?: string | null }): Promise<{ id: string }> {
+export async function addCompetitorLink(tenantId: string, input: { mscId: string | null; targetId: string; url: string; title?: string | null; compName?: string | null; compPack?: number | null }): Promise<{ id: string }> {
   return withTenant(tenantId, async (tx) => {
-    const [r] = await tx.insert(schema.competitorLinks).values({ tenantId, mscId: input.mscId ?? null, targetId: input.targetId, url: input.url, title: input.title ?? null }).onConflictDoNothing().returning({ id: schema.competitorLinks.id });
+    const [r] = await tx.insert(schema.competitorLinks).values({ tenantId, mscId: input.mscId ?? null, targetId: input.targetId, url: input.url, title: input.title ?? null, compName: input.compName ?? null, compPack: input.compPack ?? null }).onConflictDoNothing().returning({ id: schema.competitorLinks.id });
     return { id: r?.id ?? "" };
   });
 }
@@ -44,10 +44,11 @@ export async function updateCompetitorLink(tenantId: string, id: string, patch: 
 export async function listObservations(tenantId: string, linkId: string, limit = 60): Promise<(typeof schema.competitorObservations.$inferSelect)[]> {
   return withTenant(tenantId, (tx) => tx.select().from(schema.competitorObservations).where(eq(schema.competitorObservations.linkId, linkId)).orderBy(desc(schema.competitorObservations.scrapedAt)).limit(limit));
 }
-export async function listLinksForTargetAdmin(targetId: string): Promise<{ id: string; tenantId: string; mscId: string | null; url: string; lastPrice: string | null; lastSalePrice: string | null }[]> {
+export async function listLinksForTargetAdmin(targetId: string): Promise<{ id: string; tenantId: string; mscId: string | null; url: string; lastPrice: string | null; lastSalePrice: string | null; compName: string | null; compPack: number | null }[]> {
   return getDb().select({
     id: schema.competitorLinks.id, tenantId: schema.competitorLinks.tenantId, mscId: schema.competitorLinks.mscId, url: schema.competitorLinks.url,
     lastPrice: schema.competitorLinks.lastPrice, lastSalePrice: schema.competitorLinks.lastSalePrice,
+    compName: schema.competitorLinks.compName, compPack: schema.competitorLinks.compPack,
   }).from(schema.competitorLinks).where(eq(schema.competitorLinks.targetId, targetId));
 }
 export interface CompetitorCompareLink {
@@ -55,6 +56,8 @@ export interface CompetitorCompareLink {
   targetName: string; pricesVatIncluded: boolean; lastPrice: string | null; lastSalePrice: string | null; lastScrapedAt: Date | null; lastError: string | null;
   targetId: string; image: string | null; brand: string | null; category: string | null; lastStock: string | null;
   repricePrice: string | null; repriceRuleId: string | null; repriceUpdatedAt: Date | null; createdAt: Date;
+  /** Rakip ürün adı + paket adedi (birim fiyat kıyası); kartın adet artış miktarı (min. satış). */
+  compName: string | null; compPack: number | null; orderIncrement: number | null;
 }
 /** Tenant genelinde tüm rakip linkleri + ürün/hedef bilgisi (Takip Edilen Ürünler grid'i için).
  *  MSC'siz (bize ait olmayan) linkler de gelir; adı `title`'dan alınır. */
@@ -70,6 +73,7 @@ export async function listCompetitorLinksForTenant(tenantId: string): Promise<Co
     brand: schema.masterStockCards.brand, category: schema.masterStockCards.category, lastStock: schema.competitorLinks.lastStock,
     repricePrice: schema.masterStockCards.repricePrice, repriceRuleId: schema.masterStockCards.repriceRuleId,
     repriceUpdatedAt: schema.masterStockCards.repriceUpdatedAt, createdAt: schema.competitorLinks.createdAt,
+    compName: schema.competitorLinks.compName, compPack: schema.competitorLinks.compPack, orderIncrement: schema.masterStockCards.orderIncrement,
   }).from(schema.competitorLinks)
     .leftJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.competitorLinks.mscId))
     .innerJoin(schema.scrapeTargets, eq(schema.scrapeTargets.id, schema.competitorLinks.targetId))
@@ -92,7 +96,7 @@ export async function listRecentObservations(tenantId: string, opts: { perLink?:
   });
 }
 
-export async function recordObservation(tenantId: string, linkId: string, o: { price: number | null; salePrice: number | null; stock: string | null; brand: string | null; category: string | null; sku: string | null; error?: string | null }): Promise<void> {
+export async function recordObservation(tenantId: string, linkId: string, o: { price: number | null; salePrice: number | null; stock: string | null; brand: string | null; category: string | null; sku: string | null; error?: string | null; name?: string | null; pack?: number | null }): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     if (o.error) {
       await tx.update(schema.competitorLinks).set({ lastError: o.error, lastScrapedAt: new Date() }).where(eq(schema.competitorLinks.id, linkId));
@@ -105,6 +109,8 @@ export async function recordObservation(tenantId: string, linkId: string, o: { p
     await tx.update(schema.competitorLinks).set({
       lastPrice: o.price != null ? String(o.price) : null, lastSalePrice: o.salePrice != null ? String(o.salePrice) : null,
       lastStock: o.stock, lastScrapedAt: new Date(), lastError: null,
+      // Sayfadan ürün adı okunduysa paket adedi onunla güncellenir (birim fiyat kıyası).
+      ...(o.name ? { compName: o.name.slice(0, 300), compPack: o.pack ?? null } : {}),
     }).where(eq(schema.competitorLinks.id, linkId));
   });
 }
