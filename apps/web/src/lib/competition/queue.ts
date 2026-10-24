@@ -11,14 +11,24 @@ async function lockAlive(jobId: string): Promise<boolean> {
   try { return (await connection.pttl(`bull:${COMPETITION_QUEUE}:${jobId}:lock`)) > 0; } catch { return true; }
 }
 
-/** Kuyruğa al. Bekleyen iş varsa ve yeni istek "full" ise bekleyen işi full'e yükseltir; aktif iş varsa yeni iş eklenmez. */
-export async function enqueueCompetition(job: CompetitionJob, delayMs = 0): Promise<{ queued: boolean }> {
+/** Çalışan "değişenler" turu sırasında istenen tam tarama: tur bitince worker bunu okuyup tam taramayı başlatır. */
+export const pendingFullKey = (tenantId: string) => `competition:pending-full:${tenantId}`;
+
+/** Kuyruğa al. Bekleyen iş varsa ve yeni istek "full" ise bekleyen işi full'e yükseltir. Aktif iş varsa yeni iş eklenmez;
+ *  ama aktif iş artımlıysa ve tam tarama istendiyse istek ertelenir (deferred) — tur bitince tam tarama başlar. */
+export async function enqueueCompetition(job: CompetitionJob, delayMs = 0): Promise<{ queued: boolean; deferred?: boolean }> {
   const jobId = `competition-${job.tenantId}`;
   const existing = await competitionQueue.getJob(jobId);
   if (existing) {
     const state = await existing.getState();
     if (state === "active") {
-      if (await lockAlive(jobId)) return { queued: false };
+      if (await lockAlive(jobId)) {
+        if (job.mode === "full" && existing.data.mode !== "full") {
+          await connection.set(pendingFullKey(job.tenantId), job.trigger, "EX", 24 * 3600);
+          return { queued: false, deferred: true };
+        }
+        return { queued: false };
+      }
       try { await existing.remove(); } catch { /* stalled-checker toparlar */ }
     } else if (state === "waiting" || state === "delayed") {
       if (job.mode === "full" && existing.data.mode !== "full") { try { await existing.updateData({ ...existing.data, mode: "full", trigger: job.trigger }); } catch { /* yok say */ } }

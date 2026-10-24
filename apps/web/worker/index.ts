@@ -27,7 +27,7 @@ import { SITE_FEED_QUEUE, scheduleSiteFeeds, type SiteFeedJob } from "../src/lib
 import { runSiteFeedJob } from "../src/lib/siteFeeds/run";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
 import { runDailyManualFx, istanbulClock } from "../src/lib/fx/manualFx";
-import { COMPETITION_QUEUE, enqueueCompetition, type CompetitionJob } from "../src/lib/competition/queue";
+import { COMPETITION_QUEUE, enqueueCompetition, pendingFullKey, type CompetitionJob } from "../src/lib/competition/queue";
 import { runCompetition } from "../src/lib/competition/run";
 import { getCompetitionSettings, listCompetitionTenantSettings } from "@velocity/db";
 
@@ -216,6 +216,16 @@ const competitionWorker = new Worker<CompetitionJob>(COMPETITION_QUEUE, async (j
   console.log(`[competition] ${job.data.tenantId} ${job.data.mode}`, { state: r.state, ...r.stats, error: r.error });
 }, { connection: connection as unknown as ConnectionOptions, concurrency: 1, lockDuration: 30 * 60_000, maxStalledCount: 1 });
 competitionWorker.on("error", (e) => console.error("[competition-worker] error", e.message));
+// Artımlı tur sürerken istenmiş tam tarama: iş tamamlanınca (artık "active" değil) kuyruğa al.
+competitionWorker.on("completed", async (job) => {
+  try {
+    const key = pendingFullKey(job.data.tenantId);
+    const trigger = await connection.get(key);
+    if (!trigger) return;
+    await connection.del(key);
+    if (job.data.mode !== "full") await enqueueCompetition({ tenantId: job.data.tenantId, mode: "full", trigger: trigger as CompetitionJob["trigger"] });
+  } catch (e) { console.error("[competition-pending-full]", (e as Error).message); }
+});
 // Gece tam tur: her hesabın seçtiği İstanbul saatinde günde bir (Rekabet Analizi > Senkron ayarları). Son tarih Redis'te
 // → deploy sonrası yeniden başlayan worker aynı gün tekrar tam tur başlatmaz.
 setInterval(async () => {

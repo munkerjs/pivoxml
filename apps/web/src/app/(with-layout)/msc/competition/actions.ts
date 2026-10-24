@@ -52,12 +52,12 @@ export async function removeMemberAction(groupId: string, feedProductId: string)
   return { ok: true };
 }
 
-export async function startCompetitionAction(mode: "full" | "incremental"): Promise<{ ok: boolean; queued: boolean; error?: string }> {
+export async function startCompetitionAction(mode: "full" | "incremental"): Promise<{ ok: boolean; queued: boolean; deferred?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, queued: false, error: "Oturum yok." };
   try {
     const r = await enqueueCompetition({ tenantId: tid, mode, trigger: "manual" });
-    return { ok: true, queued: r.queued };
+    return { ok: true, queued: r.queued, deferred: r.deferred };
   } catch (e) { return { ok: false, queued: false, error: (e as Error).message.slice(0, 200) }; }
 }
 

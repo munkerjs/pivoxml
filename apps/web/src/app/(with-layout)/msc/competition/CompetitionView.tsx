@@ -94,7 +94,8 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
   const start = async (mode: "full" | "incremental") => {
     const r = await startCompetitionAction(mode);
     if (!r.ok) { toast.error(r.error ?? "Başlatılamadı."); return; }
-    toast.info(r.queued ? "Analiz başlatıldı — büyük katalogda birkaç dakika sürebilir." : "Analiz zaten sırada / çalışıyor.");
+    toast.info(r.queued ? "Analiz başlatıldı — büyük katalogda birkaç dakika sürebilir."
+      : r.deferred ? "Şu an değişenler analiz ediliyor; bitince tam tarama otomatik başlayacak." : "Analiz zaten sırada / çalışıyor.");
     setProgress({ state: "queued", mode, phase: "Sırada", done: 0, total: 0, startedAt: Date.now(), finishedAt: null });
   };
 
