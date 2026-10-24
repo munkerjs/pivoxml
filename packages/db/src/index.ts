@@ -234,7 +234,9 @@ export {
 } from "./competition";
 export {
   listDiscoveryProducts, patchTargetDiscovery, listTrackedLinksForTarget, setLinkLastmods, getSuggestionSkipKeys, replaceTargetSuggestions,
-  listCompetitorSuggestions, setSuggestionsStatus, listSuggestionIds, suggestionCounts, listWatchTargets, setTargetLastWatch, getPendingSuggestionsByIds,
+  listCompetitorSuggestions, setSuggestionsStatus, listSuggestionIds, suggestionCounts, listWatchTargets, setTargetLastWatch, getPendingSuggestionsByIds, claimTargetsNeedingDiscovery,
   mergeTargetSuggestions, listSuggestionsToVerify, getDiscoveryProductsByIds, saveSuggestionCheck, suggestionVerifyStats, listTargetsNeedingVerify,
 } from "./competitor-discovery";
 export type { TrackedLink, SuggestionWrite, CompetitorSuggestionRow, SuggestionFilters, SuggestionMatchWrite, SuggestionCheck } from "./competitor-discovery";
+export { getDailyTaskCounts } from "./daily-tasks";
+export type { DailyTaskCounts } from "./daily-tasks";

@@ -31,6 +31,8 @@ export const competitionLinks = pgTable("competition_links", {
   status: text("status").notNull().default("auto"),
   reasons: jsonb("reasons").$type<string[]>().notNull().default([]),
   aiReason: text("ai_reason"),
+  /** Kullanıcı kararı zamanı (onay/red/gruptan çıkar/manuel; 0175) — worker'ın updated_at'ı yenilemesinden bağımsız (Günlük Görevler). */
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ pk: primaryKey({ columns: [t.aId, t.bId] }), tenantIdx: index("competition_links_tenant_idx").on(t.tenantId, t.status, t.verdict) }));
 

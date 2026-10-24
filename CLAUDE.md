@@ -226,6 +226,12 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   Birim fiyat kıyası (0173): rakip paket adedi `competitor_links.comp_pack` (sayfadan okunan ad / öneri / URL), bizimki kart adından;
   `lib/scraper/pack.ts scaleToOurPack` rakip fiyatını BİZİM paket ölçeğine çevirir (paket bilgisi şüpheliyse — ham fiyat bizimkine daha
   yakınsa — çevirmez). Fiyat Karşılaştırma, Raporlar, ürün detayı ve OTOMATİK FİYATLAMA (engine) bununla çalışır.
+- Rakip önerisi doğrulama (0175): keşif yalnız eşleştirir, `mergeTargetSuggestions` ile birleştirir (doğrulanmış sayfa verisi korunur,
+  lastmod değişince yeniden doğrulanır); sayfalar worker'da `runVerifyBatch` (5 dk'da bir, hedef başına tekil `verify` işi, 150 sayfa,
+  0,8 sn arayla). Bambaşka ürün / 404 → `auto_rejected`. Yeni/7 günden eski siteler `claimTargetsNeedingDiscovery` ile otomatik keşfedilir.
+- Günlük Görevler (Kontrol Paneli > `/dashboard/tasks`): `daily-tasks.ts` (gün gün kullanıcı kararları, İstanbul) + `lib/dailyTasks/tasks.ts`
+  (saf: hedefler, seri). Rekabet kararı = `competition_links.decided_at` (worker updated_at'ı yeniler, ona güvenme); öneri kararı =
+  `competitor_suggestions` accepted/rejected updated_at. Bağlantılar: `/msc/competition?view=pending`, `/pricing-rules/competitors?tab=…`.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## WordPress eklentisi sürümleme

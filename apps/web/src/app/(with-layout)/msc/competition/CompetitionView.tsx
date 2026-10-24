@@ -53,8 +53,10 @@ const toFilters = (d: Draft): CompetitionFilters => ({
   onlyBackup: d.onlyBackup || undefined, onlyManual: d.onlyManual || undefined,
 });
 
-export function CompetitionView({ summary: initialSummary, initial, initialProgress, initialSettings }: {
+export function CompetitionView({ summary: initialSummary, initial, initialProgress, initialSettings, initialView = "groups" }: {
   summary: CompetitionSummary; initial: { rows: CompetitionGroupRow[]; total: number }; initialProgress: CompetitionProgress | null; initialSettings: CompetitionSettings;
+  /** ?view=pending (Günlük Görevler bağlantısı) */
+  initialView?: "groups" | "pending";
 }) {
   const [summary, setSummary] = React.useState(initialSummary);
   const [progress, setProgress] = React.useState(initialProgress);
@@ -69,7 +71,7 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
   const [reloadKey, setReloadKey] = React.useState(0);
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [includeOos, setIncludeOos] = React.useState(false);
-  const [view, setView] = React.useState<"groups" | "pending">("groups");
+  const [view, setView] = React.useState<"groups" | "pending">(initialView);
   const [manualOpen, setManualOpen] = React.useState(false);
   const running = progress?.state === "running" || progress?.state === "queued";
 

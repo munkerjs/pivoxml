@@ -2,7 +2,7 @@ import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { writeMonitorScheduler } from "../src/lib/syncMonitor/telemetry";
 import { Worker, type ConnectionOptions } from "bullmq";
 import * as cron from "cron-parser";
-import { expireExcelOffers, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, listWatchTargets, setTargetLastWatch, listTargetsNeedingVerify, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
+import { expireExcelOffers, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, listWatchTargets, setTargetLastWatch, listTargetsNeedingVerify, claimTargetsNeedingDiscovery, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
@@ -302,12 +302,13 @@ setInterval(async () => {
       }
     }
 
-    // Rakip sitemap izleme: 30 dk'da bir lastmod (değişen takipli ürün hemen çekilir); haftada bir yeniden keşif (yeni ürün önerileri).
+    // Rakip ürün keşfi: yeni eklenen (hiç keşfedilmemiş) ve son keşfi 7 günden eski tüm aktif siteler otomatik (yeni ürün önerileri).
+    for (const d of await claimTargetsNeedingDiscovery().catch(() => [])) await enqueueScrape({ tenantId: d.tenantId, targetId: d.id, trigger: "scheduled", kind: "discover" });
+    // Rakip sitemap izleme: 30 dk'da bir lastmod (değişen takipli ürün hemen çekilir).
     for (const w of await listWatchTargets().catch(() => [])) {
       if (w.lastWatchAt && now.getTime() - w.lastWatchAt.getTime() < 30 * 60_000) continue;
-      const stale = !w.discoveredAt || now.getTime() - new Date(w.discoveredAt).getTime() > 7 * 86_400_000;
       await setTargetLastWatch(w.id, now);
-      await enqueueScrape({ tenantId: w.tenantId, targetId: w.id, trigger: "scheduled", kind: stale ? "discover" : "watch" });
+      await enqueueScrape({ tenantId: w.tenantId, targetId: w.id, trigger: "scheduled", kind: "watch" });
     }
 
     // Rakip ürün önerileri: doğrulanmayı bekleyen sayfalar 5 dk'da bir partiler hâlinde (hedef başına tekil iş, rakibe nazik hız).

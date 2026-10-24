@@ -16,9 +16,11 @@ import { pct } from "./ui";
 
 type Tab = "compare" | "suggestions" | "targets" | "rules" | "activity";
 
-export function CompetitorsView() {
+const TAB_KEYS: Tab[] = ["compare", "suggestions", "targets", "rules", "activity"];
+export function CompetitorsView({ initialTab }: { initialTab?: string }) {
   const [data, setData] = React.useState<CompetitorDashboard | null>(null);
-  const [tab, setTab] = React.useState<Tab>("compare");
+  // ?tab=suggestions vb. (Günlük Görevler bağlantıları)
+  const [tab, setTab] = React.useState<Tab>(TAB_KEYS.includes(initialTab as Tab) ? (initialTab as Tab) : "compare");
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [running, setRunning] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);

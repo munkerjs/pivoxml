@@ -20,7 +20,11 @@ import { parsePageProduct } from "@/lib/scraper/discoverParse";
 export async function getTargets(): Promise<ScrapeTargetRow[]> { const t = await currentTenantId(); return t ? listScrapeTargets(t) : []; }
 export async function saveTarget(id: string | null, input: ScrapeTargetInput & { name: string }): Promise<{ ok: boolean; error?: string }> {
   const t = await currentTenantId(); if (!t) return { ok: false, error: "Oturum yok." };
-  if (id) await updateScrapeTarget(t, id, input); else await createScrapeTarget(t, input); return { ok: true };
+  if (id) { await updateScrapeTarget(t, id, input); return { ok: true }; }
+  // Yeni rakip site: adresi varsa ürün keşfi hemen başlar (sitemap/robots/llms → öneriler; sayfalar worker'da sırayla doğrulanır).
+  const created = await createScrapeTarget(t, input);
+  if (created.id && (input.baseUrl || input.sitemapUrl)) await startDiscovery(created.id).catch(() => {});
+  return { ok: true };
 }
 export async function removeTarget(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteScrapeTarget(t, id); return { ok: true }; }
 export async function runTargetNow(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await enqueueScrape({ tenantId: t, targetId: id, trigger: "manual" }); return { ok: true }; }
@@ -347,7 +351,7 @@ export async function startDiscovery(targetId: string): Promise<{ ok: boolean; e
   const target = await getScrapeTarget(t, targetId);
   if (!target) return { ok: false, error: "Rakip site bulunamadı." };
   if (!target.baseUrl && !target.sitemapUrl) return { ok: false, error: "Önce sitenin adresini (Base URL) girin." };
-  await patchTargetDiscovery(t, targetId, { state: "queued", phase: "Sırada" });
+  await patchTargetDiscovery(t, targetId, { state: "queued", phase: "Sırada", queuedAt: new Date().toISOString() });
   await enqueueScrape({ tenantId: t, targetId, trigger: "manual", kind: "discover" });
   return { ok: true };
 }

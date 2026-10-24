@@ -395,9 +395,9 @@ export async function findCompetitionGroupIdForMsc(tenantId: string, mscId: stri
 export async function setCompetitionDecision(tenantId: string, x: string, y: string, same: boolean): Promise<void> {
   const [a, b] = order(x, y);
   await withTenant(tenantId, async (tx) => {
-    await tx.execute(sql`insert into competition_links (tenant_id, a_id, b_id, method, score, verdict, status, reasons, updated_at)
-      values (${tenantId}::uuid, ${a}::uuid, ${b}::uuid, 'name', 0, ${same ? "accept" : "reject"}, ${same ? "confirmed" : "rejected"}, '["Kullanıcı kararı"]'::jsonb, now())
-      on conflict (a_id, b_id) do update set status = excluded.status, updated_at = now()`);
+    await tx.execute(sql`insert into competition_links (tenant_id, a_id, b_id, method, score, verdict, status, reasons, updated_at, decided_at)
+      values (${tenantId}::uuid, ${a}::uuid, ${b}::uuid, 'name', 0, ${same ? "accept" : "reject"}, ${same ? "confirmed" : "rejected"}, '["Kullanıcı kararı"]'::jsonb, now(), now())
+      on conflict (a_id, b_id) do update set status = excluded.status, updated_at = now(), decided_at = now()`);
   });
 }
 
@@ -407,9 +407,9 @@ export async function rejectMemberFromGroup(tenantId: string, groupId: string, f
     const others = (await tx.execute(sql`select feed_product_id from competition_group_members where group_id = ${groupId}::uuid and feed_product_id <> ${feedProductId}::uuid`)) as unknown as { feed_product_id: string }[];
     for (const o of others) {
       const [a, b] = order(feedProductId, String(o.feed_product_id));
-      await tx.execute(sql`insert into competition_links (tenant_id, a_id, b_id, method, score, verdict, status, reasons, updated_at)
-        values (${tenantId}::uuid, ${a}::uuid, ${b}::uuid, 'name', 0, 'reject', 'rejected', '["Kullanıcı gruptan çıkardı"]'::jsonb, now())
-        on conflict (a_id, b_id) do update set status = 'rejected', updated_at = now()`);
+      await tx.execute(sql`insert into competition_links (tenant_id, a_id, b_id, method, score, verdict, status, reasons, updated_at, decided_at)
+        values (${tenantId}::uuid, ${a}::uuid, ${b}::uuid, 'name', 0, 'reject', 'rejected', '["Kullanıcı gruptan çıkardı"]'::jsonb, now(), now())
+        on conflict (a_id, b_id) do update set status = 'rejected', updated_at = now(), decided_at = now()`);
     }
     await tx.execute(sql`delete from competition_group_members where group_id = ${groupId}::uuid and feed_product_id = ${feedProductId}::uuid`);
   });
@@ -547,9 +547,9 @@ export async function addManualMatches(tenantId: string, baseId: string, ids: st
   await withTenant(tenantId, async (tx) => {
     for (const id of list) {
       const [a, b] = order(baseId, id);
-      await tx.execute(sql`insert into competition_links (tenant_id, a_id, b_id, method, score, verdict, status, reasons, updated_at)
-        values (${tenantId}::uuid, ${a}::uuid, ${b}::uuid, 'manual', 1, 'accept', 'confirmed', '["Manuel eşleştirme (muadil)"]'::jsonb, now())
-        on conflict (a_id, b_id) do update set method = 'manual', status = 'confirmed', verdict = 'accept', reasons = excluded.reasons, updated_at = now()`);
+      await tx.execute(sql`insert into competition_links (tenant_id, a_id, b_id, method, score, verdict, status, reasons, updated_at, decided_at)
+        values (${tenantId}::uuid, ${a}::uuid, ${b}::uuid, 'manual', 1, 'accept', 'confirmed', '["Manuel eşleştirme (muadil)"]'::jsonb, now(), now())
+        on conflict (a_id, b_id) do update set method = 'manual', status = 'confirmed', verdict = 'accept', reasons = excluded.reasons, updated_at = now(), decided_at = now()`);
     }
   });
   return list.length;

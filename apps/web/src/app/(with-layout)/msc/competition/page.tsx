@@ -9,7 +9,8 @@ import { CompetitionFeatureTip } from "./FeatureTip";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Rekabet Analizi" };
 
-export default async function CompetitionPage() {
+export default async function CompetitionPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const { view } = await searchParams;
   const gate = await requireModule("msc");
   if (gate) return gate;
   const tid = await currentTenantId();
@@ -20,7 +21,7 @@ export default async function CompetitionPage() {
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader title="Rekabet Analizi" titleExtra={<CompetitionFeatureTip />} parent="Ürünler" parentHref="/msc" />
-      <CompetitionView summary={summary} initial={first} initialProgress={progress} initialSettings={{ nightly: settings.nightly, nightlyHour: settings.nightlyHour, autoIncremental: settings.autoIncremental }} />
+      <CompetitionView summary={summary} initial={first} initialProgress={progress} initialSettings={{ nightly: settings.nightly, nightlyHour: settings.nightlyHour, autoIncremental: settings.autoIncremental }} initialView={view === "pending" ? "pending" : "groups"} />
     </div>
   );
 }

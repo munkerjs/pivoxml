@@ -163,7 +163,7 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
     return summary;
   } catch (e) {
     if (mode === "watch") throw e;
-    await patchTargetDiscovery(tenantId, targetId, { state: "error", error: (e as Error).message.slice(0, 300) });
+    await patchTargetDiscovery(tenantId, targetId, { state: "error", error: (e as Error).message.slice(0, 300), errorAt: new Date().toISOString() });
     throw e;
   }
 }

@@ -138,6 +138,18 @@ export async function listWatchTargets(): Promise<{ id: string; tenantId: string
   const rows = (await getDb().execute(sql`select id, tenant_id, last_watch_at, discovery->>'at' disc_at from scrape_targets where active and sitemap_watch`)) as unknown as Record<string, unknown>[];
   return rows.map((r) => ({ id: String(r.id), tenantId: String(r.tenant_id), lastWatchAt: r.last_watch_at ? new Date(r.last_watch_at as string) : null, discoveredAt: (r.disc_at as string) ?? null }));
 }
+/** Worker (RLS-dışı): keşif gereken aktif hedefler — hiç keşfedilmemiş ya da son keşfi 7 günden eski; sırada/çalışan hariç
+ *  (3 saatten eski "sırada" takılı sayılır — deploy işi öldürmüş olabilir); hata verdiyse 1 gün beklenir. Kuyruğa alınanlar
+ *  aynı sorguda "queued" işaretlenir (çift kuyruğa girmesin). */
+export async function claimTargetsNeedingDiscovery(): Promise<{ id: string; tenantId: string }[]> {
+  const rows = (await getDb().execute(sql`update scrape_targets t set discovery = t.discovery || jsonb_build_object('state', 'queued', 'phase', 'Sırada', 'queuedAt', now()::text)
+    where t.active and (coalesce(t.base_url, '') <> '' or t.sitemap_url is not null)
+      and (coalesce(t.discovery->>'state', '') not in ('queued', 'running') or coalesce((t.discovery->>'queuedAt')::timestamptz, 'epoch') < now() - interval '3 hours')
+      and (t.discovery->>'at' is null or (t.discovery->>'at')::timestamptz < now() - interval '7 days')
+      and not (coalesce(t.discovery->>'state', '') = 'error' and coalesce((t.discovery->>'errorAt')::timestamptz, 'epoch') > now() - interval '1 day')
+    returning t.id, t.tenant_id`)) as unknown as Record<string, unknown>[];
+  return rows.map((r) => ({ id: String(r.id), tenantId: String(r.tenant_id) }));
+}
 export async function setTargetLastWatch(id: string, at: Date): Promise<void> {
   await getDb().execute(sql`update scrape_targets set last_watch_at = ${at.toISOString()}::timestamptz where id = ${id}::uuid`);
 }
