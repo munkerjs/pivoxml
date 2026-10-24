@@ -328,11 +328,23 @@ export async function startDiscovery(targetId: string): Promise<{ ok: boolean; e
   return { ok: true };
 }
 
-export async function getSuggestions(q: { pageIndex: number; pageSize: number }, f: SuggestionFilters): Promise<{ rows: CompetitorSuggestionRow[]; total: number; counts: Awaited<ReturnType<typeof suggestionCounts>> }> {
+/** Öneri satırı + fiyat kıyası (Fiyat Karşılaştırma ile aynı hesap): ikisi de KDV dahil; fark + = biz pahalıyız. */
+export type SuggestionView = CompetitorSuggestionRow & { ourPrice: number | null; compPrice: number | null; diffPct: number | null };
+export async function getSuggestions(q: { pageIndex: number; pageSize: number }, f: SuggestionFilters): Promise<{ rows: SuggestionView[]; total: number; counts: Awaited<ReturnType<typeof suggestionCounts>> }> {
   const t = await currentTenantId();
   if (!t) return { rows: [], total: 0, counts: [] };
-  const [page, counts] = await Promise.all([listCompetitorSuggestions(t, q, f), suggestionCounts(t)]);
-  return { ...page, counts };
+  const [page, counts, targets] = await Promise.all([listCompetitorSuggestions(t, q, f), suggestionCounts(t), listScrapeTargets(t)]);
+  const vatIncl = new Map(targets.map((x) => [x.id, x.pricesVatIncluded]));
+  const mscs = new Map((await listMscsByIdsOrSkus(t, [...new Set(page.rows.map((r) => r.mscId))], [])).map((m) => [m.id, m]));
+  const rows = page.rows.map((r): SuggestionView => {
+    const m = mscs.get(r.mscId);
+    const vat = parseFloat(m?.vatRate ?? "") || 0;
+    const ourPrice = m ? mscPricingOf(m).saleExVatTRY * (1 + vat / 100) : null;
+    const compPrice = r.pagePrice != null && r.pagePrice > 0 ? (vatIncl.get(r.targetId) === false ? r.pagePrice * (1 + vat / 100) : r.pagePrice) : null;
+    const diffPct = ourPrice != null && compPrice ? ((ourPrice - compPrice) / compPrice) * 100 : null;
+    return { ...r, ourPrice, compPrice, diffPct };
+  });
+  return { rows, total: page.total, counts };
 }
 export async function getSuggestionCounts(): Promise<Awaited<ReturnType<typeof suggestionCounts>>> {
   const t = await currentTenantId();
