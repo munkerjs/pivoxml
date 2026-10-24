@@ -151,3 +151,81 @@ export async function getPendingSuggestionsByIds(tenantId: string, ids: string[]
     return rows.map((r) => ({ id: String(r.id), mscId: String(r.msc_id), targetId: String(r.target_id), url: String(r.url), compName: (r.comp_name as string) ?? null }));
   });
 }
+
+
+// ——— Sıralı sayfa doğrulaması (worker) ———
+
+export interface SuggestionMatchWrite { mscId: string; url: string; urlTitle: string | null; method: string; score: number; verdict: string; reasons: string[]; aiPriority: boolean; lastmod: string | null }
+/** Keşif eşleşmelerini birleştir: yeni çift eklenir; var olanın eşleşme bilgisi güncellenir (doğrulanmışsa sayfa kararı korunur),
+ *  doğrulama verisi (sayfa adı/görsel/fiyat) saklanır. lastmod değiştiyse yeniden doğrulanmak üzere checked_at sıfırlanır.
+ *  Bu turda üretilmeyen bekleyen öneriler silinir. */
+export async function mergeTargetSuggestions(tenantId: string, targetId: string, rows: SuggestionMatchWrite[]): Promise<{ inserted: number; removed: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const [{ now }] = (await tx.execute(sql`select now()::text now`)) as unknown as { now: string }[];
+    let inserted = 0;
+    for (let i = 0; i < rows.length; i += 300) {
+      const part = rows.slice(i, i + 300);
+      const r = (await tx.execute(sql`insert into competitor_suggestions (tenant_id, target_id, msc_id, url, url_title, method, score, verdict, reasons, ai_priority, lastmod)
+        values ${sql.join(part.map((x) => sql`(${tenantId}::uuid, ${targetId}::uuid, ${x.mscId}::uuid, ${x.url}, ${x.urlTitle}, ${x.method}, ${x.score}, ${x.verdict}, ${JSON.stringify(x.reasons)}::jsonb, ${x.aiPriority}, ${x.lastmod})`), sql`, `)}
+        on conflict (target_id, msc_id, url) do update set
+          url_title = excluded.url_title, ai_priority = excluded.ai_priority, lastmod = excluded.lastmod, updated_at = now(),
+          method = case when competitor_suggestions.verified then competitor_suggestions.method else excluded.method end,
+          score = case when competitor_suggestions.verified then competitor_suggestions.score else excluded.score end,
+          verdict = case when competitor_suggestions.verified then competitor_suggestions.verdict else excluded.verdict end,
+          reasons = case when competitor_suggestions.verified then competitor_suggestions.reasons else excluded.reasons end,
+          checked_at = case when excluded.lastmod is distinct from competitor_suggestions.lastmod and competitor_suggestions.lastmod is not null then null else competitor_suggestions.checked_at end
+        where competitor_suggestions.status = 'suggested'
+        returning (xmax = 0) ins`)) as unknown as { ins: boolean }[];
+      inserted += r.filter((x) => x.ins).length;
+    }
+    const del = (await tx.execute(sql`delete from competitor_suggestions where target_id = ${targetId}::uuid and status = 'suggested' and updated_at < ${now}::timestamptz returning id`)) as unknown as unknown[];
+    return { inserted, removed: del.length };
+  });
+}
+
+/** Sıradaki doğrulanacak öneriler: AI öncelikli, güçlü, yüksek puanlı önce. */
+export async function listSuggestionsToVerify(tenantId: string, targetId: string, limit: number): Promise<{ id: string; mscId: string; url: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`select id, msc_id, url from competitor_suggestions where target_id = ${targetId}::uuid and status = 'suggested' and checked_at is null
+      order by ai_priority desc, (verdict = 'accept') desc, score desc, id limit ${limit}`)) as unknown as Record<string, unknown>[];
+    return rows.map((r) => ({ id: String(r.id), mscId: String(r.msc_id), url: String(r.url) }));
+  });
+}
+export async function getDiscoveryProductsByIds(tenantId: string, ids: string[]): Promise<{ id: string; name: string; brand: string | null; barcode: string | null; modelNo: string | null }[]> {
+  if (!ids.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`select id, name, brand, barcode, model_no from master_stock_cards where id = any(${uuids(ids)})`)) as unknown as Record<string, unknown>[];
+    return rows.map((r) => ({ id: String(r.id), name: String(r.name), brand: (r.brand as string) ?? null, barcode: (r.barcode as string) ?? null, modelNo: (r.model_no as string) ?? null }));
+  });
+}
+export interface SuggestionCheck {
+  dismiss?: boolean; error?: string | null;
+  match?: { method: string; score: number; verdict: string; reasons: string[] } | null;
+  page?: { name: string | null; gtin: string | null; brand: string | null; price: number | null; currency: string | null; inStock: boolean | null; image: string | null } | null;
+}
+/** Doğrulama sonucu: bambaşka ürün → auto_rejected (bir daha önerilmez); eşleşme kararı + sayfa verisi; erişim hatası → yalnız işaret. */
+export async function saveSuggestionCheck(tenantId: string, id: string, c: SuggestionCheck): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    if (c.dismiss) { await tx.execute(sql`update competitor_suggestions set status = 'auto_rejected', checked_at = now(), check_error = null, updated_at = now() where id = ${id}::uuid`); return; }
+    const p = c.page;
+    await tx.execute(sql`update competitor_suggestions set checked_at = now(), check_error = ${c.error ?? null},
+      ${c.match ? sql`verified = true, method = ${c.match.method}, score = ${c.match.score}, verdict = ${c.match.verdict}, reasons = ${JSON.stringify(c.match.reasons)}::jsonb,` : sql``}
+      ${p ? sql`page_name = ${p.name}, page_gtin = ${p.gtin}, page_brand = ${p.brand}, page_price = ${p.price}, page_currency = ${p.currency}, page_in_stock = ${p.inStock}, page_image = ${p.image},` : sql``}
+      updated_at = updated_at where id = ${id}::uuid`);
+  });
+}
+export async function suggestionVerifyStats(tenantId: string, targetId: string): Promise<{ total: number; strong: number; verified: number; pending: number; dismissed: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`select count(*) filter (where status = 'suggested')::int total, count(*) filter (where status = 'suggested' and verdict = 'accept')::int strong,
+        count(*) filter (where status = 'suggested' and verified)::int verified, count(*) filter (where status = 'suggested' and checked_at is null)::int pending,
+        count(*) filter (where status = 'auto_rejected')::int dismissed
+      from competitor_suggestions where target_id = ${targetId}::uuid`)) as unknown as Record<string, unknown>[];
+    return { total: Number(r?.total ?? 0), strong: Number(r?.strong ?? 0), verified: Number(r?.verified ?? 0), pending: Number(r?.pending ?? 0), dismissed: Number(r?.dismissed ?? 0) };
+  });
+}
+/** Worker (RLS-dışı): doğrulanmayı bekleyen önerisi olan aktif hedefler. */
+export async function listTargetsNeedingVerify(): Promise<{ tenantId: string; targetId: string; pending: number }[]> {
+  const rows = (await getDb().execute(sql`select s.tenant_id, s.target_id, count(*)::int pending from competitor_suggestions s join scrape_targets t on t.id = s.target_id
+    where t.active and s.status = 'suggested' and s.checked_at is null group by 1, 2`)) as unknown as Record<string, unknown>[];
+  return rows.map((r) => ({ tenantId: String(r.tenant_id), targetId: String(r.target_id), pending: Number(r.pending) }));
+}

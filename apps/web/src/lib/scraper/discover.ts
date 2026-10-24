@@ -4,7 +4,7 @@
 import { gunzipSync } from "node:zlib";
 import {
   getScrapeTarget, listDiscoveryProducts, patchTargetDiscovery, listTrackedLinksForTarget, setLinkLastmods, getSuggestionSkipKeys,
-  replaceTargetSuggestions, type SuggestionWrite,
+  mergeTargetSuggestions, listSuggestionsToVerify, getDiscoveryProductsByIds, saveSuggestionCheck, suggestionVerifyStats, type SuggestionMatchWrite,
 } from "@velocity/db";
 import { safeFetch } from "../safeFetch";
 import { userAgentFor, fetchHtml } from "./fetchBasic";
@@ -16,8 +16,8 @@ import { runScrapeTarget } from "./engine";
 const MAX_SITEMAPS = 80;
 const MAX_URLS = 200_000;
 const MAX_BYTES = 40 * 1024 * 1024;
-/** Tur başına en çok kaç aday sayfası açılır (rakibi yormamak için), istekler arası bekleme. */
-const MAX_VERIFY = 300;
+/** Doğrulama partisi (worker 5 dk'da bir), istekler arası bekleme — rakibi yormamak için. */
+export const VERIFY_BATCH = 150;
 const VERIFY_DELAY_MS = 800;
 
 /** URL karşılaştırma anahtarı: www/şema/sondaki "/" ve # farkı yok sayılır. */
@@ -128,7 +128,6 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
     // Eşleştirme (yalnız URL/sitemap başlığı — rakibe istek yok).
     await progress("Ürünlerinle eşleştiriliyor", { urlCount: entries.length, productUrlCount: products.length });
     const ours = await listDiscoveryProducts(tenantId);
-    const ourById = new Map<string, OurProduct>(ours.map((o) => [o.id, o]));
     const titleOf = new Map(products.map((e) => [e.loc, e.imageTitle || slugTitle(e.loc)]));
     const lmOf = new Map(products.map((e) => [e.loc, e.lastmod]));
     // llms.txt'te olup sitemap'te olmayan ürün sayfaları da aday olsun.
@@ -136,52 +135,23 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
     const skip = await getSuggestionSkipKeys(tenantId, targetId);
     const raw = matchCompetitorUrls(ours, [...titleOf].map(([url, title]) => ({ url, title }))).filter((s) => !skip.has(`${s.mscId}|${s.url}`));
 
-    // Doğrulama: AI öncelikli + güçlü adaylar önce; robots.txt'in kapattığı yollar açılmaz.
-    const ordered = raw.map((s) => ({ s, ai: aiKeys.has(urlKey(s.url)) })).sort((a, b) => Number(b.ai) - Number(a.ai) || Number(b.s.verdict === "accept") - Number(a.s.verdict === "accept") || b.s.score - a.s.score);
-    const sels: Selectors = {
-      nameSel: t.nameSel, nameType: t.nameType, brandSel: t.brandSel, brandType: t.brandType, breadcrumbSel: t.breadcrumbSel, breadcrumbType: t.breadcrumbType,
-      priceSel: t.priceSel, priceType: t.priceType, salePriceSel: t.salePriceSel, salePriceType: t.salePriceType, skuSel: t.skuSel, skuType: t.skuType, stockSel: t.stockSel, stockType: t.stockType,
-      imageSel: t.imageSel, imageType: t.imageType,
-    };
-    const out: SuggestionWrite[] = [];
-    let verified = 0, dropped = 0, opened = 0;
-    for (const { s, ai } of ordered) {
-      const base: SuggestionWrite = {
-        mscId: s.mscId, url: s.url, urlTitle: titleOf.get(s.url) ?? null, method: s.method, score: s.score, verdict: s.verdict, reasons: s.reasons, verified: false,
-        pageName: null, pageGtin: null, pageBrand: null, pagePrice: null, pageCurrency: null, pageInStock: null, pageImage: null, aiPriority: ai, lastmod: lmOf.get(s.url) ?? null,
-      };
-      let path = "/";
-      try { path = new URL(s.url).pathname; } catch { /* yok say */ }
-      if (opened < MAX_VERIFY && robotsAllows(robots.general, path)) {
-        opened++;
-        if (opened > 1) await sleep(VERIFY_DELAY_MS);
-        const res = await fetchHtml(s.url, ua);
-        if (res.ok && res.html) {
-          const page = parsePageProduct(res.html);
-          const sel = extract(res.html, sels);
-          const name = page?.name ?? sel.name;
-          const v = verifyWithPage(ourById.get(s.mscId)!, { name, gtin: page?.gtin ?? null, brand: page?.brand ?? sel.brand, mpn: page?.mpn ?? null, sku: page?.sku ?? sel.sku });
-          if (!v && name) { dropped++; continue; } // sayfa adı bambaşka ürün → öneri değil
-          if (v) { base.method = v.method; base.score = v.score; base.verdict = v.verdict; base.reasons = v.reasons; base.verified = true; verified++; }
-          base.pageName = name; base.pageGtin = page?.gtin ?? null; base.pageBrand = page?.brand ?? sel.brand;
-          base.pagePrice = sel.salePrice ?? sel.price ?? page?.price ?? null; base.pageCurrency = page?.currency ?? null;
-          // Görsel: sitenin görsel seçicisi (tanımlıysa) önce, sonra JSON-LD / microdata / og:image; göreli adres sayfaya göre çözülür.
-          const img = sel.image ?? page?.image ?? null;
-          let imgAbs: string | null = null;
-          try { imgAbs = img ? new URL(img, s.url).href : null; } catch { imgAbs = null; }
-          base.pageInStock = page?.inStock ?? null; base.pageImage = imgAbs;
-        }
-        if (opened % 20 === 0) await progress(`Aday sayfalar doğrulanıyor (${opened}/${Math.min(MAX_VERIFY, ordered.length)})`);
-      }
-      out.push(base);
-    }
-    await replaceTargetSuggestions(tenantId, targetId, out);
-
+    // Öneriler birleştirilir (doğrulanmış sayfa verisi korunur); sayfa doğrulaması worker'da sırayla (runVerifyBatch).
+    const matches: SuggestionMatchWrite[] = raw.map((x) => ({
+      mscId: x.mscId, url: x.url, urlTitle: titleOf.get(x.url) ?? null, method: x.method, score: x.score, verdict: x.verdict, reasons: x.reasons,
+      aiPriority: aiKeys.has(urlKey(x.url)), lastmod: lmOf.get(x.url) ?? null,
+    }));
+    const merged = await mergeTargetSuggestions(tenantId, targetId, matches);
+    // İlk partiyi hemen doğrula (kullanıcı beklemesin); kalanları zamanlayıcı 5 dk'da bir sırayla bitirir.
+    await progress("Aday sayfalar doğrulanıyor");
+    const firstBatch = await runVerifyBatch(tenantId, targetId, { robots, quiet: true });
+    const stats = await suggestionVerifyStats(tenantId, targetId);
+    const out = matches;
     const ourMatchedAi = new Set(out.filter((x) => x.aiPriority).map((x) => x.url));
     const summary = {
       state: "done", phase: "Tamamlandı", mode, at: new Date().toISOString(), error: null,
       sitemaps: sitemaps.slice(0, 30), sitemapCount: sitemaps.length, urlCount: entries.length, productUrlCount: products.length,
-      products: ours.length, suggestions: out.length, strong: out.filter((x) => x.verdict === "accept").length, verified, dropped,
+      products: ours.length, suggestions: stats.total, strong: stats.strong, verified: stats.verified, dropped: stats.dismissed, pendingVerify: stats.pending,
+      newSuggestions: merged.inserted, removedSuggestions: merged.removed, firstBatch,
       lastmod, watch,
       robots: { found: !!robotsTxt, aiBots: robots.aiBots },
       llms: {
@@ -196,4 +166,58 @@ export async function runDiscovery(tenantId: string, targetId: string, mode: "fu
     await patchTargetDiscovery(tenantId, targetId, { state: "error", error: (e as Error).message.slice(0, 300) });
     throw e;
   }
+}
+
+/** Sıradaki doğrulanmamış önerilerin rakip sayfasını aç: ürün verisi (JSON-LD / microdata / og + site seçicileri) okunur,
+ *  eşleşme sayfa adıyla/barkodla yeniden puanlanır; bambaşka ürünse öneri kalıcı elenir. robots.txt'e uyar, istekler arası bekler. */
+export async function runVerifyBatch(tenantId: string, targetId: string, opts: { limit?: number; robots?: RobotsInfo; quiet?: boolean } = {}): Promise<{ opened: number; verified: number; dismissed: number; failed: number; pending: number }> {
+  const t = await getScrapeTarget(tenantId, targetId);
+  const res0 = { opened: 0, verified: 0, dismissed: 0, failed: 0, pending: 0 };
+  if (!t) return res0;
+  const ua = userAgentFor(t.uaPreset, t.uaCustom);
+  let robots = opts.robots;
+  if (!robots) {
+    try { robots = parseRobots((await fetchText(`${new URL(t.baseUrl || t.sitemapUrl || "").origin}/robots.txt`, ua, "text/plain,*/*")) ?? ""); }
+    catch { robots = parseRobots(""); }
+  }
+  const sels: Selectors = {
+    nameSel: t.nameSel, nameType: t.nameType, brandSel: t.brandSel, brandType: t.brandType, breadcrumbSel: t.breadcrumbSel, breadcrumbType: t.breadcrumbType,
+    priceSel: t.priceSel, priceType: t.priceType, salePriceSel: t.salePriceSel, salePriceType: t.salePriceType, skuSel: t.skuSel, skuType: t.skuType, stockSel: t.stockSel, stockType: t.stockType,
+    imageSel: t.imageSel, imageType: t.imageType,
+  };
+  const batch = await listSuggestionsToVerify(tenantId, targetId, opts.limit ?? VERIFY_BATCH);
+  const ours = new Map<string, OurProduct>((await getDiscoveryProductsByIds(tenantId, [...new Set(batch.map((b) => b.mscId))])).map((o) => [o.id, o]));
+  const r = { ...res0 };
+  for (const s of batch) {
+    let path = "/";
+    try { path = new URL(s.url).pathname; } catch { /* yok say */ }
+    const o = ours.get(s.mscId);
+    if (!o || !robotsAllows(robots.general, path)) { await saveSuggestionCheck(tenantId, s.id, { error: !o ? "Kart bulunamadı" : "robots.txt bu sayfayı kapatıyor" }); r.failed++; continue; }
+    if (r.opened > 0) await sleep(VERIFY_DELAY_MS);
+    r.opened++;
+    const res = await fetchHtml(s.url, ua);
+    if (!res.ok || !res.html) {
+      // 404/410: ürün rakipten kalkmış → öneri değil.
+      if (/HTTP 40[4]|HTTP 410/.test(res.error ?? "")) { await saveSuggestionCheck(tenantId, s.id, { dismiss: true }); r.dismissed++; }
+      else { await saveSuggestionCheck(tenantId, s.id, { error: res.error ?? "erişim hatası" }); r.failed++; }
+      continue;
+    }
+    const page = parsePageProduct(res.html);
+    const sel = extract(res.html, sels);
+    const name = page?.name ?? sel.name;
+    const v = verifyWithPage(o, { name, gtin: page?.gtin ?? null, brand: page?.brand ?? sel.brand, mpn: page?.mpn ?? null, sku: page?.sku ?? sel.sku });
+    if (!v && name) { await saveSuggestionCheck(tenantId, s.id, { dismiss: true }); r.dismissed++; continue; } // sayfa bambaşka ürün
+    const img = sel.image ?? page?.image ?? null;
+    let image: string | null = null;
+    try { image = img ? new URL(img, s.url).href : null; } catch { image = null; }
+    await saveSuggestionCheck(tenantId, s.id, {
+      match: v,
+      page: { name, gtin: page?.gtin ?? null, brand: page?.brand ?? sel.brand, price: sel.salePrice ?? sel.price ?? page?.price ?? null, currency: page?.currency ?? null, inStock: page?.inStock ?? null, image },
+    });
+    if (v) r.verified++;
+  }
+  const stats = await suggestionVerifyStats(tenantId, targetId);
+  r.pending = stats.pending;
+  if (!opts.quiet) await patchTargetDiscovery(tenantId, targetId, { suggestions: stats.total, strong: stats.strong, verified: stats.verified, dropped: stats.dismissed, pendingVerify: stats.pending, verifyAt: new Date().toISOString() });
+  return r;
 }

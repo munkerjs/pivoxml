@@ -129,7 +129,10 @@ export const competitorSuggestions = pgTable("competitor_suggestions", {
   /** Rakibin llms.txt'inde (AI'a öne çıkardığı sayfalar) geçiyor. */
   aiPriority: boolean("ai_priority").notNull().default(false),
   lastmod: text("lastmod"),
-  /** suggested | accepted | rejected */
+  /** Sayfa doğrulaması denendi (0175; worker sırayla); lastmod değişirse sıfırlanır → yeniden doğrulanır. */
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  checkError: text("check_error"),
+  /** suggested | accepted | rejected | auto_rejected (sayfa bambaşka ürün) */
   status: text("status").notNull().default("suggested"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

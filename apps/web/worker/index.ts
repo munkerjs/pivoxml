@@ -2,7 +2,7 @@ import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { writeMonitorScheduler } from "../src/lib/syncMonitor/telemetry";
 import { Worker, type ConnectionOptions } from "bullmq";
 import * as cron from "cron-parser";
-import { expireExcelOffers, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, listWatchTargets, setTargetLastWatch, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
+import { expireExcelOffers, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, listWatchTargets, setTargetLastWatch, listTargetsNeedingVerify, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
@@ -11,7 +11,7 @@ import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type Feed
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 import { SCRAPE_QUEUE, enqueueScrape, type ScrapeJob } from "../src/lib/scraper/queue";
 import { runScrapeTarget } from "../src/lib/scraper/engine";
-import { runDiscovery } from "../src/lib/scraper/discover";
+import { runDiscovery, runVerifyBatch } from "../src/lib/scraper/discover";
 import { BLOG_QUEUE, enqueueBlogGenerate, type BlogJob } from "../src/lib/blog/queue";
 import { runBlogPlan } from "../src/lib/blog/runPlan";
 import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/lib/aiVisibility/queue";
@@ -165,7 +165,8 @@ worker.on("completed", (job) => console.log(`[feed-worker] ${job.data.feedId} ta
 const scrapeWorker = new Worker<ScrapeJob>(SCRAPE_QUEUE, async (job) => {
   const { tenantId, targetId, kind } = job.data;
   try {
-    if (kind === "discover" || kind === "watch") { const r = await runDiscovery(tenantId, targetId, kind === "discover" ? "full" : "watch"); console.log(`[scrape-${kind}] ${targetId}`, { suggestions: r.suggestions, watch: r.watch }); }
+    if (kind === "verify") { const r = await runVerifyBatch(tenantId, targetId); console.log(`[scrape-verify] ${targetId}`, r); }
+    else if (kind === "discover" || kind === "watch") { const r = await runDiscovery(tenantId, targetId, kind === "discover" ? "full" : "watch"); console.log(`[scrape-${kind}] ${targetId}`, { suggestions: r.suggestions, watch: r.watch }); }
     else { const r = await runScrapeTarget(tenantId, targetId); console.log(`[scrape] ${targetId} tamam`, r); }
   }
   catch (e) { console.error(`[scrape] ${targetId} hata`, (e as Error).message); }
@@ -282,6 +283,7 @@ let siteDrainRunning = false; // drain uzun sürerse üst üste binmesin
 let lastMpReconcile = 0; // pazaryeri batch-durum uzlaştırma (5 dakikada bir)
 let mpReconcileRunning = false; // reconcile uzun sürerse üst üste binmesin
 // Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
+let lastVerifyTick = 0;
 setInterval(async () => {
   try {
     await expireExcelOffers();
@@ -306,6 +308,12 @@ setInterval(async () => {
       const stale = !w.discoveredAt || now.getTime() - new Date(w.discoveredAt).getTime() > 7 * 86_400_000;
       await setTargetLastWatch(w.id, now);
       await enqueueScrape({ tenantId: w.tenantId, targetId: w.id, trigger: "scheduled", kind: stale ? "discover" : "watch" });
+    }
+
+    // Rakip ürün önerileri: doğrulanmayı bekleyen sayfalar 5 dk'da bir partiler hâlinde (hedef başına tekil iş, rakibe nazik hız).
+    if (now.getTime() - lastVerifyTick >= 5 * 60_000) {
+      lastVerifyTick = now.getTime();
+      for (const v of await listTargetsNeedingVerify().catch(() => [])) await enqueueScrape({ tenantId: v.tenantId, targetId: v.targetId, trigger: "scheduled", kind: "verify" });
     }
 
     for (const t of await listScheduledTargets()) {

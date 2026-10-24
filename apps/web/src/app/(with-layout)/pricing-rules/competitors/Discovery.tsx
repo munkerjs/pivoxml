@@ -9,7 +9,7 @@ import { Pill, ago } from "./ui";
 export interface DiscoverySummary {
   state?: string; phase?: string; at?: string; error?: string | null;
   sitemaps?: string[]; sitemapCount?: number; urlCount?: number; productUrlCount?: number; products?: number;
-  suggestions?: number; strong?: number; verified?: number;
+  suggestions?: number; strong?: number; verified?: number; pendingVerify?: number; dropped?: number;
   lastmod?: { coverage: number; reliable: boolean };
   watch?: { at: string; tracked: number; withLastmod: number; changed: number };
   robots?: { found: boolean; aiBots: Record<string, { access: "allowed" | "blocked" | "partial"; explicit: boolean }> };
@@ -34,7 +34,7 @@ export function DiscoveryProfile({ target }: { target: ScrapeTargetRow }) {
     <div className="space-y-4 text-sm">
       <div className="grid gap-2 sm:grid-cols-4">
         <Box label="Ürün sayfası" value={(d.productUrlCount ?? 0).toLocaleString("tr-TR")} sub={`${(d.urlCount ?? 0).toLocaleString("tr-TR")} URL · ${d.sitemapCount ?? 0} sitemap`} />
-        <Box label="Öneri" value={String(d.suggestions ?? 0)} sub={`${d.strong ?? 0} güçlü · ${d.verified ?? 0} sayfadan doğrulandı`} />
+        <Box label="Öneri" value={String(d.suggestions ?? 0)} sub={`${d.strong ?? 0} güçlü · ${d.verified ?? 0} doğrulandı${d.pendingVerify ? ` · ${d.pendingVerify} sırada` : ""}`} />
         <Box label="Güncelleme zamanı" value={d.lastmod?.reliable ? "Güvenilir" : "Güvenilmez"} sub={`URL'lerin %${Math.round((d.lastmod?.coverage ?? 0) * 100)}'inde var`} tone={d.lastmod?.reliable ? "good" : "warn"} />
         <Box label="AI öncelikli" value={String(d.llms?.urlCount ?? 0)} sub={d.llms?.found ? (d.llms.files ?? []).join(", ") : "llms.txt yok"} />
       </div>

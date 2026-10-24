@@ -1226,6 +1226,13 @@
 			"when": 1790918900000,
 			"tag": "0174_scrape_target_image_sel",
 			"breakpoints": true
+		},
+		{
+			"idx": 175,
+			"version": "7",
+			"when": 1790919900000,
+			"tag": "0175_competitor_suggestion_check",
+			"breakpoints": true
 		}
 	]
 }

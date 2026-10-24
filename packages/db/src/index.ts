@@ -235,5 +235,6 @@ export {
 export {
   listDiscoveryProducts, patchTargetDiscovery, listTrackedLinksForTarget, setLinkLastmods, getSuggestionSkipKeys, replaceTargetSuggestions,
   listCompetitorSuggestions, setSuggestionsStatus, listSuggestionIds, suggestionCounts, listWatchTargets, setTargetLastWatch, getPendingSuggestionsByIds,
+  mergeTargetSuggestions, listSuggestionsToVerify, getDiscoveryProductsByIds, saveSuggestionCheck, suggestionVerifyStats, listTargetsNeedingVerify,
 } from "./competitor-discovery";
-export type { TrackedLink, SuggestionWrite, CompetitorSuggestionRow, SuggestionFilters } from "./competitor-discovery";
+export type { TrackedLink, SuggestionWrite, CompetitorSuggestionRow, SuggestionFilters, SuggestionMatchWrite, SuggestionCheck } from "./competitor-discovery";

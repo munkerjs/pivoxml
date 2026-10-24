@@ -375,6 +375,7 @@ function DiscoveryLine({ t, counts, onProfile, onSuggestions }: { t: ScrapeTarge
     <div className="mt-2 space-y-1 rounded-md bg-muted/50 px-2 py-1.5 text-[11px]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span><b className="tabular-nums">{Number(d.productUrlCount ?? 0).toLocaleString("tr-TR")}</b> ürün sayfası</span>
+        {Number(d.pendingVerify ?? 0) > 0 && <span className="inline-flex items-center gap-1 text-muted-foreground" title="Önerilerin rakip sayfası 5 dakikada bir sırayla açılıp doğrulanıyor (görsel, barkod, fiyat)"><Loader2 className="size-3 animate-spin" />{Number(d.verified ?? 0).toLocaleString("tr-TR")} doğrulandı · {Number(d.pendingVerify).toLocaleString("tr-TR")} sırada</span>}
         {onSuggestions && (counts?.pending ?? 0) > 0
           ? <button type="button" onClick={onSuggestions} className="font-semibold text-[var(--link)] hover:underline">{counts!.pending} öneri ({counts!.strong} güçlü) →</button>
           : <span className="text-muted-foreground">bekleyen öneri yok</span>}
