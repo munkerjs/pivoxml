@@ -62,7 +62,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
       <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Bir ürününüzü rakip sitedeki aynı ürünün sayfasıyla eşleyin; fiyatı düzenli çekilir, sizinkiyle karşılaştırılır ve isterseniz kurala göre otomatik ayarlanır.</p>
       <Button className="mt-4" onClick={() => setAdding(true)} disabled={!data.targets.length}><Plus className="size-4" /> İlk rakip linkini ekle</Button>
       {!data.targets.length && <p className="mt-2 text-xs text-muted-foreground">Önce “Rakip Siteler” sekmesinden bir site tanımlayın.</p>}
-      <Modal open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg"><AddLinkForm onDone={() => { setAdding(null); reload(); }} /></Modal>
+      <Modal overlayClassName="z-[170]" open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg"><AddLinkForm onDone={() => { setAdding(null); reload(); }} /></Modal>
     </div>
   );
 
@@ -189,13 +189,13 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
         onRule={(p) => setRuleFor({ mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? "" })}
         onAdd={(p) => setAdding({ mscId: p.mscId!, name: p.name })}
         onEdit={setEditRow} onRemove={removeLink} />
-      <Modal open={ruleFor_ !== null} onClose={() => setRuleFor(null)} title="Otomatik fiyat kuralı" className="max-w-md">
+      <Modal overlayClassName="z-[170]" open={ruleFor_ !== null} onClose={() => setRuleFor(null)} title="Otomatik fiyat kuralı" className="max-w-md">
         {ruleFor_ && <QuickRule ctx={ruleFor_} onDone={(ok) => { setRuleFor(null); if (ok) reload(); }} />}
       </Modal>
-      <Modal open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg">
+      <Modal overlayClassName="z-[170]" open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg">
         {adding && <AddLinkForm preset={adding === true ? undefined : adding} onDone={() => { setAdding(null); reload(); }} />}
       </Modal>
-      <Modal open={editRow !== null} onClose={() => setEditRow(null)} title="Takip kaydını düzenle" className="max-w-lg">
+      <Modal overlayClassName="z-[170]" open={editRow !== null} onClose={() => setEditRow(null)} title="Takip kaydını düzenle" className="max-w-lg">
         {editRow && <EditLinkForm row={editRow} onDone={() => { setEditRow(null); reload(); }} />}
       </Modal>
     </div>
