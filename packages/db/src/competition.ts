@@ -586,22 +586,25 @@ export async function getPriceTrends(tenantId: string, ids: string[], days = 30)
   return out;
 }
 
-export interface PendingPair { a: PoolProductHit; b: PoolProductHit; method: string; score: number; reasons: string[] }
+/** status: auto = AI'ın henüz bakmadığı · ai_yes / ai_no = AI kararı (kullanıcı gözden geçirip onaylar/çevirir). */
+export interface PendingPair { a: PoolProductHit; b: PoolProductHit; method: string; score: number; reasons: string[]; status: string; aiReason: string | null }
+/** Onay listesi görünümü: pending = bekleyen (AI karar vermedi) · ai_yes / ai_no = AI kararlarını gözden geçir. */
+export type PendingMode = "pending" | "ai_yes" | "ai_no";
 /** Toplu onay ekranı: AI/kullanıcı kararı bekleyen belirsiz çiftler (sayfalı, en güçlü önce). */
-export async function listPendingPairs(tenantId: string, q: { pageIndex: number; pageSize: number; search?: string }): Promise<{ rows: PendingPair[]; total: number }> {
+export async function listPendingPairs(tenantId: string, q: { pageIndex: number; pageSize: number; search?: string; mode?: PendingMode }): Promise<{ rows: PendingPair[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const like = q.search?.trim() ? `%${q.search.trim().replace(/[\\%_]/g, (x) => "\\" + x)}%` : null;
-    const cond = sql`l.tenant_id = ${tenantId}::uuid and l.verdict = 'ai' and l.status = 'auto'
+    const cond = sql`l.tenant_id = ${tenantId}::uuid and l.verdict = 'ai' and l.status = ${q.mode && q.mode !== "pending" ? q.mode : "auto"}
       ${like ? sql`and exists (select 1 from feed_products f where f.id in (l.a_id, l.b_id) and (f.name ilike ${like} or f.sku ilike ${like} or f.gtin ilike ${like}))` : sql``}`;
-    const links = (await tx.execute(sql`select a_id, b_id, method, score::float8 score, reasons from competition_links l where ${cond}
-      order by score desc, a_id limit ${q.pageSize} offset ${q.pageIndex * q.pageSize}`)) as unknown as { a_id: string; b_id: string; method: string; score: number; reasons: string[] }[];
+    const links = (await tx.execute(sql`select a_id, b_id, method, score::float8 score, reasons, status, ai_reason from competition_links l where ${cond}
+      order by score desc, a_id limit ${q.pageSize} offset ${q.pageIndex * q.pageSize}`)) as unknown as { a_id: string; b_id: string; method: string; score: number; reasons: string[]; status: string; ai_reason: string | null }[];
     const [cnt] = (await tx.execute(sql`select count(*)::int c from competition_links l where ${cond}`)) as unknown as { c: number }[];
     const ids = [...new Set(links.flatMap((l) => [String(l.a_id), String(l.b_id)]))];
     const prods = ids.length ? ((await tx.execute(sql`select ${hitSelect} from ${hitFrom} where fp.id = any(${uuids(ids)})`)) as unknown as Record<string, unknown>[]).map(mapHit) : [];
     const by = new Map(prods.map((p) => [p.id, p]));
     return {
       total: cnt?.c ?? 0,
-      rows: links.filter((l) => by.has(String(l.a_id)) && by.has(String(l.b_id))).map((l) => ({ a: by.get(String(l.a_id))!, b: by.get(String(l.b_id))!, method: l.method, score: Number(l.score), reasons: l.reasons ?? [] })),
+      rows: links.filter((l) => by.has(String(l.a_id)) && by.has(String(l.b_id))).map((l) => ({ a: by.get(String(l.a_id))!, b: by.get(String(l.b_id))!, method: l.method, score: Number(l.score), reasons: l.reasons ?? [], status: l.status, aiReason: l.ai_reason ?? null })),
     };
   });
 }
@@ -610,4 +613,13 @@ export async function listPendingPairs(tenantId: string, q: { pageIndex: number;
 export async function decidePairs(tenantId: string, pairs: { a: string; b: string }[], same: boolean): Promise<number> {
   for (const p of pairs) await setCompetitionDecision(tenantId, p.a, p.b, same);
   return pairs.length;
+}
+
+/** Onay listesi sayıları: bekleyen + AI kararları (kullanıcının henüz gözden geçirmedikleri). */
+export async function pendingPairCounts(tenantId: string): Promise<Record<PendingMode, number>> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`select count(*) filter (where status = 'auto')::int pending, count(*) filter (where status = 'ai_yes')::int ai_yes, count(*) filter (where status = 'ai_no')::int ai_no
+      from competition_links where tenant_id = ${tenantId}::uuid and verdict = 'ai'`)) as unknown as Record<string, unknown>[];
+    return { pending: Number(r?.pending ?? 0), ai_yes: Number(r?.ai_yes ?? 0), ai_no: Number(r?.ai_no ?? 0) };
+  });
 }

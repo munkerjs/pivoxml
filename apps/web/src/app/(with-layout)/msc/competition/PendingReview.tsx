@@ -4,14 +4,14 @@
 import React from "react";
 import { toast } from "sonner";
 import { Loader2, Check, X, Search, RefreshCw, ChevronLeft, ChevronRight, Images, ImageIcon } from "lucide-react";
-import type { PendingPair, PoolProductHit } from "@velocity/db";
+import type { PendingPair, PoolProductHit, PendingMode } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import { Thumb } from "./Thumb";
 import { imgUrl } from "@/lib/img";
 import { tlu, unitOf, packLabel, UnitVerdict } from "./unit";
-import { listPendingPairsAction, decidePairsAction, regroupAction } from "./actions";
+import { listPendingPairsAction, decidePairsAction, regroupAction, pendingCountsAction } from "./actions";
 
 const keyOf = (p: PendingPair) => `${p.a.id}|${p.b.id}`;
 const PAGE = 25;
@@ -32,7 +32,19 @@ function Side({ p, other }: { p: PoolProductHit; other: PoolProductHit }) {
   );
 }
 
-export function PendingReview({ onDecided }: { onDecided: () => void }) {
+const MODES: { key: PendingMode; label: string; hint: string }[] = [
+  { key: "pending", label: "Bekleyenler", hint: "AI'ın henüz karar vermediği eşleşmeler." },
+  { key: "ai_yes", label: "AI “aynı” dedi", hint: "AI hakeminin aynı ürün dediği çiftler — gruplara ve fiyat kıyasına girer; en kritik gözden geçirme burası." },
+  { key: "ai_no", label: "AI “farklı” dedi", hint: "AI hakeminin farklı ürün dediği çiftler — yanlışsa Aynı diyerek eşleştir." },
+];
+
+export function PendingReview({ onDecided, initialMode = "pending" }: { onDecided: () => void; initialMode?: PendingMode }) {
+  const [mode, setMode] = React.useState<PendingMode>(initialMode);
+  const [counts, setCounts] = React.useState<Record<PendingMode, number> | null>(null);
+  const loadCounts = React.useCallback(() => { pendingCountsAction().then(setCounts).catch(() => {}); }, []);
+  React.useEffect(() => { loadCounts(); }, [loadCounts]);
+  // Bekleyen yoksa ve kullanıcı özel görünüm seçmediyse AI kararlarını gözden geçirmeye geç.
+  React.useEffect(() => { if (counts && initialMode === "pending" && counts.pending === 0 && counts.ai_yes > 0) setMode((m) => (m === "pending" ? "ai_yes" : m)); }, [counts, initialMode]);
   const [page, setPage] = React.useState(0);
   const [search, setSearch] = React.useState("");
   const [q, setQ] = React.useState("");
@@ -42,7 +54,7 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
   const [decidedCount, setDecidedCount] = React.useState(0);
 
   React.useEffect(() => { const h = setTimeout(() => { setQ(search.trim()); setPage(0); }, 300); return () => clearTimeout(h); }, [search]);
-  const load = React.useCallback(async () => { setData(await listPendingPairsAction({ pageIndex: page, pageSize: PAGE, search: q }).catch(() => ({ rows: [], total: 0 }))); setSel(new Set()); }, [page, q]);
+  const load = React.useCallback(async () => { setData(await listPendingPairsAction({ pageIndex: page, pageSize: PAGE, search: q, mode }).catch(() => ({ rows: [], total: 0 }))); setSel(new Set()); }, [page, q, mode]);
   React.useEffect(() => { load(); }, [load]);
 
   // Görsel karşılaştırma: sayfadaki çiftin sırası; karar verilince liste tazelenir, aynı sıra bir sonraki çifti gösterir.
@@ -55,7 +67,7 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
     if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi."); return; }
     setDecidedCount((n) => n + (r.count ?? 0));
     toast.success(`${r.count} çift “${same ? "Aynı" : "Farklı"}” olarak işaretlendi.`);
-    await load();
+    await load(); loadCounts();
   };
   const regroup = async () => {
     const r = await regroupAction();
@@ -77,7 +89,18 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">Sistemin emin olamadığı eşleşmeler. İki ürünü karşılaştırıp <strong>Aynı</strong> ya da <strong>Farklı</strong> de; kararın kalıcıdır ve AI&apos;ın önüne geçer. Bitirince <strong>Grupları güncelle</strong>.</p>
+      <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1 text-sm">
+        {MODES.map((m) => (
+          <button key={m.key} type="button" onClick={() => { setMode(m.key); setPage(0); }} title={m.hint}
+            className={`rounded-md px-3 py-1.5 font-medium transition-colors ${mode === m.key ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+            {m.label} <span className="ml-1 rounded bg-muted px-1.5 text-xs tabular-nums">{(counts?.[m.key] ?? 0).toLocaleString("tr-TR")}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {mode === "pending" ? <>Sistemin ve AI&apos;ın emin olamadığı eşleşmeler.</> : <>AI hakeminin kararlarını kontrol et: doğruysa onayla, yanlışsa çevir.</>}
+        {" "}İki ürünü karşılaştırıp <strong>Aynı</strong> ya da <strong>Farklı</strong> de; kararın kalıcıdır ve AI&apos;ın önüne geçer. Bitirince <strong>Grupları güncelle</strong>.
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -97,7 +120,7 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
                 <tr>
                   <th className="w-8 px-2 py-2"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map(keyOf)))} aria-label="Sayfadakileri seç" /></th>
                   <th className="px-2 py-2">Ürün A</th><th className="w-14 px-1 py-2 text-center">Benzerlik</th><th className="px-2 py-2">Ürün B</th>
-                  <th className="w-56 px-2 py-2">Neden belirsiz</th><th className="w-32 px-2 py-2 text-right">Karar</th>
+                  <th className="w-56 px-2 py-2">{mode === "pending" ? "Neden belirsiz" : "AI kararı"}</th><th className="w-32 px-2 py-2 text-right">Karar</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -109,7 +132,7 @@ export function PendingReview({ onDecided }: { onDecided: () => void }) {
                       <td className="max-w-[340px] px-2 py-1.5"><Side p={p.a} other={p.b} /></td>
                       <td className="px-1 py-1.5 text-center text-xs tabular-nums text-muted-foreground">{p.score ? `%${Math.round(p.score * 100)}` : "⇄"}</td>
                       <td className="max-w-[340px] px-2 py-1.5"><Side p={p.b} other={p.a} /></td>
-                      <td className="px-2 py-1.5 text-xs text-muted-foreground">{p.reasons.join(" · ") || "—"}</td>
+                      <td className="px-2 py-1.5 text-xs text-muted-foreground"><AiVerdict p={p} />{p.reasons.join(" · ") || "—"}</td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-right">
                         <Button size="icon" variant="outline" className="size-8" onClick={() => setCmp(rows.indexOf(p))} title="Görsel karşılaştır"><Images className="size-4" /></Button>{" "}
                         <Button size="icon" variant="outline" className="size-8 text-emerald-700" disabled={busy} onClick={() => decide([p], true)} title="Aynı ürün"><Check className="size-4" /></Button>{" "}
@@ -181,7 +204,7 @@ function CompareModal({ pair, index, count, busy, onDecide, onMove, onClose }: {
           <Box p={pair.a} other={pair.b} />
           <Box p={pair.b} other={pair.a} />
         </div>
-        <div className="text-center text-xs text-muted-foreground">{pair.reasons.join(" · ")}</div>
+        <div className="text-center text-xs text-muted-foreground"><AiVerdict p={pair} />{pair.reasons.join(" · ")}</div>
         <div className="flex items-center justify-between gap-2 border-t pt-3">
           <Button variant="ghost" size="icon" className="size-9" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Önceki çift"><ChevronLeft className="size-5" /></Button>
           <div className="flex gap-2">
@@ -192,5 +215,17 @@ function CompareModal({ pair, index, count, busy, onDecide, onMove, onClose }: {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** AI hakeminin kararı + gerekçesi (gözden geçirme görünümünde). */
+function AiVerdict({ p }: { p: PendingPair }) {
+  if (p.status !== "ai_yes" && p.status !== "ai_no") return null;
+  const yes = p.status === "ai_yes";
+  return (
+    <div className="mb-0.5">
+      <span className={`mr-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${yes ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"}`}>AI: {yes ? "Aynı" : "Farklı"}</span>
+      {p.aiReason && <span className="text-foreground">{p.aiReason}</span>}
+    </div>
   );
 }

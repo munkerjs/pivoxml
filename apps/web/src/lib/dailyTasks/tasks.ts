@@ -16,8 +16,15 @@ export const DAILY_TARGETS: Record<TaskKey, number> = { competition: 10, suggest
 /** enabled: paket modülü kapalı olan görev listeye girmez (ör. Rakip Fiyat Takibi yoksa öneri görevi). */
 export function buildDailyTasks(c: DailyTaskCounts, enabled: Partial<Record<TaskKey, boolean>> = {}): { tasks: DailyTask[]; streak: number; today: string } {
   const today = c.history[c.history.length - 1] ?? { day: "", competition: 0, suggestions: 0 };
+  // Bekleyen belirsiz eşleşme yoksa görev AI hakeminin kararlarını gözden geçirmeye döner (AI yanılabilir; "aynı" dedikleri kıyasa girer).
+  const review = c.pending.competitionPairs === 0;
   const defs: Omit<DailyTask, "status">[] = [
-    {
+    review ? {
+      key: "competition", title: "Rekabet Analizi: AI kararlarını gözden geçir",
+      description: "AI hakeminin “aynı ürün” dediği eşleşmeleri görsel karşılaştırmayla kontrol et; doğruysa onayla, yanlışsa çevir. Onaylanan eşleşmeler fiyat kıyasına ve “daha ucuzu var” uyarılarına girer.",
+      href: "/msc/competition?view=pending&mode=ai_yes", cta: "AI kararlarına git",
+      target: DAILY_TARGETS.competition, doneToday: today.competition, pending: c.pending.competitionAiReview,
+    } : {
       key: "competition", title: "Rekabet Analizi: belirsiz eşleşmeleri karara bağla",
       description: "Sistemin emin olamadığı tedarikçi eşleşmelerini görsel karşılaştırmayla Aynı / Farklı olarak işaretle. Her karar fiyat kıyasını ve “daha ucuzu var” uyarılarını doğrulaştırır.",
       href: "/msc/competition?view=pending", cta: "Onay bekleyenlere git",

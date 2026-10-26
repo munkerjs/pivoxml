@@ -11,6 +11,8 @@ export interface DailyTaskCounts {
   pending: {
     /** Rekabet Analizi: AI/kullanıcı onayı bekleyen belirsiz eşleşmeler. */
     competitionPairs: number;
+    /** AI'ın karar verdiği ama kullanıcının gözden geçirmediği çiftler ("aynı" + "farklı"). */
+    competitionAiReview: number;
     /** Rakip Fiyat Takibi: karar bekleyen ürün önerileri (+ güçlü olanlar). */
     suggestions: number; strongSuggestions: number;
   };
@@ -31,6 +33,7 @@ export async function getDailyTaskCounts(tenantId: string, days = 30): Promise<D
       select d.day::text as day, coalesce(c.n, 0) competition, coalesce(s.n, 0) suggestions from d left join c using (day) left join s using (day) order by d.day`)) as unknown as { day: string; competition: number; suggestions: number }[];
     const [p] = (await tx.execute(sql`select
         (select count(*)::int from competition_links where tenant_id = ${tenantId}::uuid and verdict = 'ai' and status = 'auto') pairs,
+        (select count(*)::int from competition_links where tenant_id = ${tenantId}::uuid and verdict = 'ai' and status in ('ai_yes', 'ai_no')) ai_review,
         (select count(*)::int from competitor_suggestions where tenant_id = ${tenantId}::uuid and status = 'suggested') sug,
         (select count(*)::int from competitor_suggestions where tenant_id = ${tenantId}::uuid and status = 'suggested' and verdict = 'accept') sug_strong`)) as unknown as Record<string, unknown>[];
     const [o] = (await tx.execute(sql`select
@@ -46,7 +49,7 @@ export async function getDailyTaskCounts(tenantId: string, days = 30): Promise<D
     const n = (v: unknown) => Number(v ?? 0);
     return {
       history: hist.map((h) => ({ day: String(h.day), competition: n(h.competition), suggestions: n(h.suggestions) })),
-      pending: { competitionPairs: n(p?.pairs), suggestions: n(p?.sug), strongSuggestions: n(p?.sug_strong) },
+      pending: { competitionPairs: n(p?.pairs), competitionAiReview: n(p?.ai_review), suggestions: n(p?.sug), strongSuggestions: n(p?.sug_strong) },
       opportunities: {
         cheaperCards: n(o?.cheaper), cheaperSaving: n(o?.saving), backupCards: n(o?.backup), boxOffers: n(o?.box),
         competitorTargets: n(o?.targets), targetsNeverDiscovered: n(o?.never), targetsWatchOff: n(o?.watch_off), activeRepriceRules: n(o?.rules), trackedProducts: n(o?.tracked),

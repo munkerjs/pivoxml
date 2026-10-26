@@ -227,8 +227,8 @@ export {
   listAcceptedEdges, getProductInfo, replaceGroups, getCompetitionState, listCompetitionGroupsPage, competitionSummary, getCompetitionGroup, findCompetitionGroupIdForMsc,
   setCompetitionDecision, rejectMemberFromGroup, listCompetitionTenants, getCompetitionSettings, saveCompetitionSettings, listCompetitionTenantSettings,
   DEFAULT_COMPETITION_SETTINGS, type CompetitionSettings,
-  mscSalesSince, searchPoolProducts, getPoolProduct, suggestEquivalents, addManualMatches, listManualMatches, getPriceTrends, listPendingPairs, decidePairs,
-  type PoolProductHit, type PriceTrend, type PendingPair,
+  mscSalesSince, searchPoolProducts, getPoolProduct, suggestEquivalents, addManualMatches, listManualMatches, getPriceTrends, listPendingPairs, decidePairs, pendingPairCounts,
+  type PoolProductHit, type PriceTrend, type PendingPair, type PendingMode,
   type TermSourceRow, type TermRow, type CandidatePair, type GroupWrite, type CompetitionGroupRow, type CompetitionFilters, type CompetitionSummary,
   type CompetitionMemberDetail, type CompetitionLinkDetail,
 } from "./competition";

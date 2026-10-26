@@ -2,10 +2,10 @@
 // Rekabet Analizi sunucu eylemleri: grid sayfası, grup detayı, eşleşme kararları, analiz başlatma ve ilerleme.
 import {
   listCompetitionGroupsPage, competitionSummary, listAllMscIds, type MscFilters,
-  searchPoolProducts, getPoolProduct, suggestEquivalents, addManualMatches, listManualMatches, getPriceTrends, listPendingPairs, decidePairs,
+  searchPoolProducts, getPoolProduct, suggestEquivalents, addManualMatches, listManualMatches, getPriceTrends, listPendingPairs, pendingPairCounts, decidePairs,
   type PoolProductHit, type PriceTrend, type PendingPair, getCompetitionGroup, setCompetitionDecision, rejectMemberFromGroup, saveCompetitionSettings,
   type CompetitionSettings,
-  type CompetitionGroupRow, type CompetitionFilters, type CompetitionSummary, type CompetitionMemberDetail, type CompetitionLinkDetail,
+  type CompetitionGroupRow, type CompetitionFilters, type CompetitionSummary, type CompetitionMemberDetail, type CompetitionLinkDetail, type PendingMode,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
@@ -117,10 +117,15 @@ export async function manualUnmatchAction(baseId: string, otherId: string): Prom
 
 // ——— Toplu onay ekranı ———
 
-export async function listPendingPairsAction(q: { pageIndex: number; pageSize: number; search?: string }): Promise<{ rows: PendingPair[]; total: number }> {
+export async function listPendingPairsAction(q: { pageIndex: number; pageSize: number; search?: string; mode?: PendingMode }): Promise<{ rows: PendingPair[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listPendingPairs(tid, { pageIndex: q.pageIndex, pageSize: Math.min(100, q.pageSize), search: q.search });
+  return listPendingPairs(tid, { pageIndex: q.pageIndex, pageSize: Math.min(100, q.pageSize), search: q.search, mode: q.mode });
+}
+/** Onay listesi sayıları: bekleyen + AI'ın "aynı" / "farklı" dedikleri (gözden geçirilmemiş). */
+export async function pendingCountsAction(): Promise<Record<PendingMode, number>> {
+  const tid = await currentTenantId();
+  return tid ? pendingPairCounts(tid) : { pending: 0, ai_yes: 0, ai_no: 0 };
 }
 
 export async function decidePairsAction(pairs: { a: string; b: string }[], same: boolean): Promise<{ ok: boolean; count?: number; error?: string }> {

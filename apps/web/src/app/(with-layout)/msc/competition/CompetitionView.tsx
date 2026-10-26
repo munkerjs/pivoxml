@@ -53,10 +53,10 @@ const toFilters = (d: Draft): CompetitionFilters => ({
   onlyBackup: d.onlyBackup || undefined, onlyManual: d.onlyManual || undefined,
 });
 
-export function CompetitionView({ summary: initialSummary, initial, initialProgress, initialSettings, initialView = "groups" }: {
+export function CompetitionView({ summary: initialSummary, initial, initialProgress, initialSettings, initialView = "groups", initialMode = "pending" }: {
   summary: CompetitionSummary; initial: { rows: CompetitionGroupRow[]; total: number }; initialProgress: CompetitionProgress | null; initialSettings: CompetitionSettings;
-  /** ?view=pending (Günlük Görevler bağlantısı) */
-  initialView?: "groups" | "pending";
+  /** ?view=pending&mode=ai_yes (Günlük Görevler bağlantısı) */
+  initialView?: "groups" | "pending"; initialMode?: "pending" | "ai_yes" | "ai_no";
 }) {
   const [summary, setSummary] = React.useState(initialSummary);
   const [progress, setProgress] = React.useState(initialProgress);
@@ -246,9 +246,9 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
       <Tabs value={view} onValueChange={(v) => setView(v as "groups" | "pending")}>
         <TabsList>
           <TabsTrigger value="groups">Gruplar</TabsTrigger>
-          <TabsTrigger value="pending">Onay bekleyenler {summary.pendingCount > 0 && <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-xs text-white">{summary.pendingCount.toLocaleString("tr-TR")}</span>}</TabsTrigger>
+          <TabsTrigger value="pending">Onay / gözden geçir {summary.pendingCount > 0 && <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-xs text-white">{summary.pendingCount.toLocaleString("tr-TR")}</span>}</TabsTrigger>
         </TabsList>
-        <TabsContent value="pending" className="pt-3"><PendingReview onDecided={() => setReloadKey((k) => k + 1)} /></TabsContent>
+        <TabsContent value="pending" className="pt-3"><PendingReview onDecided={() => setReloadKey((k) => k + 1)} initialMode={initialMode} /></TabsContent>
         <TabsContent value="groups" className="pt-3">
       <DataGrid<CompetitionGroupRow>
         columns={columns}
