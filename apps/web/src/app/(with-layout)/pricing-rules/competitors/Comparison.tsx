@@ -29,22 +29,12 @@ const FILTERS: { key: string; label: string }[] = [
 ];
 type SortKey = "diff" | "name" | "checked";
 
-export function Comparison({ data, reload, status, onStatus, focusKey, onFocusDone, onDrawerClose }: {
-  data: CompetitorDashboard; reload: () => void; status: string; onStatus: (s: string) => void;
-  /** Başka sekmeden (Otomatik Fiyatlama) ürün paneli açma isteği: ürün anahtarı (mscId). */
-  focusKey?: string | null; onFocusDone?: () => void; onDrawerClose?: () => void;
-}) {
+export function Comparison({ data, reload, status, onStatus }: { data: CompetitorDashboard; reload: () => void; status: string; onStatus: (s: string) => void }) {
   const [q, setQ] = React.useState("");
   const [site, setSite] = React.useState("");
   const [sort, setSort] = React.useState<SortKey>("diff");
   const [open, setOpen] = React.useState<Set<string>>(new Set());
   const [detail, setDetail] = React.useState<CompProduct | null>(null);
-  React.useEffect(() => {
-    if (!focusKey) return;
-    const p = data.products.find((x) => x.key === focusKey || x.mscId === focusKey);
-    if (p) setDetail(p);
-    onFocusDone?.();
-  }, [focusKey, data.products, onFocusDone]);
   const [ruleFor_, setRuleFor] = React.useState<{ mscId: string; productName: string; targetName: string } | null>(null);
   const [editRow, setEditRow] = React.useState<LinkCtx | null>(null);
   const [adding, setAdding] = React.useState<{ mscId: string; name: string } | true | null>(null);
@@ -195,10 +185,7 @@ export function Comparison({ data, reload, status, onStatus, focusKey, onFocusDo
       </div>
       <p className="text-xs text-muted-foreground">Fiyatlar KDV dahildir; otomatik fiyat uygulanan üründe sitede geçen fiyat gösterilir, kural öncesi fiyat üstü çizilidir. “Sıra” ürünümüzün rakipler arasındaki fiyat sırasıdır (1 = en ucuz).</p>
 
-      <ProductDrawer product={detail} data={data} onClose={() => { setDetail(null); onDrawerClose?.(); }}
-        onRule={(p) => setRuleFor({ mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? "" })}
-        onAdd={(p) => setAdding({ mscId: p.mscId!, name: p.name })}
-        onEdit={setEditRow} onRemove={removeLink} />
+      <ProductDrawerHost product={detail} data={data} reload={reload} onClose={() => setDetail(null)} />
       <Modal overlayClassName="z-[170]" open={ruleFor_ !== null} onClose={() => setRuleFor(null)} title="Otomatik fiyat kuralı" className="max-w-md">
         {ruleFor_ && <QuickRule ctx={ruleFor_} onDone={(ok) => { setRuleFor(null); if (ok) reload(); }} />}
       </Modal>
@@ -209,6 +196,37 @@ export function Comparison({ data, reload, status, onStatus, focusKey, onFocusDo
         {editRow && <EditLinkForm row={editRow} onDone={() => { setEditRow(null); reload(); }} />}
       </Modal>
     </div>
+  );
+}
+
+/** Ürün paneli + panelden açılan pencereler (kural, rakip ekle/düzenle, sil) — hangi sekmedeysen orada açılır
+ *  (Fiyat Karşılaştırma ve Otomatik Fiyatlama ortak kullanır). */
+export function ProductDrawerHost({ product, data, reload, onClose }: { product: CompProduct | null; data: CompetitorDashboard; reload: () => void; onClose: () => void }) {
+  const [ruleCtx, setRuleCtx] = React.useState<{ mscId: string; productName: string; targetName: string } | null>(null);
+  const [editRow, setEditRow] = React.useState<LinkCtx | null>(null);
+  const [adding, setAdding] = React.useState<{ mscId: string; name: string } | null>(null);
+  const removeLink = async (o: LinkCtx) => {
+    if (!(await confirmDialog({ title: "Rakip linki silinsin mi?", text: `${o.productName} için ${o.targetName} takibi kaldırılacak. Geçmiş fiyat kayıtları da silinir.`, danger: true, confirmText: "Sil" }))) return;
+    if ((await removeTrackingLink(o.linkId)).ok) { toast.success("Takip kaldırıldı"); reload(); }
+  };
+  // Yenilemeden sonra panel güncel veriyi göstersin (aynı ürünün yeni satırı).
+  const live = product ? data.products.find((p) => p.key === product.key) ?? product : null;
+  return (
+    <>
+      <ProductDrawer product={live} data={data} onClose={onClose}
+        onRule={(p) => setRuleCtx({ mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? "" })}
+        onAdd={(p) => setAdding({ mscId: p.mscId!, name: p.name })}
+        onEdit={setEditRow} onRemove={removeLink} />
+      <Modal overlayClassName="z-[170]" open={ruleCtx !== null} onClose={() => setRuleCtx(null)} title="Otomatik fiyat kuralı" className="max-w-md">
+        {ruleCtx && <QuickRule ctx={ruleCtx} onDone={(ok) => { setRuleCtx(null); if (ok) reload(); }} />}
+      </Modal>
+      <Modal overlayClassName="z-[170]" open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg">
+        {adding && <AddLinkForm preset={adding} onDone={() => { setAdding(null); reload(); }} />}
+      </Modal>
+      <Modal overlayClassName="z-[170]" open={editRow !== null} onClose={() => setEditRow(null)} title="Takip kaydını düzenle" className="max-w-lg">
+        {editRow && <EditLinkForm row={editRow} onDone={() => { setEditRow(null); reload(); }} />}
+      </Modal>
+    </>
   );
 }
 

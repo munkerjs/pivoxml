@@ -12,7 +12,8 @@ import { Switch } from "@/components/ui/switch";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { computeReprice, type RepriceEffectType } from "@/lib/scraper/reprice";
-import { saveRule, removeRule, fixOrphanReprices, getScopeFacets, setRuleActive, type CompProduct } from "./actions";
+import { saveRule, removeRule, fixOrphanReprices, getScopeFacets, setRuleActive, type CompProduct, type CompetitorDashboard } from "./actions";
+import { ProductDrawerHost } from "./Comparison";
 import { Pill, effectText, scopeText, tl, ruleFor, pct } from "./ui";
 
 const sel = "h-(--control-h) w-full rounded-md border border-input bg-transparent px-3 text-sm";
@@ -22,7 +23,11 @@ const EFFECTS: { v: RepriceEffectType; label: string; unit: "%" | "₺" | null }
   { v: "close_on_removal", label: "Rakip kaldırırsa satışa kapat", unit: null },
 ];
 
-export function Rules({ rules, products, reload, onOpenProduct }: { rules: RepricingRuleRow[]; products: CompProduct[]; reload: () => void; onOpenProduct?: (key: string) => void }) {
+export function Rules({ data, reload }: { data: CompetitorDashboard; reload: () => void }) {
+  const { rules, products } = data;
+  // Ürün paneli bu sekmede açılır (sekme değişmez).
+  const [drawer, setDrawer] = React.useState<CompProduct | null>(null);
+  const onOpenProduct = (key: string) => setDrawer(products.find((p) => p.key === key || p.mscId === key) ?? null);
   const [openRule, setOpenRule] = React.useState<string | null>(null);
   // Kuralın kapsadığı takipli ürünler: ürüne uyan İLK aktif kural bu kural olanlar (motorla aynı seçim).
   const productsOf = (r: RepricingRuleRow) => products.filter((p) => p.mscId && (r.isActive ? ruleFor(rules, p, r.effectType !== "close_on_removal")?.id === r.id : scopeMatches(r, p)));
@@ -79,7 +84,7 @@ export function Rules({ rules, products, reload, onOpenProduct }: { rules: Repri
                   {affected(r) > 0 && <Pill tone="brand">{affected(r)} üründe uygulanıyor</Pill>}
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {r.scope === "product" && r.scopeValue && onOpenProduct && products.some((p) => p.mscId === r.scopeValue)
+                  {r.scope === "product" && r.scopeValue && products.some((p) => p.mscId === r.scopeValue)
                     ? <button type="button" className="font-medium text-[var(--link)] hover:underline" onClick={() => onOpenProduct(r.scopeValue!)}>{scopeText(r, nameOf(r.scopeValue))}</button>
                     : scopeText(r, nameOf(r.scopeValue))} <b className="text-foreground">{effectText(r.effectType, r.effectValue)}</b>
                   {r.effectType !== "close_on_removal" && <> · <ShieldCheck className="inline size-3.5" /> en az %{Number(r.minMarginPct).toLocaleString("tr-TR")} kâr</>}
@@ -98,6 +103,7 @@ export function Rules({ rules, products, reload, onOpenProduct }: { rules: Repri
           ))}
         </ul>
       )}
+      <ProductDrawerHost product={drawer} data={data} reload={reload} onClose={() => setDrawer(null)} />
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Yeni otomatik fiyat kuralı" : "Kuralı düzenle"} className="max-w-xl">
         {edit !== null && <RuleForm row={edit === "new" ? null : edit} productName={edit !== "new" ? nameOf(edit.scopeValue) : undefined} onDone={(ok) => { setEdit(null); if (ok) reload(); }} />}
       </Modal>
