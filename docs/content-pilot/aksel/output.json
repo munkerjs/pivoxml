@@ -3255,6 +3255,899 @@
     "notes": "HP resmi: 307A (≈7000) CP5225/CP5225n/CP5225dn. CP5220 hiçbir HP sayfasında CE740A ile görülmedi, yazılmadı."
   },
   {
+    "mscId": "8905ae84-9023-4a5e-ab3d-fb370d4c31e2",
+    "name": "Brother BT5000C / BT5001C Muadil Mürekkep Mavi, 45 ml (Brother DCP-T310 / DCP-T510W / DCP-T710W / MFC-T910DW Uyumlu)",
+    "metaTitle": "Brother BT5000 Muadil Mavi Mürekkep | 45 ml",
+    "metaDescription": "Brother BT5000C / BT5001C yerine Printpen muadil mavi şişe mürekkep, 45 ml. Brother DCP-T310, DCP-T510W, DCP-T710W, MFC-T910DW ile uyumlu.",
+    "metaKeywords": [
+      "brother bt5000 mavi",
+      "brother bt5000 muadil",
+      "bt5000 mürekkep",
+      "brother dcp-t310 mürekkep",
+      "brother dcp-t510w mürekkep",
+      "printpen mürekkep"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-T300 / T500W / T700W, DCP-T310 / T510W / T710W, MFC-T910DW, DCP-T220 / T426W / T520W / T720DW / T820DW, HL-T4000DW, MFC-T920DW</li><li>Muadili olduğu ürün: Brother BT5000C / BT5001C</li><li>Hacim: 45 ml</li><li>Renk: Camgöbeği (Mavi) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother BT5000 / BT5001 muadil mürekkep, Brother InkBenefit tanklı yazıcılar DCP-T310, DCP-T510W, DCP-T710W, DCP-T220, DCP-T520W ve MFC-T910DW gibi modellerde renkli tankı doldurmak için kullanılan 45 ml şişedir. Bu camgöbeği mürekkep, baskılarda mavi ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-T300</li><li>Brother DCP-T500W</li><li>Brother DCP-T700W</li><li>Brother DCP-T310</li><li>Brother DCP-T510W</li><li>Brother DCP-T710W</li><li>Brother MFC-T910DW</li><li>Brother DCP-T220</li><li>Brother DCP-T426W</li><li>Brother DCP-T520W</li><li>Brother DCP-T720DW</li><li>Brother DCP-T820DW</li><li>Brother HL-T4000DW</li><li>Brother MFC-T920DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother BT5000C / BT5001C</li><li>Renk: Camgöbeği (Mavi)</li><li>Hacim: 45 ml</li><li>Ürün tipi: Muadil (uyumlu) şişe mürekkep</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother BT5000 mavi mürekkep hangi yazıcılara uyar?</h3><p>Brother DCP-T300, DCP-T500W, DCP-T700W, DCP-T310, DCP-T510W, DCP-T710W, MFC-T910DW, DCP-T220, DCP-T426W, DCP-T520W, DCP-T720DW, DCP-T820DW, HL-T4000DW ve MFC-T920DW modellerinde kullanılır.</p><h3>Bu mürekkep orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother BT5000C / BT5001C şişesinin yerine kullanılır.</p><h3>BT5000 ile BT5001 farkı nedir?</h3><p>İkisi aynı mürekkebin bölgesel kodlarıdır: BT5000 Avrupa/Orta Doğu/Asya, BT5001 Amerika kodudur; aynı yazıcı ailelerinde kullanılır.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-T300",
+      "Brother DCP-T500W",
+      "Brother DCP-T700W",
+      "Brother DCP-T310",
+      "Brother DCP-T510W",
+      "Brother DCP-T710W",
+      "Brother MFC-T910DW",
+      "Brother DCP-T220",
+      "Brother DCP-T426W",
+      "Brother DCP-T520W",
+      "Brother DCP-T720DW",
+      "Brother DCP-T820DW",
+      "Brother HL-T4000DW",
+      "Brother MFC-T920DW"
+    ],
+    "sources": [
+      "https://www.brother.eu/-/media/pdf/cee/inkbenefit_plus_compatibility_chart.pdf?la=sr-sr&hash=EBB06F0A68ED61DA089AA38A4B55962DD3ABF2A7",
+      "https://www.brother.com.tr/supplies/supplies-detail/bt5000c",
+      "https://brother.com.tr/product/dcp-t500w",
+      "https://www.brother.eu/-/media/Product-Downloads/DCP-T426W-Data-Sheet.ashx",
+      "https://www.brother.com.tr/-/media/ap2/turkey/products/common/brochures/dcpt310-t300-t510-t500-mfct810-t910-t800-ink-tank-printer.pdf?rev=b1c73d2405584815a08e2a30f8a290fc",
+      "https://support.brother.com/g/b/colist.aspx?c=mx&lang=es&prod=mfct800w_all&cao=btl"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: BT5000 (≈5000 sayfa/renk) DCP-T300/T500W/T700W/T310/T510W/T710W, MFC-T910DW Brother EU resmi uyumluluk tablosunda; DCP-T426W ve DCP-T520W Brother EU veri sayfalarında (kutu içeriği). DCP-T220, T720DW, T820DW, HL-T4000DW, MFC-T920DW Brother TR BT5000C sayfasından (arama özeti bozuk geldi, elle teyit edilmeli). BT5001 aynı şişenin Amerika kodu (Brother bölge listeleri). MFC-T800W/T810W/T4500DW ve DCP-T420W/T425W BT5000 ile ad bazında görülmedi, yazılmadı. Orijinal şişe hacmi kaynakla doğrulanamadı; Printpen 45 ml."
+  },
+  {
+    "mscId": "f8bb4f3c-aa9a-48a2-a328-b74a22c84502",
+    "name": "Brother BT5000M / BT5001M Muadil Mürekkep Kırmızı, 45 ml (Brother DCP-T310 / DCP-T510W / DCP-T710W / MFC-T910DW Uyumlu)",
+    "metaTitle": "Brother BT5000 Muadil Kırmızı Mürekkep | 45 ml",
+    "metaDescription": "Brother BT5000M / BT5001M yerine Printpen muadil kırmızı şişe mürekkep, 45 ml. Brother DCP-T310, DCP-T510W, DCP-T710W, MFC-T910DW ile uyumlu.",
+    "metaKeywords": [
+      "brother bt5000 kırmızı",
+      "brother bt5000 muadil",
+      "bt5000 mürekkep",
+      "brother dcp-t310 mürekkep",
+      "brother dcp-t510w mürekkep",
+      "printpen mürekkep"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-T300 / T500W / T700W, DCP-T310 / T510W / T710W, MFC-T910DW, DCP-T220 / T426W / T520W / T720DW / T820DW, HL-T4000DW, MFC-T920DW</li><li>Muadili olduğu ürün: Brother BT5000M / BT5001M</li><li>Hacim: 45 ml</li><li>Renk: Macenta (Kırmızı) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother BT5000 / BT5001 muadil mürekkep, Brother InkBenefit tanklı yazıcılar DCP-T310, DCP-T510W, DCP-T710W, DCP-T220, DCP-T520W ve MFC-T910DW gibi modellerde renkli tankı doldurmak için kullanılan 45 ml şişedir. Bu macenta mürekkep, baskılarda kırmızı, pembe ve mor tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-T300</li><li>Brother DCP-T500W</li><li>Brother DCP-T700W</li><li>Brother DCP-T310</li><li>Brother DCP-T510W</li><li>Brother DCP-T710W</li><li>Brother MFC-T910DW</li><li>Brother DCP-T220</li><li>Brother DCP-T426W</li><li>Brother DCP-T520W</li><li>Brother DCP-T720DW</li><li>Brother DCP-T820DW</li><li>Brother HL-T4000DW</li><li>Brother MFC-T920DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother BT5000M / BT5001M</li><li>Renk: Macenta (Kırmızı)</li><li>Hacim: 45 ml</li><li>Ürün tipi: Muadil (uyumlu) şişe mürekkep</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother BT5000 kırmızı mürekkep hangi yazıcılara uyar?</h3><p>Brother DCP-T300, DCP-T500W, DCP-T700W, DCP-T310, DCP-T510W, DCP-T710W, MFC-T910DW, DCP-T220, DCP-T426W, DCP-T520W, DCP-T720DW, DCP-T820DW, HL-T4000DW ve MFC-T920DW modellerinde kullanılır.</p><h3>Bu mürekkep orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother BT5000M / BT5001M şişesinin yerine kullanılır.</p><h3>BT5000 ile BT5001 farkı nedir?</h3><p>İkisi aynı mürekkebin bölgesel kodlarıdır: BT5000 Avrupa/Orta Doğu/Asya, BT5001 Amerika kodudur; aynı yazıcı ailelerinde kullanılır.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-T300",
+      "Brother DCP-T500W",
+      "Brother DCP-T700W",
+      "Brother DCP-T310",
+      "Brother DCP-T510W",
+      "Brother DCP-T710W",
+      "Brother MFC-T910DW",
+      "Brother DCP-T220",
+      "Brother DCP-T426W",
+      "Brother DCP-T520W",
+      "Brother DCP-T720DW",
+      "Brother DCP-T820DW",
+      "Brother HL-T4000DW",
+      "Brother MFC-T920DW"
+    ],
+    "sources": [
+      "https://www.brother.eu/-/media/pdf/cee/inkbenefit_plus_compatibility_chart.pdf?la=sr-sr&hash=EBB06F0A68ED61DA089AA38A4B55962DD3ABF2A7",
+      "https://www.brother.com.tr/supplies/supplies-detail/bt5000c",
+      "https://brother.com.tr/product/dcp-t500w",
+      "https://www.brother.eu/-/media/Product-Downloads/DCP-T426W-Data-Sheet.ashx",
+      "https://www.brother.com.tr/-/media/ap2/turkey/products/common/brochures/dcpt310-t300-t510-t500-mfct810-t910-t800-ink-tank-printer.pdf?rev=b1c73d2405584815a08e2a30f8a290fc",
+      "https://support.brother.com/g/b/colist.aspx?c=mx&lang=es&prod=mfct800w_all&cao=btl"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: BT5000 (≈5000 sayfa/renk) DCP-T300/T500W/T700W/T310/T510W/T710W, MFC-T910DW Brother EU resmi uyumluluk tablosunda; DCP-T426W ve DCP-T520W Brother EU veri sayfalarında (kutu içeriği). DCP-T220, T720DW, T820DW, HL-T4000DW, MFC-T920DW Brother TR BT5000C sayfasından (arama özeti bozuk geldi, elle teyit edilmeli). BT5001 aynı şişenin Amerika kodu (Brother bölge listeleri). MFC-T800W/T810W/T4500DW ve DCP-T420W/T425W BT5000 ile ad bazında görülmedi, yazılmadı. Orijinal şişe hacmi kaynakla doğrulanamadı; Printpen 45 ml."
+  },
+  {
+    "mscId": "99fb38b5-d4ed-4e5d-855f-2077727780d8",
+    "name": "Brother BT5000Y / BT5001Y Muadil Mürekkep Sarı, 45 ml (Brother DCP-T310 / DCP-T510W / DCP-T710W / MFC-T910DW Uyumlu)",
+    "metaTitle": "Brother BT5000 Muadil Sarı Mürekkep | 45 ml",
+    "metaDescription": "Brother BT5000Y / BT5001Y yerine Printpen muadil sarı şişe mürekkep, 45 ml. Brother DCP-T310, DCP-T510W, DCP-T710W, MFC-T910DW ile uyumlu.",
+    "metaKeywords": [
+      "brother bt5000 sarı",
+      "brother bt5000 muadil",
+      "bt5000 mürekkep",
+      "brother dcp-t310 mürekkep",
+      "brother dcp-t510w mürekkep",
+      "printpen mürekkep"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-T300 / T500W / T700W, DCP-T310 / T510W / T710W, MFC-T910DW, DCP-T220 / T426W / T520W / T720DW / T820DW, HL-T4000DW, MFC-T920DW</li><li>Muadili olduğu ürün: Brother BT5000Y / BT5001Y</li><li>Hacim: 45 ml</li><li>Renk: Sarı · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother BT5000 / BT5001 muadil mürekkep, Brother InkBenefit tanklı yazıcılar DCP-T310, DCP-T510W, DCP-T710W, DCP-T220, DCP-T520W ve MFC-T910DW gibi modellerde renkli tankı doldurmak için kullanılan 45 ml şişedir. Bu sarı mürekkep, baskılarda sarı, turuncu ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-T300</li><li>Brother DCP-T500W</li><li>Brother DCP-T700W</li><li>Brother DCP-T310</li><li>Brother DCP-T510W</li><li>Brother DCP-T710W</li><li>Brother MFC-T910DW</li><li>Brother DCP-T220</li><li>Brother DCP-T426W</li><li>Brother DCP-T520W</li><li>Brother DCP-T720DW</li><li>Brother DCP-T820DW</li><li>Brother HL-T4000DW</li><li>Brother MFC-T920DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother BT5000Y / BT5001Y</li><li>Renk: Sarı</li><li>Hacim: 45 ml</li><li>Ürün tipi: Muadil (uyumlu) şişe mürekkep</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother BT5000 sarı mürekkep hangi yazıcılara uyar?</h3><p>Brother DCP-T300, DCP-T500W, DCP-T700W, DCP-T310, DCP-T510W, DCP-T710W, MFC-T910DW, DCP-T220, DCP-T426W, DCP-T520W, DCP-T720DW, DCP-T820DW, HL-T4000DW ve MFC-T920DW modellerinde kullanılır.</p><h3>Bu mürekkep orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother BT5000Y / BT5001Y şişesinin yerine kullanılır.</p><h3>BT5000 ile BT5001 farkı nedir?</h3><p>İkisi aynı mürekkebin bölgesel kodlarıdır: BT5000 Avrupa/Orta Doğu/Asya, BT5001 Amerika kodudur; aynı yazıcı ailelerinde kullanılır.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-T300",
+      "Brother DCP-T500W",
+      "Brother DCP-T700W",
+      "Brother DCP-T310",
+      "Brother DCP-T510W",
+      "Brother DCP-T710W",
+      "Brother MFC-T910DW",
+      "Brother DCP-T220",
+      "Brother DCP-T426W",
+      "Brother DCP-T520W",
+      "Brother DCP-T720DW",
+      "Brother DCP-T820DW",
+      "Brother HL-T4000DW",
+      "Brother MFC-T920DW"
+    ],
+    "sources": [
+      "https://www.brother.eu/-/media/pdf/cee/inkbenefit_plus_compatibility_chart.pdf?la=sr-sr&hash=EBB06F0A68ED61DA089AA38A4B55962DD3ABF2A7",
+      "https://www.brother.com.tr/supplies/supplies-detail/bt5000c",
+      "https://brother.com.tr/product/dcp-t500w",
+      "https://www.brother.eu/-/media/Product-Downloads/DCP-T426W-Data-Sheet.ashx",
+      "https://www.brother.com.tr/-/media/ap2/turkey/products/common/brochures/dcpt310-t300-t510-t500-mfct810-t910-t800-ink-tank-printer.pdf?rev=b1c73d2405584815a08e2a30f8a290fc",
+      "https://support.brother.com/g/b/colist.aspx?c=mx&lang=es&prod=mfct800w_all&cao=btl"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: BT5000 (≈5000 sayfa/renk) DCP-T300/T500W/T700W/T310/T510W/T710W, MFC-T910DW Brother EU resmi uyumluluk tablosunda; DCP-T426W ve DCP-T520W Brother EU veri sayfalarında (kutu içeriği). DCP-T220, T720DW, T820DW, HL-T4000DW, MFC-T920DW Brother TR BT5000C sayfasından (arama özeti bozuk geldi, elle teyit edilmeli). BT5001 aynı şişenin Amerika kodu (Brother bölge listeleri). MFC-T800W/T810W/T4500DW ve DCP-T420W/T425W BT5000 ile ad bazında görülmedi, yazılmadı. Orijinal şişe hacmi kaynakla doğrulanamadı; Printpen 45 ml."
+  },
+  {
+    "mscId": "3c02e9ec-0419-4d2e-a41a-cacfcd320e37",
+    "name": "Brother BTD100BK Muadil Mürekkep Siyah, 108 ml (Brother DCP-T430W / DCP-T530DW / DCP-T730DW / MFC-T930DW Uyumlu)",
+    "metaTitle": "Brother BTD100 Muadil Siyah Mürekkep | 108 ml",
+    "metaDescription": "Brother BTD100BK yerine Printpen muadil siyah şişe mürekkep, 108 ml. Brother DCP-T430W, DCP-T530DW, DCP-T730DW, MFC-T930DW ile uyumlu.",
+    "metaKeywords": [
+      "brother btd100 siyah",
+      "brother btd100 muadil",
+      "btd100 mürekkep",
+      "brother dcp-t430w mürekkep",
+      "brother dcp-t530dw mürekkep",
+      "printpen mürekkep"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-T230 / T236 / T430W / T435W / T436W, DCP-T530DW / T730DW / T830DW, MFC-T930DW / T935DW</li><li>Muadili olduğu ürün: Brother BTD100BK</li><li>Hacim: 108 ml</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother BTD100BK muadil mürekkep, Brother'ın yeni nesil tanklı yazıcıları DCP-T430W, DCP-T530DW, DCP-T730DW ve MFC-T930DW gibi modellerde siyah tankı doldurmak için hazırlanmış 108 ml şişedir. Bu siyah mürekkep, baskılarda metin ve belge baskısının ana rengini oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-T230</li><li>Brother DCP-T236</li><li>Brother DCP-T430W</li><li>Brother DCP-T435W</li><li>Brother DCP-T436W</li><li>Brother DCP-T530DW</li><li>Brother DCP-T730DW</li><li>Brother DCP-T830DW</li><li>Brother MFC-T930DW</li><li>Brother MFC-T935DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother BTD100BK</li><li>Renk: Siyah</li><li>Hacim: 108 ml</li><li>Ürün tipi: Muadil (uyumlu) şişe mürekkep</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother BTD100 siyah mürekkep hangi yazıcılara uyar?</h3><p>Brother DCP-T230, DCP-T236, DCP-T430W, DCP-T435W, DCP-T436W, DCP-T530DW, DCP-T730DW, DCP-T830DW, MFC-T930DW ve MFC-T935DW modellerinde kullanılır.</p><h3>Bu mürekkep orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother BTD100BK şişesinin yerine kullanılır.</p><h3>DCP-T310 veya DCP-T520W'de kullanılır mı?</h3><p>Hayır. Bu modeller BTD60BK / BT5000 mürekkep kullanır; BTD100 yalnız yeni DCP-T230, T430W, T530DW, T730DW, T830DW ve MFC-T930DW serisi içindir.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-T230",
+      "Brother DCP-T236",
+      "Brother DCP-T430W",
+      "Brother DCP-T435W",
+      "Brother DCP-T436W",
+      "Brother DCP-T530DW",
+      "Brother DCP-T730DW",
+      "Brother DCP-T830DW",
+      "Brother MFC-T930DW",
+      "Brother MFC-T935DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/btd100bk",
+      "https://www.brother.com.tr/supplies/supplies-detail/btd100y",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_dcpt430dw/mexlte/html/GUID-9367D8D0-AD64-40D7-888A-3812D9394EED_1.html",
+      "https://support.brother.com/g/b/colist.aspx?c=in&lang=en&prod=dcpt530dw_us_eu_as&cao=btl",
+      "https://www.brother.eu/-/media/product-downloads/devices/nordics/eu_en/cheat-sheets/product-comparison_mfct930dw_dcpt730dw_dcpt530dw_eng_web"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi: BTD100 (siyah ≈7500, renkler ≈5000 sayfa) yeni DCP-T230/T236/T430W/T435W/T436W, DCP-T530DW/T730DW/T830DW, MFC-T930DW/T935DW serisi (Brother TR + sarf özellikleri). DCP-T536DW yalnız satıcıda, 'DCP-T930DW' muhtemelen MFC-T930DW yazımı → yazılmadı. BTD100 eski T300/T310/T220/T420 serisine uymaz. Hacim: orijinal siyah 108 ml, renkler 48,8 ml (satıcı verisi); Printpen siyah 108 ml, renkler 50 ml."
+  },
+  {
+    "mscId": "00f17aed-d94e-4c22-9c09-16c72737046a",
+    "name": "Brother BTD100C Muadil Mürekkep Mavi, 50 ml (Brother DCP-T430W / DCP-T530DW / DCP-T730DW / MFC-T930DW Uyumlu)",
+    "metaTitle": "Brother BTD100 Muadil Mavi Mürekkep | 50 ml",
+    "metaDescription": "Brother BTD100C yerine Printpen muadil mavi şişe mürekkep, 50 ml. Brother DCP-T430W, DCP-T530DW, DCP-T730DW, MFC-T930DW ile uyumlu.",
+    "metaKeywords": [
+      "brother btd100 mavi",
+      "brother btd100 muadil",
+      "btd100 mürekkep",
+      "brother dcp-t430w mürekkep",
+      "brother dcp-t530dw mürekkep",
+      "printpen mürekkep"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-T230 / T236 / T430W / T435W / T436W, DCP-T530DW / T730DW / T830DW, MFC-T930DW / T935DW</li><li>Muadili olduğu ürün: Brother BTD100C</li><li>Hacim: 50 ml</li><li>Renk: Camgöbeği (Mavi) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother BTD100 muadil renkli mürekkep, Brother DCP-T230, DCP-T430W, DCP-T530DW, DCP-T730DW, DCP-T830DW ve MFC-T930DW tanklı yazıcılarda renk tankını doldurmak için kullanılan 50 ml şişedir. Bu camgöbeği mürekkep, baskılarda mavi ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-T230</li><li>Brother DCP-T236</li><li>Brother DCP-T430W</li><li>Brother DCP-T435W</li><li>Brother DCP-T436W</li><li>Brother DCP-T530DW</li><li>Brother DCP-T730DW</li><li>Brother DCP-T830DW</li><li>Brother MFC-T930DW</li><li>Brother MFC-T935DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother BTD100C</li><li>Renk: Camgöbeği (Mavi)</li><li>Hacim: 50 ml</li><li>Ürün tipi: Muadil (uyumlu) şişe mürekkep</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother BTD100 mavi mürekkep hangi yazıcılara uyar?</h3><p>Brother DCP-T230, DCP-T236, DCP-T430W, DCP-T435W, DCP-T436W, DCP-T530DW, DCP-T730DW, DCP-T830DW, MFC-T930DW ve MFC-T935DW modellerinde kullanılır.</p><h3>Bu mürekkep orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother BTD100C şişesinin yerine kullanılır.</p><h3>DCP-T310 veya DCP-T520W'de kullanılır mı?</h3><p>Hayır. Bu modeller BTD60BK / BT5000 mürekkep kullanır; BTD100 yalnız yeni DCP-T230, T430W, T530DW, T730DW, T830DW ve MFC-T930DW serisi içindir.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-T230",
+      "Brother DCP-T236",
+      "Brother DCP-T430W",
+      "Brother DCP-T435W",
+      "Brother DCP-T436W",
+      "Brother DCP-T530DW",
+      "Brother DCP-T730DW",
+      "Brother DCP-T830DW",
+      "Brother MFC-T930DW",
+      "Brother MFC-T935DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/btd100bk",
+      "https://www.brother.com.tr/supplies/supplies-detail/btd100y",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_dcpt430dw/mexlte/html/GUID-9367D8D0-AD64-40D7-888A-3812D9394EED_1.html",
+      "https://support.brother.com/g/b/colist.aspx?c=in&lang=en&prod=dcpt530dw_us_eu_as&cao=btl",
+      "https://www.brother.eu/-/media/product-downloads/devices/nordics/eu_en/cheat-sheets/product-comparison_mfct930dw_dcpt730dw_dcpt530dw_eng_web"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi: BTD100 (siyah ≈7500, renkler ≈5000 sayfa) yeni DCP-T230/T236/T430W/T435W/T436W, DCP-T530DW/T730DW/T830DW, MFC-T930DW/T935DW serisi (Brother TR + sarf özellikleri). DCP-T536DW yalnız satıcıda, 'DCP-T930DW' muhtemelen MFC-T930DW yazımı → yazılmadı. BTD100 eski T300/T310/T220/T420 serisine uymaz. Hacim: orijinal siyah 108 ml, renkler 48,8 ml (satıcı verisi); Printpen siyah 108 ml, renkler 50 ml."
+  },
+  {
+    "mscId": "389ce6e6-66c0-4629-8239-a081c8a3e0ff",
+    "name": "Brother BTD100M Muadil Mürekkep Kırmızı, 50 ml (Brother DCP-T430W / DCP-T530DW / DCP-T730DW / MFC-T930DW Uyumlu)",
+    "metaTitle": "Brother BTD100 Muadil Kırmızı Mürekkep | 50 ml",
+    "metaDescription": "Brother BTD100M yerine Printpen muadil kırmızı şişe mürekkep, 50 ml. Brother DCP-T430W, DCP-T530DW, DCP-T730DW, MFC-T930DW ile uyumlu.",
+    "metaKeywords": [
+      "brother btd100 kırmızı",
+      "brother btd100 muadil",
+      "btd100 mürekkep",
+      "brother dcp-t430w mürekkep",
+      "brother dcp-t530dw mürekkep",
+      "printpen mürekkep"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-T230 / T236 / T430W / T435W / T436W, DCP-T530DW / T730DW / T830DW, MFC-T930DW / T935DW</li><li>Muadili olduğu ürün: Brother BTD100M</li><li>Hacim: 50 ml</li><li>Renk: Macenta (Kırmızı) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother BTD100 muadil renkli mürekkep, Brother DCP-T230, DCP-T430W, DCP-T530DW, DCP-T730DW, DCP-T830DW ve MFC-T930DW tanklı yazıcılarda renk tankını doldurmak için kullanılan 50 ml şişedir. Bu macenta mürekkep, baskılarda kırmızı, pembe ve mor tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-T230</li><li>Brother DCP-T236</li><li>Brother DCP-T430W</li><li>Brother DCP-T435W</li><li>Brother DCP-T436W</li><li>Brother DCP-T530DW</li><li>Brother DCP-T730DW</li><li>Brother DCP-T830DW</li><li>Brother MFC-T930DW</li><li>Brother MFC-T935DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother BTD100M</li><li>Renk: Macenta (Kırmızı)</li><li>Hacim: 50 ml</li><li>Ürün tipi: Muadil (uyumlu) şişe mürekkep</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother BTD100 kırmızı mürekkep hangi yazıcılara uyar?</h3><p>Brother DCP-T230, DCP-T236, DCP-T430W, DCP-T435W, DCP-T436W, DCP-T530DW, DCP-T730DW, DCP-T830DW, MFC-T930DW ve MFC-T935DW modellerinde kullanılır.</p><h3>Bu mürekkep orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother BTD100M şişesinin yerine kullanılır.</p><h3>DCP-T310 veya DCP-T520W'de kullanılır mı?</h3><p>Hayır. Bu modeller BTD60BK / BT5000 mürekkep kullanır; BTD100 yalnız yeni DCP-T230, T430W, T530DW, T730DW, T830DW ve MFC-T930DW serisi içindir.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-T230",
+      "Brother DCP-T236",
+      "Brother DCP-T430W",
+      "Brother DCP-T435W",
+      "Brother DCP-T436W",
+      "Brother DCP-T530DW",
+      "Brother DCP-T730DW",
+      "Brother DCP-T830DW",
+      "Brother MFC-T930DW",
+      "Brother MFC-T935DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/btd100bk",
+      "https://www.brother.com.tr/supplies/supplies-detail/btd100y",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_dcpt430dw/mexlte/html/GUID-9367D8D0-AD64-40D7-888A-3812D9394EED_1.html",
+      "https://support.brother.com/g/b/colist.aspx?c=in&lang=en&prod=dcpt530dw_us_eu_as&cao=btl",
+      "https://www.brother.eu/-/media/product-downloads/devices/nordics/eu_en/cheat-sheets/product-comparison_mfct930dw_dcpt730dw_dcpt530dw_eng_web"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi: BTD100 (siyah ≈7500, renkler ≈5000 sayfa) yeni DCP-T230/T236/T430W/T435W/T436W, DCP-T530DW/T730DW/T830DW, MFC-T930DW/T935DW serisi (Brother TR + sarf özellikleri). DCP-T536DW yalnız satıcıda, 'DCP-T930DW' muhtemelen MFC-T930DW yazımı → yazılmadı. BTD100 eski T300/T310/T220/T420 serisine uymaz. Hacim: orijinal siyah 108 ml, renkler 48,8 ml (satıcı verisi); Printpen siyah 108 ml, renkler 50 ml."
+  },
+  {
+    "mscId": "33bfb93a-41f3-475c-b04e-b39175418573",
+    "name": "Brother BTD100Y Muadil Mürekkep Sarı, 50 ml (Brother DCP-T430W / DCP-T530DW / DCP-T730DW / MFC-T930DW Uyumlu)",
+    "metaTitle": "Brother BTD100 Muadil Sarı Mürekkep | 50 ml",
+    "metaDescription": "Brother BTD100Y yerine Printpen muadil sarı şişe mürekkep, 50 ml. Brother DCP-T430W, DCP-T530DW, DCP-T730DW, MFC-T930DW ile uyumlu.",
+    "metaKeywords": [
+      "brother btd100 sarı",
+      "brother btd100 muadil",
+      "btd100 mürekkep",
+      "brother dcp-t430w mürekkep",
+      "brother dcp-t530dw mürekkep",
+      "printpen mürekkep"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-T230 / T236 / T430W / T435W / T436W, DCP-T530DW / T730DW / T830DW, MFC-T930DW / T935DW</li><li>Muadili olduğu ürün: Brother BTD100Y</li><li>Hacim: 50 ml</li><li>Renk: Sarı · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother BTD100 muadil renkli mürekkep, Brother DCP-T230, DCP-T430W, DCP-T530DW, DCP-T730DW, DCP-T830DW ve MFC-T930DW tanklı yazıcılarda renk tankını doldurmak için kullanılan 50 ml şişedir. Bu sarı mürekkep, baskılarda sarı, turuncu ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-T230</li><li>Brother DCP-T236</li><li>Brother DCP-T430W</li><li>Brother DCP-T435W</li><li>Brother DCP-T436W</li><li>Brother DCP-T530DW</li><li>Brother DCP-T730DW</li><li>Brother DCP-T830DW</li><li>Brother MFC-T930DW</li><li>Brother MFC-T935DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother BTD100Y</li><li>Renk: Sarı</li><li>Hacim: 50 ml</li><li>Ürün tipi: Muadil (uyumlu) şişe mürekkep</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother BTD100 sarı mürekkep hangi yazıcılara uyar?</h3><p>Brother DCP-T230, DCP-T236, DCP-T430W, DCP-T435W, DCP-T436W, DCP-T530DW, DCP-T730DW, DCP-T830DW, MFC-T930DW ve MFC-T935DW modellerinde kullanılır.</p><h3>Bu mürekkep orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother BTD100Y şişesinin yerine kullanılır.</p><h3>DCP-T310 veya DCP-T520W'de kullanılır mı?</h3><p>Hayır. Bu modeller BTD60BK / BT5000 mürekkep kullanır; BTD100 yalnız yeni DCP-T230, T430W, T530DW, T730DW, T830DW ve MFC-T930DW serisi içindir.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-T230",
+      "Brother DCP-T236",
+      "Brother DCP-T430W",
+      "Brother DCP-T435W",
+      "Brother DCP-T436W",
+      "Brother DCP-T530DW",
+      "Brother DCP-T730DW",
+      "Brother DCP-T830DW",
+      "Brother MFC-T930DW",
+      "Brother MFC-T935DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/btd100bk",
+      "https://www.brother.com.tr/supplies/supplies-detail/btd100y",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_dcpt430dw/mexlte/html/GUID-9367D8D0-AD64-40D7-888A-3812D9394EED_1.html",
+      "https://support.brother.com/g/b/colist.aspx?c=in&lang=en&prod=dcpt530dw_us_eu_as&cao=btl",
+      "https://www.brother.eu/-/media/product-downloads/devices/nordics/eu_en/cheat-sheets/product-comparison_mfct930dw_dcpt730dw_dcpt530dw_eng_web"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi: BTD100 (siyah ≈7500, renkler ≈5000 sayfa) yeni DCP-T230/T236/T430W/T435W/T436W, DCP-T530DW/T730DW/T830DW, MFC-T930DW/T935DW serisi (Brother TR + sarf özellikleri). DCP-T536DW yalnız satıcıda, 'DCP-T930DW' muhtemelen MFC-T930DW yazımı → yazılmadı. BTD100 eski T300/T310/T220/T420 serisine uymaz. Hacim: orijinal siyah 108 ml, renkler 48,8 ml (satıcı verisi); Printpen siyah 108 ml, renkler 50 ml."
+  },
+  {
+    "mscId": "34f91efc-d61b-4244-afa8-1f54e2c3fa22",
+    "name": "Brother BTD60BK / BT6000BK Muadil Mürekkep Siyah, 115 ml (Brother DCP-T310 / DCP-T510W / DCP-T220 / DCP-T520W Uyumlu)",
+    "metaTitle": "Brother BTD60BK Muadil Siyah Mürekkep | 115 ml",
+    "metaDescription": "Brother BTD60BK / BT6000BK yerine Printpen muadil siyah şişe mürekkep, 115 ml. Brother DCP-T310, DCP-T510W, DCP-T220, DCP-T520W ile uyumlu.",
+    "metaKeywords": [
+      "brother btd60bk siyah",
+      "brother btd60bk muadil",
+      "btd60bk mürekkep",
+      "brother dcp-t310 mürekkep",
+      "brother dcp-t510w mürekkep",
+      "printpen mürekkep"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-T300 / T500W / T700W (BT6000BK), DCP-T310 / T510W / T710W, MFC-T910DW, DCP-T220 / T420W / T520W (BTD60BK)</li><li>Muadili olduğu ürün: Brother BTD60BK / BT6000BK</li><li>Hacim: 115 ml</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother BTD60BK / BT6000BK muadil mürekkep, Brother DCP-T300, DCP-T500W, DCP-T700W ile DCP-T310, DCP-T510W, DCP-T710W, DCP-T220, DCP-T420W, DCP-T520W ve MFC-T910DW tanklı yazıcılarda siyah tankı doldurmak için kullanılan 115 ml şişedir. Bu siyah mürekkep, baskılarda metin ve belge baskısının ana rengini oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-T300</li><li>Brother DCP-T500W</li><li>Brother DCP-T700W</li><li>Brother DCP-T310</li><li>Brother DCP-T510W</li><li>Brother DCP-T710W</li><li>Brother MFC-T910DW</li><li>Brother DCP-T220</li><li>Brother DCP-T420W</li><li>Brother DCP-T520W</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother BTD60BK / BT6000BK</li><li>Renk: Siyah</li><li>Hacim: 115 ml</li><li>Ürün tipi: Muadil (uyumlu) şişe mürekkep</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother BTD60BK siyah mürekkep hangi yazıcılara uyar?</h3><p>Brother DCP-T300, DCP-T500W, DCP-T700W (BT6000BK) ile DCP-T310, DCP-T510W, DCP-T710W, MFC-T910DW, DCP-T220, DCP-T420W ve DCP-T520W (BTD60BK) modellerinde kullanılır.</p><h3>Bu mürekkep orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother BTD60BK / BT6000BK şişesinin yerine kullanılır.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-T300",
+      "Brother DCP-T500W",
+      "Brother DCP-T700W",
+      "Brother DCP-T310",
+      "Brother DCP-T510W",
+      "Brother DCP-T710W",
+      "Brother MFC-T910DW",
+      "Brother DCP-T220",
+      "Brother DCP-T420W",
+      "Brother DCP-T520W"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/btd60bk",
+      "https://www.brother.com.tr/supplies/supplies-detail/bt6000bk",
+      "https://www.brother.eu/-/media/pdf/cee/inkbenefit_plus_compatibility_chart.pdf?la=sr-sr&hash=EBB06F0A68ED61DA089AA38A4B55962DD3ABF2A7",
+      "https://www.brother.com.tr/-/media/ap2/turkey/products/common/brochures/dcpt310-t300-t510-t500-mfct810-t910-t800-ink-tank-printer.pdf?rev=b1c73d2405584815a08e2a30f8a290fc",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_dcp220/mexlte/html/GUID-9367D8D0-AD64-40D7-888A-3812D9394EED_1.html",
+      "https://www.brother.eu/-/media/product-downloads/devices/nordics/eu_en/printers/inkbenefit/dcp-t520w-leaflet.pdf?rev=88ba2f9b83064a8399437bf0a3461ca0&hash=3B63F55934491961541294EB8C955A20F10110AA"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi: BT6000BK (≈6000 sayfa) DCP-T300/T500W/T700W kuşağı; BTD60BK (≈6500–7500 sayfa, yeni sayfalarda 7500) DCP-T310/T510W/T710W, MFC-T910DW (Brother TR broşürü), DCP-T220/T420W (Brother TR + sarf özellikleri), DCP-T520W (EU broşürü). İki kod bölgesel ikiz değil, farklı yazıcı kuşaklarının şişeleri; Printpen tek şişeyi ikisi için sunuyor. MFC-T800W/T810W ve DCP-T425W/T426W/T720DW/T820DW, MFC-T920DW, HL-T4000DW, MFC-T4500DW BTD60BK/BT6000BK ile ad bazında görülmedi, yazılmadı. Orijinal hacim 108 ml (satıcı verisi); Printpen 115 ml."
+  },
+  {
+    "mscId": "143c1d48-6df5-42b5-b221-33b94df8f58d",
+    "name": "Brother LC-1100 / LC-980 Muadil Kartuş Kırmızı, 13 ml Yüksek Kapasite (Brother DCP-165C / DCP-195C / DCP-385C / MFC-6490CW Uyumlu)",
+    "metaTitle": "Brother LC-1100 Muadil Kırmızı Kartuş | 13 ml",
+    "metaDescription": "Brother LC-1100 / LC-980 / LC-61 yerine Printpen muadil kırmızı kartuş, 13 ml Yüksek Kapasite. Brother DCP-165C, DCP-195C, DCP-385C, MFC-6490CW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-1100 kırmızı",
+      "brother lc-1100 muadil",
+      "lc-61 lc-67 lc-38 kartuş",
+      "brother dcp-165c kartuş",
+      "brother dcp-195c kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-145C / 165C / 195C / 375CW, MFC-250C / 290C / 297C, DCP-185C / 385C / 585CW / 6690CW / J715W, MFC-490CW / 5490CN / 5890CN / 5895CW / 6490CW / 6890CDW / 790CW / 795CW / 990CW / J615W</li><li>Muadili olduğu ürün: Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100</li><li>Hacim: 13 ml Yüksek Kapasite</li><li>Renk: Macenta (Kırmızı) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-1100 / LC-980 muadil kartuş, aynı kartuş ailesinin LC-38, LC-61, LC-65 ve LC-67 kodlarını da karşılayan yüksek kapasiteli üründür; Brother DCP-145C, DCP-165C, DCP-195C, DCP-385C, MFC-490CW ve MFC-6490CW gibi mürekkep püskürtmeli yazıcılarda kullanılır. Bu macenta kartuş, baskılarda kırmızı, pembe ve mor tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-145C</li><li>Brother DCP-165C</li><li>Brother DCP-195C</li><li>Brother DCP-375CW</li><li>Brother MFC-250C</li><li>Brother MFC-290C</li><li>Brother MFC-297C</li><li>Brother DCP-185C</li><li>Brother DCP-385C</li><li>Brother DCP-585CW</li><li>Brother DCP-6690CW</li><li>Brother DCP-J715W</li><li>Brother MFC-490CW</li><li>Brother MFC-5490CN</li><li>Brother MFC-5890CN</li><li>Brother MFC-5895CW</li><li>Brother MFC-6490CW</li><li>Brother MFC-6890CDW</li><li>Brother MFC-790CW</li><li>Brother MFC-795CW</li><li>Brother MFC-990CW</li><li>Brother MFC-J615W</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100</li><li>Renk: Macenta (Kırmızı)</li><li>Hacim: 13 ml Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-1100 kırmızı kartuş hangi yazıcılara uyar?</h3><p>Brother DCP-145C, DCP-165C, DCP-195C, DCP-375CW, MFC-250C, MFC-290C, MFC-297C, DCP-185C, DCP-385C, DCP-585CW, DCP-6690CW, DCP-J715W, MFC-490CW, MFC-5490CN, MFC-5890CN, MFC-5895CW, MFC-6490CW, MFC-6890CDW, MFC-790CW, MFC-795CW, MFC-990CW ve MFC-J615W modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100 kartuşunun yerine takılır.</p><h3>Kartuş üzerindeki LC-980 ve LC-1100 kodları farklı, sorun olur mu?</h3><p>LC-38, LC-61, LC-65, LC-67, LC-980 ve LC-1100 aynı kartuş ailesinin farklı bölge ve kapasite kodlarıdır; Printpen bu kartuşu hepsinin yerine geçecek şekilde sunar.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-145C",
+      "Brother DCP-165C",
+      "Brother DCP-195C",
+      "Brother DCP-375CW",
+      "Brother MFC-250C",
+      "Brother MFC-290C",
+      "Brother MFC-297C",
+      "Brother DCP-185C",
+      "Brother DCP-385C",
+      "Brother DCP-585CW",
+      "Brother DCP-6690CW",
+      "Brother DCP-J715W",
+      "Brother MFC-490CW",
+      "Brother MFC-5490CN",
+      "Brother MFC-5890CN",
+      "Brother MFC-5895CW",
+      "Brother MFC-6490CW",
+      "Brother MFC-6890CDW",
+      "Brother MFC-790CW",
+      "Brother MFC-795CW",
+      "Brother MFC-990CW",
+      "Brother MFC-J615W"
+    ],
+    "sources": [
+      "https://www.brother.eu/-/media/pdf/de/line-up/brother_verbrauchsmaterial_fuer_tintenstrahl_und_laserdrucker.pdf",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc980bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc38bk",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc1100bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc67y",
+      "https://www.brother-usa.com/products/lc61m",
+      "https://www.brother-usa.com/products/lc65hybk"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Ham addaki kodlar iki ayrı resmi gruba ayrılıyor: LC-980 (EMEA) = LC-38 (AU/NZ) → DCP-145C/165C/195C/375CW, MFC-250C/290C/297C; LC-1100 (EMEA) = LC-67 (AU) = LC-61 (ABD), yüksek kapasite LC-1100HY / LC-65HY → DCP-185C/385C/585CW/6690CW/J715W, MFC-490CW/5490CN/5890CN/5895CW/6490CW/6890CDW/790CW/795CW/990CW/J615W. Her model ham adda geçen kodlardan biriyle resmi olarak eşleşiyor; iki grubun kartuşlarının birbirinin yerine geçtiği Brother tarafından belirtilmiyor (fiziksel ortak gövde Printpen beyanı). LC-65HY Brother ABD'de MFC-990CW için listelenmiyor."
+  },
+  {
+    "mscId": "e3ebcb58-abaa-4de1-a26b-330963e25c61",
+    "name": "Brother LC-1100 / LC-980 Muadil Kartuş Mavi, 13 ml Yüksek Kapasite (Brother DCP-165C / DCP-195C / DCP-385C / MFC-6490CW Uyumlu)",
+    "metaTitle": "Brother LC-1100 Muadil Mavi Kartuş | 13 ml",
+    "metaDescription": "Brother LC-1100 / LC-980 / LC-61 yerine Printpen muadil mavi kartuş, 13 ml Yüksek Kapasite. Brother DCP-165C, DCP-195C, DCP-385C, MFC-6490CW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-1100 mavi",
+      "brother lc-1100 muadil",
+      "lc-61 lc-67 lc-38 kartuş",
+      "brother dcp-165c kartuş",
+      "brother dcp-195c kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-145C / 165C / 195C / 375CW, MFC-250C / 290C / 297C, DCP-185C / 385C / 585CW / 6690CW / J715W, MFC-490CW / 5490CN / 5890CN / 5895CW / 6490CW / 6890CDW / 790CW / 795CW / 990CW / J615W</li><li>Muadili olduğu ürün: Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100</li><li>Hacim: 13 ml Yüksek Kapasite</li><li>Renk: Camgöbeği (Mavi) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-1100 / LC-980 muadil kartuş, aynı kartuş ailesinin LC-38, LC-61, LC-65 ve LC-67 kodlarını da karşılayan yüksek kapasiteli üründür; Brother DCP-145C, DCP-165C, DCP-195C, DCP-385C, MFC-490CW ve MFC-6490CW gibi mürekkep püskürtmeli yazıcılarda kullanılır. Bu camgöbeği kartuş, baskılarda mavi ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-145C</li><li>Brother DCP-165C</li><li>Brother DCP-195C</li><li>Brother DCP-375CW</li><li>Brother MFC-250C</li><li>Brother MFC-290C</li><li>Brother MFC-297C</li><li>Brother DCP-185C</li><li>Brother DCP-385C</li><li>Brother DCP-585CW</li><li>Brother DCP-6690CW</li><li>Brother DCP-J715W</li><li>Brother MFC-490CW</li><li>Brother MFC-5490CN</li><li>Brother MFC-5890CN</li><li>Brother MFC-5895CW</li><li>Brother MFC-6490CW</li><li>Brother MFC-6890CDW</li><li>Brother MFC-790CW</li><li>Brother MFC-795CW</li><li>Brother MFC-990CW</li><li>Brother MFC-J615W</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100</li><li>Renk: Camgöbeği (Mavi)</li><li>Hacim: 13 ml Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-1100 mavi kartuş hangi yazıcılara uyar?</h3><p>Brother DCP-145C, DCP-165C, DCP-195C, DCP-375CW, MFC-250C, MFC-290C, MFC-297C, DCP-185C, DCP-385C, DCP-585CW, DCP-6690CW, DCP-J715W, MFC-490CW, MFC-5490CN, MFC-5890CN, MFC-5895CW, MFC-6490CW, MFC-6890CDW, MFC-790CW, MFC-795CW, MFC-990CW ve MFC-J615W modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100 kartuşunun yerine takılır.</p><h3>Kartuş üzerindeki LC-980 ve LC-1100 kodları farklı, sorun olur mu?</h3><p>LC-38, LC-61, LC-65, LC-67, LC-980 ve LC-1100 aynı kartuş ailesinin farklı bölge ve kapasite kodlarıdır; Printpen bu kartuşu hepsinin yerine geçecek şekilde sunar.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-145C",
+      "Brother DCP-165C",
+      "Brother DCP-195C",
+      "Brother DCP-375CW",
+      "Brother MFC-250C",
+      "Brother MFC-290C",
+      "Brother MFC-297C",
+      "Brother DCP-185C",
+      "Brother DCP-385C",
+      "Brother DCP-585CW",
+      "Brother DCP-6690CW",
+      "Brother DCP-J715W",
+      "Brother MFC-490CW",
+      "Brother MFC-5490CN",
+      "Brother MFC-5890CN",
+      "Brother MFC-5895CW",
+      "Brother MFC-6490CW",
+      "Brother MFC-6890CDW",
+      "Brother MFC-790CW",
+      "Brother MFC-795CW",
+      "Brother MFC-990CW",
+      "Brother MFC-J615W"
+    ],
+    "sources": [
+      "https://www.brother.eu/-/media/pdf/de/line-up/brother_verbrauchsmaterial_fuer_tintenstrahl_und_laserdrucker.pdf",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc980bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc38bk",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc1100bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc67y",
+      "https://www.brother-usa.com/products/lc61m",
+      "https://www.brother-usa.com/products/lc65hybk"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Ham addaki kodlar iki ayrı resmi gruba ayrılıyor: LC-980 (EMEA) = LC-38 (AU/NZ) → DCP-145C/165C/195C/375CW, MFC-250C/290C/297C; LC-1100 (EMEA) = LC-67 (AU) = LC-61 (ABD), yüksek kapasite LC-1100HY / LC-65HY → DCP-185C/385C/585CW/6690CW/J715W, MFC-490CW/5490CN/5890CN/5895CW/6490CW/6890CDW/790CW/795CW/990CW/J615W. Her model ham adda geçen kodlardan biriyle resmi olarak eşleşiyor; iki grubun kartuşlarının birbirinin yerine geçtiği Brother tarafından belirtilmiyor (fiziksel ortak gövde Printpen beyanı). LC-65HY Brother ABD'de MFC-990CW için listelenmiyor."
+  },
+  {
+    "mscId": "ceb17e55-e104-4021-bee2-835db958e2c7",
+    "name": "Brother LC-1100 / LC-980 Muadil Kartuş Sarı, 13 ml Yüksek Kapasite (Brother DCP-165C / DCP-195C / DCP-385C / MFC-6490CW Uyumlu)",
+    "metaTitle": "Brother LC-1100 Muadil Sarı Kartuş | 13 ml",
+    "metaDescription": "Brother LC-1100 / LC-980 / LC-61 yerine Printpen muadil sarı kartuş, 13 ml Yüksek Kapasite. Brother DCP-165C, DCP-195C, DCP-385C, MFC-6490CW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-1100 sarı",
+      "brother lc-1100 muadil",
+      "lc-61 lc-67 lc-38 kartuş",
+      "brother dcp-165c kartuş",
+      "brother dcp-195c kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-145C / 165C / 195C / 375CW, MFC-250C / 290C / 297C, DCP-185C / 385C / 585CW / 6690CW / J715W, MFC-490CW / 5490CN / 5890CN / 5895CW / 6490CW / 6890CDW / 790CW / 795CW / 990CW / J615W</li><li>Muadili olduğu ürün: Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100</li><li>Hacim: 13 ml Yüksek Kapasite</li><li>Renk: Sarı · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-1100 / LC-980 muadil kartuş, aynı kartuş ailesinin LC-38, LC-61, LC-65 ve LC-67 kodlarını da karşılayan yüksek kapasiteli üründür; Brother DCP-145C, DCP-165C, DCP-195C, DCP-385C, MFC-490CW ve MFC-6490CW gibi mürekkep püskürtmeli yazıcılarda kullanılır. Bu sarı kartuş, baskılarda sarı, turuncu ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-145C</li><li>Brother DCP-165C</li><li>Brother DCP-195C</li><li>Brother DCP-375CW</li><li>Brother MFC-250C</li><li>Brother MFC-290C</li><li>Brother MFC-297C</li><li>Brother DCP-185C</li><li>Brother DCP-385C</li><li>Brother DCP-585CW</li><li>Brother DCP-6690CW</li><li>Brother DCP-J715W</li><li>Brother MFC-490CW</li><li>Brother MFC-5490CN</li><li>Brother MFC-5890CN</li><li>Brother MFC-5895CW</li><li>Brother MFC-6490CW</li><li>Brother MFC-6890CDW</li><li>Brother MFC-790CW</li><li>Brother MFC-795CW</li><li>Brother MFC-990CW</li><li>Brother MFC-J615W</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100</li><li>Renk: Sarı</li><li>Hacim: 13 ml Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-1100 sarı kartuş hangi yazıcılara uyar?</h3><p>Brother DCP-145C, DCP-165C, DCP-195C, DCP-375CW, MFC-250C, MFC-290C, MFC-297C, DCP-185C, DCP-385C, DCP-585CW, DCP-6690CW, DCP-J715W, MFC-490CW, MFC-5490CN, MFC-5890CN, MFC-5895CW, MFC-6490CW, MFC-6890CDW, MFC-790CW, MFC-795CW, MFC-990CW ve MFC-J615W modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100 kartuşunun yerine takılır.</p><h3>Kartuş üzerindeki LC-980 ve LC-1100 kodları farklı, sorun olur mu?</h3><p>LC-38, LC-61, LC-65, LC-67, LC-980 ve LC-1100 aynı kartuş ailesinin farklı bölge ve kapasite kodlarıdır; Printpen bu kartuşu hepsinin yerine geçecek şekilde sunar.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-145C",
+      "Brother DCP-165C",
+      "Brother DCP-195C",
+      "Brother DCP-375CW",
+      "Brother MFC-250C",
+      "Brother MFC-290C",
+      "Brother MFC-297C",
+      "Brother DCP-185C",
+      "Brother DCP-385C",
+      "Brother DCP-585CW",
+      "Brother DCP-6690CW",
+      "Brother DCP-J715W",
+      "Brother MFC-490CW",
+      "Brother MFC-5490CN",
+      "Brother MFC-5890CN",
+      "Brother MFC-5895CW",
+      "Brother MFC-6490CW",
+      "Brother MFC-6890CDW",
+      "Brother MFC-790CW",
+      "Brother MFC-795CW",
+      "Brother MFC-990CW",
+      "Brother MFC-J615W"
+    ],
+    "sources": [
+      "https://www.brother.eu/-/media/pdf/de/line-up/brother_verbrauchsmaterial_fuer_tintenstrahl_und_laserdrucker.pdf",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc980bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc38bk",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc1100bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc67y",
+      "https://www.brother-usa.com/products/lc61m",
+      "https://www.brother-usa.com/products/lc65hybk"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Ham addaki kodlar iki ayrı resmi gruba ayrılıyor: LC-980 (EMEA) = LC-38 (AU/NZ) → DCP-145C/165C/195C/375CW, MFC-250C/290C/297C; LC-1100 (EMEA) = LC-67 (AU) = LC-61 (ABD), yüksek kapasite LC-1100HY / LC-65HY → DCP-185C/385C/585CW/6690CW/J715W, MFC-490CW/5490CN/5890CN/5895CW/6490CW/6890CDW/790CW/795CW/990CW/J615W. Her model ham adda geçen kodlardan biriyle resmi olarak eşleşiyor; iki grubun kartuşlarının birbirinin yerine geçtiği Brother tarafından belirtilmiyor (fiziksel ortak gövde Printpen beyanı). LC-65HY Brother ABD'de MFC-990CW için listelenmiyor."
+  },
+  {
+    "mscId": "ccb5e581-74ce-4ee0-ae17-0be0b99e7fec",
+    "name": "Brother LC-1100 / LC-980 Muadil Kartuş Siyah, 18 ml Yüksek Kapasite (Brother DCP-165C / DCP-195C / DCP-385C / MFC-6490CW Uyumlu)",
+    "metaTitle": "Brother LC-1100 Muadil Siyah Kartuş | 18 ml",
+    "metaDescription": "Brother LC-1100 / LC-980 / LC-61 yerine Printpen muadil siyah kartuş, 18 ml Yüksek Kapasite. Brother DCP-165C, DCP-195C, DCP-385C, MFC-6490CW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-1100 siyah",
+      "brother lc-1100 muadil",
+      "lc-61 lc-67 lc-38 kartuş",
+      "brother dcp-165c kartuş",
+      "brother dcp-195c kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-145C / 165C / 195C / 375CW, MFC-250C / 290C / 297C, DCP-185C / 385C / 585CW / 6690CW / J715W, MFC-490CW / 5490CN / 5890CN / 5895CW / 6490CW / 6890CDW / 790CW / 795CW / 990CW / J615W</li><li>Muadili olduğu ürün: Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100</li><li>Hacim: 18 ml Yüksek Kapasite</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-1100 / LC-980 muadil kartuş, aynı kartuş ailesinin LC-38, LC-61, LC-65 ve LC-67 kodlarını da karşılayan yüksek kapasiteli üründür; Brother DCP-145C, DCP-165C, DCP-195C, DCP-385C, MFC-490CW ve MFC-6490CW gibi mürekkep püskürtmeli yazıcılarda kullanılır. Bu siyah kartuş, baskılarda metin ve belge baskısının ana rengini oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-145C</li><li>Brother DCP-165C</li><li>Brother DCP-195C</li><li>Brother DCP-375CW</li><li>Brother MFC-250C</li><li>Brother MFC-290C</li><li>Brother MFC-297C</li><li>Brother DCP-185C</li><li>Brother DCP-385C</li><li>Brother DCP-585CW</li><li>Brother DCP-6690CW</li><li>Brother DCP-J715W</li><li>Brother MFC-490CW</li><li>Brother MFC-5490CN</li><li>Brother MFC-5890CN</li><li>Brother MFC-5895CW</li><li>Brother MFC-6490CW</li><li>Brother MFC-6890CDW</li><li>Brother MFC-790CW</li><li>Brother MFC-795CW</li><li>Brother MFC-990CW</li><li>Brother MFC-J615W</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100</li><li>Renk: Siyah</li><li>Hacim: 18 ml Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-1100 siyah kartuş hangi yazıcılara uyar?</h3><p>Brother DCP-145C, DCP-165C, DCP-195C, DCP-375CW, MFC-250C, MFC-290C, MFC-297C, DCP-185C, DCP-385C, DCP-585CW, DCP-6690CW, DCP-J715W, MFC-490CW, MFC-5490CN, MFC-5890CN, MFC-5895CW, MFC-6490CW, MFC-6890CDW, MFC-790CW, MFC-795CW, MFC-990CW ve MFC-J615W modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-38 / LC-61 / LC-65 / LC-67 / LC-980 / LC-1100 kartuşunun yerine takılır.</p><h3>Kartuş üzerindeki LC-980 ve LC-1100 kodları farklı, sorun olur mu?</h3><p>LC-38, LC-61, LC-65, LC-67, LC-980 ve LC-1100 aynı kartuş ailesinin farklı bölge ve kapasite kodlarıdır; Printpen bu kartuşu hepsinin yerine geçecek şekilde sunar.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-145C",
+      "Brother DCP-165C",
+      "Brother DCP-195C",
+      "Brother DCP-375CW",
+      "Brother MFC-250C",
+      "Brother MFC-290C",
+      "Brother MFC-297C",
+      "Brother DCP-185C",
+      "Brother DCP-385C",
+      "Brother DCP-585CW",
+      "Brother DCP-6690CW",
+      "Brother DCP-J715W",
+      "Brother MFC-490CW",
+      "Brother MFC-5490CN",
+      "Brother MFC-5890CN",
+      "Brother MFC-5895CW",
+      "Brother MFC-6490CW",
+      "Brother MFC-6890CDW",
+      "Brother MFC-790CW",
+      "Brother MFC-795CW",
+      "Brother MFC-990CW",
+      "Brother MFC-J615W"
+    ],
+    "sources": [
+      "https://www.brother.eu/-/media/pdf/de/line-up/brother_verbrauchsmaterial_fuer_tintenstrahl_und_laserdrucker.pdf",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc980bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc38bk",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc1100bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc67y",
+      "https://www.brother-usa.com/products/lc61m",
+      "https://www.brother-usa.com/products/lc65hybk"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Ham addaki kodlar iki ayrı resmi gruba ayrılıyor: LC-980 (EMEA) = LC-38 (AU/NZ) → DCP-145C/165C/195C/375CW, MFC-250C/290C/297C; LC-1100 (EMEA) = LC-67 (AU) = LC-61 (ABD), yüksek kapasite LC-1100HY / LC-65HY → DCP-185C/385C/585CW/6690CW/J715W, MFC-490CW/5490CN/5890CN/5895CW/6490CW/6890CDW/790CW/795CW/990CW/J615W. Her model ham adda geçen kodlardan biriyle resmi olarak eşleşiyor; iki grubun kartuşlarının birbirinin yerine geçtiği Brother tarafından belirtilmiyor (fiziksel ortak gövde Printpen beyanı). LC-65HY Brother ABD'de MFC-990CW için listelenmiyor."
+  },
+  {
+    "mscId": "44a1005c-0271-494f-98fb-01dce1a05fa7",
+    "name": "Brother LC-985M / LC-39M Muadil Kartuş Kırmızı, 19 ml Yüksek Kapasite (Brother DCP-J315W / DCP-J515W / MFC-J265W / MFC-J415W Uyumlu)",
+    "metaTitle": "Brother LC-985 Muadil Kırmızı Kartuş | 19 ml",
+    "metaDescription": "Brother LC-985M / LC-39M yerine Printpen muadil kırmızı kartuş, 19 ml Yüksek Kapasite. Brother DCP-J315W, DCP-J515W, MFC-J265W, MFC-J415W ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-985 kırmızı",
+      "brother lc-985 muadil",
+      "lc-985 kartuş",
+      "brother dcp-j315w kartuş",
+      "brother dcp-j515w kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-J125 / DCP-J315W / DCP-J515W, MFC-J265W / MFC-J410 / MFC-J415W</li><li>Muadili olduğu ürün: Brother LC-985M / LC-39M</li><li>Hacim: 19 ml Yüksek Kapasite</li><li>Renk: Macenta (Kırmızı) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-985 / LC-39 muadil kartuş, Brother DCP-J125, DCP-J315W, DCP-J515W ile MFC-J265W, MFC-J410 ve MFC-J415W yazıcılarda kullanılan 19 ml yüksek kapasiteli bir kartuştur. Bu macenta kartuş, baskılarda kırmızı, pembe ve mor tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-J125</li><li>Brother DCP-J315W</li><li>Brother DCP-J515W</li><li>Brother MFC-J265W</li><li>Brother MFC-J410</li><li>Brother MFC-J415W</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-985M / LC-39M</li><li>Renk: Macenta (Kırmızı)</li><li>Hacim: 19 ml Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-985 kırmızı kartuş hangi yazıcılara uyar?</h3><p>Brother DCP-J125, DCP-J315W, DCP-J515W, MFC-J265W, MFC-J410 ve MFC-J415W modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-985M / LC-39M kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-J125",
+      "Brother DCP-J315W",
+      "Brother DCP-J515W",
+      "Brother MFC-J265W",
+      "Brother MFC-J410",
+      "Brother MFC-J415W"
+    ],
+    "sources": [
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc985bk",
+      "https://www.brother.co.uk/supplies/inkjet-supplies/lc985m",
+      "https://store.brother.ie/catalogs/brotherireland/supplies/inkjet/ink-cartridges-single-pack/lc/lc985bk",
+      "https://www.brother.com.au/en/supplies/supplies-detail/lc39c",
+      "https://support.brother.com/g/b/colist.aspx?c=nz&lang=en&prod=mfcj265w_all&cao=lc"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi: LC-985 (EMEA) = LC-39 (AU/NZ/Asya), ≈260 sayfa renkli. Liste Brother UK/İrlanda LC985 sayfalarından. Ham ad 'LC-39C,985M Magenta' — renk adı ve 985M macenta olduğundan ürün macenta kabul edildi; 'LC-39C' (cyan) ibaresi tedarikçi yazım hatası olabilir → Aksel'e teyit ettirilmeli. MFC-J220 yalnız SSS listesinde, yazılmadı."
+  },
+  {
+    "mscId": "422b7bae-8cce-4bd6-979e-2a4cadb5f4f4",
+    "name": "Brother LC-900 / LC-41 Muadil Kartuş Kırmızı, 15 ml Yüksek Kapasite (Brother DCP-110C / DCP-115C / MFC-210C / MFC-3240C Uyumlu)",
+    "metaTitle": "Brother LC-900 Muadil Kırmızı Kartuş | 15 ml",
+    "metaDescription": "Brother LC-900 / LC-41 yerine Printpen muadil kırmızı kartuş, 15 ml Yüksek Kapasite. Brother DCP-110C, DCP-115C, MFC-210C, MFC-3240C ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-900 kırmızı",
+      "brother lc-900 muadil",
+      "lc-41 lc-47 lc-950 kartuş",
+      "brother dcp-110c kartuş",
+      "brother dcp-115c kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-110C / 115C / 120C / 310CN / 315CN, MFC-210C / 215C / 410CN / 420CN / 620CN / 3240C / 3340CN / 5440CN / 5840CN, FAX-1840C / 1940CN / 2440C</li><li>Muadili olduğu ürün: Brother LC-41 / LC-47 / LC-900 / LC-950</li><li>Hacim: 15 ml Yüksek Kapasite</li><li>Renk: Macenta (Kırmızı) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-900 / LC-41 muadil kartuş, Brother DCP-110C, DCP-115C, MFC-210C, MFC-410CN ve MFC-3240C gibi önceki nesil mürekkep püskürtmeli yazıcı ve fakslarda kullanılan 15 ml yüksek kapasiteli bir kartuştur. Bu macenta kartuş, baskılarda kırmızı, pembe ve mor tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-110C</li><li>Brother DCP-115C</li><li>Brother DCP-120C</li><li>Brother DCP-310CN</li><li>Brother DCP-315CN</li><li>Brother MFC-210C</li><li>Brother MFC-215C</li><li>Brother MFC-410CN</li><li>Brother MFC-420CN</li><li>Brother MFC-620CN</li><li>Brother MFC-3240C</li><li>Brother MFC-3340CN</li><li>Brother MFC-5440CN</li><li>Brother MFC-5840CN</li><li>Brother FAX-1840C</li><li>Brother FAX-1940CN</li><li>Brother FAX-2440C</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-41 / LC-47 / LC-900 / LC-950</li><li>Renk: Macenta (Kırmızı)</li><li>Hacim: 15 ml Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-900 kırmızı kartuş hangi yazıcılara uyar?</h3><p>Brother DCP-110C, DCP-115C, DCP-120C, DCP-310CN, DCP-315CN, MFC-210C, MFC-215C, MFC-410CN, MFC-420CN, MFC-620CN, MFC-3240C, MFC-3340CN, MFC-5440CN, MFC-5840CN, FAX-1840C, FAX-1940CN ve FAX-2440C modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-41 / LC-47 / LC-900 / LC-950 kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-110C",
+      "Brother DCP-115C",
+      "Brother DCP-120C",
+      "Brother DCP-310CN",
+      "Brother DCP-315CN",
+      "Brother MFC-210C",
+      "Brother MFC-215C",
+      "Brother MFC-410CN",
+      "Brother MFC-420CN",
+      "Brother MFC-620CN",
+      "Brother MFC-3240C",
+      "Brother MFC-3340CN",
+      "Brother MFC-5440CN",
+      "Brother MFC-5840CN",
+      "Brother FAX-1840C",
+      "Brother FAX-1940CN",
+      "Brother FAX-2440C"
+    ],
+    "sources": [
+      "https://store.brother.ie/catalogs/brotherireland/supplies/inkjet/ink-cartridges-single-pack/lc/lc900bk",
+      "https://store.brother.ie/supplies/inkjet/ink-cartridges-single-pack/lc/lc900c",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc900bk",
+      "https://support.brother.com/g/b/colist.aspx?c=eu_ot+&lang=en+&prod=mfc3340cn_us_eu&cao=lc&pfs=1",
+      "https://www.brother-usa.com/products/lc41m",
+      "https://www.brother-usa.com/products/lc41y"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: LC-900 (EMEA) Brother UK/İrlanda: DCP-110C/115C/120C/310CN/315CN, MFC-210C/215C/410CN/3240C (MFC-620CN yalnız UK); MFC-3340CN eu_ot listesi; LC-41 (ABD): MFC-210C/420CN/620CN/3240C/3340CN/5440CN/5840CN, FAX-1840C/1940CN/2440C. LC-47 ve LC-950 için resmi Brother sayfası bulunamadı (yalnız tek satıcı). DCP-117C, MFC-425CN, MFC-640CW yalnız SSS listelerinde, yazılmadı."
+  },
+  {
+    "mscId": "ce665537-8c02-42c9-b7af-1b7e9f9be4dc",
+    "name": "Brother LC-900 / LC-41 Muadil Kartuş Mavi, 15 ml Yüksek Kapasite (Brother DCP-110C / DCP-115C / MFC-210C / MFC-3240C Uyumlu)",
+    "metaTitle": "Brother LC-900 Muadil Mavi Kartuş | 15 ml",
+    "metaDescription": "Brother LC-900 / LC-41 yerine Printpen muadil mavi kartuş, 15 ml Yüksek Kapasite. Brother DCP-110C, DCP-115C, MFC-210C, MFC-3240C ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-900 mavi",
+      "brother lc-900 muadil",
+      "lc-41 lc-47 lc-950 kartuş",
+      "brother dcp-110c kartuş",
+      "brother dcp-115c kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-110C / 115C / 120C / 310CN / 315CN, MFC-210C / 215C / 410CN / 420CN / 620CN / 3240C / 3340CN / 5440CN / 5840CN, FAX-1840C / 1940CN / 2440C</li><li>Muadili olduğu ürün: Brother LC-41 / LC-47 / LC-900 / LC-950</li><li>Hacim: 15 ml Yüksek Kapasite</li><li>Renk: Camgöbeği (Mavi) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-900 / LC-41 muadil kartuş, Brother DCP-110C, DCP-115C, MFC-210C, MFC-410CN ve MFC-3240C gibi önceki nesil mürekkep püskürtmeli yazıcı ve fakslarda kullanılan 15 ml yüksek kapasiteli bir kartuştur. Bu camgöbeği kartuş, baskılarda mavi ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-110C</li><li>Brother DCP-115C</li><li>Brother DCP-120C</li><li>Brother DCP-310CN</li><li>Brother DCP-315CN</li><li>Brother MFC-210C</li><li>Brother MFC-215C</li><li>Brother MFC-410CN</li><li>Brother MFC-420CN</li><li>Brother MFC-620CN</li><li>Brother MFC-3240C</li><li>Brother MFC-3340CN</li><li>Brother MFC-5440CN</li><li>Brother MFC-5840CN</li><li>Brother FAX-1840C</li><li>Brother FAX-1940CN</li><li>Brother FAX-2440C</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-41 / LC-47 / LC-900 / LC-950</li><li>Renk: Camgöbeği (Mavi)</li><li>Hacim: 15 ml Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-900 mavi kartuş hangi yazıcılara uyar?</h3><p>Brother DCP-110C, DCP-115C, DCP-120C, DCP-310CN, DCP-315CN, MFC-210C, MFC-215C, MFC-410CN, MFC-420CN, MFC-620CN, MFC-3240C, MFC-3340CN, MFC-5440CN, MFC-5840CN, FAX-1840C, FAX-1940CN ve FAX-2440C modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-41 / LC-47 / LC-900 / LC-950 kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-110C",
+      "Brother DCP-115C",
+      "Brother DCP-120C",
+      "Brother DCP-310CN",
+      "Brother DCP-315CN",
+      "Brother MFC-210C",
+      "Brother MFC-215C",
+      "Brother MFC-410CN",
+      "Brother MFC-420CN",
+      "Brother MFC-620CN",
+      "Brother MFC-3240C",
+      "Brother MFC-3340CN",
+      "Brother MFC-5440CN",
+      "Brother MFC-5840CN",
+      "Brother FAX-1840C",
+      "Brother FAX-1940CN",
+      "Brother FAX-2440C"
+    ],
+    "sources": [
+      "https://store.brother.ie/catalogs/brotherireland/supplies/inkjet/ink-cartridges-single-pack/lc/lc900bk",
+      "https://store.brother.ie/supplies/inkjet/ink-cartridges-single-pack/lc/lc900c",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc900bk",
+      "https://support.brother.com/g/b/colist.aspx?c=eu_ot+&lang=en+&prod=mfc3340cn_us_eu&cao=lc&pfs=1",
+      "https://www.brother-usa.com/products/lc41m",
+      "https://www.brother-usa.com/products/lc41y"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: LC-900 (EMEA) Brother UK/İrlanda: DCP-110C/115C/120C/310CN/315CN, MFC-210C/215C/410CN/3240C (MFC-620CN yalnız UK); MFC-3340CN eu_ot listesi; LC-41 (ABD): MFC-210C/420CN/620CN/3240C/3340CN/5440CN/5840CN, FAX-1840C/1940CN/2440C. LC-47 ve LC-950 için resmi Brother sayfası bulunamadı (yalnız tek satıcı). DCP-117C, MFC-425CN, MFC-640CW yalnız SSS listelerinde, yazılmadı."
+  },
+  {
+    "mscId": "c32cc19e-a08b-4fb2-9554-3dd0fe86462d",
+    "name": "Brother LC-900 / LC-41 Muadil Kartuş Sarı, 15 ml Yüksek Kapasite (Brother DCP-110C / DCP-115C / MFC-210C / MFC-3240C Uyumlu)",
+    "metaTitle": "Brother LC-900 Muadil Sarı Kartuş | 15 ml",
+    "metaDescription": "Brother LC-900 / LC-41 yerine Printpen muadil sarı kartuş, 15 ml Yüksek Kapasite. Brother DCP-110C, DCP-115C, MFC-210C, MFC-3240C ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-900 sarı",
+      "brother lc-900 muadil",
+      "lc-41 lc-47 lc-950 kartuş",
+      "brother dcp-110c kartuş",
+      "brother dcp-115c kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother DCP-110C / 115C / 120C / 310CN / 315CN, MFC-210C / 215C / 410CN / 420CN / 620CN / 3240C / 3340CN / 5440CN / 5840CN, FAX-1840C / 1940CN / 2440C</li><li>Muadili olduğu ürün: Brother LC-41 / LC-47 / LC-900 / LC-950</li><li>Hacim: 15 ml Yüksek Kapasite</li><li>Renk: Sarı · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-900 / LC-41 muadil kartuş, Brother DCP-110C, DCP-115C, MFC-210C, MFC-410CN ve MFC-3240C gibi önceki nesil mürekkep püskürtmeli yazıcı ve fakslarda kullanılan 15 ml yüksek kapasiteli bir kartuştur. Bu sarı kartuş, baskılarda sarı, turuncu ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother DCP-110C</li><li>Brother DCP-115C</li><li>Brother DCP-120C</li><li>Brother DCP-310CN</li><li>Brother DCP-315CN</li><li>Brother MFC-210C</li><li>Brother MFC-215C</li><li>Brother MFC-410CN</li><li>Brother MFC-420CN</li><li>Brother MFC-620CN</li><li>Brother MFC-3240C</li><li>Brother MFC-3340CN</li><li>Brother MFC-5440CN</li><li>Brother MFC-5840CN</li><li>Brother FAX-1840C</li><li>Brother FAX-1940CN</li><li>Brother FAX-2440C</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-41 / LC-47 / LC-900 / LC-950</li><li>Renk: Sarı</li><li>Hacim: 15 ml Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-900 sarı kartuş hangi yazıcılara uyar?</h3><p>Brother DCP-110C, DCP-115C, DCP-120C, DCP-310CN, DCP-315CN, MFC-210C, MFC-215C, MFC-410CN, MFC-420CN, MFC-620CN, MFC-3240C, MFC-3340CN, MFC-5440CN, MFC-5840CN, FAX-1840C, FAX-1940CN ve FAX-2440C modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-41 / LC-47 / LC-900 / LC-950 kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother DCP-110C",
+      "Brother DCP-115C",
+      "Brother DCP-120C",
+      "Brother DCP-310CN",
+      "Brother DCP-315CN",
+      "Brother MFC-210C",
+      "Brother MFC-215C",
+      "Brother MFC-410CN",
+      "Brother MFC-420CN",
+      "Brother MFC-620CN",
+      "Brother MFC-3240C",
+      "Brother MFC-3340CN",
+      "Brother MFC-5440CN",
+      "Brother MFC-5840CN",
+      "Brother FAX-1840C",
+      "Brother FAX-1940CN",
+      "Brother FAX-2440C"
+    ],
+    "sources": [
+      "https://store.brother.ie/catalogs/brotherireland/supplies/inkjet/ink-cartridges-single-pack/lc/lc900bk",
+      "https://store.brother.ie/supplies/inkjet/ink-cartridges-single-pack/lc/lc900c",
+      "https://store.brother.co.uk/supplies/inkjet/ink-cartridges-single-pack/lc/lc900bk",
+      "https://support.brother.com/g/b/colist.aspx?c=eu_ot+&lang=en+&prod=mfc3340cn_us_eu&cao=lc&pfs=1",
+      "https://www.brother-usa.com/products/lc41m",
+      "https://www.brother-usa.com/products/lc41y"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: LC-900 (EMEA) Brother UK/İrlanda: DCP-110C/115C/120C/310CN/315CN, MFC-210C/215C/410CN/3240C (MFC-620CN yalnız UK); MFC-3340CN eu_ot listesi; LC-41 (ABD): MFC-210C/420CN/620CN/3240C/3340CN/5440CN/5840CN, FAX-1840C/1940CN/2440C. LC-47 ve LC-950 için resmi Brother sayfası bulunamadı (yalnız tek satıcı). DCP-117C, MFC-425CN, MFC-640CW yalnız SSS listelerinde, yazılmadı."
+  },
+  {
+    "mscId": "521ec6d2-e97a-4f28-8423-0a1ce02660ea",
+    "name": "Brother LC-472XLBK Muadil Kartuş Siyah, 3000 Sayfa Yüksek Kapasite (Brother MFC-J2340DW / MFC-J3940DW Uyumlu)",
+    "metaTitle": "Brother LC-472XL Muadil Siyah Kartuş | 3000 Sayfa",
+    "metaDescription": "Brother LC-472XLBK yerine Printpen muadil siyah kartuş, 3000 Sayfa Yüksek Kapasite. Brother MFC-J2340DW, MFC-J3940DW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-472xl siyah",
+      "brother lc-472xl muadil",
+      "lc-472xl kartuş",
+      "brother mfc-j2340dw kartuş",
+      "brother mfc-j3940dw kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother MFC-J2340DW, MFC-J3940DW</li><li>Muadili olduğu ürün: Brother LC-472XLBK</li><li>Orijinal LC-472XL kapasitesi: 3000 Sayfa Yüksek Kapasite</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-472XL muadil kartuş, A3 baskı yapabilen Brother MFC-J2340DW ve MFC-J3940DW çok fonksiyonlu mürekkep püskürtmeli yazıcılarda kullanılan yüksek kapasiteli bir kartuştur. Bu siyah kartuş, baskılarda metin ve belge baskısının ana rengini oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother MFC-J2340DW</li><li>Brother MFC-J3940DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-472XLBK</li><li>Renk: Siyah</li><li>Orijinal LC-472XL kapasitesi: 3000 Sayfa Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-472XL siyah kartuş hangi yazıcılara uyar?</h3><p>Brother MFC-J2340DW ve MFC-J3940DW modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-472XLBK kartuşunun yerine takılır.</p><h3>MFC-J2330DW veya MFC-J3530DW'de kullanılır mı?</h3><p>Hayır. MFC-J2330DW, J2730DW, J3530DW ve J3930DW LC-3617 / LC-3619XL kartuş kullanır; LC-472XL yalnız MFC-J2340DW ve MFC-J3940DW içindir.</p>",
+    "compatiblePrinters": [
+      "Brother MFC-J2340DW",
+      "Brother MFC-J3940DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/lc472xlbk",
+      "https://www.brother.com.tr/supplies/supplies-detail/lc472xlm",
+      "https://www.brother.com.tr/supplies/mfc-j2340dw",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_mfc2340dw/asoce/html/GUID-B36495C1-4A79-4903-A077-9D1CBCF00EF8_1.html",
+      "https://support.brother.com/g/b/colist.aspx?c=eu_ot&lang=en&prod=mfcj3530dw_eu_as_cn&cao=lc"
+    ],
+    "confidence": "high",
+    "notes": "Brother TR resmi: LC-472XL (siyah ≈3000, renkler ≈1500 sayfa) MFC-J2340DW ve MFC-J3940DW. MFC-J3540DW aynı ailede ama bazı bölgelerde LC-462 ile listeleniyor, TR LC472 sayfasında görülmedi → yazılmadı. DİKKAT: MFC-J2330DW, J2730DW, J3530DW, J3930DW LC-3617 / LC-3619XL kullanır, bu kartuş onlara UYMAZ (SSS'de uyarı). Printpen kartuşun hacmi ham adda yok; orijinal XL kapasitesi yazıldı."
+  },
+  {
+    "mscId": "634dd249-a505-4cf7-ac0a-1235b7f18f6d",
+    "name": "Brother LC-472XLC Muadil Kartuş Mavi, 1500 Sayfa Yüksek Kapasite (Brother MFC-J2340DW / MFC-J3940DW Uyumlu)",
+    "metaTitle": "Brother LC-472XL Muadil Mavi Kartuş | 1500 Sayfa",
+    "metaDescription": "Brother LC-472XLC yerine Printpen muadil mavi kartuş, 1500 Sayfa Yüksek Kapasite. Brother MFC-J2340DW, MFC-J3940DW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-472xl mavi",
+      "brother lc-472xl muadil",
+      "lc-472xl kartuş",
+      "brother mfc-j2340dw kartuş",
+      "brother mfc-j3940dw kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother MFC-J2340DW, MFC-J3940DW</li><li>Muadili olduğu ürün: Brother LC-472XLC</li><li>Orijinal LC-472XL kapasitesi: 1500 Sayfa Yüksek Kapasite</li><li>Renk: Camgöbeği (Mavi) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-472XL muadil kartuş, A3 baskı yapabilen Brother MFC-J2340DW ve MFC-J3940DW çok fonksiyonlu mürekkep püskürtmeli yazıcılarda kullanılan yüksek kapasiteli bir kartuştur. Bu camgöbeği kartuş, baskılarda mavi ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother MFC-J2340DW</li><li>Brother MFC-J3940DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-472XLC</li><li>Renk: Camgöbeği (Mavi)</li><li>Orijinal LC-472XL kapasitesi: 1500 Sayfa Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-472XL mavi kartuş hangi yazıcılara uyar?</h3><p>Brother MFC-J2340DW ve MFC-J3940DW modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-472XLC kartuşunun yerine takılır.</p><h3>MFC-J2330DW veya MFC-J3530DW'de kullanılır mı?</h3><p>Hayır. MFC-J2330DW, J2730DW, J3530DW ve J3930DW LC-3617 / LC-3619XL kartuş kullanır; LC-472XL yalnız MFC-J2340DW ve MFC-J3940DW içindir.</p>",
+    "compatiblePrinters": [
+      "Brother MFC-J2340DW",
+      "Brother MFC-J3940DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/lc472xlbk",
+      "https://www.brother.com.tr/supplies/supplies-detail/lc472xlm",
+      "https://www.brother.com.tr/supplies/mfc-j2340dw",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_mfc2340dw/asoce/html/GUID-B36495C1-4A79-4903-A077-9D1CBCF00EF8_1.html",
+      "https://support.brother.com/g/b/colist.aspx?c=eu_ot&lang=en&prod=mfcj3530dw_eu_as_cn&cao=lc"
+    ],
+    "confidence": "high",
+    "notes": "Brother TR resmi: LC-472XL (siyah ≈3000, renkler ≈1500 sayfa) MFC-J2340DW ve MFC-J3940DW. MFC-J3540DW aynı ailede ama bazı bölgelerde LC-462 ile listeleniyor, TR LC472 sayfasında görülmedi → yazılmadı. DİKKAT: MFC-J2330DW, J2730DW, J3530DW, J3930DW LC-3617 / LC-3619XL kullanır, bu kartuş onlara UYMAZ (SSS'de uyarı). Printpen kartuşun hacmi ham adda yok; orijinal XL kapasitesi yazıldı."
+  },
+  {
+    "mscId": "e222c897-6799-4799-8b76-825e977e9afd",
+    "name": "Brother LC-472XLM Muadil Kartuş Kırmızı, 1500 Sayfa Yüksek Kapasite (Brother MFC-J2340DW / MFC-J3940DW Uyumlu)",
+    "metaTitle": "Brother LC-472XL Muadil Kırmızı Kartuş | 1500 Sayfa",
+    "metaDescription": "Brother LC-472XLM yerine Printpen muadil kırmızı kartuş, 1500 Sayfa Yüksek Kapasite. Brother MFC-J2340DW, MFC-J3940DW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-472xl kırmızı",
+      "brother lc-472xl muadil",
+      "lc-472xl kartuş",
+      "brother mfc-j2340dw kartuş",
+      "brother mfc-j3940dw kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother MFC-J2340DW, MFC-J3940DW</li><li>Muadili olduğu ürün: Brother LC-472XLM</li><li>Orijinal LC-472XL kapasitesi: 1500 Sayfa Yüksek Kapasite</li><li>Renk: Macenta (Kırmızı) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-472XL muadil kartuş, A3 baskı yapabilen Brother MFC-J2340DW ve MFC-J3940DW çok fonksiyonlu mürekkep püskürtmeli yazıcılarda kullanılan yüksek kapasiteli bir kartuştur. Bu macenta kartuş, baskılarda kırmızı, pembe ve mor tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother MFC-J2340DW</li><li>Brother MFC-J3940DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-472XLM</li><li>Renk: Macenta (Kırmızı)</li><li>Orijinal LC-472XL kapasitesi: 1500 Sayfa Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-472XL kırmızı kartuş hangi yazıcılara uyar?</h3><p>Brother MFC-J2340DW ve MFC-J3940DW modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-472XLM kartuşunun yerine takılır.</p><h3>MFC-J2330DW veya MFC-J3530DW'de kullanılır mı?</h3><p>Hayır. MFC-J2330DW, J2730DW, J3530DW ve J3930DW LC-3617 / LC-3619XL kartuş kullanır; LC-472XL yalnız MFC-J2340DW ve MFC-J3940DW içindir.</p>",
+    "compatiblePrinters": [
+      "Brother MFC-J2340DW",
+      "Brother MFC-J3940DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/lc472xlbk",
+      "https://www.brother.com.tr/supplies/supplies-detail/lc472xlm",
+      "https://www.brother.com.tr/supplies/mfc-j2340dw",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_mfc2340dw/asoce/html/GUID-B36495C1-4A79-4903-A077-9D1CBCF00EF8_1.html",
+      "https://support.brother.com/g/b/colist.aspx?c=eu_ot&lang=en&prod=mfcj3530dw_eu_as_cn&cao=lc"
+    ],
+    "confidence": "high",
+    "notes": "Brother TR resmi: LC-472XL (siyah ≈3000, renkler ≈1500 sayfa) MFC-J2340DW ve MFC-J3940DW. MFC-J3540DW aynı ailede ama bazı bölgelerde LC-462 ile listeleniyor, TR LC472 sayfasında görülmedi → yazılmadı. DİKKAT: MFC-J2330DW, J2730DW, J3530DW, J3930DW LC-3617 / LC-3619XL kullanır, bu kartuş onlara UYMAZ (SSS'de uyarı). Printpen kartuşun hacmi ham adda yok; orijinal XL kapasitesi yazıldı."
+  },
+  {
+    "mscId": "090da5de-e378-4347-bb59-8bdeb9391d24",
+    "name": "Brother LC-472XLY Muadil Kartuş Sarı, 1500 Sayfa Yüksek Kapasite (Brother MFC-J2340DW / MFC-J3940DW Uyumlu)",
+    "metaTitle": "Brother LC-472XL Muadil Sarı Kartuş | 1500 Sayfa",
+    "metaDescription": "Brother LC-472XLY yerine Printpen muadil sarı kartuş, 1500 Sayfa Yüksek Kapasite. Brother MFC-J2340DW, MFC-J3940DW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-472xl sarı",
+      "brother lc-472xl muadil",
+      "lc-472xl kartuş",
+      "brother mfc-j2340dw kartuş",
+      "brother mfc-j3940dw kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother MFC-J2340DW, MFC-J3940DW</li><li>Muadili olduğu ürün: Brother LC-472XLY</li><li>Orijinal LC-472XL kapasitesi: 1500 Sayfa Yüksek Kapasite</li><li>Renk: Sarı · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-472XL muadil kartuş, A3 baskı yapabilen Brother MFC-J2340DW ve MFC-J3940DW çok fonksiyonlu mürekkep püskürtmeli yazıcılarda kullanılan yüksek kapasiteli bir kartuştur. Bu sarı kartuş, baskılarda sarı, turuncu ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother MFC-J2340DW</li><li>Brother MFC-J3940DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-472XLY</li><li>Renk: Sarı</li><li>Orijinal LC-472XL kapasitesi: 1500 Sayfa Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-472XL sarı kartuş hangi yazıcılara uyar?</h3><p>Brother MFC-J2340DW ve MFC-J3940DW modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-472XLY kartuşunun yerine takılır.</p><h3>MFC-J2330DW veya MFC-J3530DW'de kullanılır mı?</h3><p>Hayır. MFC-J2330DW, J2730DW, J3530DW ve J3930DW LC-3617 / LC-3619XL kartuş kullanır; LC-472XL yalnız MFC-J2340DW ve MFC-J3940DW içindir.</p>",
+    "compatiblePrinters": [
+      "Brother MFC-J2340DW",
+      "Brother MFC-J3940DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/lc472xlbk",
+      "https://www.brother.com.tr/supplies/supplies-detail/lc472xlm",
+      "https://www.brother.com.tr/supplies/mfc-j2340dw",
+      "https://support.brother.com/g/s/id/htmldoc/mfc/cv_mfc2340dw/asoce/html/GUID-B36495C1-4A79-4903-A077-9D1CBCF00EF8_1.html",
+      "https://support.brother.com/g/b/colist.aspx?c=eu_ot&lang=en&prod=mfcj3530dw_eu_as_cn&cao=lc"
+    ],
+    "confidence": "high",
+    "notes": "Brother TR resmi: LC-472XL (siyah ≈3000, renkler ≈1500 sayfa) MFC-J2340DW ve MFC-J3940DW. MFC-J3540DW aynı ailede ama bazı bölgelerde LC-462 ile listeleniyor, TR LC472 sayfasında görülmedi → yazılmadı. DİKKAT: MFC-J2330DW, J2730DW, J3530DW, J3930DW LC-3617 / LC-3619XL kullanır, bu kartuş onlara UYMAZ (SSS'de uyarı). Printpen kartuşun hacmi ham adda yok; orijinal XL kapasitesi yazıldı."
+  },
+  {
+    "mscId": "08a0b027-4b42-4a4a-be41-54d6fbb062bb",
+    "name": "Brother LC-77XLBK Muadil Kartuş Siyah, 2400 Sayfa Yüksek Kapasite (Brother MFC-J6510DW / MFC-J6910DW Uyumlu)",
+    "metaTitle": "Brother LC-77XL Muadil Siyah Kartuş | 2400 Sayfa",
+    "metaDescription": "Brother LC-77XLBK yerine Printpen muadil siyah kartuş, 2400 Sayfa Yüksek Kapasite. Brother MFC-J6510DW, MFC-J6910DW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-77xl siyah",
+      "brother lc-77xl muadil",
+      "lc-77xl kartuş",
+      "brother mfc-j6510dw kartuş",
+      "brother mfc-j6910dw kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW, MFC-J6910DW</li><li>Muadili olduğu ürün: Brother LC-77XLBK</li><li>Orijinal LC-77XL kapasitesi: 2400 Sayfa Yüksek Kapasite</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-77XL muadil kartuş, A3 baskı yapan Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW ve MFC-J6910DW çok fonksiyonlu yazıcılarda kullanılan süper yüksek kapasiteli bir kartuştur. Bu siyah kartuş, baskılarda metin ve belge baskısının ana rengini oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother MFC-J5910DW</li><li>Brother MFC-J6510DW</li><li>Brother MFC-J6710DW</li><li>Brother MFC-J6910DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-77XLBK</li><li>Renk: Siyah</li><li>Orijinal LC-77XL kapasitesi: 2400 Sayfa Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-77XL siyah kartuş hangi yazıcılara uyar?</h3><p>Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW ve MFC-J6910DW modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-77XLBK kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother MFC-J5910DW",
+      "Brother MFC-J6510DW",
+      "Brother MFC-J6710DW",
+      "Brother MFC-J6910DW"
+    ],
+    "sources": [
+      "https://support.brother.com/g/b/colist.aspx?c=nz&lang=en&prod=mfcj6910dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=au&lang=en&prod=mfcj6710dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=ph&lang=en&prod=mfcj6510dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=ph&lang=en&prod=mfcj5910dw_all&cao=lc",
+      "https://store.brother.ie/devices/inkjet/mfcj/mfcj6910dw?sc_src=corp"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi (AU/NZ/Asya consumables): LC-77XL (siyah ≈2400, renkler ≈1200 sayfa) MFC-J5910DW, J6510DW, J6710DW, J6910DW. LC-77XL Asya-Pasifik kodudur; aynı yazıcıların Avrupa karşılığı LC-1280XL, ABD karşılığı LC-79 görünüyor. MFC-J430W/J625DW/J825DW (LC-73 ailesi) yazılmadı. Printpen hacmi ham adda yok; orijinal kapasite yazıldı."
+  },
+  {
+    "mscId": "9a69a45d-a9f3-4f02-ae99-f1267bafb521",
+    "name": "Brother LC-77XLC Muadil Kartuş Mavi, 1200 Sayfa Yüksek Kapasite (Brother MFC-J6510DW / MFC-J6910DW Uyumlu)",
+    "metaTitle": "Brother LC-77XL Muadil Mavi Kartuş | 1200 Sayfa",
+    "metaDescription": "Brother LC-77XLC yerine Printpen muadil mavi kartuş, 1200 Sayfa Yüksek Kapasite. Brother MFC-J6510DW, MFC-J6910DW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-77xl mavi",
+      "brother lc-77xl muadil",
+      "lc-77xl kartuş",
+      "brother mfc-j6510dw kartuş",
+      "brother mfc-j6910dw kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW, MFC-J6910DW</li><li>Muadili olduğu ürün: Brother LC-77XLC</li><li>Orijinal LC-77XL kapasitesi: 1200 Sayfa Yüksek Kapasite</li><li>Renk: Camgöbeği (Mavi) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-77XL muadil kartuş, A3 baskı yapan Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW ve MFC-J6910DW çok fonksiyonlu yazıcılarda kullanılan süper yüksek kapasiteli bir kartuştur. Bu camgöbeği kartuş, baskılarda mavi ve yeşil tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother MFC-J5910DW</li><li>Brother MFC-J6510DW</li><li>Brother MFC-J6710DW</li><li>Brother MFC-J6910DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-77XLC</li><li>Renk: Camgöbeği (Mavi)</li><li>Orijinal LC-77XL kapasitesi: 1200 Sayfa Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-77XL mavi kartuş hangi yazıcılara uyar?</h3><p>Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW ve MFC-J6910DW modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-77XLC kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother MFC-J5910DW",
+      "Brother MFC-J6510DW",
+      "Brother MFC-J6710DW",
+      "Brother MFC-J6910DW"
+    ],
+    "sources": [
+      "https://support.brother.com/g/b/colist.aspx?c=nz&lang=en&prod=mfcj6910dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=au&lang=en&prod=mfcj6710dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=ph&lang=en&prod=mfcj6510dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=ph&lang=en&prod=mfcj5910dw_all&cao=lc",
+      "https://store.brother.ie/devices/inkjet/mfcj/mfcj6910dw?sc_src=corp"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi (AU/NZ/Asya consumables): LC-77XL (siyah ≈2400, renkler ≈1200 sayfa) MFC-J5910DW, J6510DW, J6710DW, J6910DW. LC-77XL Asya-Pasifik kodudur; aynı yazıcıların Avrupa karşılığı LC-1280XL, ABD karşılığı LC-79 görünüyor. MFC-J430W/J625DW/J825DW (LC-73 ailesi) yazılmadı. Printpen hacmi ham adda yok; orijinal kapasite yazıldı."
+  },
+  {
+    "mscId": "832f6053-8a80-4173-b727-34774102c8e7",
+    "name": "Brother LC-77XLM Muadil Kartuş Kırmızı, 1200 Sayfa Yüksek Kapasite (Brother MFC-J6510DW / MFC-J6910DW Uyumlu)",
+    "metaTitle": "Brother LC-77XL Muadil Kırmızı Kartuş | 1200 Sayfa",
+    "metaDescription": "Brother LC-77XLM yerine Printpen muadil kırmızı kartuş, 1200 Sayfa Yüksek Kapasite. Brother MFC-J6510DW, MFC-J6910DW ile uyumlu.",
+    "metaKeywords": [
+      "brother lc-77xl kırmızı",
+      "brother lc-77xl muadil",
+      "lc-77xl kartuş",
+      "brother mfc-j6510dw kartuş",
+      "brother mfc-j6910dw kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW, MFC-J6910DW</li><li>Muadili olduğu ürün: Brother LC-77XLM</li><li>Orijinal LC-77XL kapasitesi: 1200 Sayfa Yüksek Kapasite</li><li>Renk: Macenta (Kırmızı) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother LC-77XL muadil kartuş, A3 baskı yapan Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW ve MFC-J6910DW çok fonksiyonlu yazıcılarda kullanılan süper yüksek kapasiteli bir kartuştur. Bu macenta kartuş, baskılarda kırmızı, pembe ve mor tonlarını oluşturur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother MFC-J5910DW</li><li>Brother MFC-J6510DW</li><li>Brother MFC-J6710DW</li><li>Brother MFC-J6910DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother LC-77XLM</li><li>Renk: Macenta (Kırmızı)</li><li>Orijinal LC-77XL kapasitesi: 1200 Sayfa Yüksek Kapasite</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother LC-77XL kırmızı kartuş hangi yazıcılara uyar?</h3><p>Brother MFC-J5910DW, MFC-J6510DW, MFC-J6710DW ve MFC-J6910DW modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother LC-77XLM kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother MFC-J5910DW",
+      "Brother MFC-J6510DW",
+      "Brother MFC-J6710DW",
+      "Brother MFC-J6910DW"
+    ],
+    "sources": [
+      "https://support.brother.com/g/b/colist.aspx?c=nz&lang=en&prod=mfcj6910dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=au&lang=en&prod=mfcj6710dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=ph&lang=en&prod=mfcj6510dw_all&cao=lc",
+      "https://support.brother.com/g/b/colist.aspx?c=ph&lang=en&prod=mfcj5910dw_all&cao=lc",
+      "https://store.brother.ie/devices/inkjet/mfcj/mfcj6910dw?sc_src=corp"
+    ],
+    "confidence": "high",
+    "notes": "Brother resmi (AU/NZ/Asya consumables): LC-77XL (siyah ≈2400, renkler ≈1200 sayfa) MFC-J5910DW, J6510DW, J6710DW, J6910DW. LC-77XL Asya-Pasifik kodudur; aynı yazıcıların Avrupa karşılığı LC-1280XL, ABD karşılığı LC-79 görünüyor. MFC-J430W/J625DW/J825DW (LC-73 ailesi) yazılmadı. Printpen hacmi ham adda yok; orijinal kapasite yazıldı."
+  },
+  {
     "mscId": "53a0a474-59db-465c-a1d2-7db37ac0f68d",
     "name": "Amano PIX-3000 Muadil Saat Kartı Şeridi Kırmızı / Siyah (Amano PIX-3000 / PIX-3000X Uyumlu)",
     "metaTitle": "Amano PIX-3000 Muadil Şerit Kırmızı/Siyah | Printpen",
