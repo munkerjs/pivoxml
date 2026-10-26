@@ -2536,6 +2536,464 @@
     "notes": "Canon resmi: 057H (10.000 sayfa) LBP220 (LBP223dw/226dw/228x) ve MF440 (MF443dw/445dw/446x/449x) serisi; Canon TR teknik sayfalarıyla da uyumlu. Canon UK 057H sayfasında görülen LBP233dw/LBP236dw/MF453dw/MF455dw ikinci kaynakla doğrulanmadığı için yazılmadı. Ürünün çipli olup olmadığı ham adda belirtilmiyor."
   },
   {
+    "mscId": "2939faea-67fd-4f52-9156-1a7d2cbad3e6",
+    "name": "Citizen IR-91 Muadil Şerit Mor, Uzun Ömürlü (Citizen CBM-910 / CBM-920 / iDP-3110 Uyumlu)",
+    "metaTitle": "Citizen IR-91 Muadil Şerit Mor | Printpen",
+    "metaDescription": "Citizen IR-91 (IR-91P) yerine Printpen uzun ömürlü muadil mor şerit. Citizen CBM-910, CBM-910II, CBM-920, CBM-920II ve iDP-3110 yazıcılarla uyumlu.",
+    "metaKeywords": [
+      "citizen ir-91 şerit",
+      "ir-91p mor şerit",
+      "ir-910 şerit",
+      "citizen cbm-910 şerit",
+      "citizen idp-3110 şerit",
+      "printpen şerit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Citizen CBM-910 / CBM-910II, CBM-920 / CBM-920II, iDP-3110, MD-910 / MD-911 mekanizmalar</li><li>Muadili olduğu ürün: Citizen IR-91 (IR-91P)</li><li>Seri: Printpen uzun ömürlü seri</li><li>Renk: Mor · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Citizen IR-91 muadil şerit, Citizen CBM-910, CBM-920 ve iDP-3110 nokta vuruşlu fiş yazıcılarında ve MD-910 / MD-911 baskı mekanizmalı cihazlarda kullanılan mor şerit kartuşudur. Printpen'in uzun ömürlü serisinden olup orijinal IR-91P şeridin yerine takılır.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Citizen CBM-910</li><li>Citizen CBM-910II</li><li>Citizen CBM-920</li><li>Citizen CBM-920II</li><li>Citizen iDP-3110</li><li>Citizen MD-910 mekanizma</li><li>Citizen MD-911 mekanizma</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Citizen IR-91 (IR-91P)</li><li>Renk: Mor</li><li>Seri: Printpen uzun ömürlü seri</li><li>Ürün tipi: Muadil (uyumlu) nokta vuruşlu şerit kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Citizen IR-91 şerit hangi yazıcılara uyar?</h3><p>Citizen CBM-910, CBM-910II, CBM-920, CBM-920II, iDP-3110 yazıcılar ile MD-910 / MD-911 baskı mekanizmaları modellerinde kullanılır.</p><h3>Bu şerit orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Citizen IR-91 şeridinin yerine takılır.</p><h3>Şerit ne zaman değiştirilmeli?</h3><p>Fiş ve rulo çıktılarındaki yazılar soluklaşıp okunması zorlaştığında şeridi değiştirin.</p>",
+    "compatiblePrinters": [
+      "Citizen CBM-910",
+      "Citizen CBM-910II",
+      "Citizen CBM-920",
+      "Citizen CBM-920II",
+      "Citizen iDP-3110",
+      "Citizen MD-910 mekanizma",
+      "Citizen MD-911 mekanizma"
+    ],
+    "sources": [
+      "https://www.citizen-systems.co.jp/en/printer/option/ribbon/",
+      "https://www.farnell.com/datasheets/1537503.pdf",
+      "https://www.advanced-automationinc.com/citizen-ribbon-ir-91p/",
+      "https://www.staples.com/dataproducts-ribbon-citizen-md910-911-ir91p-purple/product_723453"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Ham addaki 'IR-910' Citizen'de OEM kod olarak geçmiyor; ürünün IR-91 (P = mor) olduğu çıkarımı yapıldı (CBM-910 yazıcı adıyla karışmış olabilir) → Aksel'e teyit ettirilmeli. Citizen resmi şerit tablosu: IR-91 → iDP-3110, CBM-910/910II/920/920II, MD-910/911; mor (IR-91P) için iki bağımsız satıcı. iDP-3550 ve DP-6xx IR-61 kullanır, CX-120 ve CD-S500 doğrulanmadı → yazılmadı. 'Seamless (Uzun Ömürlü)' tedarikçinin seri adı; teknik anlamı kaynakla doğrulanamadığı için açıklamada yalnız 'uzun ömürlü seri' olarak geçti. "
+  },
+  {
+    "mscId": "be66f2d6-c190-4257-85bb-26519459d4a1",
+    "name": "Compuprint 4056 Muadil Yazıcı Şeridi PRK4050 (Compuprint 4051 / 4056 / 934CC Uyumlu)",
+    "metaTitle": "Compuprint 4056 Muadil Yazıcı Şeridi | Printpen",
+    "metaDescription": "Compuprint 4056 ve 4051 nokta vuruşlu yazıcılar için Printpen muadil şerit; orijinal PRK4050 şeridin yerine. Compuprint 934CC ile de uyumlu.",
+    "metaKeywords": [
+      "compuprint 4056 şerit",
+      "compuprint 4051 şerit",
+      "prk4050 şerit",
+      "compuprint 934cc şerit",
+      "compuprint muadil şerit",
+      "printpen şerit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Compuprint 4051 / 4051 plus, 4056 / 4056 plus, 934CC</li><li>Muadili olduğu ürün: Compuprint 4056 şeridi (PRK4050)</li><li>Seri: nokta vuruşlu yazıcı şerit kartuşu</li><li>Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Compuprint 4056 muadil şerit, banka, kargo ve muhasebe ofislerinde kullanılan Compuprint 4056, 4051 ve 934CC nokta vuruşlu yazıcılarda orijinal PRK4050 şeridin yerine takılır. Fatura, irsaliye ve kopyalı form baskısı için tasarlanmıştır.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Compuprint 4051</li><li>Compuprint 4051 plus</li><li>Compuprint 4056</li><li>Compuprint 4056 plus</li><li>Compuprint 934CC</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Compuprint 4056 şeridi (PRK4050)</li><li>Seri: nokta vuruşlu yazıcı şerit kartuşu</li><li>Ürün tipi: Muadil (uyumlu) nokta vuruşlu yazıcı şeridi</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Compuprint 4056 şeridi şerit hangi yazıcılara uyar?</h3><p>Compuprint 4051, 4051 plus, 4056, 4056 plus ve 934CC modellerinde kullanılır.</p><h3>Bu şerit orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Compuprint 4056 şeridi şeridinin yerine takılır.</p><h3>Şerit ne zaman değiştirilmeli?</h3><p>Fiş ve rulo çıktılarındaki yazılar soluklaşıp okunması zorlaştığında şeridi değiştirin.</p>",
+    "compatiblePrinters": [
+      "Compuprint 4051",
+      "Compuprint 4051 plus",
+      "Compuprint 4056",
+      "Compuprint 4056 plus",
+      "Compuprint 934CC"
+    ],
+    "sources": [
+      "https://www.compuprint.com/us/CP%20printers-consumables.pdf",
+      "https://www.compuprint.com/PriceList/Compuprint%20List%20Price%20%20May%202017%20EURO%20ENDUSER.pdf",
+      "https://www.compuprint.com/docs/archive/e4051u.pdf"
+    ],
+    "confidence": "high",
+    "notes": "Compuprint resmi sarf listesi: PRK4050-6 (6'lı siyah, ≈3 milyon karakter) 4051, 4056, 934CC; plus/N plus varyantları ortak kılavuzda. Compuprint kılavuzu yazıcının yalnız orijinal kartuşlarla çalışmayabileceğini belirtiyor (muadil ürün için iade riski). Printpen ürününün rengi ham adda yok; renk yazılmadı."
+  },
+  {
+    "mscId": "aaddc726-6e3c-4d79-b01c-fec29f15f762",
+    "name": "Epson ERC-09 Muadil Yazar Kasa Şeridi Mor, Uzun Ömürlü (Epson M-160 / M-180 / M-190 Serisi Uyumlu)",
+    "metaTitle": "Epson ERC-09 Muadil Şerit Mor | Uzun Ömürlü | Printpen",
+    "metaDescription": "Epson ERC-09 (ERC-09P) yerine Printpen uzun ömürlü muadil mor şerit. Epson M-160, M-180, M-190 serisi baskı mekanizmalı yazar kasa ve terminallerle uyumlu.",
+    "metaKeywords": [
+      "epson erc-09 şerit",
+      "erc-09p mor şerit",
+      "erc 09 yazar kasa şeridi",
+      "epson m-190 şerit",
+      "epson m-180 şerit",
+      "printpen şerit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Epson M-160 / M-163 / M-164, M-180 / M-181 / M-182 / M-183, M-190 / M-191 / M-192, HX-20</li><li>Muadili olduğu ürün: Epson ERC-09 (ERC-09P)</li><li>Seri: Printpen uzun ömürlü seri</li><li>Renk: Mor · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Epson ERC-09 muadil şerit, Epson M-160, M-180 ve M-190 serisi baskı mekanizmalarını kullanan yazar kasa, taksimetre ve terminal yazıcılarında orijinal ERC-09P mor şeridin yerine kullanılır. Printpen'in uzun ömürlü serisindendir.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Epson M-160</li><li>Epson M-163</li><li>Epson M-164</li><li>Epson M-180</li><li>Epson M-181</li><li>Epson M-182</li><li>Epson M-183</li><li>Epson M-190</li><li>Epson M-191</li><li>Epson M-192</li><li>Epson HX-20</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Epson ERC-09 (ERC-09P)</li><li>Renk: Mor</li><li>Seri: Printpen uzun ömürlü seri</li><li>Ürün tipi: Muadil (uyumlu) yazar kasa / POS şerit kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Epson ERC-09 şerit hangi yazıcılara uyar?</h3><p>Epson M-160, M-163, M-164, M-180, M-181, M-182, M-183, M-190, M-191, M-192 baskı mekanizmaları ve HX-20 modellerinde kullanılır.</p><h3>Bu şerit orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Epson ERC-09 şeridinin yerine takılır.</p><h3>Şerit ne zaman değiştirilmeli?</h3><p>Fiş ve rulo çıktılarındaki yazılar soluklaşıp okunması zorlaştığında şeridi değiştirin.</p>",
+    "compatiblePrinters": [
+      "Epson M-160",
+      "Epson M-163",
+      "Epson M-164",
+      "Epson M-180",
+      "Epson M-181",
+      "Epson M-182",
+      "Epson M-183",
+      "Epson M-190",
+      "Epson M-191",
+      "Epson M-192",
+      "Epson HX-20"
+    ],
+    "sources": [
+      "https://www.epson.eu/en_EU/products/ink-and-paper/ink-ribbons/epson-erc09b:-ribbon-cartridge-hx-20,-m-160-m-180-m-190-series,-black/p/1788",
+      "https://epson.com/Accessories/Printer-Accessories/Black-Fabric-Ribbon-M16-18-19-Series/p/ERC-09B",
+      "http://files.support.epson.com/pdf/general/msrp____.pdf"
+    ],
+    "confidence": "high",
+    "notes": "Epson resmi: ERC-09 HX-20 ve M-160/180/190 serisi (EU sayfası); ERC-09P mor için M-160/163/164/180/181/182/183/190/191/192 eski Epson America fiyat listesinde. M-185 ve Casio/Sharp yazar kasa eşleşmeleri yalnız satıcılarda, yazılmadı. 'Seamless (Uzun Ömürlü)' tedarikçinin seri adı; teknik anlamı kaynakla doğrulanamadığı için açıklamada yalnız 'uzun ömürlü seri' olarak geçti. "
+  },
+  {
+    "mscId": "05ae6eab-ca2f-46e8-aceb-1026b0e199ae",
+    "name": "Epson ERC-22 Muadil Yazar Kasa Şeridi Mor, Uzun Ömürlü (Epson M-180 / M-181 / M-183 / M-185 / M-190 Uyumlu)",
+    "metaTitle": "Epson ERC-22 Muadil Şerit Mor | Uzun Ömürlü | Printpen",
+    "metaDescription": "Epson ERC-22 (ERC-22P) yerine Printpen uzun ömürlü muadil mor şerit. Epson M-180, M-181, M-183, M-185 ve M-190 serisi mekanizmalı cihazlarla uyumlu.",
+    "metaKeywords": [
+      "epson erc-22 şerit",
+      "erc-22p mor şerit",
+      "erc 22 yazar kasa şeridi",
+      "epson m-180 şerit",
+      "epson m-185 şerit",
+      "printpen şerit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Epson M-180, M-181, M-183, M-185, M-190 serisi baskı mekanizmaları</li><li>Muadili olduğu ürün: Epson ERC-22 (ERC-22P)</li><li>Seri: Printpen uzun ömürlü seri</li><li>Renk: Mor · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Epson ERC-22 muadil şerit, Epson M-180, M-181, M-183, M-185 ve M-190 serisi baskı mekanizmalı yazar kasalarda ve hesap makinesi yazıcılarında kullanılan mor şerit kartuşudur. Uzun ömürlü seriden olup orijinal ERC-22P'nin yerine takılır.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Epson M-180</li><li>Epson M-181</li><li>Epson M-183</li><li>Epson M-185</li><li>Epson M-190</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Epson ERC-22 (ERC-22P)</li><li>Renk: Mor</li><li>Seri: Printpen uzun ömürlü seri</li><li>Ürün tipi: Muadil (uyumlu) yazar kasa / POS şerit kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Epson ERC-22 şerit hangi yazıcılara uyar?</h3><p>Epson M-180, M-181, M-183, M-185 ve M-190 serisi baskı mekanizmaları modellerinde kullanılır.</p><h3>Bu şerit orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Epson ERC-22 şeridinin yerine takılır.</p><h3>Şerit ne zaman değiştirilmeli?</h3><p>Fiş ve rulo çıktılarındaki yazılar soluklaşıp okunması zorlaştığında şeridi değiştirin.</p>",
+    "compatiblePrinters": [
+      "Epson M-180",
+      "Epson M-181",
+      "Epson M-183",
+      "Epson M-185",
+      "Epson M-190"
+    ],
+    "sources": [
+      "https://www.epson.co.uk/en_GB/products/ink-and-paper/ink-ribbons/epson-erc22b%3A-ribbon-cartridge-m-180-190-series%2C-%22longlife%22%2C-black/p/1793",
+      "https://epson.com/Accessories/Printer-Accessories/Black-Fabric-Ribbon-180-1-3-5/p/ERC-22B",
+      "http://files.support.epson.com/pdf/general/msrp____.pdf"
+    ],
+    "confidence": "high",
+    "notes": "Epson resmi: ERC-22 'M-180/190 serisi' (UK); ERC-22P mor M-180/181/183/185 (Epson America listesi). M-182, M-191, M-192, M-195 yalnız satıcılarda; M-160 tek eBay ilanında → yazılmadı. 'Seamless (Uzun Ömürlü)' tedarikçinin seri adı; teknik anlamı kaynakla doğrulanamadığı için açıklamada yalnız 'uzun ömürlü seri' olarak geçti. "
+  },
+  {
+    "mscId": "c03a61df-c913-4e7c-b465-98512b514556",
+    "name": "Epson ERC-23 Muadil Yazar Kasa Şeridi Mor (Epson TM-267 / TM-270 / TM-280 / M-260 Serisi Uyumlu)",
+    "metaTitle": "Epson ERC-23 Muadil Şerit Mor | Printpen",
+    "metaDescription": "Epson ERC-23 (ERC-23P) yerine Printpen muadil mor şerit. Epson TM-267, TM-250, TM-270, TM-280 ve M-250 / M-260 serisi mekanizmalı cihazlarla uyumlu.",
+    "metaKeywords": [
+      "epson erc-23 şerit",
+      "erc-23p mor şerit",
+      "erc 23 yazar kasa şeridi",
+      "epson tm-267 şerit",
+      "epson m-260 şerit",
+      "printpen şerit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Epson TM-250, TM-267 / TM-267II, TM-270, TM-280, M-250 / M-255 / M-260 / M-264 / M-265</li><li>Muadili olduğu ürün: Epson ERC-23 (ERC-23P)</li><li>Seri: nokta vuruşlu şerit kartuşu</li><li>Renk: Mor · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Epson ERC-23 muadil şerit, Epson TM-267, TM-250, TM-270 ve TM-280 fiş yazıcıları ile M-250 / M-260 serisi baskı mekanizmalarında orijinal ERC-23P mor şeridin yerine kullanılan şerit kartuşudur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Epson TM-250</li><li>Epson TM-267</li><li>Epson TM-267II</li><li>Epson TM-270</li><li>Epson TM-280</li><li>Epson M-250</li><li>Epson M-255</li><li>Epson M-260</li><li>Epson M-264</li><li>Epson M-265</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Epson ERC-23 (ERC-23P)</li><li>Renk: Mor</li><li>Seri: nokta vuruşlu şerit kartuşu</li><li>Ürün tipi: Muadil (uyumlu) yazar kasa / POS şerit kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Epson ERC-23 şerit hangi yazıcılara uyar?</h3><p>Epson TM-250, TM-267, TM-267II, TM-270, TM-280 yazıcılar ile M-250, M-255, M-260, M-264 ve M-265 baskı mekanizmaları modellerinde kullanılır.</p><h3>Epson TM-U230'da kullanılır mı?</h3><p>Hayır. Epson TM-U230 ERC-38 şerit kullanır; bu ürün ERC-23 kullanan modeller içindir.</p><h3>Bu şerit orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Epson ERC-23 şeridinin yerine takılır.</p><h3>Şerit ne zaman değiştirilmeli?</h3><p>Fiş ve rulo çıktılarındaki yazılar soluklaşıp okunması zorlaştığında şeridi değiştirin.</p>",
+    "compatiblePrinters": [
+      "Epson TM-250",
+      "Epson TM-267",
+      "Epson TM-267II",
+      "Epson TM-270",
+      "Epson TM-280",
+      "Epson M-250",
+      "Epson M-255",
+      "Epson M-260",
+      "Epson M-264",
+      "Epson M-265"
+    ],
+    "sources": [
+      "https://www.epson.eu/en_EU/products/ink-and-paper/ink-ribbons/epson-erc23b:-ribbon-cartridge-tm-267-ii,-250,--270,--280,-m-260-series,-black/p/1794",
+      "https://www.epson.eu/en_EU/products/ink-and-paper/ink-ribbons/epson-erc23br-ribbon-cartridge-for-tm-267-ii,-m-252-262-267,-black-red/p/1795",
+      "http://files.support.epson.com/pdf/general/msrp____.pdf",
+      "https://www.epson.eu/en_EU/products/ink-and-paper/ink-ribbons/epson-erc38b:-ribbon-cartridge-tm-u200-u210-u220-u230-u300-u375,-black/p/1803"
+    ],
+    "confidence": "high",
+    "notes": "Epson resmi: ERC-23 TM-267/II, TM-250, TM-270, TM-280, M-260 serisi (EU); ERC-23P mor M-250/255/260/264/265, TM-270 (Epson America listesi). TM-U230 ERC-38 kullanır → yazılmadı, SSS'de uyarı. RP-265/267 ve RM-267 yalnız tek kaynakta/satıcıda, yazılmadı."
+  },
+  {
+    "mscId": "a7816718-9a83-459a-81b2-065ee3e3ae86",
+    "name": "Epson ERC-27 Muadil Yazar Kasa Şeridi Mor (Epson TM-U290 / TM-U290II / TM-U295 / M-290 Uyumlu)",
+    "metaTitle": "Epson ERC-27 Muadil Şerit Mor | Printpen",
+    "metaDescription": "Epson ERC-27 (ERC-27P) yerine Printpen muadil mor şerit. Epson TM-U290, TM-U290II, TM-U295 slip yazıcıları ve M-290 baskı mekanizmasıyla uyumlu.",
+    "metaKeywords": [
+      "epson erc-27 şerit",
+      "erc-27p mor şerit",
+      "erc 27 şerit",
+      "epson tm-u295 şerit",
+      "epson tm-u290 şerit",
+      "printpen şerit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Epson TM-U290, TM-U290II, TM-U295, M-290</li><li>Muadili olduğu ürün: Epson ERC-27 (ERC-27P)</li><li>Seri: nokta vuruşlu şerit kartuşu</li><li>Renk: Mor · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Epson ERC-27 muadil şerit, çek ve slip basan Epson TM-U290, TM-U290II ve TM-U295 yazıcılar ile M-290 baskı mekanizmasında orijinal ERC-27P mor şeridin yerine kullanılır.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Epson TM-U290</li><li>Epson TM-U290II</li><li>Epson TM-U295</li><li>Epson M-290</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Epson ERC-27 (ERC-27P)</li><li>Renk: Mor</li><li>Seri: nokta vuruşlu şerit kartuşu</li><li>Ürün tipi: Muadil (uyumlu) slip / POS şerit kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Epson ERC-27 şerit hangi yazıcılara uyar?</h3><p>Epson TM-U290, TM-U290II, TM-U295 ve M-290 modellerinde kullanılır.</p><h3>Bu şerit orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Epson ERC-27 şeridinin yerine takılır.</p><h3>Şerit ne zaman değiştirilmeli?</h3><p>Fiş ve rulo çıktılarındaki yazılar soluklaşıp okunması zorlaştığında şeridi değiştirin.</p>",
+    "compatiblePrinters": [
+      "Epson TM-U290",
+      "Epson TM-U290II",
+      "Epson TM-U295",
+      "Epson M-290"
+    ],
+    "sources": [
+      "https://www.epson.eu/en_EU/products/ink-and-paper/ink-ribbons/epson-erc27b%3A-ribbon-cartridge-tm-u290-ii%2C--u295%2C-m-290%2C-black/p/1796",
+      "https://epson.com/For-Work/Printers/POS/TM-U295-Slip-Printer/p/C31C163292",
+      "http://files.support.epson.com/pdf/general/msrp____.pdf",
+      "https://www.barcodesinc.com/epson/part-erc-27p.htm"
+    ],
+    "confidence": "high",
+    "notes": "Epson resmi: ERC-27 TM-U290/II, TM-U295, M-290 (EU + TM-U295 ürün sayfası); ERC-27P mor Epson America listesinde. Orijinal ERC-27P bazı satıcılarda üretimden kalkmış görünüyor. Verifone/Casio/NCR vb. eşleşmeler yalnız satıcı listelerinde, yazılmadı."
+  },
+  {
+    "mscId": "2d952149-2a5f-4d07-b7af-7a9eb6a6c3d8",
+    "name": "Brady M21-1500-427 Muadil Kablo Etiketi Beyaz Üzeri Siyah, 38,1 mm x 4,27 m, Çipsiz (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-1500-427 Muadil Kablo Etiketi Çipsiz",
+    "metaDescription": "Brady M21-1500-427 yerine Printpen muadil lamineli vinil kablo etiketi, beyaz üzeri siyah, 38,1 mm x 4,27 m, çipsiz. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-1500-427",
+      "m21-1500-427 muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-1500-427</li><li>Etiket ölçüsü: 38,1 mm x 4,27 m</li><li>Renk: Beyaz Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-1500-427 muadil kablo etiketi, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 38,1 mm genişliğinde, 4,27 m uzunluğunda bir kasettir. Malzemesi kendinden lamineli vinil kablo etiketi olup beyaz zemin üzerine siyah baskı yapar; kablo ve tel işaretleme (şeffaf uç baskının üzerine sarılarak onu korur) için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-1500-427</li><li>Renk: Beyaz Üzeri Siyah</li><li>Etiket ölçüsü: 38,1 mm x 4,27 m</li><li>Çip: yok</li><li>Kullanım: kablo ve tel işaretleme (şeffaf uç baskının üzerine sarılarak onu korur)</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — kendinden lamineli vinil kablo etiketi</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-1500-427 kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-1500-427 kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/wire-cable-labels/bmp21-plus-series-self-laminating-wire-wraps-cps-brus-11827?part-number=m21-1500-427",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Yazıcı listesi OEM parçasının resmi listesinden; muadil kasetin BMP21 ailesinde çalışması tedarikçi beyanı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. "
+  },
+  {
+    "mscId": "dc725ed6-3000-41a3-9c72-173ab9ce3dcd",
+    "name": "Brady M21-1500-427 Muadil Kablo Etiketi Beyaz Üzeri Siyah, 38,1 mm x 4,27 m, Çipli (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-1500-427 Muadil Kablo Etiketi Çipli",
+    "metaDescription": "Brady M21-1500-427 yerine Printpen muadil lamineli vinil kablo etiketi, beyaz üzeri siyah, 38,1 mm x 4,27 m, çipli. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-1500-427",
+      "m21-1500-427 muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-1500-427</li><li>Etiket ölçüsü: 38,1 mm x 4,27 m</li><li>Renk: Beyaz Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-1500-427 muadil kablo etiketi, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 38,1 mm genişliğinde, 4,27 m uzunluğunda bir kasettir. Malzemesi kendinden lamineli vinil kablo etiketi olup beyaz zemin üzerine siyah baskı yapar; kablo ve tel işaretleme (şeffaf uç baskının üzerine sarılarak onu korur) için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-1500-427</li><li>Renk: Beyaz Üzeri Siyah</li><li>Etiket ölçüsü: 38,1 mm x 4,27 m</li><li>Çip: var</li><li>Kullanım: kablo ve tel işaretleme (şeffaf uç baskının üzerine sarılarak onu korur)</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — kendinden lamineli vinil kablo etiketi</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-1500-427 kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-1500-427 kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/wire-cable-labels/bmp21-plus-series-self-laminating-wire-wraps-cps-brus-11827?part-number=m21-1500-427",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427"
+    ],
+    "confidence": "low",
+    "notes": "LOW: Ham addaki 'M21-1500C-427' Brady'nin parça numarası değil (Brady ve distribütörlerde bulunamadı; 'C' satıcı eki olabilir) → adda gerçek Brady kodu M21-1500-427 ve 'Çipli' kullanıldı. Çipin hangi yazıcı için olduğu (muhtemelen M210/M211) doğrulanamadı; Brady M210/M211'in orijinal olmayan malzemeyi reddettiğini belirttiği için bu yazıcılar yazılmadı → çipli ürünün hangi yazıcıda çalıştığı yayından önce Aksel'e sorulmalı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. "
+  },
+  {
+    "mscId": "8e7cc5d4-0122-423a-9b2e-7c3fcf0ee27f",
+    "name": "Brady M21-500-595-YL Muadil Etiket Kaseti Sarı Üzeri Siyah, 12,7 mm x 6,4 m, Çipli (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-500-595-YL Muadil Etiket Kaseti Çipli",
+    "metaDescription": "Brady M21-500-595-YL yerine Printpen muadil dış mekân vinil etiket, sarı üzeri siyah, 12,7 mm x 6,4 m, çipli. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-500-595-yl",
+      "m21-500-595-yl muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-500-595-YL</li><li>Etiket ölçüsü: 12,7 mm x 6,4 m</li><li>Renk: Sarı Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-500-595-YL muadil etiket kaseti, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 12,7 mm genişliğinde, 6,4 m uzunluğunda bir kasettir. Malzemesi her hava koşuluna dayanıklı (iç/dış mekân) vinil etiket olup sarı zemin üzerine siyah baskı yapar; panel, ekipman ve dış mekân işaretleme için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-500-595-YL</li><li>Renk: Sarı Üzeri Siyah</li><li>Etiket ölçüsü: 12,7 mm x 6,4 m</li><li>Çip: var</li><li>Kullanım: panel, ekipman ve dış mekân işaretleme</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — her hava koşuluna dayanıklı (iç/dış mekân) vinil etiket</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-500-595-YL kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-500-595-YL kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/labels/aggressive-adhesive/bmp21-plus-series-all-weather-vinyl-labels-cps-brus-11834?part-number=m21-500-595-yl",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427",
+      "https://uk.rs-online.com/web/p/label-printer-tapes/6949184",
+      "https://www.pemro.com/product/brady/m21-500-595-yl/BDZ-1559"
+    ],
+    "confidence": "low",
+    "notes": "LOW: Ham addaki 'M21-500-595-YL' Brady'nin parça numarası değil (Brady ve distribütörlerde bulunamadı; 'C' satıcı eki olabilir) → adda gerçek Brady kodu M21-500-595-YL ve 'Çipli' kullanıldı. Çipin hangi yazıcı için olduğu (muhtemelen M210/M211) doğrulanamadı; Brady M210/M211'in orijinal olmayan malzemeyi reddettiğini belirttiği için bu yazıcılar yazılmadı → çipli ürünün hangi yazıcıda çalıştığı yayından önce Aksel'e sorulmalı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. Bu parçanın yazıcı listesi resmi sayfa özetinde görülmedi; RS Online ve Pemro'dan teyit edildi. "
+  },
+  {
+    "mscId": "33bbcc6c-de1c-469d-b278-695dcb10222e",
+    "name": "Brady M21-750-427 Muadil Kablo Etiketi Beyaz Üzeri Siyah, 19,1 mm x 4,27 m, Çipsiz (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-750-427 Muadil Kablo Etiketi Çipsiz",
+    "metaDescription": "Brady M21-750-427 yerine Printpen muadil lamineli vinil kablo etiketi, beyaz üzeri siyah, 19,1 mm x 4,27 m, çipsiz. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-750-427",
+      "m21-750-427 muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-750-427</li><li>Etiket ölçüsü: 19,1 mm x 4,27 m</li><li>Renk: Beyaz Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-750-427 muadil kablo etiketi, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 19,1 mm genişliğinde, 4,27 m uzunluğunda bir kasettir. Malzemesi kendinden lamineli vinil kablo etiketi olup beyaz zemin üzerine siyah baskı yapar; kablo ve tel işaretleme (şeffaf uç baskının üzerine sarılarak onu korur) için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-750-427</li><li>Renk: Beyaz Üzeri Siyah</li><li>Etiket ölçüsü: 19,1 mm x 4,27 m</li><li>Çip: yok</li><li>Kullanım: kablo ve tel işaretleme (şeffaf uç baskının üzerine sarılarak onu korur)</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — kendinden lamineli vinil kablo etiketi</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-750-427 kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-750-427 kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/wire-cable-labels/bmp21-plus-series-self-laminating-wire-wraps-cps-brus-11827?part-number=m21-750-427",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Yazıcı listesi OEM parçasının resmi listesinden; muadil kasetin BMP21 ailesinde çalışması tedarikçi beyanı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. "
+  },
+  {
+    "mscId": "23766f03-f757-4228-a98e-d5df7190bbe0",
+    "name": "Brady M21-750-488 Muadil Etiket Kaseti Beyaz Üzeri Siyah, 19,1 mm x 6,4 m, Çipsiz (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-750-488 Muadil Etiket Kaseti Çipsiz",
+    "metaDescription": "Brady M21-750-488 yerine Printpen muadil polyester laboratuvar etiketi, beyaz üzeri siyah, 19,1 mm x 6,4 m, çipsiz. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-750-488",
+      "m21-750-488 muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-750-488</li><li>Etiket ölçüsü: 19,1 mm x 6,4 m</li><li>Renk: Beyaz Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-750-488 muadil etiket kaseti, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 19,1 mm genişliğinde, 6,4 m uzunluğunda bir kasettir. Malzemesi solvent ve kimyasala dayanıklı polyester etiket olup beyaz zemin üzerine siyah baskı yapar; laboratuvar tüpü, numune ve kimyasal ortamda etiketleme için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-750-488</li><li>Renk: Beyaz Üzeri Siyah</li><li>Etiket ölçüsü: 19,1 mm x 6,4 m</li><li>Çip: yok</li><li>Kullanım: laboratuvar tüpü, numune ve kimyasal ortamda etiketleme</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — solvent ve kimyasala dayanıklı polyester etiket</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-750-488 kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-750-488 kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/labels/heat-resistant/bmp21-plus-series-solvent-resistant-laboratory-labels-cps-brus-11831?part-number=m21-750-488",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Yazıcı listesi OEM parçasının resmi listesinden; muadil kasetin BMP21 ailesinde çalışması tedarikçi beyanı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. "
+  },
+  {
+    "mscId": "f25c2b25-420e-43f4-944e-20268d306467",
+    "name": "Brady M21-750-499 Muadil Etiket Kaseti Beyaz Üzeri Siyah, 19,1 mm x 4,9 m, Çipsiz (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-750-499 Muadil Etiket Kaseti Çipsiz",
+    "metaDescription": "Brady M21-750-499 yerine Printpen muadil naylon kumaş etiket, beyaz üzeri siyah, 19,1 mm x 4,9 m, çipsiz. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-750-499",
+      "m21-750-499 muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-750-499</li><li>Etiket ölçüsü: 19,1 mm x 4,9 m</li><li>Renk: Beyaz Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-750-499 muadil etiket kaseti, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 19,1 mm genişliğinde, 4,9 m uzunluğunda bir kasettir. Malzemesi çok amaçlı naylon kumaş etiket olup beyaz zemin üzerine siyah baskı yapar; kablo, panel ve genel amaçlı iç mekân işaretleme için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-750-499</li><li>Renk: Beyaz Üzeri Siyah</li><li>Etiket ölçüsü: 19,1 mm x 4,9 m</li><li>Çip: yok</li><li>Kullanım: kablo, panel ve genel amaçlı iç mekân işaretleme</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — çok amaçlı naylon kumaş etiket</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-750-499 kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-750-499 kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/wire-cable-labels/bmp21-plus-series-multi-purpose-nylon-labels-cps-brus-11832?part-number=m21-750-499",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Yazıcı listesi OEM parçasının resmi listesinden; muadil kasetin BMP21 ailesinde çalışması tedarikçi beyanı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. "
+  },
+  {
+    "mscId": "b381c781-5a5b-4619-aab1-0172fcebe187",
+    "name": "Brady M21-750-595-WT Muadil Etiket Kaseti Beyaz Üzeri Siyah, 19,1 mm x 6,4 m, Çipsiz (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-750-595-WT Muadil Etiket Kaseti Çipsiz",
+    "metaDescription": "Brady M21-750-595-WT yerine Printpen muadil dış mekân vinil etiket, beyaz üzeri siyah, 19,1 mm x 6,4 m, çipsiz. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-750-595-wt",
+      "m21-750-595-wt muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-750-595-WT</li><li>Etiket ölçüsü: 19,1 mm x 6,4 m</li><li>Renk: Beyaz Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-750-595-WT muadil etiket kaseti, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 19,1 mm genişliğinde, 6,4 m uzunluğunda bir kasettir. Malzemesi her hava koşuluna dayanıklı (iç/dış mekân) vinil etiket olup beyaz zemin üzerine siyah baskı yapar; panel, ekipman ve dış mekân işaretleme için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-750-595-WT</li><li>Renk: Beyaz Üzeri Siyah</li><li>Etiket ölçüsü: 19,1 mm x 6,4 m</li><li>Çip: yok</li><li>Kullanım: panel, ekipman ve dış mekân işaretleme</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — her hava koşuluna dayanıklı (iç/dış mekân) vinil etiket</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-750-595-WT kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-750-595-WT kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/labels/aggressive-adhesive/bmp21-plus-series-all-weather-vinyl-labels-cps-brus-11834?part-number=m21-750-595-wt",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Yazıcı listesi OEM parçasının resmi listesinden; muadil kasetin BMP21 ailesinde çalışması tedarikçi beyanı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. "
+  },
+  {
+    "mscId": "58c8941f-bdab-4b35-b73a-b957c3e1550f",
+    "name": "Brady M21-750-427 Muadil Kablo Etiketi Beyaz Üzeri Siyah, 19,1 mm x 4,27 m, Çipli (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-750-427 Muadil Kablo Etiketi Çipli",
+    "metaDescription": "Brady M21-750-427 yerine Printpen muadil lamineli vinil kablo etiketi, beyaz üzeri siyah, 19,1 mm x 4,27 m, çipli. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-750-427",
+      "m21-750-427 muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-750-427</li><li>Etiket ölçüsü: 19,1 mm x 4,27 m</li><li>Renk: Beyaz Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-750-427 muadil kablo etiketi, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 19,1 mm genişliğinde, 4,27 m uzunluğunda bir kasettir. Malzemesi kendinden lamineli vinil kablo etiketi olup beyaz zemin üzerine siyah baskı yapar; kablo ve tel işaretleme (şeffaf uç baskının üzerine sarılarak onu korur) için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-750-427</li><li>Renk: Beyaz Üzeri Siyah</li><li>Etiket ölçüsü: 19,1 mm x 4,27 m</li><li>Çip: var</li><li>Kullanım: kablo ve tel işaretleme (şeffaf uç baskının üzerine sarılarak onu korur)</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — kendinden lamineli vinil kablo etiketi</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-750-427 kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-750-427 kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/wire-cable-labels/bmp21-plus-series-self-laminating-wire-wraps-cps-brus-11827?part-number=m21-750-427",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427"
+    ],
+    "confidence": "low",
+    "notes": "LOW: Ham addaki 'M21-750C-427' Brady'nin parça numarası değil (Brady ve distribütörlerde bulunamadı; 'C' satıcı eki olabilir) → adda gerçek Brady kodu M21-750-427 ve 'Çipli' kullanıldı. Çipin hangi yazıcı için olduğu (muhtemelen M210/M211) doğrulanamadı; Brady M210/M211'in orijinal olmayan malzemeyi reddettiğini belirttiği için bu yazıcılar yazılmadı → çipli ürünün hangi yazıcıda çalıştığı yayından önce Aksel'e sorulmalı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. "
+  },
+  {
+    "mscId": "f5cfee1a-94aa-4dfd-82eb-d0d6a00efaf2",
+    "name": "Brady M21-750-488 Muadil Etiket Kaseti Beyaz Üzeri Siyah, 19,1 mm x 6,4 m, Çipli (Brady BMP21-PLUS / BMP21-LAB Uyumlu)",
+    "metaTitle": "Brady M21-750-488 Muadil Etiket Kaseti Çipli",
+    "metaDescription": "Brady M21-750-488 yerine Printpen muadil polyester laboratuvar etiketi, beyaz üzeri siyah, 19,1 mm x 6,4 m, çipli. BMP21-PLUS ve BMP21-LAB ile uyumlu.",
+    "metaKeywords": [
+      "brady m21-750-488",
+      "m21-750-488 muadil",
+      "brady bmp21 etiket",
+      "bmp21-plus kaset",
+      "brady muadil etiket",
+      "printpen etiket"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brady BMP21-PLUS, BMP21-LAB, BMP21</li><li>Muadili olduğu ürün: Brady M21-750-488</li><li>Etiket ölçüsü: 19,1 mm x 6,4 m</li><li>Renk: Beyaz Üzeri Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brady M21-750-488 muadil etiket kaseti, Brady BMP21-PLUS, BMP21-LAB ve BMP21 taşınabilir etiket yazıcılarında kullanılan 19,1 mm genişliğinde, 6,4 m uzunluğunda bir kasettir. Malzemesi solvent ve kimyasala dayanıklı polyester etiket olup beyaz zemin üzerine siyah baskı yapar; laboratuvar tüpü, numune ve kimyasal ortamda etiketleme için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brady BMP21-PLUS</li><li>Brady BMP21-LAB</li><li>Brady BMP21</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brady M21-750-488</li><li>Renk: Beyaz Üzeri Siyah</li><li>Etiket ölçüsü: 19,1 mm x 6,4 m</li><li>Çip: var</li><li>Kullanım: laboratuvar tüpü, numune ve kimyasal ortamda etiketleme</li><li>Ürün tipi: Muadil (uyumlu) etiket makinesi kaseti — solvent ve kimyasala dayanıklı polyester etiket</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brady M21-750-488 kaset hangi yazıcılara uyar?</h3><p>Brady BMP21-PLUS, BMP21-LAB ve BMP21 modellerinde kullanılır.</p><h3>Brady M210 veya M211'de kullanılır mı?</h3><p>Brady, M210 ve M211 yazıcıların Brady üretimi olmayan malzemeleri kabul etmediğini belirtir; bu muadil kaset BMP21 ailesi yazıcılar için önerilir.</p><h3>Bu kaset orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brady M21-750-488 kasetinin yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brady BMP21-PLUS",
+      "Brady BMP21-LAB",
+      "Brady BMP21"
+    ],
+    "sources": [
+      "https://www.bradyid.com/labels/heat-resistant/bmp21-plus-series-solvent-resistant-laboratory-labels-cps-brus-11831?part-number=m21-750-488",
+      "https://www.bradyid.com/ribbons-cartridges/m210",
+      "https://www.bradyid.com/resources/guides/bmp21-plus-labels-guide",
+      "https://www.brady.co.uk/ribbons-cartridges/bmp21-plus-series-self-laminating-wire-wraps-cps-3069444?part-number=m21-750-427"
+    ],
+    "confidence": "low",
+    "notes": "LOW: Ham addaki 'M21-750C-488' Brady'nin parça numarası değil (Brady ve distribütörlerde bulunamadı; 'C' satıcı eki olabilir) → adda gerçek Brady kodu M21-750-488 ve 'Çipli' kullanıldı. Çipin hangi yazıcı için olduğu (muhtemelen M210/M211) doğrulanamadı; Brady M210/M211'in orijinal olmayan malzemeyi reddettiğini belirttiği için bu yazıcılar yazılmadı → çipli ürünün hangi yazıcıda çalıştığı yayından önce Aksel'e sorulmalı. Brady resmi parça sayfaları M21 kasetlerini BMP21, BMP21-PLUS, BMP21-LAB, M210, M210-LAB, M211 (ABD sayfasında ayrıca IDPAL/LABPAL) için listeliyor. ANCAK Brady: 'M210 ve M211 yazıcılar Brady üretimi olmayan (orijinal olmayan) malzemelerle uyumlu değildir' → muadil kaset için M210/M211 BİLEREK yazılmadı. B-427 için Brady AB/UK sayfası 'ID PAL ile uyumlu değil' diyor → 427 ürünlerinde ID PAL yazılmadı; LABPAL tek bölgede görüldüğü için hiçbir üründe yazılmadı. "
+  },
+  {
     "mscId": "d576e283-2258-45ee-a236-22cd6e2e3a06",
     "name": "Lexmark 55B5H00 Muadil Toner Siyah, 15000 Sayfa (Lexmark MS331dn / MS431dn / MX331adn / MX431adn Uyumlu)",
     "metaTitle": "Lexmark 55B5H00 Muadil Toner | 15000 Sayfa | Printpen",
@@ -2564,6 +3022,46 @@
     ],
     "confidence": "high",
     "notes": "Lexmark resmi: 55B5H00 (15.000 sayfa, 'Avrupa dışı EMEA' iade programı kodu — Türkiye bu bölgede) MS331dn, MS431dn, MX331adn, MX431adn, MX432adwe. MS431dw ve MX431adw Lexmark'ın 55B5H00 sayfasında listelenmediği için yazılmadı; B3340/B3442/MB3442/XM1342 aynı görüntüleme ünitesini paylaşıyor ama bu tonerle eşleşmedi, yazılmadı. Orijinal 55B5H00 bir 'Return Programme' kartuşudur (tek kullanımlık, Lexmark'a iade şartlı); muadil üründe bu şart yoktur."
+  },
+  {
+    "mscId": "dab47387-3105-47d7-b9a2-dd1df77e8d3f",
+    "name": "HP 652 Muadil Kartuş Renkli F6V24A (HP DeskJet Ink Advantage 1115 / 2135 / 3635 / 3835 / 5075 Uyumlu)",
+    "metaTitle": "HP 652 Renkli Muadil Kartuş F6V24A | Printpen",
+    "metaDescription": "HP 652 renkli (F6V24A) yerine Printpen muadil üç renkli kartuş. HP DeskJet Ink Advantage 1115, 2135, 3635, 3775, 3835, 4535 ve 5075 ile uyumlu.",
+    "metaKeywords": [
+      "hp 652 renkli kartuş",
+      "hp 652 muadil kartuş",
+      "f6v24a",
+      "hp 2135 kartuş",
+      "hp 3635 kartuş",
+      "hp 1115 kartuş",
+      "printpen kartuş"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP DeskJet Ink Advantage 1115, 2135, 3635, 3775, 3785, 3789, 3790, 3835, 4535, 4675, 5075, 5275</li><li>Muadili olduğu ürün: HP 652 Tri-color (F6V24A / F6V24AE)</li><li>Orijinal HP 652 renkli kapasitesi: yaklaşık 200 sayfa</li><li>Renk: Üç renkli (camgöbeği, macenta, sarı) · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 652 muadil renkli kartuş, Türkiye'de çok satılan HP DeskJet Ink Advantage 1115, 2135, 3635 ve 3835 başta olmak üzere HP 652 kullanan yazıcılarda orijinal F6V24A üç renkli kartuşun yerine takılır. Ödev, renkli belge ve basit görsel baskıları için ekonomik bir alternatiftir.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP DeskJet Ink Advantage 1115</li><li>HP DeskJet Ink Advantage 2135</li><li>HP DeskJet Ink Advantage 3635</li><li>HP DeskJet Ink Advantage 3775</li><li>HP DeskJet Ink Advantage 3785</li><li>HP DeskJet Ink Advantage 3789</li><li>HP DeskJet Ink Advantage 3790</li><li>HP DeskJet Ink Advantage 3835</li><li>HP DeskJet Ink Advantage 4535</li><li>HP DeskJet Ink Advantage 4675</li><li>HP DeskJet Ink Advantage 5075</li><li>HP DeskJet Ink Advantage 5275</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 652 Tri-color (F6V24A / F6V24AE)</li><li>Renk: Üç renkli (camgöbeği, macenta, sarı)</li><li>Orijinal HP 652 renkli kapasitesi: yaklaşık 200 sayfa</li><li>Ürün tipi: Muadil (uyumlu) mürekkep kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 652 renkli kartuş hangi yazıcılara uyar?</h3><p>HP DeskJet Ink Advantage 1115, 2135, 3635, 3775, 3785, 3789, 3790, 3835, 4535, 4675, 5075 ve 5275 modellerinde kullanılır.</p><h3>Bu kartuş orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP 652 renkli (F6V24A) kartuşunun yerine takılır.</p><h3>Yurt dışından alınan yazıcıda çalışır mı?</h3><p>HP kartuşları bölgeye göre kodlanır; HP 652 Avrupa, Orta Doğu ve Afrika bölgesi kodudur. Başka bölgeden gelen yazıcılar farklı kartuş (ör. HP 680) bekleyebilir.</p>",
+    "compatiblePrinters": [
+      "HP DeskJet Ink Advantage 1115",
+      "HP DeskJet Ink Advantage 2135",
+      "HP DeskJet Ink Advantage 3635",
+      "HP DeskJet Ink Advantage 3775",
+      "HP DeskJet Ink Advantage 3785",
+      "HP DeskJet Ink Advantage 3789",
+      "HP DeskJet Ink Advantage 3790",
+      "HP DeskJet Ink Advantage 3835",
+      "HP DeskJet Ink Advantage 4535",
+      "HP DeskJet Ink Advantage 4675",
+      "HP DeskJet Ink Advantage 5075",
+      "HP DeskJet Ink Advantage 5275"
+    ],
+    "sources": [
+      "https://www.hp.com/emea_middle_east-en/products/ink-toner/product-details/7651798",
+      "https://www.hp.com/emea_africa-en/products/ink-toner/product-details/7651798",
+      "https://www.hp.com/sa-en/shop/hp-652-tri-color-original-ink-advantage-cartridge-f6v24ae.html",
+      "https://support.hp.com/us-en/document/ish_2405837-1980674-16",
+      "https://h30434.www3.hp.com/t5/Printing-Errors-or-Lights-Stuck-Print-Jobs/compatable-cartridge-hp-deskjet-ink-advantage-3835-printer/td-p/7827755"
+    ],
+    "confidence": "high",
+    "notes": "HP resmi EMEA sayfaları: HP 652 renkli (≈200 sayfa). 3835/4535/4675 HP Suudi mağazasında 'OfficeJet Ink Advantage' önekiyle, diğer HP bölge sayfalarında 'DeskJet Ink Advantage' olarak geçiyor; ürün adı DeskJet olarak yazıldı (4675 yalnız Suudi listesinde görüldü). DeskJet Ink Advantage 2675/2676/2677 bölgeye göre 664 kullandığı için yazılmadı; 1118/2136/3636 vb. alt modeller görülmedi. Printpen ürününün kapasitesi ham adda yok; orijinal kapasite yazıldı."
   },
   {
     "mscId": "b062f776-bec2-4e9a-ae04-65d2b308a8d2",
@@ -2755,6 +3253,34 @@
     ],
     "confidence": "high",
     "notes": "HP resmi: 307A (≈7000) CP5225/CP5225n/CP5225dn. CP5220 hiçbir HP sayfasında CE740A ile görülmedi, yazılmadı."
+  },
+  {
+    "mscId": "53a0a474-59db-465c-a1d2-7db37ac0f68d",
+    "name": "Amano PIX-3000 Muadil Saat Kartı Şeridi Kırmızı / Siyah (Amano PIX-3000 / PIX-3000X Uyumlu)",
+    "metaTitle": "Amano PIX-3000 Muadil Şerit Kırmızı/Siyah | Printpen",
+    "metaDescription": "Amano PIX-3000 ve PIX-3000X personel giriş-çıkış saatleri için Printpen muadil kırmızı/siyah çift renkli şerit. Mesai kartı baskısı için.",
+    "metaKeywords": [
+      "amano pix-3000 şerit",
+      "amano pix 3000 şerit",
+      "amano saat şeridi",
+      "pix-3000x şerit",
+      "personel saati şeridi",
+      "printpen şerit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Amano PIX-3000, Amano PIX-3000X</li><li>Muadili olduğu ürün: Amano PIX-3000 şeridi (orijinal siyah CE-315151)</li><li>Seri: çift renkli şerit kartuşu</li><li>Renk: Kırmızı / Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Amano PIX-3000 muadil şerit, iş yerlerinde personel giriş-çıkış kartı basan Amano PIX-3000 ve PIX-3000X zaman saatlerinde kullanılan kırmızı / siyah çift renkli şerittir. Mesai saatleri ve geç girişler kart üzerinde iki renkle ayırt edilebilir.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Amano PIX-3000</li><li>Amano PIX-3000X</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Amano PIX-3000 şeridi (orijinal siyah CE-315151)</li><li>Renk: Kırmızı / Siyah</li><li>Seri: çift renkli şerit kartuşu</li><li>Ürün tipi: Muadil (uyumlu) zaman saati (puantaj) şeridi</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Amano PIX-3000 şeridi şerit hangi yazıcılara uyar?</h3><p>Amano PIX-3000 ve PIX-3000X modellerinde kullanılır.</p><h3>Bu şerit orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Amano PIX-3000 şeridi şeridinin yerine takılır.</p><h3>Şerit ne zaman değiştirilmeli?</h3><p>Fiş ve rulo çıktılarındaki yazılar soluklaşıp okunması zorlaştığında şeridi değiştirin.</p>",
+    "compatiblePrinters": [
+      "Amano PIX-3000",
+      "Amano PIX-3000X"
+    ],
+    "sources": [
+      "https://amano.com/pix-tcx-series-genuine-black-ribbon/",
+      "https://amano.com/amano-ink-ribbon-quick-reference/",
+      "https://amano.com/red-ribbon-yk-629671/",
+      "https://www.whitakerbrothers.com/products/amano-pix-ink"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: Amano'nun orijinal PIX/TCX şeridi CE-315151 (siyah); kırmızı YK-629671 ayrı satılıyor — Amano'nun resmi çift renkli (kırmızı/siyah) PIX-3000 şeridi bulunamadı, bu ürün yalnız muadil olarak mevcut. PIX-3000X Amano resmi; PIX-3000 (X'siz) Whitaker Brothers ve satıcılardan. CE-315151 başka PIX/TCX modellerine de uyuyor (PIX-21, PIX-200 vb.) ama ürün adı PIX-3000 olduğu için yalnız bu iki model yazıldı."
   },
   {
     "mscId": "2eb1a03c-13a4-491e-9a86-98ac6b4a118e",
