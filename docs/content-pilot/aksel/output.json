@@ -2130,6 +2130,150 @@
     "notes": "Aynı kodun XBox Seri ürünü 1. partide ayrı kart. Samsung resmi kılavuz/ürün sayfaları ve HP (SU696A, EMEA) listesi. SCX-3405, SCX-3405W, ML-2160W, ML-2168 ad bazında D101S ile eşleşmediği için yazılmadı; HP ABD özetindeki ML-2850D/2851ND hatalı (ML-D2850 kullanır), dışlandı. Orijinal ≈1500 sayfa."
   },
   {
+    "mscId": "277e5061-d6f1-47c4-b86d-2ec3f7ea1f1d",
+    "name": "Samsung MLT-D111L Muadil Toner Siyah, 1800 Sayfa Yüksek Kapasite (Samsung Xpress M2070 / M2070FW / M2020W Uyumlu)",
+    "metaTitle": "Samsung MLT-D111L Muadil Toner | 1800 Sayfa | Printpen",
+    "metaDescription": "Samsung MLT-D111L yerine Printpen yüksek kapasiteli muadil toner, yaklaşık 1800 sayfa. Samsung Xpress SL-M2070, M2070W, M2070F, M2070FW, M2020W ile uyumlu.",
+    "metaKeywords": [
+      "samsung mlt-d111l muadil toner",
+      "mlt-d111l toner",
+      "d111l yüksek kapasite",
+      "samsung m2070fw toner",
+      "samsung m2020w toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Samsung Xpress SL-M2070 / M2070W / M2070F / M2070FW, SL-M2020 / M2020W, SL-M2026W</li><li>Muadili olduğu ürün: Samsung MLT-D111L (HP SU799A)</li><li>Baskı kapasitesi: yaklaşık 1800 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Samsung MLT-D111L muadil toner, Samsung Xpress SL-M2070 serisi çok fonksiyonlu cihazlar ile SL-M2020 ve SL-M2020W yazıcılarda orijinal yüksek kapasiteli D111L kartuşun yerine kullanılır. Standart D111S'nin yaklaşık 1000 sayfasına karşılık yaklaşık 1800 sayfa basar.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Samsung Xpress SL-M2070</li><li>Samsung Xpress SL-M2070W</li><li>Samsung Xpress SL-M2070F</li><li>Samsung Xpress SL-M2070FW</li><li>Samsung Xpress SL-M2020</li><li>Samsung Xpress SL-M2020W</li><li>Samsung Xpress SL-M2026W</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Samsung MLT-D111L (HP SU799A)</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 1800 sayfa</li><li>Ürün tipi: Muadil (uyumlu) yüksek kapasiteli toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Samsung MLT-D111L toner hangi yazıcılara uyar?</h3><p>Samsung Xpress SL-M2070, SL-M2070W, SL-M2070F, SL-M2070FW, SL-M2020, SL-M2020W ve SL-M2026W modellerinde kullanılır.</p><h3>D111S ile D111L arasındaki fark nedir?</h3><p>İkisi aynı yazıcı ailesine takılır; D111S yaklaşık 1000, D111L yaklaşık 1800 sayfa basar.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Samsung MLT-D111L kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Samsung Xpress SL-M2070",
+      "Samsung Xpress SL-M2070W",
+      "Samsung Xpress SL-M2070F",
+      "Samsung Xpress SL-M2070FW",
+      "Samsung Xpress SL-M2020",
+      "Samsung Xpress SL-M2020W",
+      "Samsung Xpress SL-M2026W"
+    ],
+    "sources": [
+      "https://store.hp.com/ItalyStore/Merch/Product.aspx?id=SU799A&opt=&sel=SUP",
+      "https://www.hp.com/de-de/shop/products/supplies/samsung-mlt-d111l-toner-mit-hoher-reichweite-schwarz-su799a",
+      "https://www.hp.com/br-pt/shop/cartucho-de-toner-samsung-preto-mlt-d111l-de-alto-rendimento-su802a.html",
+      "https://support.hp.com/in-en/product/ink-paper/samsung-xpress-sl-m2020-laser-printer-series/model/16462594",
+      "https://www.hp.com/emea_africa-en/products/samsung-toner/product-details/17403264"
+    ],
+    "confidence": "high",
+    "notes": "HP (Samsung sarfları) resmi: D111L (SU799A, ≈1800) SL-M2070/M2070W/M2070F/M2070FW, SL-M2020W, SL-M2026W (HP İtalya/Almanya); SL-M2020 HP Brezilya ve Hindistan sayfalarından. SL-M2022/M2022W, SL-M2021, SL-M2071 D111L için ad bazında görülmedi, yazılmadı."
+  },
+  {
+    "mscId": "7ea50bc3-42b3-4164-b80c-ae97abb30b9c",
+    "name": "HP 05X / 80X / Canon 719H Muadil Toner Siyah CE505X / CF280X XL, 10000 Sayfa (HP P2055 / M401 / M425 / Canon LBP6300dn Uyumlu)",
+    "metaTitle": "HP 80X / 05X XL Muadil Toner | 10000 Sayfa | Printpen",
+    "metaDescription": "HP 05X, 80X ve Canon 719H yerine Printpen ekstra yüksek kapasiteli (XL) muadil toner, yaklaşık 10000 sayfa. HP P2055, M401, M425 ve Canon LBP6300dn uyumlu.",
+    "metaKeywords": [
+      "hp 80x xl muadil toner",
+      "cf280x toner",
+      "ce505x xl toner",
+      "canon 719h toner",
+      "hp m401dn toner",
+      "hp m425dn toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP LaserJet P2055, LaserJet Pro 400 M401 / MFP M425dn / M425dw, Canon LBP6300dn / LBP6310dn / LBP6650dn / LBP6670dn / LBP251dw / LBP252dw / MF411dw / MF416dw / MF418x / MF5840dn / MF5880dn / MF5940dn / MF5980dw</li><li>Muadili olduğu ürün: HP 05X (CE505X), HP 80X (CF280X), Canon 719H</li><li>Baskı kapasitesi: yaklaşık 10000 sayfa (XL, ekstra yüksek kapasite)</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 80X / 05X XL muadil toner, orijinal yüksek kapasiteli kartuşlardan da fazla toner içeren ekstra yüksek kapasiteli bir üründür. HP LaserJet Pro 400 M401 ve MFP M425'te CF280X, HP LaserJet P2055'te CE505X, Canon i-SENSYS LBP6300dn, LBP251dw, MF5940dn ve MF411dw gibi modellerde ise Canon 719H yerine kullanılır. Yaklaşık 10000 sayfa basar.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP LaserJet P2055</li><li>HP LaserJet Pro 400 M401</li><li>HP LaserJet Pro 400 MFP M425dn</li><li>HP LaserJet Pro 400 MFP M425dw</li><li>Canon i-SENSYS LBP6300dn</li><li>Canon i-SENSYS LBP6310dn</li><li>Canon i-SENSYS LBP6650dn</li><li>Canon i-SENSYS LBP6670dn</li><li>Canon i-SENSYS LBP251dw</li><li>Canon i-SENSYS LBP252dw</li><li>Canon i-SENSYS MF411dw</li><li>Canon i-SENSYS MF416dw</li><li>Canon i-SENSYS MF418x</li><li>Canon i-SENSYS MF5840dn</li><li>Canon i-SENSYS MF5880dn</li><li>Canon i-SENSYS MF5940dn</li><li>Canon i-SENSYS MF5980dw</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 05X (CE505X), HP 80X (CF280X), Canon 719H</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 10000 sayfa (XL, ekstra yüksek kapasite)</li><li>Orijinal kapasiteler: HP 05X ≈6500, HP 80X ≈6900, Canon 719H ≈6400 sayfa</li><li>Ürün tipi: Muadil (uyumlu) ekstra yüksek kapasiteli toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 80X / 05X XL toner hangi yazıcılara uyar?</h3><p>HP LaserJet P2055, LaserJet Pro 400 M401, MFP M425dn, M425dw ile Canon i-SENSYS LBP6300dn, LBP6310dn, LBP6650dn, LBP6670dn, LBP251dw, LBP252dw, MF411dw, MF416dw, MF418x, MF5840dn, MF5880dn, MF5940dn ve MF5980dw modellerinde kullanılır.</p><h3>HP LaserJet P2035'te kullanılır mı?</h3><p>HP, P2035 modelinin yüksek kapasiteli X kartuşları desteklemediğini belirtir; P2035 için standart kapasiteli 05A muadil toneri tercih edin.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP CE505X / CF280X veya Canon 719H kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "HP LaserJet P2055",
+      "HP LaserJet Pro 400 M401",
+      "HP LaserJet Pro 400 MFP M425dn",
+      "HP LaserJet Pro 400 MFP M425dw",
+      "Canon i-SENSYS LBP6300dn",
+      "Canon i-SENSYS LBP6310dn",
+      "Canon i-SENSYS LBP6650dn",
+      "Canon i-SENSYS LBP6670dn",
+      "Canon i-SENSYS LBP251dw",
+      "Canon i-SENSYS LBP252dw",
+      "Canon i-SENSYS MF411dw",
+      "Canon i-SENSYS MF416dw",
+      "Canon i-SENSYS MF418x",
+      "Canon i-SENSYS MF5840dn",
+      "Canon i-SENSYS MF5880dn",
+      "Canon i-SENSYS MF5940dn",
+      "Canon i-SENSYS MF5980dw"
+    ],
+    "sources": [
+      "https://www.hp.com/ca-en/shop/Product.aspx?id=CE505X",
+      "https://support.hp.com/id-en/document/c06722022",
+      "https://store.hp.com/NetherlandsStore/Merch/Product.aspx?id=CF280X",
+      "https://store.hp.com/GermanyStore/Merch/Product.aspx?id=CF280X",
+      "https://www.canon.co.uk/store/canon-719h-high-yield-toner-cartridge/3480B002/",
+      "https://store.canon.co.uk/i-sensys-lbp-251dw-cartridges/cpf3ad00/",
+      "https://store.canon.co.uk/i-sensys-lbp-6310dn-cartridges/cpf8178d",
+      "https://www.canon.co.uk/store/i-sensys-lbp-6670dn-cartridges/",
+      "https://www.canon.co.uk/store/i-sensys-mf-411dw-cartridges/",
+      "https://canon.ie/store/toner-cartridge-719"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: 'CE505XL/CF280XL/719HXL' OEM kodu değildir; Printpen'in aynı gövdeye fazla dolum yaptığı ürün (10.000 sayfa tedarikçi beyanı). Liste 05X/80X/719H'nin resmi uyumlu yazıcılarıdır; XL dolumun aynı yazıcılarda listelendiği yaygın satıcı uygulaması. HP 05X yalnız P2055'te: HP dokümanı c06722022 P2035'in yüksek kapasiteli X kartuş kullanmaması gerektiğini belirtiyor (HP Kanada mağazası P2035'i de listeliyor; çelişkide HP destek dokümanı esas alındı) → P2035 BİLEREK yazılmadı. HP 80X: M401 serisi ve MFP M425dn/dw (resmi HP). Canon 719H: Canon UK 719H ürün ve model sayfaları; LBP6680x, MF419x, MF6140dn, MF6180dw yalnız 719 (standart) seri sayfasında görüldüğü, 719H'ye özel resmi kaynak olmadığı için yazılmadı; LBP253x de doğrulanmadı. Orijinal kapasiteler: 05X ≈6500, 80X ≈6900, 719H ≈6400."
+  },
+  {
+    "mscId": "128f6ef3-4d4c-4c3b-afda-b7cb70894e2c",
+    "name": "HP 154X Muadil Toner Dolum Kiti Siyah W1540X, 5000 Sayfa (HP LaserJet Tank MFP 1602w / 1604w / 2602dn / 2603sdw Uyumlu)",
+    "metaTitle": "HP 154X Muadil Toner Dolum Kiti W1540X | 5000 Sayfa",
+    "metaDescription": "HP 154X (W1540X) yerine Printpen muadil toner dolum kiti, yaklaşık 5000 sayfa. HP LaserJet Tank MFP 1602w, 1604w, 2602dn, 2602sdw, 2603 serisi uyumlu.",
+    "metaKeywords": [
+      "hp 154x toner dolum kiti",
+      "w1540x",
+      "hp laserjet tank toner",
+      "hp tank 1602w toner",
+      "hp tank 2602dn toner",
+      "printpen toner reload kit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP LaserJet Tank MFP 1602w / 1604w, MFP 2602dn / 2602sdw, MFP 2603dn / 2603sdn / 2603sdw</li><li>Muadili olduğu ürün: HP 154X (W1540X) LaserJet Tank Toner Reload Kit</li><li>Baskı kapasitesi: yaklaşık 5000 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 154X muadil toner dolum kiti, kartuş değiştirmek yerine yazıcının içindeki toner haznesini dolduran HP LaserJet Tank yazıcılar için hazırlanmıştır. HP LaserJet Tank MFP 1602w, 1604w, 2602dn, 2602sdw ve 2603 serisinde orijinal W1540X kitinin yerine kullanılır ve yaklaşık 5000 sayfa basar.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP LaserJet Tank MFP 1602w</li><li>HP LaserJet Tank MFP 1604w</li><li>HP LaserJet Tank MFP 2602dn</li><li>HP LaserJet Tank MFP 2602sdw</li><li>HP LaserJet Tank MFP 2603dn</li><li>HP LaserJet Tank MFP 2603sdn</li><li>HP LaserJet Tank MFP 2603sdw</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 154X (W1540X) LaserJet Tank Toner Reload Kit</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 5000 sayfa</li><li>Ürün tipi: Muadil (uyumlu) toner dolum (reload) kiti</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 154X toner dolum kiti hangi yazıcılara uyar?</h3><p>HP LaserJet Tank MFP 1602w, 1604w, 2602dn, 2602sdw, 2603dn, 2603sdn ve 2603sdw modellerinde kullanılır.</p><h3>Toner dolum kiti nasıl kullanılır?</h3><p>Kit, yazıcının ön kapağındaki dolum girişine takılır ve toner doğrudan yazıcının haznesine boşaltılır; ayrı bir kartuş değiştirilmez.</p><h3>Bu dolum kiti orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP W1540X kitinin yerine kullanılır.</p>",
+    "compatiblePrinters": [
+      "HP LaserJet Tank MFP 1602w",
+      "HP LaserJet Tank MFP 1604w",
+      "HP LaserJet Tank MFP 2602dn",
+      "HP LaserJet Tank MFP 2602sdw",
+      "HP LaserJet Tank MFP 2603dn",
+      "HP LaserJet Tank MFP 2603sdn",
+      "HP LaserJet Tank MFP 2603sdw"
+    ],
+    "sources": [
+      "https://h20195.www2.hp.com/v2/GetDocument.aspx?docname=c08201203",
+      "https://h20195.www2.hp.com/v2/GetPDF.aspx/c08210904.pdf",
+      "https://www.hp.com/emea_middle_east-en/products/ink-toner/product-details/2101151767",
+      "https://www.hp.com/my-en/shop/hp-154x-black-original-laserjet-tank-toner-reload-kit-w1540x.html"
+    ],
+    "confidence": "high",
+    "notes": "HP 154X gerçek bir HP parçası: LaserJet Tank yüksek kapasiteli toner dolum kiti (≈5000 sayfa; 154A ≈2500). Liste HP 154A/154X veri sayfası c08201203 ve EMEA sayfalarından. BÖLGE: HP Kanada aynı ailenin bazı modellerini (2504dw, 2506dw, 2604sdw, 2606 serisi, 1502a) 153A/153X ile listeliyor; Türkiye'de resmi satılan kodun 153 mü 154 mü olduğu doğrulanamadı. LaserJet Tank 1502w, MFP 1602a, 2602sdn yalnız tek bölge sayfasında, 2502dw/2504dw/2506dw/2604/2605/2606/1504w yalnız satıcı listelerinde görüldüğü için yazılmadı."
+  },
+  {
+    "mscId": "274dc08f-9088-4090-a683-9e37583f77b1",
+    "name": "Xerox B205 / B210 / B215 Muadil Toner Siyah 106R04348, 3000 Sayfa (Xerox B205 MFP / B210 / B215 MFP Uyumlu)",
+    "metaTitle": "Xerox 106R04348 Muadil Toner B210 | 3000 Sayfa",
+    "metaDescription": "Xerox 106R04348 yerine Printpen muadil siyah toner, yaklaşık 3000 sayfa baskı. Xerox B210 yazıcı ile B205 MFP ve B215 MFP çok fonksiyonlu cihazlar uyumlu.",
+    "metaKeywords": [
+      "xerox 106r04348 muadil toner",
+      "xerox b210 toner",
+      "xerox b205 toner",
+      "xerox b215 toner",
+      "106r04348",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Xerox B205 MFP, Xerox B210, Xerox B215 MFP</li><li>Muadili olduğu ürün: Xerox 106R04348</li><li>Baskı kapasitesi: yaklaşık 3000 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Xerox 106R04348 muadil toner, Xerox B210 lazer yazıcı ile B205 ve B215 çok fonksiyonlu cihazlarda orijinal kartuşun yerine kullanılan siyah tonerdir. Yaklaşık 3000 sayfalık kapasitesiyle küçük ofislerde yazdırma, fotokopi ve tarama işlerinde uzun süre yeter.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Xerox B205 MFP</li><li>Xerox B210</li><li>Xerox B215 MFP</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Xerox 106R04348</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 3000 sayfa</li><li>Ürün tipi: Muadil (uyumlu) toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Xerox 106R04348 toner hangi yazıcılara uyar?</h3><p>Xerox B205 MFP, Xerox B210 ve Xerox B215 MFP modellerinde kullanılır.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Xerox 106R04348 kartuşunun yerine takılır.</p><h3>Xerox 106R04348 muadil toner kaç sayfa basar?</h3><p>Yaklaşık 3000 sayfa basar; gerçek sayfa sayısı baskı yoğunluğuna göre değişir.</p>",
+    "compatiblePrinters": [
+      "Xerox B205 MFP",
+      "Xerox B210",
+      "Xerox B215 MFP"
+    ],
+    "sources": [
+      "https://www.xerox.com/en-in/supplies-and-accessories/106R04348",
+      "https://www.xerox.com/en-bg/supplies-and-accessories/106R04349/xerox-b215-multifunction-printer"
+    ],
+    "confidence": "high",
+    "notes": "Xerox resmi: 106R04348 (3000 sayfa) B205 MFP, B210, B215 MFP. 106R04349 aynı tonerin ikili paketi."
+  },
+  {
     "mscId": "8b9d95a2-b224-4d31-aaae-519d1082f6cf",
     "name": "HP 12A / Canon 703 Muadil Toner Siyah Q2612A, 2000 Sayfa (HP LaserJet 1010 / 1018 / 1020 / 3050 / M1005 / Canon LBP2900 Uyumlu)",
     "metaTitle": "HP 12A / Canon 703 Muadil Toner Q2612A | 2000 Sayfa",
@@ -2204,6 +2348,160 @@
     "notes": "Aynı kodun XBox Seri ürünü 1. partide ayrı kart. Pantum Avrupa PA-210 sayfası: P2500, P2500W, M6500NW, M6550NW (1600 sayfa). Pantum: PA/PB/PC-210 aynı kartuşun bölgesel harfleri; Türkiye'de hangi harfin geçerli olduğu doğrulanamadı. Global 'P-210 serisi' sayfasındaki P2200, M6500, M6500W, M6600 vb. PA-210'a özel olmadığı için yazılmadı. PA-210S 1000 sayfalık farklı üründür."
   },
   {
+    "mscId": "9607ad04-6678-4d2e-862e-6a26d4015ec7",
+    "name": "Pantum TL-410X Muadil Toner Siyah, 6000 Sayfa (Pantum P3010 / P3300 / M6700 / M7100 / M7200 Uyumlu)",
+    "metaTitle": "Pantum TL-410X Muadil Toner | 6000 Sayfa | Printpen",
+    "metaDescription": "Pantum TL-410X yerine Printpen muadil yüksek kapasiteli toner, yaklaşık 6000 sayfa. Pantum P3010, P3300, M6700, M6800, M7100, M7200 ve M7300 ile uyumlu.",
+    "metaKeywords": [
+      "pantum tl-410x muadil toner",
+      "tl410x toner",
+      "pantum p3300dn toner",
+      "pantum m6700dw toner",
+      "pantum m7100dn toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Pantum P3010D / P3010DW, P3300DN / P3300DW, M6700D / M6700DW, M6800FDW / M6802FDW, M7100DN / M7100DW, M7200FD / FDN / FDW, M7300FDN / FDW</li><li>Muadili olduğu ürün: Pantum TL-410X</li><li>Baskı kapasitesi: yaklaşık 6000 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Pantum TL-410X muadil toner, Pantum P3010 ve P3300 yazıcılar ile M6700, M6800, M7100, M7200 ve M7300 serisi çok fonksiyonlu cihazlarda orijinal TL-410X kartuşun yerine kullanılan yüksek kapasiteli siyah tonerdir. Yaklaşık 6000 sayfa basar. Bu yazıcılarda drum (DL-410) ayrı bir parçadır.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Pantum P3010D</li><li>Pantum P3010DW</li><li>Pantum P3300DN</li><li>Pantum P3300DW</li><li>Pantum M6700D</li><li>Pantum M6700DW</li><li>Pantum M6800FDW</li><li>Pantum M6802FDW</li><li>Pantum M7100DN</li><li>Pantum M7100DW</li><li>Pantum M7200FD</li><li>Pantum M7200FDN</li><li>Pantum M7200FDW</li><li>Pantum M7300FDN</li><li>Pantum M7300FDW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Pantum TL-410X</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 6000 sayfa</li><li>Ürün tipi: Muadil (uyumlu) yüksek kapasiteli toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Pantum TL-410X toner hangi yazıcılara uyar?</h3><p>Pantum P3010D, P3010DW, P3300DN, P3300DW, M6700D, M6700DW, M6800FDW, M6802FDW, M7100DN, M7100DW, M7200FD, M7200FDN, M7200FDW, M7300FDN ve M7300FDW modellerinde kullanılır.</p><h3>TL-410, TL-410H ve TL-410X farkı nedir?</h3><p>Üçü aynı yazıcılara takılır; Pantum'a göre TL-410 yaklaşık 1500, TL-410H yaklaşık 3000, TL-410X yaklaşık 6000 sayfa basar.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Pantum TL-410X kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Pantum P3010D",
+      "Pantum P3010DW",
+      "Pantum P3300DN",
+      "Pantum P3300DW",
+      "Pantum M6700D",
+      "Pantum M6700DW",
+      "Pantum M6800FDW",
+      "Pantum M6802FDW",
+      "Pantum M7100DN",
+      "Pantum M7100DW",
+      "Pantum M7200FD",
+      "Pantum M7200FDN",
+      "Pantum M7200FDW",
+      "Pantum M7300FDN",
+      "Pantum M7300FDW"
+    ],
+    "sources": [
+      "https://global.pantum.com/consume-material/1518497323327504386.html",
+      "https://old.pantum.com/global/cartridges/tl-410x/",
+      "https://global.pantum.com/product-center/1517383305821990913.html",
+      "https://global.pantum.com/product-center/1518547786961862657.html"
+    ],
+    "confidence": "high",
+    "notes": "Pantum resmi TL-410X sayfası (6000 sayfa) 15 modeli listeliyor; drum DL-410 ayrı (12.000 sayfa)."
+  },
+  {
+    "mscId": "a0e20a20-6ff4-4a22-b5b9-4706587a1de8",
+    "name": "HP 103A Muadil Toner Dolum Kiti Siyah W1103A, 2500 Sayfa (HP Neverstop Laser 1000 / MFP 1200 Uyumlu)",
+    "metaTitle": "HP 103A Neverstop Muadil Toner Dolum Kiti | 2500 Sayfa",
+    "metaDescription": "HP 103A (W1103A) yerine Printpen muadil Neverstop toner dolum kiti, yaklaşık 2500 sayfa. HP Neverstop Laser 1000a, 1000w ve MFP 1200a, 1200w ile uyumlu.",
+    "metaKeywords": [
+      "hp 103a toner dolum kiti",
+      "w1103a",
+      "hp neverstop toner",
+      "hp neverstop 1000w toner",
+      "hp neverstop 1200w toner",
+      "printpen toner reload kit"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP Neverstop Laser 1000a / 1000w / 1000n / 1001nw / 1020n, HP Neverstop Laser MFP 1200a / 1200w / 1200n / 1200nw / 1201n / 1202nw / 1202w</li><li>Muadili olduğu ürün: HP 103A (W1103A) Neverstop Laser Toner Reload Kit</li><li>Baskı kapasitesi: yaklaşık 2500 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 103A muadil toner dolum kiti, HP Neverstop Laser 1000 serisi yazıcılar ve Neverstop Laser MFP 1200 serisi çok fonksiyonlu cihazlar için hazırlanmıştır. Kartuş değiştirmeden, yazıcının toner haznesine doğrudan dolum yapılır; tek kit yaklaşık 2500 sayfa basar.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP Neverstop Laser 1000a</li><li>HP Neverstop Laser 1000w</li><li>HP Neverstop Laser 1000n</li><li>HP Neverstop Laser 1001nw</li><li>HP Neverstop Laser 1020n</li><li>HP Neverstop Laser MFP 1200a</li><li>HP Neverstop Laser MFP 1200w</li><li>HP Neverstop Laser MFP 1200n</li><li>HP Neverstop Laser MFP 1200nw</li><li>HP Neverstop Laser MFP 1201n</li><li>HP Neverstop Laser MFP 1202nw</li><li>HP Neverstop Laser MFP 1202w</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 103A (W1103A) Neverstop Laser Toner Reload Kit</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 2500 sayfa</li><li>Ürün tipi: Muadil (uyumlu) toner dolum (reload) kiti</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 103A Neverstop dolum kiti hangi yazıcılara uyar?</h3><p>HP Neverstop Laser 1000a, 1000w, 1000n, 1001nw, 1020n ile Neverstop Laser MFP 1200a, 1200w, 1200n, 1200nw, 1201n, 1202nw ve 1202w modellerinde kullanılır.</p><h3>Drum da değişir mi?</h3><p>Hayır. Dolum kiti yalnız toner içerir; Neverstop yazıcılarda görüntüleme drumu (HP 104A) ayrı bir parçadır.</p><h3>Bu dolum kiti orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP W1103A kitinin yerine kullanılır.</p>",
+    "compatiblePrinters": [
+      "HP Neverstop Laser 1000a",
+      "HP Neverstop Laser 1000w",
+      "HP Neverstop Laser 1000n",
+      "HP Neverstop Laser 1001nw",
+      "HP Neverstop Laser 1020n",
+      "HP Neverstop Laser MFP 1200a",
+      "HP Neverstop Laser MFP 1200w",
+      "HP Neverstop Laser MFP 1200n",
+      "HP Neverstop Laser MFP 1200nw",
+      "HP Neverstop Laser MFP 1201n",
+      "HP Neverstop Laser MFP 1202nw",
+      "HP Neverstop Laser MFP 1202w"
+    ],
+    "sources": [
+      "https://www.hp.com/emea_africa-en/products/ink-toner/product-details/25389409",
+      "https://www.hp.com/emea_middle_east-en/products/ink-toner/product-details/25389409",
+      "https://store.hp.com/in-en/default/hp-103a-black-original-neverstop-laser-toner-reload-kit-w1103a.html",
+      "https://support.hp.com/us-en/document/c06377827",
+      "https://support.hp.com/ro-en/document/c06352478"
+    ],
+    "confidence": "high",
+    "notes": "HP resmi: 103A Neverstop dolum kiti (≈2500 sayfa) Neverstop Laser 1000 ve MFP 1200 serisi; alt modeller HP dolum kılavuzlarından (c06377827, c06352478). Neverstop Laser 1020 (2U2C2A) ve 1020nw yalnız HP Hindistan sayfasında görüldü, yazılmadı."
+  },
+  {
+    "mscId": "fa1ba123-1b64-4ed9-8a22-8efe0f90e3f8",
+    "name": "Brother TN-2355 Muadil Toner Siyah, 2600 Sayfa Yüksek Kapasite (Brother HL-L2340DW / DCP-L2520DW / MFC-L2700DW / MFC-L2740DW Uyumlu)",
+    "metaTitle": "Brother TN-2355 Muadil Toner | 2600 Sayfa | Printpen",
+    "metaDescription": "Brother TN-2355 yerine Printpen yüksek kapasiteli muadil toner, yaklaşık 2600 sayfa. Brother HL-L2300D, HL-L2340DW, DCP-L2520DW, MFC-L2700DW uyumlu.",
+    "metaKeywords": [
+      "brother tn-2355 muadil toner",
+      "tn2355 toner",
+      "brother hl-l2340dw toner",
+      "brother mfc-l2700dw toner",
+      "brother dcp-l2520dw toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother HL-L2300D, HL-L2340DW, HL-L2365DW, DCP-L2500D, DCP-L2520DW, MFC-L2700DN, MFC-L2700DW, MFC-L2740DW</li><li>Muadili olduğu ürün: Brother TN-2355</li><li>Baskı kapasitesi: yaklaşık 2600 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother TN-2355 muadil toner, Brother HL-L2300D, HL-L2340DW ve HL-L2365DW yazıcılar ile DCP-L2500D, DCP-L2520DW, MFC-L2700DN, MFC-L2700DW ve MFC-L2740DW çok fonksiyonlu cihazlarda kullanılan yüksek kapasiteli siyah tonerdir. Yaklaşık 2600 sayfa basar; drum ünitesi ayrı bir parçadır.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother HL-L2300D</li><li>Brother HL-L2340DW</li><li>Brother HL-L2365DW</li><li>Brother DCP-L2500D</li><li>Brother DCP-L2520DW</li><li>Brother MFC-L2700DN</li><li>Brother MFC-L2700DW</li><li>Brother MFC-L2740DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother TN-2355</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 2600 sayfa</li><li>Ürün tipi: Muadil (uyumlu) yüksek kapasiteli toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother TN-2355 toner hangi yazıcılara uyar?</h3><p>Brother HL-L2300D, HL-L2340DW, HL-L2365DW, DCP-L2500D, DCP-L2520DW, MFC-L2700DN, MFC-L2700DW ve MFC-L2740DW modellerinde kullanılır.</p><h3>HL-L2350DW veya MFC-L2710DW'de kullanılır mı?</h3><p>Hayır. HL-L2310D, HL-L2350DW, MFC-L2710DW, MFC-L2750DW gibi yeni nesil Brother yazıcılar TN-24xx serisi toner kullanır; bu ürün HL-L23xx / DCP-L25xx / MFC-L27xx önceki nesli içindir.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother TN-2355 kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother HL-L2300D",
+      "Brother HL-L2340DW",
+      "Brother HL-L2365DW",
+      "Brother DCP-L2500D",
+      "Brother DCP-L2520DW",
+      "Brother MFC-L2700DN",
+      "Brother MFC-L2700DW",
+      "Brother MFC-L2740DW"
+    ],
+    "sources": [
+      "https://www.brother.com.tr/supplies/supplies-detail/tn2355",
+      "https://support.brother.com/g/b/spec.aspx?c=au&lang=en&prod=hll2365dw_eu_as",
+      "https://www.brother.com.tr/supplies/mfc-l2700dw",
+      "https://www.brother.eu/-/media/product-downloads/devices/printers/hl/hll2300dr/ie/hl-l2300d.pdf",
+      "https://www.brother.eu/-/media/product-downloads/devices/printers/mfc/mfcl2740dw/de/datenblatt-mfc-l2740dw.pdf",
+      "https://support.brother.com/g/b/colist.aspx?c=gb&lang=en&prod=mfcl2700dw_us_eu_as&cao=tn",
+      "https://www.brother-usa.com/products/tn630"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: TN-2355 Brother'ın Orta Doğu/Afrika (Türkiye) yüksek kapasite kodu (≈2600). HL-L2340DW, HL-L2365DW (Brother bölge tablosu) ve MFC-L2700DW (Brother TR) adıyla resmi; HL-L2300D, DCP-L2500D, DCP-L2520DW, MFC-L2700DN, MFC-L2740DW aynı neslin Avrupa kodu TN-2320 sayfalarından (bölgesel kod eşdeğerliği çıkarımı). Ham addaki '630': TN-630 ABD'nin STANDART (1200 sayfa) karşılığıdır, TN-2355'in ABD karşılığı TN-660 → adda TN-630 kullanılmadı. HL-L2320D, HL-L2360DN, DCP-L2540DN, DCP-L2560DW, MFC-L2701D/DW, MFC-L2720DW yalnız SSS/satıcı listelerinde, yazılmadı. TN-24xx nesli (HL-L2350DW vb.) farklı toner; SSS'de uyarı var. brother.com.tr TN-2355'i 'üretimi durdurulan' gösteriyor."
+  },
+  {
+    "mscId": "4534d7aa-33d0-4a99-b60c-d7e3a9e85661",
+    "name": "Brother TN-2280 / TN-2220 / TN-450 Muadil Toner Siyah, 2600 Sayfa (Brother HL-2240D / HL-2270DW / DCP-7060D / MFC-7360 Uyumlu)",
+    "metaTitle": "Brother TN-2280 / TN-2220 Muadil Toner | 2600 Sayfa",
+    "metaDescription": "Brother TN-2280, TN-2220 ve TN-450 yerine Printpen yüksek kapasiteli muadil toner, yaklaşık 2600 sayfa. HL-2240D, HL-2270DW, DCP-7060D, MFC-7360 uyumlu.",
+    "metaKeywords": [
+      "brother tn-2280 muadil toner",
+      "tn-2220 toner",
+      "tn-450 toner",
+      "brother hl-2240d toner",
+      "brother dcp-7065dn toner",
+      "brother mfc-7360 toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Brother HL-2240D, HL-2250DN, HL-2270DW, DCP-7060D, DCP-7065DN, MFC-7360, MFC-7470D, MFC-7860DW</li><li>Muadili olduğu ürün: Brother TN-2280 (bölgesel karşılıkları TN-2220, TN-450)</li><li>Baskı kapasitesi: yaklaşık 2600 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Brother TN-2280 muadil toner, bölgesel karşılıkları TN-2220 ve TN-450 olan yüksek kapasiteli kartuşların yerine kullanılır. Brother HL-2240D, HL-2250DN ve HL-2270DW yazıcılar ile DCP-7060D, DCP-7065DN, MFC-7360, MFC-7470D ve MFC-7860DW çok fonksiyonlu cihazlarda yaklaşık 2600 sayfa basar.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Brother HL-2240D</li><li>Brother HL-2250DN</li><li>Brother HL-2270DW</li><li>Brother DCP-7060D</li><li>Brother DCP-7065DN</li><li>Brother MFC-7360</li><li>Brother MFC-7470D</li><li>Brother MFC-7860DW</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Brother TN-2280 (bölgesel karşılıkları TN-2220, TN-450)</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 2600 sayfa</li><li>Ürün tipi: Muadil (uyumlu) yüksek kapasiteli toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Brother TN-2280 toner hangi yazıcılara uyar?</h3><p>Brother HL-2240D, HL-2250DN, HL-2270DW, DCP-7060D, DCP-7065DN, MFC-7360, MFC-7470D ve MFC-7860DW modellerinde kullanılır.</p><h3>HL-2130 veya DCP-7055'te kullanılır mı?</h3><p>Hayır. HL-2130 ve DCP-7055 farklı bir toner (TN-2010) kullanır; bu ürün HL-2240 / DCP-7060 / MFC-7360 ailesi içindir.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Brother TN-2280 / TN-2220 / TN-450 kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "Brother HL-2240D",
+      "Brother HL-2250DN",
+      "Brother HL-2270DW",
+      "Brother DCP-7060D",
+      "Brother DCP-7065DN",
+      "Brother MFC-7360",
+      "Brother MFC-7470D",
+      "Brother MFC-7860DW"
+    ],
+    "sources": [
+      "https://www.brother.in/en/supplies/supplies-detail/tn2280",
+      "https://www.brother.com.sg/en/supplies/supplies-detail/tn2280",
+      "https://www.brother.eu/-/media/product-downloads/devices/printers/dcp/dcp7065dn/de/laser-dcp_dcp-7065dn_line-up-monolaser_3.pdf",
+      "https://www.brother-usa.com/products/tn450",
+      "https://support.brother.com/g/b/colist.aspx?c=us_ot&lang=en&prod=hl2270dw_all&cao=tn",
+      "https://support.brother.com/g/b/spec.aspx?c=tr&lang=tr&prod=hl2240d_all"
+    ],
+    "confidence": "medium",
+    "notes": "MEDIUM: TN-2280 (≈2600) Brother Hindistan/Singapur sayfalarında HL-2240D, HL-2250DN, DCP-7060D, MFC-7360; Avrupa karşılığı TN-2220 (DCP-7065DN line-up), ABD karşılığı TN-450 (HL-2240/HL-2270DW/MFC-7860DW) resmi. HL-2270DW, DCP-7065DN, MFC-7470D, MFC-7860DW TN-2280 adıyla yalnız Icecat/satıcılarda; bölgesel eşdeğer kodlarla resmi. TN-2010 (HL-2130/DCP-7055) ve TN-2090 farklı ürün, yazılmadı. TN-2280 Brother Hindistan'da 'üretimi durduruldu'."
+  },
+  {
     "mscId": "499bcf14-1e56-462c-8e9e-16925ec31795",
     "name": "Canon 057H Muadil Toner Siyah CRG-057H, 10000 Sayfa (Canon i-SENSYS LBP223dw / LBP226dw / MF443dw / MF445dw Uyumlu)",
     "metaTitle": "Canon 057H Muadil Toner CRG-057H | 10000 Sayfa",
@@ -2238,6 +2536,36 @@
     "notes": "Canon resmi: 057H (10.000 sayfa) LBP220 (LBP223dw/226dw/228x) ve MF440 (MF443dw/445dw/446x/449x) serisi; Canon TR teknik sayfalarıyla da uyumlu. Canon UK 057H sayfasında görülen LBP233dw/LBP236dw/MF453dw/MF455dw ikinci kaynakla doğrulanmadığı için yazılmadı. Ürünün çipli olup olmadığı ham adda belirtilmiyor."
   },
   {
+    "mscId": "d576e283-2258-45ee-a236-22cd6e2e3a06",
+    "name": "Lexmark 55B5H00 Muadil Toner Siyah, 15000 Sayfa (Lexmark MS331dn / MS431dn / MX331adn / MX431adn Uyumlu)",
+    "metaTitle": "Lexmark 55B5H00 Muadil Toner | 15000 Sayfa | Printpen",
+    "metaDescription": "Lexmark 55B5H00 yerine Printpen muadil yüksek kapasiteli siyah toner, yaklaşık 15000 sayfa. Lexmark MS331dn, MS431dn, MX331adn, MX431adn uyumlu.",
+    "metaKeywords": [
+      "lexmark 55b5h00 muadil toner",
+      "55b5h00 toner",
+      "lexmark ms331dn toner",
+      "lexmark mx331adn toner",
+      "lexmark ms431dn toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: Lexmark MS331dn, MS431dn, MX331adn, MX431adn, MX432adwe</li><li>Muadili olduğu ürün: Lexmark 55B5H00</li><li>Baskı kapasitesi: yaklaşık 15000 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen Lexmark 55B5H00 muadil toner, Lexmark MS331dn ve MS431dn yazıcılar ile MX331adn, MX431adn ve MX432adwe çok fonksiyonlu cihazlarda orijinal 55B5H00 kartuşun yerine kullanılan yüksek kapasiteli siyah tonerdir. Yaklaşık 15000 sayfa basar; yoğun ofis ortamları için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>Lexmark MS331dn</li><li>Lexmark MS431dn</li><li>Lexmark MX331adn</li><li>Lexmark MX431adn</li><li>Lexmark MX432adwe</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: Lexmark 55B5H00</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 15000 sayfa</li><li>Ürün tipi: Muadil (uyumlu) yüksek kapasiteli toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Lexmark 55B5H00 toner hangi yazıcılara uyar?</h3><p>Lexmark MS331dn, MS431dn, MX331adn, MX431adn ve MX432adwe modellerinde kullanılır.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal Lexmark 55B5H00 kartuşunun yerine takılır.</p><h3>Görüntüleme ünitesi de değişir mi?</h3><p>Hayır. Bu ürün yalnız tonerdir; bu yazıcılarda görüntüleme ünitesi ayrı bir parçadır ve kendi ömrü dolunca değiştirilir.</p>",
+    "compatiblePrinters": [
+      "Lexmark MS331dn",
+      "Lexmark MS431dn",
+      "Lexmark MX331adn",
+      "Lexmark MX431adn",
+      "Lexmark MX432adwe"
+    ],
+    "sources": [
+      "https://www.lexmark.com/en_xm/printers/supply/16322/Lexmark-55B5H00-High-Yield-Return-Programme-Toner-Cartridge",
+      "https://www.lexmark.com/en_za/printers/supply/16322/Lexmark-55B5H00-High-Yield-Return-Program-Toner-Cartridge",
+      "https://publications.lexmark.com/publications/lexmark_hardware/B3340_B3442_MS331_MS431/UG/html/en/ordering-supplies-group.html"
+    ],
+    "confidence": "high",
+    "notes": "Lexmark resmi: 55B5H00 (15.000 sayfa, 'Avrupa dışı EMEA' iade programı kodu — Türkiye bu bölgede) MS331dn, MS431dn, MX331adn, MX431adn, MX432adwe. MS431dw ve MX431adw Lexmark'ın 55B5H00 sayfasında listelenmediği için yazılmadı; B3340/B3442/MB3442/XM1342 aynı görüntüleme ünitesini paylaşıyor ama bu tonerle eşleşmedi, yazılmadı. Orijinal 55B5H00 bir 'Return Programme' kartuşudur (tek kullanımlık, Lexmark'a iade şartlı); muadil üründe bu şart yoktur."
+  },
+  {
     "mscId": "b062f776-bec2-4e9a-ae04-65d2b308a8d2",
     "name": "HP 17A / Canon 047 Muadil Toner Siyah CF217A, 1600 Sayfa (HP LaserJet Pro M102 / MFP M130 / Canon LBP112 / MF113w Uyumlu)",
     "metaTitle": "HP 17A / Canon 047 Muadil Toner CF217A | 1600 Sayfa",
@@ -2270,5 +2598,232 @@
     ],
     "confidence": "high",
     "notes": "Aynı kodların XBox Seri ürünü 1. partide ayrı kart. HP 17A: M102 ve MFP M130 (resmi HP mağaza/ürün sayfaları); Canon 047: LBP112, LBP113w, MF112, MF113w (Canon UK). Her iki markada da drum ayrı parçadır (HP 19A CF219A, Canon 049)."
+  },
+  {
+    "mscId": "b4f2f677-e71a-46db-91a4-493ca5821600",
+    "name": "HP 125A / 128A / 131X / Canon 716 / 731 Muadil Toner Siyah CB540A / CE320A / CF210X, 2200 Sayfa (HP CP1525 / M251 / MF8280Cw Uyumlu)",
+    "metaTitle": "HP 125A / 128A / 131X Muadil Siyah Toner | 2200 Sayfa",
+    "metaDescription": "HP 125A, 128A, 131X ve Canon 716/731 yerine Printpen universal siyah toner, yaklaşık 2200 sayfa. HP CP1215, CP1525, M251, M276 ve Canon MF8280Cw uyumlu.",
+    "metaKeywords": [
+      "hp 125a muadil toner",
+      "hp 128a ce320a toner",
+      "hp 131x cf210x toner",
+      "canon 731 siyah toner",
+      "canon 716 toner",
+      "hp cp1525nw toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP CP1215 / CP1515n / CP1518ni / CM1312, CP1525n / CP1525nw / CM1415fn / CM1415fnw, M251n / M251nw / M276n / M276nw, Canon LBP5050 / MF8030Cn–MF8080Cw, LBP7100Cn / LBP7110Cw / MF8230Cn / MF8280Cw / MF623Cn / MF628Cw</li><li>Muadili olduğu ürün: HP 125A (CB540A), HP 128A (CE320A), HP 131X (CF210X), Canon 716 BK, Canon 731 BK / 731H BK</li><li>Baskı kapasitesi: yaklaşık 2200 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen universal siyah toner, aynı kartuş gövdesini paylaşan HP 125A (CB540A), 128A (CE320A), 131X (CF210X) ile Canon 716 ve 731 siyah kartuşlarının yerine kullanılan tek bir muadil tonerdir. HP Color LaserJet CP1215, CP1515n, CM1312, LaserJet Pro CP1525, CM1415 ve M251/M276 ile Canon i-SENSYS LBP5050, MF8000, LBP7100 ve MF620 serisi renkli yazıcılarda yaklaşık 2200 sayfa basar.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP Color LaserJet CP1215</li><li>HP Color LaserJet CP1515n</li><li>HP Color LaserJet CP1518ni</li><li>HP Color LaserJet CM1312 MFP</li><li>HP LaserJet Pro CP1525n</li><li>HP LaserJet Pro CP1525nw</li><li>HP LaserJet Pro CM1415fn</li><li>HP LaserJet Pro CM1415fnw</li><li>HP LaserJet Pro 200 color M251n</li><li>HP LaserJet Pro 200 color M251nw</li><li>HP LaserJet Pro 200 color MFP M276n</li><li>HP LaserJet Pro 200 color MFP M276nw</li><li>Canon i-SENSYS LBP5050</li><li>Canon i-SENSYS LBP5050n</li><li>Canon i-SENSYS MF8030Cn</li><li>Canon i-SENSYS MF8040Cn</li><li>Canon i-SENSYS MF8050Cn</li><li>Canon i-SENSYS MF8080Cw</li><li>Canon i-SENSYS LBP7100Cn</li><li>Canon i-SENSYS LBP7110Cw</li><li>Canon i-SENSYS MF8230Cn</li><li>Canon i-SENSYS MF8280Cw</li><li>Canon i-SENSYS MF623Cn</li><li>Canon i-SENSYS MF628Cw</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 125A (CB540A), HP 128A (CE320A), HP 131X (CF210X), Canon 716 BK, Canon 731 BK / 731H BK</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 2200 sayfa</li><li>Ürün tipi: Muadil (uyumlu) universal renkli lazer toner</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>Bu universal siyah toner hangi yazıcılara uyar?</h3><p>HP Color LaserJet CP1215, CP1515n, CP1518ni, CM1312; HP LaserJet Pro CP1525n, CP1525nw, CM1415fn, CM1415fnw, M251n, M251nw, MFP M276n, M276nw ile Canon i-SENSYS LBP5050, LBP5050n, MF8030Cn, MF8040Cn, MF8050Cn, MF8080Cw, LBP7100Cn, LBP7110Cw, MF8230Cn, MF8280Cw, MF623Cn ve MF628Cw modellerinde kullanılır.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP CB540A / CE320A / CF210X veya Canon 716 / 731 siyah kartuşunun yerine takılır.</p><h3>Tek toner bu kadar yazıcıda nasıl çalışır?</h3><p>Bu HP ve Canon kartuşları aynı gövdeyi paylaşır; Printpen ürünü hepsine uyacak şekilde sunar. Yazıcı tanımazsa satıcınıza danışın.</p>",
+    "compatiblePrinters": [
+      "HP Color LaserJet CP1215",
+      "HP Color LaserJet CP1515n",
+      "HP Color LaserJet CP1518ni",
+      "HP Color LaserJet CM1312 MFP",
+      "HP LaserJet Pro CP1525n",
+      "HP LaserJet Pro CP1525nw",
+      "HP LaserJet Pro CM1415fn",
+      "HP LaserJet Pro CM1415fnw",
+      "HP LaserJet Pro 200 color M251n",
+      "HP LaserJet Pro 200 color M251nw",
+      "HP LaserJet Pro 200 color MFP M276n",
+      "HP LaserJet Pro 200 color MFP M276nw",
+      "Canon i-SENSYS LBP5050",
+      "Canon i-SENSYS LBP5050n",
+      "Canon i-SENSYS MF8030Cn",
+      "Canon i-SENSYS MF8040Cn",
+      "Canon i-SENSYS MF8050Cn",
+      "Canon i-SENSYS MF8080Cw",
+      "Canon i-SENSYS LBP7100Cn",
+      "Canon i-SENSYS LBP7110Cw",
+      "Canon i-SENSYS MF8230Cn",
+      "Canon i-SENSYS MF8280Cw",
+      "Canon i-SENSYS MF623Cn",
+      "Canon i-SENSYS MF628Cw"
+    ],
+    "sources": [
+      "https://www.hp.com/ca-en/shop/product.aspx?id=cb540a&opt=&sel=sup",
+      "https://www.hp.com/ch-en/shop/products/supplies/hp-128a-black-original-laserjet-toner-cartridge-ce320a",
+      "https://store.hp.com/CanadaStore/Merch/Product.aspx?id=CF210X&opt=&sel=SUP",
+      "https://www.canon.co.uk/store/canon-716bk-black-toner-cartridge/1980B002/",
+      "https://www.canon.co.uk/store/toner-cartridge-731/",
+      "https://store.canon.co.uk/i-sensys-mf-623cn-cartridges/cp3e380a",
+      "https://www.xerox.com/nl-be/supplies-and-accessories/006R03807"
+    ],
+    "confidence": "medium",
+    "notes": "Kod bazında listeler resmi HP/Canon sayfalarından. Güven medium çünkü tek kartuşun beş OEM koduna uyması tedarikçi beyanı; gövde eşliği Xerox Everyday 006R03807'nin (CF210X/CB540A/CE320A/CRG-116/131H yerine) çapraz referansıyla destekleniyor, ancak HP ailelerinin (125A/128A/131) çip uyumu için kaynak bulunamadı → yayından önce Aksel'e her HP ailesi için çip durumu sorulmalı. CM1312nfi ad bazında görülmedi, yazılmadı."
+  },
+  {
+    "mscId": "2448cf40-189d-47dd-a45c-ade349347151",
+    "name": "HP 117A Muadil Toner Siyah W2070A, 1000 Sayfa (HP Color Laser 150a / 150nw / MFP 178nw / MFP 179fnw Uyumlu)",
+    "metaTitle": "HP 117A Muadil Siyah Toner W2070A | 1000 Sayfa",
+    "metaDescription": "HP 117A (W2070A) yerine Printpen muadil siyah toner, yaklaşık 1000 sayfa. HP Color Laser 150a, 150nw, MFP 178nw ve MFP 179fnw ile uyumlu.",
+    "metaKeywords": [
+      "hp 117a muadil toner",
+      "w2070a toner",
+      "hp 117a siyah toner",
+      "hp color laser 150a toner",
+      "hp mfp 178nw toner",
+      "hp mfp 179fnw toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP Color Laser 150a / 150nw, HP Color Laser MFP 178nw / 178nwg / 179fnw / 179fwg</li><li>Muadili olduğu ürün: HP 117A (W2070A)</li><li>Baskı kapasitesi: yaklaşık 1000 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 117A muadil siyah toner, HP'nin kompakt renkli lazer yazıcıları Color Laser 150a ve 150nw ile Color Laser MFP 178nw ve 179fnw çok fonksiyonlu cihazlarda W2070A kartuşun yerine kullanılır. Yaklaşık 1000 sayfa siyah baskı sunar; aynı yazıcıların renkli tonerleri ayrı satılır.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP Color Laser 150a</li><li>HP Color Laser 150nw</li><li>HP Color Laser MFP 178nw</li><li>HP Color Laser MFP 178nwg</li><li>HP Color Laser MFP 179fnw</li><li>HP Color Laser MFP 179fwg</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 117A (W2070A)</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 1000 sayfa</li><li>Ürün tipi: Muadil (uyumlu) renkli lazer toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 117A siyah toner hangi yazıcılara uyar?</h3><p>HP Color Laser 150a, 150nw ile HP Color Laser MFP 178nw, 178nwg, 179fnw ve 179fwg modellerinde kullanılır.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP W2070A kartuşunun yerine takılır.</p><h3>Yazıcı güncellemesinden sonra toner tanınmazsa ne yapmalıyım?</h3><p>HP bu yazıcılarda firmware güncellemeleriyle HP dışı çipleri engelleyebilir. Toner tanınmazsa satıcınızla iletişime geçin; otomatik firmware güncellemesini kapalı tutmak sorun riskini azaltır.</p>",
+    "compatiblePrinters": [
+      "HP Color Laser 150a",
+      "HP Color Laser 150nw",
+      "HP Color Laser MFP 178nw",
+      "HP Color Laser MFP 178nwg",
+      "HP Color Laser MFP 179fnw",
+      "HP Color Laser MFP 179fwg"
+    ],
+    "sources": [
+      "https://www.hp.com/emea_middle_east-en/products/ink-toner/product-details/25101546",
+      "https://www.hp.com/gb-en/shop/products/supplies/hp-117a-black-original-laser-toner-cartridge-w2070a",
+      "https://h20195.www2.hp.com/v2/GetPDF.aspx/c07954000.pdf",
+      "https://h20195.www2.hp.com/v2/getpdf.aspx/c07012049.pdf"
+    ],
+    "confidence": "high",
+    "notes": "HP resmi: 117A (EMEA kodu; Amerika/Asya 116A, Çin 118A) Color Laser 150a/150nw, MFP 178nw/179fnw; 178nwg ve 179fwg HP MFP 170 serisi Almanca veri sayfasından. HP, bu yazıcıların dinamik güvenlik kullandığını; yalnız yeni veya yeniden kullanılmış HP çipli kartuşlarla çalışacak şekilde tasarlandığını ve firmware güncellemelerinin daha önce çalışan muadil kartuşları engelleyebileceğini belirtiyor. "
+  },
+  {
+    "mscId": "4166a149-0618-49fd-a4e0-7158a7d6834f",
+    "name": "HP 410X / Canon 046H Muadil Toner Siyah CF410X, 6500 Sayfa (HP M452 / M477 / M377 / Canon LBP653Cdw / MF735Cx Uyumlu)",
+    "metaTitle": "HP 410X / Canon 046H Muadil Siyah Toner | 6500 Sayfa",
+    "metaDescription": "HP 410X (CF410X) ve Canon 046H yerine Printpen muadil siyah toner, yaklaşık 6500 sayfa. HP M452, M477, M377 ve Canon LBP653Cdw, MF732Cdw, MF735Cx uyumlu.",
+    "metaKeywords": [
+      "hp 410x muadil toner",
+      "cf410x toner",
+      "canon 046h siyah toner",
+      "hp m477fdw toner",
+      "hp m452dn toner",
+      "canon mf735cx toner",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP Color LaserJet Pro M452dn / M452dw / M452nw, MFP M477fdn / M477fdw / M477fnw, MFP M377dw, Canon i-SENSYS LBP653Cdw / LBP654Cx / MF732Cdw / MF734Cdw / MF735Cx</li><li>Muadili olduğu ürün: HP 410X (CF410X), Canon 046H Black</li><li>Baskı kapasitesi: yaklaşık 6500 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 410X / Canon 046H muadil siyah toner, HP Color LaserJet Pro M452, MFP M477 ve MFP M377 yazıcılarda CF410X kartuşun, Canon i-SENSYS LBP653Cdw, LBP654Cx, MF732Cdw, MF734Cdw ve MF735Cx'te ise Canon 046H siyah kartuşun yerine kullanılan yüksek kapasiteli tonerdir. Yaklaşık 6500 sayfa basar.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP Color LaserJet Pro M452dn</li><li>HP Color LaserJet Pro M452dw</li><li>HP Color LaserJet Pro M452nw</li><li>HP Color LaserJet Pro MFP M477fdn</li><li>HP Color LaserJet Pro MFP M477fdw</li><li>HP Color LaserJet Pro MFP M477fnw</li><li>HP Color LaserJet Pro MFP M377dw</li><li>Canon i-SENSYS LBP653Cdw</li><li>Canon i-SENSYS LBP654Cx</li><li>Canon i-SENSYS MF732Cdw</li><li>Canon i-SENSYS MF734Cdw</li><li>Canon i-SENSYS MF735Cx</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 410X (CF410X), Canon 046H Black</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 6500 sayfa</li><li>Ürün tipi: Muadil (uyumlu) yüksek kapasiteli renkli lazer toner</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 410X / Canon 046H siyah toner hangi yazıcılara uyar?</h3><p>HP Color LaserJet Pro M452dn, M452dw, M452nw, MFP M477fdn, M477fdw, M477fnw, MFP M377dw ile Canon i-SENSYS LBP653Cdw, LBP654Cx, MF732Cdw, MF734Cdw ve MF735Cx modellerinde kullanılır.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP CF410X veya Canon 046H siyah kartuşunun yerine takılır.</p><h3>Tek toner hem HP hem Canon yazıcıda nasıl çalışır?</h3><p>HP 410X ile Canon 046H benzer gövdeye sahiptir; Printpen bu ürünü iki markaya uyumlu olarak sunar. Firmware güncellemesinden sonra tanımama yaşarsanız satıcınıza danışın.</p>",
+    "compatiblePrinters": [
+      "HP Color LaserJet Pro M452dn",
+      "HP Color LaserJet Pro M452dw",
+      "HP Color LaserJet Pro M452nw",
+      "HP Color LaserJet Pro MFP M477fdn",
+      "HP Color LaserJet Pro MFP M477fdw",
+      "HP Color LaserJet Pro MFP M477fnw",
+      "HP Color LaserJet Pro MFP M377dw",
+      "Canon i-SENSYS LBP653Cdw",
+      "Canon i-SENSYS LBP654Cx",
+      "Canon i-SENSYS MF732Cdw",
+      "Canon i-SENSYS MF734Cdw",
+      "Canon i-SENSYS MF735Cx"
+    ],
+    "sources": [
+      "https://store.hp.com/CanadaStore/Merch/product.aspx?id=CF410X&opt=&sel=SUP",
+      "https://www.hp.com/emea_africa-en/products/ink-toner/product-details/8610931",
+      "https://www.canon.co.uk/store/canon-046h-high-yield-black-toner-cartridge/1254C002/",
+      "https://www.canon-europe.com/business-printers-and-faxes/i-sensys-lbp650-series/specifications/",
+      "https://www.canon-europe.com/business/products/office-printers/multifunction/colour/i-sensys-mf730-series/",
+      "https://store.datek.co.uk/xerox-006r03700-toner-cartridge-black-6-5k-pages-replaces-canon-046h-hp-410x-cf410x-for-canon-lbp-653-hp-pro-m-452-006r03700"
+    ],
+    "confidence": "medium",
+    "notes": "Kod bazında listeler resmi: HP 410X (≈6500) M452/M477/M377; Canon 046H (6300) LBP653Cdw/654Cx, MF732Cdw/734Cdw/735Cx. Güven medium çünkü tek kartuşun iki OEM ailesine uyması tedarikçi beyanı (OEM'de çipler ayrı); Xerox 006R03700 aynı çapraz eşlemeyi yapıyor (satıcı sayfası). HP, bu yazıcıların dinamik güvenlik kullandığını; yalnız yeni veya yeniden kullanılmış HP çipli kartuşlarla çalışacak şekilde tasarlandığını ve firmware güncellemelerinin daha önce çalışan muadil kartuşları engelleyebileceğini belirtiyor. "
+  },
+  {
+    "mscId": "3fb9663a-5c77-4b28-962a-de0cc9f8cd7e",
+    "name": "HP 307A Muadil Toner Siyah CE740A, 7000 Sayfa (HP Color LaserJet Professional CP5225 / CP5225n / CP5225dn Uyumlu)",
+    "metaTitle": "HP 307A Muadil Siyah Toner CE740A | 7000 Sayfa",
+    "metaDescription": "HP 307A (CE740A) yerine Printpen muadil siyah toner, yaklaşık 7000 sayfa. HP Color LaserJet Professional CP5225, CP5225n ve CP5225dn ile uyumlu.",
+    "metaKeywords": [
+      "hp 307a muadil toner",
+      "ce740a toner",
+      "hp cp5225 toner",
+      "hp cp5225dn toner",
+      "hp 307a siyah",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP Color LaserJet Professional CP5225, CP5225n, CP5225dn</li><li>Muadili olduğu ürün: HP 307A (CE740A)</li><li>Baskı kapasitesi: yaklaşık 7000 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 307A muadil siyah toner, A3 boyutunda renkli baskı yapan HP Color LaserJet Professional CP5225, CP5225n ve CP5225dn yazıcılarda orijinal CE740A kartuşun yerine kullanılır. Yaklaşık 7000 sayfalık kapasitesiyle grafik ve sunum baskısı yoğun ofisler için uygundur.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP Color LaserJet Professional CP5225</li><li>HP Color LaserJet Professional CP5225n</li><li>HP Color LaserJet Professional CP5225dn</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 307A (CE740A)</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 7000 sayfa</li><li>Ürün tipi: Muadil (uyumlu) renkli lazer toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 307A / CE740A toner hangi yazıcılara uyar?</h3><p>HP Color LaserJet Professional CP5225, CP5225n ve CP5225dn modellerinde kullanılır.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP CE740A kartuşunun yerine takılır.</p><h3>HP 307A siyah muadil toner kaç sayfa basar?</h3><p>Yaklaşık 7000 sayfa basar; gerçek sayfa sayısı baskı yoğunluğuna göre değişir.</p>",
+    "compatiblePrinters": [
+      "HP Color LaserJet Professional CP5225",
+      "HP Color LaserJet Professional CP5225n",
+      "HP Color LaserJet Professional CP5225dn"
+    ],
+    "sources": [
+      "https://hp.com/ca-en/shop/Product.aspx?id=CE740A&opt=&sel=SUP",
+      "https://www.hp.com/th-en/shop/hp-307a-black-original-laserjet-toner-cartridge-ce740a.html",
+      "https://store.hp.com/SwitzerlandStore/Merch/Product.aspx?id=CE740A&lang=en-CH&opt=&sel=SUP",
+      "https://h20195.www2.hp.com/v2/getpdf.aspx/c08301022.pdf"
+    ],
+    "confidence": "high",
+    "notes": "HP resmi: 307A (≈7000) CP5225/CP5225n/CP5225dn. CP5220 hiçbir HP sayfasında CE740A ile görülmedi, yazılmadı."
+  },
+  {
+    "mscId": "2eb1a03c-13a4-491e-9a86-98ac6b4a118e",
+    "name": "HP 213A Muadil Toner Siyah W2130A Çipsiz, 3500 Sayfa (HP Color LaserJet Enterprise 5700 / 6700 / MFP 5800 / MFP 6800 Uyumlu)",
+    "metaTitle": "HP 213A Muadil Siyah Toner W2130A Çipsiz | 3500 Sayfa",
+    "metaDescription": "HP 213A (W2130A) yerine Printpen çipsiz muadil siyah toner, yaklaşık 3500 sayfa. HP Color LaserJet Enterprise 5700dn, 6700dn, MFP 5800, MFP 6800 uyumlu.",
+    "metaKeywords": [
+      "hp 213a muadil toner",
+      "w2130a toner",
+      "hp 213a çipsiz",
+      "hp 5700dn toner",
+      "hp mfp 5800 toner",
+      "hp 6700dn toner",
+      "çipsiz toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP Color LaserJet Enterprise 5700dn / 6700dn / 6701dn, MFP 5800dn / 5800f, Flow MFP 5800zf, MFP 6800dn, Flow MFP 6800zf</li><li>Muadili olduğu ürün: HP 213A (W2130A)</li><li>Baskı kapasitesi: yaklaşık 3500 sayfa</li><li>Çipsiz: eski kartuşunuzun çipini bu tonere takmanız gerekir</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 213A çipsiz muadil siyah toner, HP Color LaserJet Enterprise 5700dn, 6700dn, 6701dn yazıcılar ile Enterprise MFP 5800 ve MFP 6800 serisi çok fonksiyonlu cihazlarda W2130A kartuşun yerine kullanılır. Yaklaşık 3500 sayfa basar.</p><p>Kartuş çipsizdir: HP bu yazıcıları yalnız yeni veya yeniden kullanılmış HP çipli kartuşlarla çalışacak şekilde tasarladığı için biten orijinal kartuşunuzun çipini bu tonere takmanız gerekir.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP Color LaserJet Enterprise 5700dn</li><li>HP Color LaserJet Enterprise 6700dn</li><li>HP Color LaserJet Enterprise 6701dn</li><li>HP Color LaserJet Enterprise MFP 5800dn</li><li>HP Color LaserJet Enterprise MFP 5800f</li><li>HP Color LaserJet Enterprise Flow MFP 5800zf</li><li>HP Color LaserJet Enterprise MFP 6800dn</li><li>HP Color LaserJet Enterprise Flow MFP 6800zf</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 213A (W2130A)</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 3500 sayfa</li><li>Çip: yok (biten orijinal kartuşun HP çipi takılarak kullanılır)</li><li>Ürün tipi: Muadil (uyumlu) renkli lazer toner kartuşu, çipsiz</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 213A / W2130A toner hangi yazıcılara uyar?</h3><p>HP Color LaserJet Enterprise 5700dn, 6700dn, 6701dn, MFP 5800dn, MFP 5800f, Flow MFP 5800zf, MFP 6800dn ve Flow MFP 6800zf modellerinde kullanılır.</p><h3>HP M554, M555 veya M578'de kullanılır mı?</h3><p>Hayır. Bu yazıcılar HP 212A (W2120A) kullanır; 213A yalnız Enterprise 5700, 5800, 6700 ve 6800 serisi içindir.</p><h3>Çipsiz toner nasıl kullanılır?</h3><p>Biten orijinal kartuşunuzun HP çipini çıkarıp bu kartuştaki yuvaya takın; yazıcı kartuşu bu çip sayesinde tanır.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP W2130A kartuşunun yerine takılır.</p>",
+    "compatiblePrinters": [
+      "HP Color LaserJet Enterprise 5700dn",
+      "HP Color LaserJet Enterprise 6700dn",
+      "HP Color LaserJet Enterprise 6701dn",
+      "HP Color LaserJet Enterprise MFP 5800dn",
+      "HP Color LaserJet Enterprise MFP 5800f",
+      "HP Color LaserJet Enterprise Flow MFP 5800zf",
+      "HP Color LaserJet Enterprise MFP 6800dn",
+      "HP Color LaserJet Enterprise Flow MFP 6800zf"
+    ],
+    "sources": [
+      "https://www.hp.com/emea_africa-en/products/ink-toner/product-details/2100584870",
+      "https://www.hp.com/in-en/shop/hp-213a-black-original-laserjet-toner-cartridge-w2130a.html",
+      "https://www.hp.com/ca-en/shop/products/supplies/hp-213a-black-original-laserjet-toner-cartridge-w2130a",
+      "https://www.hp.com/hk-en/shop/hp-color-laserjet-enterprise-mfp-6800dn-printer-6qn35a.html",
+      "https://h20195.www2.hp.com/v2/getpdf.aspx/c08512551.pdf",
+      "https://www.hp.com/ca-en/shop/product.aspx?id=w2120a&opt=&sel=sup"
+    ],
+    "confidence": "high",
+    "notes": "HP resmi: 213A (≈3500) Enterprise 5700dn/6700dn/6701dn, MFP 5800dn/5800f, Flow MFP 5800zf, MFP 6800dn, Flow MFP 6800zf. DİKKAT: M554/M555/M578 HP 212A (W2120A) kullanır — bu ürüne yazılmadı, SSS'de uyarı var. 6801 ve X55745/X58045/X654/X677 yalnız aile adıyla görüldü, yazılmadı. ÇİPSİZ: HP 5700dn veri sayfası 'yeni veya yeniden kullanılmış HP çipi' şartını açıkça yazıyor; çip aktarımı gerektiği bu politikadan çıkarım (Türk satıcı teyidi bulunamadı). HP, bu yazıcıların dinamik güvenlik kullandığını; yalnız yeni veya yeniden kullanılmış HP çipli kartuşlarla çalışacak şekilde tasarlandığını ve firmware güncellemelerinin daha önce çalışan muadil kartuşları engelleyebileceğini belirtiyor. "
+  },
+  {
+    "mscId": "130561cb-85f2-4df4-91f2-8c3e8c0323f3",
+    "name": "HP 415A Muadil Toner Siyah W2030A, 2400 Sayfa (HP Color LaserJet Pro M454dn / M454dw / MFP M479fdw / M479fnw Uyumlu)",
+    "metaTitle": "HP 415A Muadil Siyah Toner W2030A | 2400 Sayfa",
+    "metaDescription": "HP 415A (W2030A) yerine Printpen muadil siyah toner, yaklaşık 2400 sayfa. HP Color LaserJet Pro M454dn, M454dw, MFP M479dw, M479fdn, M479fdw uyumlu.",
+    "metaKeywords": [
+      "hp 415a muadil toner",
+      "w2030a toner",
+      "hp m454dn toner",
+      "hp m479fdw toner",
+      "hp 415a siyah",
+      "printpen toner"
+    ],
+    "shortDescription": "<ul><li>Uyumlu yazıcılar: HP Color LaserJet Pro M454dn / M454dw, MFP M479dw / M479fnw / M479fdn / M479fdw</li><li>Muadili olduğu ürün: HP 415A (W2030A)</li><li>Baskı kapasitesi: yaklaşık 2400 sayfa</li><li>Renk: Siyah · Marka: Printpen (muadil)</li></ul>",
+    "longDescription": "<p>Printpen HP 415A muadil siyah toner, HP Color LaserJet Pro M454dn ve M454dw yazıcılar ile MFP M479dw, M479fnw, M479fdn ve M479fdw çok fonksiyonlu cihazlarda W2030A kartuşun yerine kullanılır. Yaklaşık 2400 sayfa siyah baskı sunar.</p><h2>Uyumlu Yazıcılar</h2><ul><li>HP Color LaserJet Pro M454dn</li><li>HP Color LaserJet Pro M454dw</li><li>HP Color LaserJet Pro MFP M479dw</li><li>HP Color LaserJet Pro MFP M479fnw</li><li>HP Color LaserJet Pro MFP M479fdn</li><li>HP Color LaserJet Pro MFP M479fdw</li></ul><h2>Teknik Özellikler</h2><ul><li>Muadili olduğu orijinal ürün: HP 415A (W2030A)</li><li>Renk: Siyah</li><li>Baskı kapasitesi: yaklaşık 2400 sayfa</li><li>Ürün tipi: Muadil (uyumlu) renkli lazer toner kartuşu</li><li>Marka: Printpen</li></ul><h2>Sık Sorulan Sorular</h2><h3>HP 415A siyah toner hangi yazıcılara uyar?</h3><p>HP Color LaserJet Pro M454dn, M454dw ile MFP M479dw, M479fnw, M479fdn ve M479fdw modellerinde kullanılır.</p><h3>Bu toner orijinal mi?</h3><p>Hayır. Printpen markalı muadil bir üründür ve orijinal HP W2030A kartuşunun yerine takılır.</p><h3>Yazıcı güncellemesinden sonra toner tanınmazsa ne yapmalıyım?</h3><p>HP bu yazıcılarda firmware güncellemeleriyle HP dışı çipleri engelleyebilir. Toner tanınmazsa satıcınızla iletişime geçin; otomatik firmware güncellemesini kapalı tutmak sorun riskini azaltır.</p>",
+    "compatiblePrinters": [
+      "HP Color LaserJet Pro M454dn",
+      "HP Color LaserJet Pro M454dw",
+      "HP Color LaserJet Pro MFP M479dw",
+      "HP Color LaserJet Pro MFP M479fnw",
+      "HP Color LaserJet Pro MFP M479fdn",
+      "HP Color LaserJet Pro MFP M479fdw"
+    ],
+    "sources": [
+      "https://www.hp.com/sa-en/shop/hp-415a-black-original-laserjet-toner-cartridge-w2030a.html",
+      "https://www.hp.com/ch-en/shop/products/supplies/hp-415a-black-original-laserjet-toner-cartridge-w2030a",
+      "https://www.hp.com/emea_middle_east-en/products/ink-toner/product-details/21959578",
+      "https://kaas.hpcloud.hp.com/pdf-public/pdf_375412_en-US-1.pdf",
+      "https://h20195.www2.hp.com/v2/getpdf.aspx/4AA7-5279ENL.pdf"
+    ],
+    "confidence": "high",
+    "notes": "HP resmi: 415A EMEA kodu (Amerika: 414A) M454dn/dw, MFP M479dw/fnw/fdn/fdw. M454nw ve Enterprise M455/M480 tek kaynakta/ad bazında doğrulanmadı, yazılmadı. HP, bu yazıcıların dinamik güvenlik kullandığını; yalnız yeni veya yeniden kullanılmış HP çipli kartuşlarla çalışacak şekilde tasarlandığını ve firmware güncellemelerinin daha önce çalışan muadil kartuşları engelleyebileceğini belirtiyor. "
   }
 ]
