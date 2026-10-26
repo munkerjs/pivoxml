@@ -380,6 +380,22 @@ export interface FeedProductFilters {
   msc?: "converted" | "not"; // MSC'ye çevrilmiş / çevrilmemiş
   /** Tedarikçi fiyatı en son FARKLI değere göre: artan / azalan / değişen (herhangi). */
   priceChange?: "drop" | "rise" | "any";
+  /** Hazır filtreler (eksik/boş veri) + iskonto tanımlı (Yayınlanan Ürünler ile aynı). */
+  noBrand?: boolean; noCategory?: boolean; noBarcode?: boolean; noSku?: boolean; noPrice?: boolean; noStock?: boolean; hasDiscount?: boolean;
+}
+
+/** Hazır filtreler (havuz + tek feed ortak). */
+function presetConds(f: FeedProductFilters): SQL[] {
+  const p = schema.feedProducts;
+  const c: SQL[] = [];
+  if (f.noBrand) c.push(sql`coalesce(trim(${p.brand}), '') = ''`);
+  if (f.noCategory) c.push(sql`coalesce(trim(${p.category}), '') = ''`);
+  if (f.noBarcode) c.push(sql`coalesce(trim(${p.gtin}), '') = ''`);
+  if (f.noSku) c.push(sql`coalesce(trim(${p.sku}), '') = ''`);
+  if (f.noPrice) c.push(sql`coalesce(${p.price}, 0) = 0`);
+  if (f.noStock) c.push(sql`coalesce(${p.stock}, 0) <= 0`);
+  if (f.hasDiscount) c.push(sql`(coalesce(${p.discount1},0) > 0 or coalesce(${p.discount2},0) > 0 or coalesce(${p.discount3},0) > 0 or coalesce(${p.discount4},0) > 0 or coalesce(${p.discount5},0) > 0)`);
+  return c;
 }
 export interface FeedProductsPageQuery {
   pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: FeedProductFilters;
@@ -454,6 +470,7 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     if (f.minOrder != null) conds.push(eq(p.minOrder, f.minOrder));
     if (f.stockUnit) conds.push(eq(p.stockUnit, f.stockUnit));
     if (f.status) conds.push(eq(p.status, f.status === "active"));
+    conds.push(...presetConds(f));
     const m = schema.masterStockCards;
     if (f.msc === "converted") conds.push(sql`${m.id} IS NOT NULL`);
     if (f.msc === "not") conds.push(sql`${m.id} IS NULL`);
@@ -540,6 +557,7 @@ function poolConds(view: ProductView, f: PoolProductFilters, search?: string): S
     else if (f.priceChange === "drop") conds.push(sql`${p.price} < ${prevPrice}`);
     else conds.push(sql`${prevPrice} is not null`); // "any" = fiyatı değişmiş
   }
+  conds.push(...presetConds(f));
   const m = schema.masterStockCards;
   if (f.msc === "converted") conds.push(sql`${m.id} IS NOT NULL`);
   if (f.msc === "not") conds.push(sql`${m.id} IS NULL`);

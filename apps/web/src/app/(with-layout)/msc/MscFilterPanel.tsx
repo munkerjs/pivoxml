@@ -9,11 +9,12 @@ import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Check } from "lucide-react";
+import { Check, Lock } from "lucide-react";
 import { parseTrNumber } from "@/lib/trNumber";
 import { currencySymbol } from "@/lib/feeds/format";
 import { CategoryFilterField } from "@/components/Common/CategoryTreePicker";
 import { fetchMscCategoryCounts } from "./actions";
+import { LOCKABLE } from "@/lib/msc/lockable";
 
 const MP_TYPE_TAG: Record<string, string> = { woocommerce: "Site", smartstore: "Site", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
@@ -28,12 +29,15 @@ export interface Draft {
   freeShipping: boolean;
   // Hazır Filtreler (eksik/boş veri) — offcanvas "Hazır Filtreler" sekmesindeki tek-tık toggle'lar.
   noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
+  /** Kilitli alanlar: seçilenlerden biri (lockedAll=false) ya da hepsi kilitli; hazır: herhangi biri kilitli / hiç kilit yok. */
+  lockedFields: string[]; lockedAll: boolean; anyLocked: boolean; noLocks: boolean;
 }
 export const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "", categoryPath: "",
   priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
   priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false, freeShipping: false,
   noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
+  lockedFields: [], lockedAll: false, anyLocked: false, noLocks: false,
 };
 export function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
@@ -53,6 +57,9 @@ export function toFilters(d: Draft): MscFilters {
     noBrand: d.noBrand || undefined, noUnit: d.noUnit || undefined, noVat: d.noVat || undefined,
     noCategory: d.noCategory || undefined, noBarcode: d.noBarcode || undefined, noSku: d.noSku || undefined,
     noPrice: d.noPrice || undefined, noStock: d.noStock || undefined,
+    // Eski kayıtlı filtre taslaklarında bu alanlar yok (localStorage) → güvenli varsayılan.
+    lockedFields: d.lockedFields?.length ? d.lockedFields : undefined, lockedMatch: d.lockedFields?.length && d.lockedAll ? "all" : undefined,
+    anyLocked: d.anyLocked || undefined, noLocks: d.noLocks || undefined,
   };
 }
 /** Offcanvas "Hazır Filtreler" sekmesi: eksik/boş veriye göre tek-tık daraltma toggle'ları. */
@@ -66,6 +73,8 @@ const PRESETS: { key: keyof Draft; label: string; hint: string }[] = [
   { key: "noImages", label: "Görseli olmayanlar", hint: "Hiç görseli yok" },
   { key: "noPrice", label: "Fiyatı olmayanlar", hint: "Liste fiyatı 0 / boş" },
   { key: "noStock", label: "Stoğu bitenler", hint: "Stok 0 / negatif" },
+  { key: "anyLocked", label: "Kilitli alanı olanlar", hint: "En az bir alanı kilitli (feed/AI ezmiyor)" },
+  { key: "noLocks", label: "Hiç kilidi olmayanlar", hint: "Tüm alanlar feed'e göre güncellenir" },
 ];
 
 
@@ -89,7 +98,7 @@ export function MscFilterPanel({ draft, setDraft, applyDraft, facets, eff, pendi
   const PRICE_PRESETS: [string, string, string][] = [["0–100 ₺", "", "100"], ["100–250 ₺", "100", "250"], ["250–500 ₺", "250", "500"], ["500–1.000 ₺", "500", "1000"], ["1.000 ₺ +", "1000", ""]];
   const STOCK_PRESETS: [string, string][] = [["Stokta (1+)", "1"], ["10+", "10"], ["50+", "50"], ["51+ (50'den fazla)", "51"], ["100+", "100"]];
   const onPriceSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({ ...d, priceMin: lo <= pb.min ? "" : String(lo), priceMax: hi >= pb.max ? "" : String(hi) }));
-  const togglePreset = (k: keyof Draft) => setDraft((d) => ({ ...d, [k]: !d[k] }));
+  const togglePreset = (k: keyof Draft) => setDraft((d) => ({ ...d, [k]: !d[k], ...(k === "anyLocked" && !d.anyLocked ? { noLocks: false } : k === "noLocks" && !d.noLocks ? { anyLocked: false } : {}) }));
   return (
     <Tabs defaultValue="fields" className="w-full">
       <TabsList className="grid w-full grid-cols-2">
@@ -160,6 +169,22 @@ export function MscFilterPanel({ draft, setDraft, applyDraft, facets, eff, pendi
         <Field label="Yayın Durumu"><SearchSelect value={draft.published} onChange={(v) => set("published", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Taslak" }]} /></Field>
       </div>
       {!baseFilter?.sold && <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>}
+      <Field label="Kilitli Alanlar">
+        <div className="flex flex-wrap gap-1">
+          {LOCKABLE.map((x) => {
+            const on = (draft.lockedFields ?? []).includes(x.key);
+            return <button key={x.key} type="button" onClick={() => setDraft((d) => { const cur = d.lockedFields ?? []; return { ...d, lockedFields: on ? cur.filter((k) => k !== x.key) : [...cur, x.key] }; })}
+              className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[var(--link)] bg-[var(--link)]/10 font-medium" : "hover:bg-muted"}`}>{on && <Lock className="mr-0.5 inline size-3" />}{x.label}</button>;
+          })}
+        </div>
+        {(draft.lockedFields ?? []).length > 1 && (
+          <div className="mt-2 flex items-center justify-between rounded-md border px-3 py-1.5">
+            <Label htmlFor="msc-locked-all" className="cursor-pointer text-xs">{draft.lockedAll ? "Seçilenlerin HEPSİ kilitli olanlar" : "Seçilenlerden BİRİ kilitli olanlar"}</Label>
+            <Switch id="msc-locked-all" checked={!!draft.lockedAll} onCheckedChange={(v) => set("lockedAll", v)} />
+          </div>
+        )}
+        <p className="mt-1 text-[11px] text-muted-foreground">Kilitli alan feed, AI ve toplu güncellemelerde ezilmez. Örn. “Ürün Adı” seçince adı elle sabitlenmiş ürünler listelenir.</p>
+      </Field>
       <Field label="Tedarikçi Fiyat Değişimi"><SearchSelect value={draft.priceChange} onChange={(v) => set("priceChange", v)} options={[{ value: "drop", label: "Fiyatı düşenler" }, { value: "rise", label: "Fiyatı artanlar" }, { value: "any", label: "Fiyatı değişenler" }]} allLabel="Tümü" /></Field>
       <Field label="Fiyat Değişim Tarihi">
         <div className="flex items-center gap-2">

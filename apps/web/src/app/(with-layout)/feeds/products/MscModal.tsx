@@ -1,4 +1,5 @@
 "use client";
+import { LOCKABLE } from "@/lib/msc/lockable";
 import React from "react";
 import { toast } from "sonner";
 import { Sparkles, Lock, AlertTriangle, Ban, Check, Loader2 } from "lucide-react";
@@ -19,14 +20,8 @@ export const sel = "h-9 w-full rounded-md border border-input bg-transparent px-
 export const num = (s: string) => (s.trim() === "" ? null : s.trim());
 
 // Senkron ile güncellenebilen (kilitlenebilir) XML alanları. Fiyat/stok/para birimi hariç.
-export const LOCKABLE: { key: string; label: string }[] = [
-  { key: "name", label: "Ürün Adı" }, { key: "sku", label: "Stok Kodu" }, { key: "barcode", label: "Barkod" },
-  { key: "modelNo", label: "Model No" }, { key: "brand", label: "Marka" }, { key: "category", label: "Kategori" },
-  { key: "shortDescription", label: "Kısa Açıklama" }, { key: "longDescription", label: "Uzun Açıklama" },
-  { key: "metaTitle", label: "Meta Title" }, { key: "metaDescription", label: "Meta Description" }, { key: "sefUrl", label: "SEF URL" },
-  { key: "weight", label: "Ağırlık" }, { key: "orderIncrement", label: "Adet Artış Miktarı" }, { key: "unit", label: "Miktar Birimi" }, { key: "images", label: "Görseller" },
-  { key: "stock", label: "Stok" }, { key: "maxStock", label: "Maks. Stok Seviyesi" },
-];
+// Kilitlenebilir alanlar ortak listede (filtre paneli de kullanır).
+export { LOCKABLE };
 
 export interface F {
   name: string; sku: string; barcode: string; modelNo: string; brand: string; category: string; published: boolean;

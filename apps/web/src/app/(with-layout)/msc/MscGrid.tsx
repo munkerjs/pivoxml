@@ -479,7 +479,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       filtersSlot={filtersSlot}
       onApplyFilters={apply}
       onClearFilters={clear}
-      toolbarExtra={sold ? ({ resetPage }) => (
+      toolbarExtra={sold || pending ? ({ resetPage }) => (
         <>
           <Button size="sm" variant={draft.priceChange === "rise" ? "default" : "outline"} onClick={() => quickPriceChange("rise", resetPage)}>
             <TrendingUp className="size-4" /> Fiyatı Artanlar
@@ -496,8 +496,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
           >
             <Percent className="size-4" /> İskonto Tanımlı
           </Button>
-          <TempChangesButton onChanged={() => setReloadKey((k) => k + 1)} />
-          <SupplierSuggestionsButton />
+          {/* Geçici değişiklikler ve tedarikçi önerileri yalnız Yayınlanan Ürünler'de anlamlı. */}
+          {sold && <TempChangesButton onChanged={() => setReloadKey((k) => k + 1)} />}
+          {sold && <SupplierSuggestionsButton />}
         </>
       ) : manual ? () => <SupplierSuggestionsButton /> : undefined}
       activeFilterCount={activeCount}
