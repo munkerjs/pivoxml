@@ -29,12 +29,22 @@ const FILTERS: { key: string; label: string }[] = [
 ];
 type SortKey = "diff" | "name" | "checked";
 
-export function Comparison({ data, reload, status, onStatus }: { data: CompetitorDashboard; reload: () => void; status: string; onStatus: (s: string) => void }) {
+export function Comparison({ data, reload, status, onStatus, focusKey, onFocusDone, onDrawerClose }: {
+  data: CompetitorDashboard; reload: () => void; status: string; onStatus: (s: string) => void;
+  /** Başka sekmeden (Otomatik Fiyatlama) ürün paneli açma isteği: ürün anahtarı (mscId). */
+  focusKey?: string | null; onFocusDone?: () => void; onDrawerClose?: () => void;
+}) {
   const [q, setQ] = React.useState("");
   const [site, setSite] = React.useState("");
   const [sort, setSort] = React.useState<SortKey>("diff");
   const [open, setOpen] = React.useState<Set<string>>(new Set());
   const [detail, setDetail] = React.useState<CompProduct | null>(null);
+  React.useEffect(() => {
+    if (!focusKey) return;
+    const p = data.products.find((x) => x.key === focusKey || x.mscId === focusKey);
+    if (p) setDetail(p);
+    onFocusDone?.();
+  }, [focusKey, data.products, onFocusDone]);
   const [ruleFor_, setRuleFor] = React.useState<{ mscId: string; productName: string; targetName: string } | null>(null);
   const [editRow, setEditRow] = React.useState<LinkCtx | null>(null);
   const [adding, setAdding] = React.useState<{ mscId: string; name: string } | true | null>(null);
@@ -185,7 +195,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
       </div>
       <p className="text-xs text-muted-foreground">Fiyatlar KDV dahildir; otomatik fiyat uygulanan üründe sitede geçen fiyat gösterilir, kural öncesi fiyat üstü çizilidir. “Sıra” ürünümüzün rakipler arasındaki fiyat sırasıdır (1 = en ucuz).</p>
 
-      <ProductDrawer product={detail} data={data} onClose={() => setDetail(null)}
+      <ProductDrawer product={detail} data={data} onClose={() => { setDetail(null); onDrawerClose?.(); }}
         onRule={(p) => setRuleFor({ mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? "" })}
         onAdd={(p) => setAdding({ mscId: p.mscId!, name: p.name })}
         onEdit={setEditRow} onRemove={removeLink} />

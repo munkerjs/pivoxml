@@ -25,6 +25,11 @@ export function CompetitorsView({ initialTab }: { initialTab?: string }) {
   const [running, setRunning] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
   const [sugTarget, setSugTarget] = React.useState<string | undefined>(undefined);
+  // Otomatik Fiyatlama'dan ürün paneli: Fiyat Karşılaştırma'nın paneli açılır, kapanınca kurallara dönülür.
+  const [focus, setFocus] = React.useState<{ key: string; back: Tab } | null>(null);
+  const [focusKey, setFocusKey] = React.useState<string | null>(null);
+  const openProduct = React.useCallback((key: string, back: Tab) => { setFocus({ key, back }); setFocusKey(key); setTab("compare"); }, []);
+  const focusDone = React.useCallback(() => setFocusKey(null), []);
   const [sugCount, setSugCount] = React.useState(0);
   const load = React.useCallback(async () => {
     setRefreshing(true);
@@ -103,10 +108,11 @@ export function CompetitorsView({ initialTab }: { initialTab?: string }) {
         </div>
       </div>
 
-      {tab === "compare" && <Comparison data={data} reload={load} status={statusFilter} onStatus={setStatusFilter} />}
+      {tab === "compare" && <Comparison data={data} reload={load} status={statusFilter} onStatus={setStatusFilter}
+        focusKey={focusKey} onFocusDone={focusDone} onDrawerClose={() => { if (focus) { setTab(focus.back); setFocus(null); } }} />}
       {tab === "suggestions" && <Suggestions key={sugTarget ?? "all"} initialTargetId={sugTarget} onChanged={load} />}
       {tab === "targets" && <Targets summary={data.targets} reload={load} onSuggestions={(id) => { setSugTarget(id); setTab("suggestions"); }} />}
-      {tab === "rules" && <Rules rules={data.rules} products={data.products} reload={load} />}
+      {tab === "rules" && <Rules rules={data.rules} products={data.products} reload={load} onOpenProduct={(key) => openProduct(key, "rules")} />}
       {tab === "activity" && <Schedule />}
       {!data.targets.length && tab !== "targets" && (
         <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">

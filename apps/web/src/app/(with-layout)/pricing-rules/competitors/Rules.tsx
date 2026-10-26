@@ -13,7 +13,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { computeReprice, type RepriceEffectType } from "@/lib/scraper/reprice";
 import { saveRule, removeRule, fixOrphanReprices, getScopeFacets, setRuleActive, type CompProduct } from "./actions";
-import { Pill, effectText, scopeText, tl } from "./ui";
+import { Pill, effectText, scopeText, tl, ruleFor, pct } from "./ui";
 
 const sel = "h-(--control-h) w-full rounded-md border border-input bg-transparent px-3 text-sm";
 const EFFECTS: { v: RepriceEffectType; label: string; unit: "%" | "₺" | null }[] = [
@@ -22,7 +22,10 @@ const EFFECTS: { v: RepriceEffectType; label: string; unit: "%" | "₺" | null }
   { v: "close_on_removal", label: "Rakip kaldırırsa satışa kapat", unit: null },
 ];
 
-export function Rules({ rules, products, reload }: { rules: RepricingRuleRow[]; products: CompProduct[]; reload: () => void }) {
+export function Rules({ rules, products, reload, onOpenProduct }: { rules: RepricingRuleRow[]; products: CompProduct[]; reload: () => void; onOpenProduct?: (key: string) => void }) {
+  const [openRule, setOpenRule] = React.useState<string | null>(null);
+  // Kuralın kapsadığı takipli ürünler: ürüne uyan İLK aktif kural bu kural olanlar (motorla aynı seçim).
+  const productsOf = (r: RepricingRuleRow) => products.filter((p) => p.mscId && (r.isActive ? ruleFor(rules, p, r.effectType !== "close_on_removal")?.id === r.id : scopeMatches(r, p)));
   const [edit, setEdit] = React.useState<RepricingRuleRow | null | "new">(null);
   const [fixing, setFixing] = React.useState(false);
   const [toggling, setToggling] = React.useState<string | null>(null);
@@ -76,15 +79,21 @@ export function Rules({ rules, products, reload }: { rules: RepricingRuleRow[]; 
                   {affected(r) > 0 && <Pill tone="brand">{affected(r)} üründe uygulanıyor</Pill>}
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {scopeText(r, nameOf(r.scopeValue))} <b className="text-foreground">{effectText(r.effectType, r.effectValue)}</b>
+                  {r.scope === "product" && r.scopeValue && onOpenProduct && products.some((p) => p.mscId === r.scopeValue)
+                    ? <button type="button" className="font-medium text-[var(--link)] hover:underline" onClick={() => onOpenProduct(r.scopeValue!)}>{scopeText(r, nameOf(r.scopeValue))}</button>
+                    : scopeText(r, nameOf(r.scopeValue))} <b className="text-foreground">{effectText(r.effectType, r.effectValue)}</b>
                   {r.effectType !== "close_on_removal" && <> · <ShieldCheck className="inline size-3.5" /> en az %{Number(r.minMarginPct).toLocaleString("tr-TR")} kâr</>}
                 </p>
               </div>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 {toggling === r.id ? <Loader2 className="size-4 animate-spin" /> : <Switch checked={r.isActive} onCheckedChange={(v) => toggle(r, v)} aria-label={`${r.name} aç/kapa`} />}
               </label>
+              <Button size="sm" variant="ghost" onClick={() => setOpenRule((o) => (o === r.id ? null : r.id))} title="Bu kuralın kapsadığı takipli ürünler">
+                Ürünler ({productsOf(r).length}) <ChevronDown className={cn("size-4 transition-transform", openRule === r.id && "rotate-180")} />
+              </Button>
               <Button size="sm" variant="ghost" onClick={() => setEdit(r)}><Pencil className="size-4" /> Düzenle</Button>
               <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => del(r)} title="Sil"><Trash2 className="size-4" /></Button>
+              {openRule === r.id && <RuleProducts items={productsOf(r)} onOpen={onOpenProduct} />}
             </li>
           ))}
         </ul>
@@ -92,6 +101,42 @@ export function Rules({ rules, products, reload }: { rules: RepricingRuleRow[]; 
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Yeni otomatik fiyat kuralı" : "Kuralı düzenle"} className="max-w-xl">
         {edit !== null && <RuleForm row={edit === "new" ? null : edit} productName={edit !== "new" ? nameOf(edit.scopeValue) : undefined} onDone={(ok) => { setEdit(null); if (ok) reload(); }} />}
       </Modal>
+    </div>
+  );
+}
+
+/** Kural kapalıyken kapsam (motor seçimi değil, yalnız kapsam eşleşmesi). */
+function scopeMatches(r: RepricingRuleRow, p: CompProduct): boolean {
+  const v = (r.scopeValue ?? "").toLocaleLowerCase("tr");
+  return r.scope === "all" || (r.scope === "product" && r.scopeValue === p.mscId)
+    || (r.scope === "brand" && (p.brand ?? "").toLocaleLowerCase("tr") === v)
+    || (r.scope === "category" && (p.category ?? "").toLocaleLowerCase("tr").includes(v));
+}
+
+/** Kuralın ürünleri: fiyat (kural öncesi → sitede), en ucuz rakip, fark; tıklayınca ürün paneli (fiyat geçmişi, rakipler). */
+function RuleProducts({ items, onOpen }: { items: CompProduct[]; onOpen?: (key: string) => void }) {
+  if (!items.length) return <p className="basis-full rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">Bu kuralın kapsamında takipte ürün yok.</p>;
+  return (
+    <div className="basis-full overflow-x-auto rounded-lg border">
+      <table className="w-full min-w-[620px] text-sm">
+        <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+          <tr><th className="px-3 py-1.5">Ürün</th><th className="px-3 py-1.5 text-right">Fiyatın</th><th className="px-3 py-1.5 text-right">En ucuz rakip</th><th className="px-3 py-1.5 text-right">Fark</th><th className="px-3 py-1.5">Kural</th></tr>
+        </thead>
+        <tbody className="divide-y">
+          {items.map((p) => (
+            <tr key={p.key} className={cn(onOpen && "cursor-pointer hover:bg-muted/30")} onClick={() => onOpen?.(p.key)}>
+              <td className="max-w-[320px] px-3 py-1.5"><span className="line-clamp-1 font-medium text-[var(--link)]">{p.name}</span><span className="block truncate text-[11px] text-muted-foreground">{[p.sku, p.brand].filter(Boolean).join(" · ")}</span></td>
+              <td className="px-3 py-1.5 text-right tabular-nums">
+                <div className="font-semibold">{tl(p.ourPrice)}</div>
+                {p.repriced && p.basePrice != null && Math.abs(p.basePrice - (p.ourPrice ?? 0)) > 0.005 && <div className="text-[11px] text-muted-foreground line-through">{tl(p.basePrice)}</div>}
+              </td>
+              <td className="px-3 py-1.5 text-right tabular-nums"><div>{tl(p.best?.scaledPrice ?? p.best?.price)}</div><div className="text-[11px] text-muted-foreground">{p.best?.targetName ?? "—"}</div></td>
+              <td className={cn("px-3 py-1.5 text-right tabular-nums text-xs", p.diff != null && p.diff > 0.005 ? "text-[var(--sev-critical)]" : p.diff != null && p.diff < -0.005 ? "text-[var(--sev-success)]" : "")}>{pct(p.diffPct)}</td>
+              <td className="px-3 py-1.5 text-xs">{p.repriced ? <Pill tone="brand">Uygulanıyor</Pill> : <span className="text-muted-foreground">Dokunulmadı</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
