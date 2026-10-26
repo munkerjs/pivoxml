@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ListChecks,
+import { FileInput, ListChecks,
   FileSpreadsheet, LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
   ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, Unlink, Unplug, TrendingUp, TrendingDown, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass, Zap, TriangleAlert, Megaphone, Wand2,
@@ -49,6 +49,7 @@ export const appNav: NavGroup[] = [
       { label: "Yayınlanan Ürünler", href: "/msc/sold", icon: ShoppingCart },
       { label: "Manuel Ürünler", href: "/msc/manual", icon: PackagePlus },
       { label: "Excel Yönetimi", href: "/msc/excel", icon: FileSpreadsheet },
+      { label: "İçerik İçe Aktarma", href: "/msc/content-import", icon: FileInput },
       { label: "Toplu Yayınlama", href: "/publish", icon: Rocket },
       { label: "Banner Yönetimi", href: "/msc/banners", icon: GalleryHorizontalEnd },
       { label: "Rekabet Analizi", href: "/msc/competition", icon: Scale },
