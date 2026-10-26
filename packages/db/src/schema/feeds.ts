@@ -197,6 +197,8 @@ export const feedProductHistory = pgTable("feed_product_history", {
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   productIdx: index("feed_product_history_product_idx").on(t.productId),
+  recordedIdx: index("feed_product_history_recorded_idx").on(t.recordedAt),
+  productRecordedIdx: index("feed_product_history_product_recorded_idx").on(t.productId, t.recordedAt),
 }));
 
 export const feedRuns = pgTable("feed_runs", {

@@ -6,7 +6,7 @@ import {
   listCompetitorLinksForTenant, getMasterStockCard, searchProducts as searchCatalog, type ProductSearchHit, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
   getTenantLimit, countTrackedProducts, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
   patchTargetDiscovery, listCompetitorSuggestions, suggestionCounts, getPendingSuggestionsByIds, setSuggestionsStatus,
-  type SuggestionFilters, type CompetitorSuggestionRow,
+  type SuggestionFilters, type CompetitorSuggestionRow, listRepricedOrders, type RepricedOrderRow,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -453,4 +453,10 @@ export async function rejectSuggestions(ids: string[]): Promise<{ ok: boolean; c
   const t = await currentTenantId();
   if (!t) return { ok: false, count: 0 };
   return { ok: true, count: (await setSuggestionsStatus(t, ids, "rejected")).length };
+}
+
+/** Siparişler sekmesi: otomatik fiyat etkinken gelen sipariş kalemleri (son 90 gün). */
+export async function getRepricedOrders(): Promise<RepricedOrderRow[]> {
+  const t = await currentTenantId(); if (!t) return [];
+  return listRepricedOrders(t, 90);
 }

@@ -62,6 +62,9 @@ export const orderItems = pgTable("order_items", {
   mscId: uuid("msc_id"),
   unitCost: numeric("unit_cost", { precision: 14, scale: 2 }),
   lineProfit: numeric("line_profit", { precision: 14, scale: 2 }),
+  // Sipariş geldiğinde kartta etkin otomatik fiyat (KDV hariç) + kuralı — donmuş (0177). NULL = otomatik fiyat yoktu.
+  repricePrice: numeric("reprice_price", { precision: 14, scale: 4 }),
+  repriceRuleId: uuid("reprice_rule_id"),
 }, (t) => ({
   byOrder: index("order_items_order_idx").on(t.orderId),
 }));

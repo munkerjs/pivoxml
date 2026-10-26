@@ -1233,6 +1233,20 @@
 			"when": 1790919900000,
 			"tag": "0175_competitor_suggestion_check",
 			"breakpoints": true
+		},
+		{
+			"idx": 176,
+			"version": "7",
+			"when": 1790920800000,
+			"tag": "0176_feed_history_recorded_idx",
+			"breakpoints": true
+		},
+		{
+			"idx": 177,
+			"version": "7",
+			"when": 1790921700000,
+			"tag": "0177_order_item_reprice",
+			"breakpoints": true
 		}
 	]
 }

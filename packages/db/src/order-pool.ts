@@ -93,6 +93,27 @@ export function carryFrozenItemCosts<T extends FrozenItem>(previous: { productNa
   });
 }
 
+/** Otomatik fiyat (repricing) anlık görüntüsü — mscId → kartın sipariş anındaki reprice fiyatı + kuralı.
+ *  YENİ ve yakın tarihli (≤6 sa) siparişte karttan okunur (ilk senkronda içeri alınan eski siparişler yanlışlıkla
+ *  "otomatik fiyatla satıldı" sayılmasın); mevcut siparişte önceki kalemlerden taşınır (donmuş). */
+async function orderRepriceSnapshot(
+  tx: Database, isNew: boolean, orderDate: Date | null,
+  previous: { mscId: string | null; repricePrice: string | null; repriceRuleId: string | null }[], items: { mscId: string | null }[],
+): Promise<Map<string, { price: string; ruleId: string | null }>> {
+  const out = new Map<string, { price: string; ruleId: string | null }>();
+  if (!isNew) {
+    for (const p of previous) if (p.mscId && p.repricePrice != null) out.set(p.mscId, { price: p.repricePrice, ruleId: p.repriceRuleId });
+    return out;
+  }
+  const ids = [...new Set(items.map((i) => i.mscId).filter((x): x is string => !!x))];
+  if (!ids.length || !orderDate || Date.now() - orderDate.getTime() > 6 * 3600_000) return out;
+  const m = schema.masterStockCards;
+  const rows = await tx.select({ id: m.id, price: m.repricePrice, ruleId: m.repriceRuleId }).from(m)
+    .where(and(inArray(m.id, ids), sql`${m.repricePrice} > 0`));
+  for (const x of rows) if (x.price != null) out.set(x.id, { price: x.price, ruleId: x.ruleId });
+  return out;
+}
+
 export interface InsertedOrder { id: string; source: OrderSourceKind; externalOrderNo: string; orderNumber: string | null; totalAmount: number | null; profitTotal: number | null; channelId: string | null }
 export interface UpsertOrdersResult { count: number; inserted: InsertedOrder[] }
 /** Senkron upsert: uniq (tenant,source,channel,externalOrderNo) anahtarıyla ekle/güncelle;
@@ -137,14 +158,18 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
       }).returning({ id: o.id, isNew: sql<boolean>`(xmax = 0)` });
       if (row.isNew) inserted.push({ id: row.id, source: r.source, externalOrderNo: r.externalOrderNo, orderNumber: r.orderNumber, totalAmount: r.totalAmount, profitTotal: r.profitTotal, channelId: r.channelId });
       const previous = row.isNew ? [] : await tx.select({ productName: oi.productName, sku: oi.sku, barcode: oi.barcode, quantity: oi.quantity,
-        unitPrice: oi.unitPrice, mscId: oi.mscId, unitCost: oi.unitCost, lineProfit: oi.lineProfit }).from(oi).where(eq(oi.orderId, row.id));
+        unitPrice: oi.unitPrice, mscId: oi.mscId, unitCost: oi.unitCost, lineProfit: oi.lineProfit,
+        repricePrice: oi.repricePrice, repriceRuleId: oi.repriceRuleId }).from(oi).where(eq(oi.orderId, row.id));
       const items = carryFrozenItemCosts(previous, r.items);
+      const reprice = await orderRepriceSnapshot(tx, row.isNew, r.orderDate, previous, items);
       await tx.delete(oi).where(eq(oi.orderId, row.id));
       if (items.length) {
         await tx.insert(oi).values(items.map((it) => ({
           tenantId, orderId: row.id, productName: it.productName, sku: it.sku, barcode: it.barcode,
           quantity: it.quantity, unitPrice: str(it.unitPrice), mscId: it.mscId,
           unitCost: str(it.unitCost), lineProfit: str(it.lineProfit),
+          repricePrice: it.mscId ? reprice.get(it.mscId)?.price ?? null : null,
+          repriceRuleId: it.mscId ? reprice.get(it.mscId)?.ruleId ?? null : null,
         })));
       }
       await debitOrderManualStocks(tx, tenantId, row.id, r, stockContext);

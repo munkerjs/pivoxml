@@ -11,12 +11,13 @@ import { Targets } from "./Targets";
 import { Rules } from "./Rules";
 import { Schedule } from "./Schedule";
 import { Suggestions } from "./Suggestions";
+import { Orders } from "./Orders";
 import { getSuggestionCounts } from "./actions";
 import { pct } from "./ui";
 
-type Tab = "compare" | "suggestions" | "targets" | "rules" | "activity";
+type Tab = "compare" | "suggestions" | "targets" | "rules" | "orders" | "activity";
 
-const TAB_KEYS: Tab[] = ["compare", "suggestions", "targets", "rules", "activity"];
+const TAB_KEYS: Tab[] = ["compare", "suggestions", "targets", "rules", "orders", "activity"];
 export function CompetitorsView({ initialTab }: { initialTab?: string }) {
   const [data, setData] = React.useState<CompetitorDashboard | null>(null);
   // ?tab=suggestions vb. (Günlük Görevler bağlantıları)
@@ -64,6 +65,7 @@ export function CompetitorsView({ initialTab }: { initialTab?: string }) {
     { key: "suggestions", label: "Ürün Önerileri", count: sugCount || undefined },
     { key: "targets", label: "Rakip Siteler", count: data.targets.length, alert: failing > 0 },
     { key: "rules", label: "Otomatik Fiyatlama", count: data.rules.filter((r) => r.isActive).length },
+    { key: "orders", label: "Siparişler" },
     { key: "activity", label: "Etkinlik ve Takvim" },
   ];
 
@@ -107,6 +109,7 @@ export function CompetitorsView({ initialTab }: { initialTab?: string }) {
       {tab === "suggestions" && <Suggestions key={sugTarget ?? "all"} initialTargetId={sugTarget} onChanged={load} />}
       {tab === "targets" && <Targets summary={data.targets} reload={load} onSuggestions={(id) => { setSugTarget(id); setTab("suggestions"); }} />}
       {tab === "rules" && <Rules data={data} reload={load} />}
+      {tab === "orders" && <Orders data={data} reload={load} />}
       {tab === "activity" && <Schedule />}
       {!data.targets.length && tab !== "targets" && (
         <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">

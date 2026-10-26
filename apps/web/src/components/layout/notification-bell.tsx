@@ -96,7 +96,7 @@ export function NotificationBell() {
                   <p className={cn("truncate text-sm", !n.read ? "font-semibold" : "font-medium")}>{n.title}</p>
                   {!n.read && <span className="size-1.5 shrink-0 rounded-full bg-primary" />}
                 </div>
-                {n.body && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{n.body}</p>}
+                {n.body && <p className="mt-0.5 line-clamp-2 whitespace-pre-line text-xs text-muted-foreground">{n.body}</p>}
                 <p className="mt-0.5 text-[11px] text-muted-foreground">{timeAgo(n.createdAt)}</p>
               </div>
             </button>

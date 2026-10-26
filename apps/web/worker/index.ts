@@ -30,7 +30,8 @@ import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/p
 import { runDailyManualFx, istanbulClock } from "../src/lib/fx/manualFx";
 import { COMPETITION_QUEUE, enqueueCompetition, pendingFullKey, type CompetitionJob } from "../src/lib/competition/queue";
 import { runCompetition } from "../src/lib/competition/run";
-import { getCompetitionSettings, listCompetitionTenantSettings } from "@velocity/db";
+import { getCompetitionSettings, listCompetitionTenantSettings, listProductWatchEvents, createNotification } from "@velocity/db";
+import { buildWatchDigests } from "../src/lib/productWatch/digest";
 
 import {GROWTH_QUEUE,scheduleGrowth,type GrowthJob} from "../src/lib/growth/queue";
 import {analyzeSite,monitorSite} from "../src/lib/growth/service";
@@ -71,6 +72,27 @@ setInterval(async () => {
   } catch (e) { console.error("[manual-fx]", (e as Error).message); }
   finally { manualFxRunning = false; }
 }, 10 * 60_000);
+// Yayındaki ürün bildirimleri: 15 dk'da bir, son kontrolden beri XML'den/yayından kaldırılan, stoğu biten/geri gelen
+// satıştaki ürünler → tenant + tür başına tek özet bildirim. Filigran Redis'te; ilk tur yalnız filigranı kurar.
+// 5 dk gecikmeli pencere: now() işlem başlangıcıdır, geç commit olan feed partisi aralığı kaçırmasın.
+const PRODUCT_WATCH_KEY = "product-watch:last";
+let productWatchRunning = false;
+setInterval(async () => {
+  if (productWatchRunning) return;
+  productWatchRunning = true;
+  try {
+    const until = new Date(Date.now() - 5 * 60_000);
+    const last = await connection.get(PRODUCT_WATCH_KEY);
+    if (!last) { await connection.set(PRODUCT_WATCH_KEY, until.toISOString()); return; }
+    const since = new Date(last);
+    if (until.getTime() - since.getTime() < 14 * 60_000) return;
+    const digests = buildWatchDigests(await listProductWatchEvents(since, until));
+    for (const d of digests) await createNotification(d.tenantId, { title: d.title, body: d.body, level: d.level, link: d.link });
+    await connection.set(PRODUCT_WATCH_KEY, until.toISOString());
+    if (digests.length) console.log(`[product-watch] ${digests.length} bildirim.`);
+  } catch (e) { console.error("[product-watch]", (e as Error).message); }
+  finally { productWatchRunning = false; }
+}, 60_000);
 let siteFeedScheduling = false;
 setInterval(async () => {
   if (siteFeedScheduling) return;

@@ -87,10 +87,10 @@ pnpm install
 
 - **Tip kontrolü** (en sık kullanılan doğrulama):
   ```bash
-  pnpm --filter @velocity/web exec tsc --noEmit   # BASELINE = 27 hata (2026-10-04)
+  pnpm --filter @velocity/web exec tsc --noEmit   # BASELINE = 25 hata (2026-10-27)
   pnpm --filter @velocity/db  exec tsc --noEmit   # BASELINE = 5 hata (2026-10-04)
   ```
-  **ÖNEMLİ**: Bu iki paketin BİLİNEN baseline hata sayıları vardır (web **27**, db **5**). Değişikliğinden sonra
+  **ÖNEMLİ**: Bu iki paketin BİLİNEN baseline hata sayıları vardır (web **25**, db **5**). Değişikliğinden sonra
   sayının ARTMADIĞINI doğrula (`... 2>&1 | grep -c "error TS"`). Sıfır değil, baseline hedeflenir. (Baseline değerleri
   zamanla değişebilir; ölç ve teyit et.)
 - **Test**: `pnpm test` (turbo) veya nokta atışı: `pnpm --filter @velocity/web exec vitest run <path>`.
@@ -232,6 +232,13 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Günlük Görevler (Kontrol Paneli > `/dashboard/tasks`): `daily-tasks.ts` (gün gün kullanıcı kararları, İstanbul) + `lib/dailyTasks/tasks.ts`
   (saf: hedefler, seri). Rekabet kararı = `competition_links.decided_at` (worker updated_at'ı yeniler, ona güvenme); öneri kararı =
   `competitor_suggestions` accepted/rejected updated_at. Bağlantılar: `/msc/competition?view=pending`, `/pricing-rules/competitors?tab=…`.
+- Yayındaki ürün bildirimleri (worker, 15 dk): `product-watch.ts` (db, RLS-bypass) + `lib/productWatch/digest.ts` (saf) → XML'den kaldırıldı /
+  sitede yayından kaldırıldı / stok tükendi / tekrar stoğa girdi / manuel stok bitti; tenant + tür başına TEK özet bildirim. Filigran Redis
+  `product-watch:last` (ilk tur yalnız kurar, pencere 5 dk gecikmeli). Stok geçişi `feed_product_history` ile (0176 indexleri ŞART).
+- Rakip Fiyat Takibi > Siparişler: otomatik fiyat etkinken gelen siparişler. `upsertOrders` YENİ ve ≤6 sa'lik siparişte kartın
+  `reprice_price/reprice_rule_id`'sini kaleme dondurur, sonraki senkronlarda taşır (`order_items`, 0177); liste `repriced-orders.ts`.
+- İçerik İçe Aktarma (`/msc/content-import`): JSON (ad/meta/açıklama) önizle → onaylananı karta yaz + içerik alanlarını kilitle + yalnız
+  içeriği sitelere gönder; SEF URL değişmez. Ayrıştırıcı `lib/contentImport/parse.ts`.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## WordPress eklentisi sürümleme
