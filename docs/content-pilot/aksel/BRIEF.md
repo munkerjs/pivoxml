@@ -40,3 +40,9 @@ Yanlış yazıcı yazmak iade ve müşteri kaybı demek. **Her ürün için uyum
 - Her 10 üründe bir commit + push et (ilerleme kaybolmasın). Dal: `content/aksel-pilot-output`.
 - Bitince `output.json` 50 ürünü içermeli; `low` güvenli olanları `notes`'ta neden olduğuyla işaretle.
 - Kod/uygulama dosyalarına dokunma; yalnız bu klasöre yaz.
+
+## 2. parti — Printpen ana sayfası ürünleri
+`input-homepage.json`: Printpen'in kendi mağazasının (printpenstore.com) ana sayfasında öne çıkardığı ürünlerden bizde yayında
+olan, 1. partide bulunmayan ve adı henüz düzeltilmemiş olanlar. Alanlar 1. partiyle aynı; ek olarak `printpenUrl` (ürünün Printpen
+mağazasındaki sayfası — teknik bilgi için başvurulabilir, METNİ KOPYALANMAZ) ve `homeName`. Aynı kurallarla işle; çıktıyı
+`output.json`'a ekle (1. parti bittikten sonra). Mürekkeplerde kapasite ml olarak; uyumlu yazıcılar yine üretici kaynağıyla doğrulanır.
