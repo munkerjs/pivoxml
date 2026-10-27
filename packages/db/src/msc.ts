@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTenant, getDb, type Database } from "./client";
 import * as schema from "./schema";
@@ -1226,14 +1226,34 @@ export function normalizeCurrency(cur?: string | null): string {
  * Seçili havuz ürünlerini toplu MSC'ye çevirir (soru sormadan, mirasla).
  * Zaten MSC'si olanlar atlanır. Fiyat/stok kural bazlı canlı güncellenecek; taslak olarak published=true.
  */
-export async function bulkCreateMscFromProducts(tenantId: string, productIds: string[], targetMargin?: { type: MscMarginType; value: number }, opts?: { autoStock?: boolean }): Promise<{ created: number; skipped: number; skippedNoRate: number; mscIds: string[] }> {
-  if (productIds.length === 0) return { created: 0, skipped: 0, skippedNoRate: 0, mscIds: [] };
+export async function bulkCreateMscFromProducts(tenantId: string, productIds: string[], targetMargin?: { type: MscMarginType; value: number }, opts?: { autoStock?: boolean; skipManualTwins?: boolean }): Promise<{ created: number; skipped: number; skippedNoRate: number; skippedManualTwin: number; mscIds: string[] }> {
+  if (productIds.length === 0) return { created: 0, skipped: 0, skippedNoRate: 0, skippedManualTwin: 0, mscIds: [] };
   return withTenant(tenantId, async (tx) => {
     const fp = schema.feedProducts, sf = schema.supplierFeeds, sup = schema.suppliers, msc = schema.masterStockCards;
     const products = await tx.select().from(fp).where(inArray(fp.id, productIds));
-    if (products.length === 0) return { created: 0, skipped: 0, skippedNoRate: 0, mscIds: [] };
+    if (products.length === 0) return { created: 0, skipped: 0, skippedNoRate: 0, skippedManualTwin: 0, mscIds: [] };
     const existing = await tx.select({ src: msc.sourceFeedProductId }).from(msc).where(inArray(msc.sourceFeedProductId, productIds));
     const done = new Set(existing.map((e) => e.src));
+    // MANUEL İKİZ: aynı SKU ya da barkodlu, kaynağı olmayan (siteden devralınmış / elle açılmış) kart zaten varsa ikinci
+    // kart AÇILMAZ. Açılırsa XML kartı sitedeki aynı ürünü yeniden yayınlamaya çalışıp "mükerrer stok kodu" alıyordu
+    // (Otomatik İşleme Alma 2026-08'de 140+ böyle kopya üretti). Doğru yol: manuel karta tedarikçi kaynağı bağlamak.
+    const twinSkipped = new Set<string>();
+    if (opts?.skipManualTwins) {
+      const norm = (v: string | null | undefined) => (v ?? "").trim().toLocaleLowerCase("tr");
+      const gt = (v: string | null | undefined) => (v ?? "").replace(/\s+/g, "").replace(/^0+/, "");
+      const skus = [...new Set(products.map((p) => norm(p.sku)).filter(Boolean))];
+      const gtins = [...new Set(products.map((p) => gt(p.gtin)).filter(Boolean))];
+      if (skus.length || gtins.length) {
+        const twins = await tx.select({ sku: msc.sku, barcode: msc.barcode }).from(msc).where(and(
+          eq(msc.tenantId, tenantId), isNull(msc.deletedAt), isNull(msc.sourceFeedProductId), isNull(msc.feedId),
+          or(
+            skus.length ? sql`lower(trim(${msc.sku})) in (${sql.join(skus.map((s) => sql`${s}`), sql`, `)})` : sql`false`,
+            gtins.length ? sql`ltrim(regexp_replace(coalesce(${msc.barcode}, ''), '[[:space:]]', '', 'g'), '0') in (${sql.join(gtins.map((g) => sql`${g}`), sql`, `)})` : sql`false`,
+          )));
+        const tSku = new Set(twins.map((t) => norm(t.sku)).filter(Boolean)), tGtin = new Set(twins.map((t) => gt(t.barcode)).filter(Boolean));
+        for (const p of products) if ((norm(p.sku) && tSku.has(norm(p.sku))) || (gt(p.gtin) && tGtin.has(gt(p.gtin)))) twinSkipped.add(p.id);
+      }
+    }
     // Feed → supplier eşlemesi + feed/tedarikçi varsayılan marjı + iskonto ayarı
     const feedIds = [...new Set(products.map((p) => p.feedId))];
     const feeds = await tx.select({ id: sf.id, supplierId: sf.supplierId, margin: sf.defaultProfitMargin, discountsEnabled: sf.discountsEnabled }).from(sf).where(inArray(sf.id, feedIds));
@@ -1251,7 +1271,7 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
     // düzeltmesi yalnız MEVCUT kartı korur; ilk oluşturmada simetrik koruma buydu.)
     const skippedNoRate: string[] = [];
     const values = products.filter((p) => {
-      if (done.has(p.id)) return false;
+      if (done.has(p.id) || twinSkipped.has(p.id)) return false;
       const foreign = normalizeCurrency(p.currency) !== "TRY"; // "TL"/"TRL"/₺ = yerli → yabancı sayılıp atlanmasın
       const conv = parseFloat(p.priceConverted ?? "");
       if (foreign && !(conv > 0)) { skippedNoRate.push(p.id); return false; }
@@ -1295,7 +1315,7 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
       mscIds = inserted.map((r) => r.id);
     }
     const created = mscIds.length;
-    return { created, skipped: products.length - created, skippedNoRate: skippedNoRate.length, mscIds };
+    return { created, skipped: products.length - created, skippedNoRate: skippedNoRate.length, skippedManualTwin: twinSkipped.size, mscIds };
   });
 }
 
@@ -1473,8 +1493,12 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
         .where(and(eq(schema.supplierProducts.tenantId, tenantId), eq(schema.supplierProducts.mscId, mscId), eq(schema.supplierProducts.status, "linked"))).limit(1);
       const [ownerShopSource] = await tx.select({ id: schema.supplierProducts.id }).from(schema.supplierProducts)
         .where(and(eq(schema.supplierProducts.tenantId, tenantId), eq(schema.supplierProducts.mscId, owner.id), eq(schema.supplierProducts.status, "linked"))).limit(1);
-      const targetPubChannelIds = new Set(targetPubs.map((pub) => pub.channelId));
-      const overlappingChannels = pubs.filter((pub) => targetPubChannelIds.has(pub.channelId)).map((pub) => pub.channelName);
+      // Çakışma = iki kartın da AYNI sitede CANLI yayını var (gerçek çift ürün). Birinin o sitedeki kaydı taslak/
+      // başarısız yayın denemesiyse (ör. XML kartı sitedeki ürünü yeniden açmaya çalışıp "mükerrer SKU" aldı) çakışma
+      // sayılmaz — birleştirmede o canlı olmayan kayıt düşürülür, canlı olan kalır.
+      const isLive = (pub: { wooProductId: number | null; externalSku: string | null; status: string }) => pub.wooProductId != null || (!!pub.externalSku && pub.status === "published");
+      const targetLiveChannelIds = new Set(targetPubs.filter(isLive).map((pub) => pub.channelId));
+      const overlappingChannels = pubs.filter((pub) => isLive(pub) && targetLiveChannelIds.has(pub.channelId)).map((pub) => pub.channelName);
       const sameProduct = Boolean(
         (mcard.sku && owner.sku && mcard.sku.trim().toLocaleLowerCase() === owner.sku.trim().toLocaleLowerCase()) ||
         (mcard.barcode && owner.barcode && sameGtin(mcard.barcode, owner.barcode)),
@@ -1545,6 +1569,13 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
     if (previousOwnerId && mergeDuplicate) {
       // Manuel kart hedefte kalır; çakışmayan site yayınları hedef karta taşınır.
       // Eski kaynak kartı kaynak bağları temizlenerek geri alınabilir çöp kutusuna alınır.
+      // Aynı sitede iki kayıt kalamaz (msc+kanal tekil): canlı OLMAYAN taraf düşürülür (canlı-canlı çakışma yukarıda reddedildi).
+      const mp = schema.mscPublications;
+      const live = sql`(${mp.wooProductId} is not null or (coalesce(${mp.externalSku}, '') <> '' and ${mp.status} = 'published'))`;
+      await tx.delete(mp).where(and(eq(mp.mscId, previousOwnerId), sql`not ${live}`,
+        sql`${mp.channelId} in (select channel_id from msc_publications where msc_id = ${mscId})`));
+      await tx.delete(mp).where(and(eq(mp.mscId, mscId), sql`not ${live}`,
+        sql`${mp.channelId} in (select channel_id from msc_publications where msc_id = ${previousOwnerId})`));
       await tx.update(schema.mscPublications).set({ mscId }).where(eq(schema.mscPublications.mscId, previousOwnerId));
       await tx.update(msc).set({ feedId: null, supplierId: null, sourceFeedProductId: null, deletedAt: new Date(), deletedFromSite: false, updatedAt: new Date() })
         .where(and(eq(msc.id, previousOwnerId), eq(msc.sourceFeedProductId, feedProductId)));

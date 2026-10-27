@@ -48,7 +48,14 @@ export function PublishFailuresModal({ channelId, channelName, published, failur
   const linkOne = async (r: FailureRow) => {
     mark(r.id, { state: "busy" });
     const res = await linkExistingBySku(r.id, channelId).catch((e: Error) => ({ ok: false, error: e.message }));
-    if (res.ok) { changed.current = true; mark(r.id, { state: "ok", message: "Sitedeki ürünle eşleştirildi; fiyat ve stok gönderildi." }); return true; }
+    if (res.ok) {
+      changed.current = true;
+      const merged = "mergedInto" in res ? res.mergedInto : undefined;
+      mark(r.id, { state: "ok", message: merged
+        ? `Aynı ürünün manuel kartı (“${merged.name}”) sitede zaten yayındaydı → kartlar birleştirildi: XML tedarikçi kaynağı o karta bağlandı, kopya kart çöpe alındı. Fiyat ve stok artık XML'den gönderiliyor.`
+        : "Sitedeki ürünle eşleştirildi; fiyat ve stok gönderildi." });
+      return true;
+    }
     mark(r.id, { state: "error", message: res.error });
     if ("ghost" in res && res.ghost) setGhost(true);
     return false;

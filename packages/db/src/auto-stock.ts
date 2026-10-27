@@ -91,7 +91,7 @@ export async function runAutoStockToPending(tenantId: string, opts?: { maxProduc
   let created = 0, skipped = 0, skippedNoRate = 0;
   for (let i = 0; i < ids.length; i += 1000) {
     const chunk = ids.slice(i, i + 1000);
-    const r = await bulkCreateMscFromProducts(tenantId, chunk, undefined, { autoStock: true });
+    const r = await bulkCreateMscFromProducts(tenantId, chunk, undefined, { autoStock: true, skipManualTwins: true });
     created += r.created; skipped += r.skipped; skippedNoRate += r.skippedNoRate;
   }
   return { created, skipped, skippedNoRate, scanned: ids.length };

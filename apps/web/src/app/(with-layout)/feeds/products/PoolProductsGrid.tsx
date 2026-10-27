@@ -328,7 +328,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         bulkActions={activeView === "removed" ? undefined : [{
           label: "Toplu İşleme Al",
           confirm: "Seçili ürünler işleme alınsın mı? (Zaten işlemde olanlar atlanır)",
-          run: async (ids) => { const r = await bulkConvertToMsc(ids); toast.success(`${r.created} MSC oluşturuldu${r.skipped ? ` · ${r.skipped} atlandı` : ""}`); notifyPendingChanged(); },
+          run: async (ids) => { const r = await bulkConvertToMsc(ids); if (r.error && !r.created) { toast.error(r.error); return; } toast.success(`${r.created} MSC oluşturuldu${r.skipped ? ` · ${r.skipped} atlandı` : ""}`); if (r.notice) toast.warning(r.notice, { duration: 10000 }); notifyPendingChanged(); },
         }]}
         rowActions={activeView === "removed" ? undefined : rowActions}
         filtersSlot={filtersSlot}
