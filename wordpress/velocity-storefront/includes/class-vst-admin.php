@@ -430,6 +430,26 @@ JS;
 		echo '</tbody></table>';
 		$this->card_close();
 
+		// --- Kategori sayfası filtreleri (Velocity teması ≥1.9.0, inc/filters.php) ---
+		$all = $settings ? $settings->all() : array();
+		$this->card_open(
+			__( 'Kategori Sayfası Filtreleri', 'velocity-storefront' ),
+			__( 'Kategoriler her zaman görünür. Diğer filtre grupları isteğe bağlıdır; çok ürünlü katalogda nitelik filtresi sayfayı biraz yavaşlatabilir. Kenar çubuğuna kendi widget’larınızı koyduysanız onlar gösterilir.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody><tr><th>' . esc_html__( 'Filtreler', 'velocity-storefront' ) . '</th><td>';
+		$flags = array(
+			'shop_ajax'         => array( __( 'Sayfa yenilenmeden filtrele / sırala / sayfala (AJAX)', 'velocity-storefront' ), true ),
+			'filter_stock'      => array( __( 'Stokta olanlar · İndirimdekiler', 'velocity-storefront' ), false ),
+			'filter_price'      => array( __( 'Fiyat aralığı', 'velocity-storefront' ), false ),
+			'filter_attributes' => array( __( 'Nitelikler (renk, beden, model…)', 'velocity-storefront' ), false ),
+		);
+		foreach ( $flags as $key => $def ) {
+			$on = array_key_exists( $key, $all ) ? ! empty( $all[ $key ] ) : $def[1];
+			printf( '<label style="display:block;margin-bottom:6px"><input type="checkbox" name="vst_%1$s" value="1"%2$s> %3$s</label>', esc_attr( $key ), checked( $on, true, false ), esc_html( $def[0] ) );
+		}
+		echo '</td></tr></tbody></table>';
+		$this->card_close();
+
 		$this->card_open(
 			__( 'Konteyner Genişlikleri', 'velocity-storefront' ),
 			__( 'Üst menü ve içerik/alt bilgi alanının maksimum genişliği (piksel). İkisi de varsayılan 1450 — eşit tutmak üst menü ile içeriği aynı hizaya getirir. 960–2200 arası bir değer girin.', 'velocity-storefront' )
@@ -1073,6 +1093,9 @@ JS;
 			$st['columns_tablet']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_tablet'] ?? 3 ), 3 );
 			$st['columns_mobile']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_mobile'] ?? 2 ), 2 );
 			$st['shop_per_page']   = max( 1, min( 96, (int) wp_unslash( $_POST['vst_shop_per_page'] ?? 12 ) ) );
+			foreach ( array( 'shop_ajax', 'filter_stock', 'filter_price', 'filter_attributes' ) as $fk ) {
+				$st[ $fk ] = isset( $_POST[ 'vst_' . $fk ] );
+			}
 
 			$st['content_max_width'] = VST_Settings::sanitize_px( wp_unslash( $_POST['vst_content_max_width'] ?? 1450 ), 1450 );
 			$st['header_max_width']  = VST_Settings::sanitize_px( wp_unslash( $_POST['vst_header_max_width'] ?? 1450 ), 1450 );

@@ -98,6 +98,11 @@ class VST_Elementor {
 			'class-vst-widget-progress.php'       => 'VST_Widget_Progress',
 			'class-vst-widget-list.php'           => 'VST_Widget_List',
 			'class-vst-widget-gallery.php'        => 'VST_Widget_Gallery',
+			// Faz 4: Theme Builder yapı taşları + blog.
+			'class-vst-widget-header-part.php'    => 'VST_Widget_Header_Part',
+			'class-vst-widget-product-part.php'   => 'VST_Widget_Product_Part',
+			'class-vst-widget-archive-part.php'   => 'VST_Widget_Archive_Part',
+			'class-vst-widget-posts.php'          => 'VST_Widget_Posts',
 		);
 
 		foreach ( $widgets as $file => $class ) {

@@ -553,6 +553,8 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
             ...(wc?.language ? { language: wc.language } : {}),
             // Sayfa başına ürün → vst_settings.shop_per_page (tema loop_shop_per_page okur).
             ...(wc?.productsPerPage ? { products_per_page: wc.productsPerPage } : {}),
+            // Mağaza filtreleri → vst_settings.shop_ajax / filter_* (tema inc/filters.php).
+            ...(wc?.shopFilters ? { shop_filters: wc.shopFilters } : {}),
             shipping: { flat_cost: wc?.flatShipping ?? "", free_min: wc?.freeShippingMin ?? "" },
             // Footer + header içeriği (özel Velocity footer/header eklenti tarafından render edilir).
             footer: {

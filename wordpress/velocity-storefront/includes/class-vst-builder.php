@@ -746,6 +746,21 @@ class VST_Builder {
 			$applied[] = 'per_page';
 		}
 
+		// Mağaza filtreleri (SaaS sihirbazı) → vst_settings: AJAX gezinme + opt-in filtre grupları (tema inc/filters.php okur).
+		$sf = $r->get_param( 'shop_filters' );
+		if ( is_array( $sf ) ) {
+			$vst = get_option( 'vst_settings', array() );
+			if ( ! is_array( $vst ) ) {
+				$vst = array();
+			}
+			$vst['shop_ajax'] = ! array_key_exists( 'ajax', $sf ) || ! empty( $sf['ajax'] );
+			foreach ( array( 'stock', 'price', 'attributes' ) as $k ) {
+				$vst[ 'filter_' . $k ] = ! empty( $sf[ $k ] );
+			}
+			update_option( 'vst_settings', $vst );
+			$applied[] = 'shop_filters';
+		}
+
 		// Site-bazı Özel CSS → vst_settings.custom_css (wp_head'e basılır). Boş string = temizle.
 		$ccss = $r->get_param( 'custom_css' );
 		if ( null !== $ccss ) {

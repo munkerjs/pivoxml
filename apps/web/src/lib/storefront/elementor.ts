@@ -447,21 +447,25 @@ function contactFormWidget(t: ContactLabels, accent: string): ElNode {
   ].join(" ")}]`);
 }
 
-/* ------------------------------------------------- ana sayfa ürün vitrini (carousel shortcode)
- * Ana sayfada ürün blokları eklentinin `[velocity_carousel]` shortcode'u ile basılır: seçili
- * ürünler yatay kayan bir şeritte (masaüstü 6 / tablet 3 / mobil 2). Shortcode kendi başlığını
- * ve tema ürün kartlarını render eder; Elementor'da tek bir "shortcode" widget'ı olarak düzenlenir. */
+/* ------------------------------------------------- ana sayfa ürün vitrini (native widget)
+ * Ana sayfada ürün blokları eklentinin NATIVE "Ürün Vitrini" Elementor widget'ı (velocity-products) ile basılır:
+ * seçili ürünler yatay kayan bir şeritte (masaüstü 6 / tablet 3 / mobil 2). Satıcı Elementor panelinde kaynağı,
+ * adedi, sütunları açılır menülerden değiştirir (kısa kod metni düzenlemek gerekmez). Render shortcode ile AYNI
+ * (VST_Carousel::showcase). `[velocity_carousel]` biçimi eski sayfalar ve kısa kod isteyenler için korunur. */
 
 /** Shortcode attribute değerini güvene al: köşeli ayraç/tırnak shortcode ayrıştırıcısını bozar. */
 function scAttr(v: string): string {
   return String(v).replace(/[[\]"]/g, "").replace(/\s+/g, " ").trim();
 }
 
-/** Ana sayfa ürün bloğunu `[velocity_carousel]` shortcode'una çevir (mevcut source/limit korunur). */
-export function carouselShortcodeFrom(block: StoreProductBlock): string {
+type CarouselSource = "best_selling" | "recent" | "featured" | "sale" | "top_rated" | "category" | "ids";
+interface CarouselParams { title: string; source: CarouselSource; limit: number; category?: string; ids?: string[] }
+
+/** Ana sayfa ürün bloğu → vitrin parametreleri (WooCommerce shortcode'undan kaynak/limit/kategori/id çıkarılır). */
+export function carouselParamsFrom(block: StoreProductBlock): CarouselParams {
   const sc = String(block.shortcode || "");
   // Kaynak eşlemesi: WooCommerce shortcode adı/parametresi → carousel source.
-  let source: "best_selling" | "recent" | "featured" | "sale" | "top_rated" | "category" | "ids" = "best_selling";
+  let source: CarouselSource = "best_selling";
   // product_category / [products category=…] → kategori vitrini (slug'ı eklenti sanitize_title ile Woo slug'ına çevirir).
   const cat = sc.match(/\bcategory=["']([^"']+)["']/)?.[1]?.trim() ?? "";
   if (block.productIds?.length) source = "ids";
@@ -477,19 +481,43 @@ export function carouselShortcodeFrom(block: StoreProductBlock): string {
   const limitMatch = sc.match(/\blimit=["']?(\d+)/);
   const limit = limitMatch ? Math.max(1, Math.min(48, parseInt(limitMatch[1], 10))) : 12;
 
-  const parts = [`title="${scAttr(block.heading || "")}"`, `source="${source}"`, `limit="${limit}"`, `columns="6"`];
-  if (source === "category") parts.push(`category="${scAttr(cat)}"`);
+  const params: CarouselParams = { title: scAttr(block.heading || ""), source, limit };
+  if (source === "category") params.category = scAttr(cat);
   if (source === "ids") {
     const raw = block.productIds?.length ? block.productIds : (sc.match(/\bids=["']([\d,\s]+)["']/)?.[1] ?? "").split(",");
-    const ids = raw.map((x) => String(x).trim()).filter((x) => /^\d+$/.test(x));
-    parts.push(`ids="${ids.join(",")}"`);
+    params.ids = raw.map((x) => String(x).trim()).filter((x) => /^\d+$/.test(x));
   }
+  return params;
+}
+
+/** Ana sayfa ürün bloğunu `[velocity_carousel]` shortcode'una çevir (mevcut source/limit korunur). */
+export function carouselShortcodeFrom(block: StoreProductBlock): string {
+  const p = carouselParamsFrom(block);
+  const parts = [`title="${p.title}"`, `source="${p.source}"`, `limit="${p.limit}"`, `columns="6"`];
+  if (p.category !== undefined) parts.push(`category="${p.category}"`);
+  if (p.ids) parts.push(`ids="${p.ids.join(",")}"`);
   return `[velocity_carousel ${parts.join(" ")}]`;
 }
 
-/** Ana sayfa ürün vitrini bölümü — carousel shortcode (kendi başlığını + kartlarını render eder). */
+/** Native "Ürün Vitrini" widget'ı (eklenti velocity-products, ≥0.30) — ayar adları widget kontrolleriyle birebir. */
+export function carouselWidget(block: StoreProductBlock): ElNode {
+  const p = carouselParamsFrom(block);
+  return widget("velocity-products", {
+    title: p.title,
+    layout: "carousel",
+    source: p.source,
+    limit: p.limit,
+    category: p.category ?? "",
+    ids: (p.ids ?? []).join(","),
+    columns: 6,
+    columns_tablet: 3,
+    columns_mobile: 2,
+  });
+}
+
+/** Ana sayfa ürün vitrini bölümü — native vitrin widget'ı (kendi başlığını + kartlarını render eder). */
 function carouselBlockSection(block: StoreProductBlock, d: StoreDesign, bg: string): ElNode {
-  return section([column([shortcode(carouselShortcodeFrom(block))])], {
+  return section([column([carouselWidget(block)])], {
     background_background: "classic",
     background_color: bg,
     padding: gap(64, 64),

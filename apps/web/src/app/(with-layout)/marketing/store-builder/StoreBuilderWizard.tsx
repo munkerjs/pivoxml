@@ -983,6 +983,22 @@ export function StoreBuilderWizard({ channels, facets, categories, initialChanne
             <label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={!w.comingSoon} onCheckedChange={(v) => uWc({ comingSoon: !v })} /> Mağaza herkese açık (Çok Yakında modu kapalı)</label>
             <label className="mt-2 flex items-center gap-2 text-sm"><Switch checked={!!w.autoBundle} onCheckedChange={(v) => uWc({ autoBundle: v })} /> Ürünlere otomatik <strong>“Çok Al Az Öde”</strong> adet paketi uygula</label>
             <p className="mt-1 text-xs text-muted-foreground">Kâr-maksimum kademeli fiyat (maliyet + marja göre) yayınlanan her ürüne otomatik eklenir. Sonradan ürün detayından değiştirilebilir. Eklenti ≥0.48 gerektirir.</p>
+            <div className="mt-4 border-t pt-3">
+              <div className="text-sm font-medium">Kategori sayfası filtreleri</div>
+              <p className="mb-2 text-xs text-muted-foreground">Kategoriler her zaman görünür. Diğer filtreler isteğe bağlıdır; çok ürünlü katalogda nitelik filtresi sayfayı biraz yavaşlatabilir.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {([
+                  ["ajax", "Sayfa yenilenmeden filtrele / sırala", true],
+                  ["stock", "Stokta olanlar · İndirimdekiler", false],
+                  ["price", "Fiyat aralığı", false],
+                  ["attributes", "Nitelikler (renk, beden, model…)", false],
+                ] as const).map(([k, label, def]) => (
+                  <label key={k} className="flex items-center gap-2 text-sm">
+                    <Switch checked={w.shopFilters?.[k] ?? def} onCheckedChange={(v) => uWc({ shopFilters: { ...w.shopFilters, [k]: v } })} /> {label}
+                  </label>
+                ))}
+              </div>
+            </div>
           </Card>
           <Card title="Şirket / İletişim (yasal sayfalar)">
             <div className="grid gap-3 sm:grid-cols-2">

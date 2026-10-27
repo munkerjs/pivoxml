@@ -239,6 +239,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `reprice_price/reprice_rule_id`'sini kaleme dondurur, sonraki senkronlarda taşır (`order_items`, 0177); liste `repriced-orders.ts`.
 - İçerik İçe Aktarma (`/msc/content-import`): JSON (ad/meta/açıklama) önizle → onaylananı karta yaz + içerik alanlarını kilitle + yalnız
   içeriği sitelere gönder; SEF URL değişmez. Ayrıştırıcı `lib/contentImport/parse.ts`.
+- Velocity tema/eklenti mağaza özellikleri (tema ≥1.9.0 / eklenti ≥0.66.0): canlı arama REST `velocity-theme/v1/search`
+  (inc/search.php), arşiv AJAX gezinme `[data-vt-shop-region]` bölgeleri + opt-in filtreler (inc/filters.php; vst_settings
+  `shop_ajax`/`filter_*`), favori hesap senkronu (inc/wishlist.php). Header parçaları `vt_header_*` fonksiyonları — eklentinin
+  "Header Öğesi" widget'ı AYNISINI çağırır. Theme Builder: header/footer + ürün/mağaza şablonu (`template_include`,
+  includes/templates/). Ana sayfa vitrinleri native `velocity-products` widget'ı (elementor.ts `carouselWidget`).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

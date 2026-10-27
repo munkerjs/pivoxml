@@ -32,7 +32,9 @@ function vt_shop_has_sidebar() {
 
 add_action( 'woocommerce_before_main_content', 'vt_woo_wrapper_start', 10 );
 function vt_woo_wrapper_start() {
-	echo '<div class="vt-wrap vt-woo-wrap' . ( vt_shop_has_sidebar() ? ' vt-has-sidebar' : '' ) . '"><main id="main" class="vt-main">';
+	// Arşivde ana sütun AJAX gezinmenin "results" bölgesidir (inc/filters.php · theme.js vtShopAjax).
+	$region = ( is_shop() || is_product_taxonomy() ) ? ' data-vt-shop-region="results"' : '';
+	echo '<div class="vt-wrap vt-woo-wrap' . ( vt_shop_has_sidebar() ? ' vt-has-sidebar' : '' ) . '"><main id="main" class="vt-main"' . $region . '>'; // phpcs:ignore WordPress.Security.EscapeOutput
 }
 // Kategori/arşiv ürün görseli: kırpılmış `woocommerce_thumbnail` (WC hard-crop → ör. 252x400, ürünün
 // yarısı kesik) yerine ürün detayındaki KIRPILMAMIŞ `woocommerce_single`'ı kullan. Kart CSS'i

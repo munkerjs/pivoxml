@@ -296,11 +296,46 @@
 				$list.append($li);
 			});
 		}
-		$(".vt-wish-add").each(function () {
-			var $b = $(this);
-			if (wishIndex(wishGet(), $b.data("id")) > -1) $b.addClass("is-on").find("span").text(T.inList || "In list");
-		});
+		function wishButtonsSync() {
+			var list = wishGet();
+			$(".vt-wish-add").each(function () {
+				var on = wishIndex(list, $(this).data("id")) > -1;
+				$(this).toggleClass("is-on", on).find("span").text(on ? (T.inList || "In list") : (T.wish || "Favorilere ekle"));
+			});
+		}
+		wishButtonsSync();
 		cmpButtons();
+		/* Favoriler hesap senkronu (inc/wishlist.php). Yerel liste SAHİBİYLE tutulur (vt_wishlist_owner):
+		 *  - sahipsiz (misafirken eklenenler) → girişte hesaba BİRLEŞTİRİLİR, sonra sahibi bu kullanıcı olur;
+		 *  - sahibi bu kullanıcı → hesap listesi esastır (başka cihazda silinen geri gelmez);
+		 *  - sahibi başka kullanıcı (ortak bilgisayar) → yerel liste atılır, hesabınki gelir;
+		 *  - çıkış yapılmışsa ve liste birine aitse → temizlenir (sonraki ziyaretçi görmesin).
+		 * Sunucudan okuma oturum başına bir kez; her değişiklik 500ms gecikmeyle hesaba yazılır. */
+		var WS = (window.VT && VT.wishSync) || null, wishPushT;
+		function lsRaw(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } return null; }
+		function ssRaw(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { return null; } return null; }
+		var wishOwner = lsRaw("vt_wishlist_owner");
+		if (!WS && wishOwner) { lsRaw("vt_wishlist", null); lsRaw("vt_wishlist_owner", null); wishSyncCount(); wishButtonsSync(); }
+		function wishPush() {
+			if (!WS) return;
+			clearTimeout(wishPushT);
+			wishPushT = setTimeout(function () {
+				var ids = wishGet().map(function (it) { return parseInt(it.id, 10); }).filter(function (n) { return n > 0; });
+				$.ajax({ url: WS.url, method: "POST", contentType: "application/json", headers: { "X-WP-Nonce": WS.nonce }, data: JSON.stringify({ ids: ids }) });
+			}, 500);
+		}
+		var wishUid = WS ? String(WS.user || "") : "";
+		if (WS && !(wishOwner === wishUid && ssRaw("vt_wish_synced") === wishUid)) {
+			$.ajax({ url: WS.url, dataType: "json", headers: { "X-WP-Nonce": WS.nonce } }).done(function (d) {
+				var merged = ((d && d.items) || []).slice(), added = false;
+				if (!wishOwner) { // misafir listesi → hesaba ekle
+					wishGet().forEach(function (it) { if (wishIndex(merged, it.id) < 0) { merged.push(it); added = true; } });
+				}
+				LS.set("vt_wishlist", merged); lsRaw("vt_wishlist_owner", wishUid); wishOwner = wishUid; ssRaw("vt_wish_synced", wishUid);
+				wishSyncCount(); renderWishlist(); wishButtonsSync();
+				if (added) wishPush();
+			}); // 403 (bayat nonce) / ağ hatası: sessizce yerel liste kalır
+		} else if (WS && !wishOwner) { lsRaw("vt_wishlist_owner", wishUid); }
 		$body.on("click", ".vt-wish-add", function () {
 			var $b = $(this), list = wishGet(), i = wishIndex(list, $b.data("id"));
 			if (i > -1) { list.splice(i, 1); $b.removeClass("is-on").find("span").text(T.wish || "Favorilere ekle"); }
@@ -308,7 +343,7 @@
 				list.push({ id: String($b.data("id")), name: $b.attr("data-name") || "", url: $b.attr("data-url") || "", img: $b.attr("data-img") || "", price: $b.attr("data-price") || "" });
 				$b.addClass("is-on").find("span").text(T.inList || "In list");
 			}
-			LS.set("vt_wishlist", list); wishSyncCount(); renderWishlist();
+			LS.set("vt_wishlist", list); wishSyncCount(); renderWishlist(); wishPush();
 		});
 		/* ---- Karşılaştırma: liste = ürün id'leri (localStorage vt_compare, en fazla VT.compareMax). Tablo verisi
 		 * inc/compare.php REST ucundan; satırlar fiyat/stok/marka/SKU + TÜM görünür niteliklerin birleşimi.
@@ -463,7 +498,7 @@
 		$body.on("click", ".vt-wi-remove", function () {
 			var id = $(this).closest(".vt-wish-item").data("id");
 			LS.set("vt_wishlist", wishGet().filter(function (it) { return String(it.id) !== String(id); }));
-			wishSyncCount(); renderWishlist();
+			wishSyncCount(); renderWishlist(); wishPush();
 			$('.vt-wish-add[data-id="' + id + '"]').removeClass("is-on").find("span").text(T.wish || "Favorilere ekle");
 		});
 		function vtCopy(text, $btn) {
@@ -578,6 +613,176 @@
 			$ov.on("click", function (e) { if (e.target === $ov[0]) close(); });
 			$pop.on("click", ".vt-ord-opt", function () { $sel.val($(this).attr("data-val")).trigger("change"); close(); });
 		});
+
+
+		/* ---- Canlı arama (inc/search.php): yazdıkça ürün + kategori önerileri; ok tuşları / Enter / Esc ---- */
+		(function vtLiveSearch() {
+			if (!window.VT || !VT.searchUrl) return;
+			var cache = {}, xhr = null, timer = null, seq = 0;
+			function srClose($form) {
+				$form.removeClass("vt-sr-open vt-sr-loading").find(".vt-sr").remove();
+				$form.find(".vt-search-input").attr("aria-expanded", "false").removeAttr("aria-activedescendant");
+			}
+			function srRender($form, d) {
+				var $inp = $form.find(".vt-search-input"), $b = $form.find(".vt-sr");
+				if (!$b.length) {
+					$b = $('<div class="vt-sr" role="listbox"></div>').attr("id", "vt-sr-" + (++seq)).appendTo($form);
+					$inp.attr("aria-controls", $b.attr("id"));
+				}
+				$b.empty(); $form.addClass("vt-sr-open"); $inp.attr("aria-expanded", "true").removeAttr("aria-activedescendant");
+				var cats = d.cats || [], prods = d.products || [];
+				if (cats.length) {
+					$('<div class="vt-sr-h"></div>').text(T.srCats || "Categories").appendTo($b);
+					cats.forEach(function (c) {
+						$('<a class="vt-sr-cat vt-sr-opt" role="option"></a>').attr("href", c.url).text(c.name)
+							.append($('<span class="vt-sr-n"></span>').text(c.count)).appendTo($b);
+					});
+				}
+				if (prods.length) {
+					$('<div class="vt-sr-h"></div>').text(T.srProducts || "Products").appendTo($b);
+					prods.forEach(function (p) {
+						var $a = $('<a class="vt-sr-item vt-sr-opt" role="option"></a>').attr("href", p.url);
+						$("<img>").attr({ src: p.img, alt: "", loading: "lazy" }).appendTo($a);
+						var $i = $('<span class="vt-sr-info"></span>').appendTo($a);
+						$('<span class="vt-sr-name"></span>').text(p.name).appendTo($i);
+						if (p.sku) $('<span class="vt-sr-sku"></span>').text(p.sku).appendTo($i);
+						if (!p.stock) $('<span class="vt-sr-out"></span>').text(T.srOut || "Out of stock").appendTo($i);
+						$('<span class="vt-sr-price"></span>').html(p.price || "").appendTo($a); // sunucuda wp_kses_post'tan geçti
+						$b.append($a);
+					});
+				}
+				if (!cats.length && !prods.length) $('<div class="vt-sr-empty"></div>').text(T.srNone || "No products found.").appendTo($b);
+				else $('<button type="submit" class="vt-sr-all vt-sr-opt" role="option"></button>').text(T.srAll || "See all results").appendTo($b);
+				$b.find(".vt-sr-opt").each(function (i) { this.id = $b.attr("id") + "-o" + i; });
+			}
+			function srMove($form, dir) {
+				var $opts = $form.find(".vt-sr-opt"); if (!$opts.length) return;
+				var i = $opts.index($opts.filter(".is-active"));
+				i = i < 0 ? (dir > 0 ? 0 : $opts.length - 1) : (i + dir + $opts.length) % $opts.length;
+				$opts.removeClass("is-active").eq(i).addClass("is-active");
+				$form.find(".vt-search-input").attr("aria-activedescendant", $opts.eq(i).attr("id"));
+			}
+			$body.on("input", ".vt-search-input", function () {
+				var $inp = $(this), $form = $inp.closest(".vt-search"), q = $.trim($inp.val());
+				clearTimeout(timer);
+				if (xhr) { xhr.abort(); xhr = null; }
+				if (q.length < 2) { srClose($form); return; }
+				if (cache[q]) { srRender($form, cache[q]); return; }
+				timer = setTimeout(function () {
+					$form.addClass("vt-sr-loading");
+					xhr = $.getJSON(VT.searchUrl, { q: q })
+						.done(function (d) { cache[q] = d || {}; if ($.trim($inp.val()) === q) srRender($form, cache[q]); })
+						.always(function () { $form.removeClass("vt-sr-loading"); });
+				}, 300);
+			});
+			$body.on("keydown", ".vt-search-input", function (e) {
+				var $form = $(this).closest(".vt-search");
+				if (e.key === "ArrowDown" || e.key === "ArrowUp") { if ($form.hasClass("vt-sr-open")) { e.preventDefault(); srMove($form, e.key === "ArrowDown" ? 1 : -1); } }
+				else if (e.key === "Escape") { srClose($form); }
+				else if (e.key === "Enter") {
+					var $act = $form.find(".vt-sr-opt.is-active");
+					if ($act.length && $act.is("a")) { e.preventDefault(); window.location = $act.attr("href"); }
+				}
+			});
+			$body.on("focus", ".vt-search-input", function () {
+				var q = $.trim($(this).val()), $form = $(this).closest(".vt-search");
+				if (q.length >= 2 && cache[q] && !$form.hasClass("vt-sr-open")) srRender($form, cache[q]);
+			});
+			$(document).on("click", function (e) {
+				if (!$(e.target).closest(".vt-search").length) $(".vt-search.vt-sr-open").each(function () { srClose($(this)); });
+			});
+		})();
+
+		/* ---- Arşiv AJAX gezinme (inc/filters.php): kategori/filtre/sıralama/sayfalama sayfayı yenilemeden
+		 * [data-vt-shop-region] bölgelerini değiştirir. Hedef sayfa aynı bölgeleri basmıyorsa ya da hata olursa
+		 * normal gezinmeye düşer (hiçbir şey kırılmaz). URL + geri/ileri tuşu korunur. ---- */
+		(function vtShopAjax() {
+			if (!window.VT || !VT.shopAjax || !window.history || !history.pushState || !window.DOMParser || !window.URL) return;
+			if (!$("[data-vt-shop-region]").length) return;
+			var req = null;
+			function sameOrigin(url) { try { return new URL(url, location.href).origin === location.origin; } catch (e) { return false; } }
+			// Tembel yükleme eklentileri (LiteSpeed/Smush/Rocket…) src'yi data-* içine alır ve JS'le doldurur; DOMParser ile
+			// gelen HTML'de o JS çalışmaz → görseller boş kalırdı. Yer tutuculu görsellerde gerçek adresi geri koy.
+			function vtLazyFix() {
+				$("[data-vt-shop-region] img").each(function () {
+					var src = this.getAttribute("data-lazy-src") || this.getAttribute("data-src"), cur = this.getAttribute("src") || "";
+					if (src && (!cur || cur.indexOf("data:") === 0 || cur !== src)) this.setAttribute("src", src);
+					var set = this.getAttribute("data-lazy-srcset") || this.getAttribute("data-srcset");
+					if (set) this.setAttribute("srcset", set);
+				});
+			}
+			function load(url, push) {
+				if (req) req.abort();
+				$body.addClass("vt-shop-loading");
+				$("[data-vt-shop-region]").attr("aria-busy", "true");
+				req = $.ajax({ url: url, dataType: "html", timeout: 20000 })
+					.done(function (html) {
+						var doc = new DOMParser().parseFromString(html, "text/html"), pairs = [], ok = true;
+						$("[data-vt-shop-region]").each(function () {
+							var n = doc.querySelector('[data-vt-shop-region="' + this.getAttribute("data-vt-shop-region") + '"]');
+							if (n) pairs.push([this, n]); else ok = false;
+						});
+						if (!ok || !pairs.length) { window.location.href = url; return; }
+						var hadFocus = document.activeElement && $(document.activeElement).closest("[data-vt-shop-region]").length > 0;
+						pairs.forEach(function (p) { p[0].parentNode.replaceChild(document.importNode(p[1], true), p[0]); });
+						vtLazyFix();
+						// Tıklanan bağlantı yenilendi → odak <body>'ye düşerdi; sonuç bölgesine taşı (klavye/ekran okuyucu).
+						if (hadFocus) { var r = document.querySelector('[data-vt-shop-region="results"]') || document.querySelector("[data-vt-shop-region]"); if (r) { r.setAttribute("tabindex", "-1"); try { r.focus({ preventScroll: true }); } catch (e) { r.focus(); } } }
+						if (push) history.pushState({ vtShop: 1 }, "", url);
+						if (doc.title) document.title = doc.title;
+						closeFilters();
+						var off = $("[data-vt-shop-region]").first().offset();
+						if (off && $(window).scrollTop() > off.top - 20) $("html, body").animate({ scrollTop: Math.max(0, off.top - 100) }, 200);
+						$body.trigger("vt:shop-updated");
+					})
+					.fail(function (x, st) { if (st !== "abort") window.location.href = url; })
+					.always(function (x, st) {
+						if (st === "abort") return;
+						req = null; $body.removeClass("vt-shop-loading"); $("[data-vt-shop-region]").removeAttr("aria-busy");
+					});
+			}
+			try { history.replaceState($.extend({}, history.state, { vtShop: 1 }), ""); } catch (e) { /* yoksay */ }
+			$(window).on("popstate", function (e) { var st = e.originalEvent && e.originalEvent.state; if (st && st.vtShop) load(location.href, false); });
+			$body.on("click", "[data-vt-shop-region] a", function (e) {
+				if (e.isDefaultPrevented() || e.which > 1 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+				var href = this.getAttribute("href");
+				if (!href || href.charAt(0) === "#" || this.target === "_blank" || this.hasAttribute("download") || !sameOrigin(this.href)) return;
+				// Yalnız katalog gezinmesi: kenar çubuğu, sayfalama, filtre çipleri. Ürün kartı / sepete ekle normal davranır.
+				if (!$(this).closest(".vt-shop-sidebar, .woocommerce-pagination, .vt-fchips, .vt-active-filters, [data-vt-shop-nav]").length) return;
+				if ($(this).closest("form").length) return; // form içi bağlantılar formun işi
+				e.preventDefault(); load(this.href, true);
+			});
+			// Yalnız bilinen GET formları: sıralama, temanın fiyat formu, WooCommerce fiyat kaydırıcısı. Satıcının kenar
+			// çubuğundaki üçüncü-parti filtre eklentilerinin (kendi AJAX'ı olan) formlarına dokunulmaz.
+			var SHOP_FORMS = "form.woocommerce-ordering, form.vt-price-form, .widget_price_filter form";
+			$body.on("submit", "[data-vt-shop-region] form", function (e) {
+				var f = this, $f = $(f);
+				if (e.isDefaultPrevented() || !$f.is(SHOP_FORMS)) return;
+				if ((f.getAttribute("method") || "get").toLowerCase() !== "get") return;
+				var action = f.getAttribute("action");
+				if (action && !sameOrigin(action)) return;
+				e.preventDefault();
+				// Sıralama formu action'sızdır (mevcut sorgu korunur); filtre formları korunanları gizli alanla taşır.
+				var u = new URL(action || location.href, location.href);
+				if (action) u.search = "";
+				var seen = {};
+				$f.serializeArray().forEach(function (p) {
+					if (!seen[p.name]) { u.searchParams.delete(p.name); seen[p.name] = 1; }
+					if (p.value !== "") u.searchParams.append(p.name, p.value); // name[] gibi tekrarlı alanlar korunur
+				});
+				u.searchParams.delete("paged");
+				u.pathname = u.pathname.replace(/\/page\/\d+\/?$/, "/");
+				load(u.toString(), true);
+			});
+			// WooCommerce sıralama değişimini yalnız sayfa açılışındaki forma bağlar → yalnız SONRADAN gelen (yenilenmiş)
+			// formlar için biz tetikleriz; açılıştaki formda iki kez gönderim olmasın.
+			$(".woocommerce-ordering").attr("data-vt-wc-bound", "1");
+			$body.on("change", "[data-vt-shop-region] .woocommerce-ordering:not([data-vt-wc-bound]) select.orderby", function () { $(this).closest("form").trigger("submit"); });
+			$body.on("vt:shop-updated", function () {
+				cmpButtons(); wishButtonsSync(); vtOrderingMobile();
+				$body.trigger("init_price_filter"); // WooCommerce fiyat kaydırıcı widget'ı varsa yeniden kur
+			});
+		})();
 
 		// Kırılım değişince mobil bileşenleri yeniden değerlendir.
 		var vtRt;

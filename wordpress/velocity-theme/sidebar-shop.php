@@ -5,8 +5,9 @@
  * `get_sidebar( 'shop' )` ile inc/woo.php'deki sarmalayıcının İÇİNDEN çağrılır (WooCommerce'in
  * kendi `woocommerce_sidebar` kancası container kapandıktan sonra çalıştığı için kullanılmıyor).
  *
- * Satıcı widget alanına bir şey koymadıysa WooCommerce'in KENDİ filtre widget'larını basarız:
- * kategori sayfası kutudan çıkar çıkmaz filtreli çalışsın (boş sütun göstermeyiz).
+ * Satıcı widget alanına bir şey koymadıysa WooCommerce'in KENDİ kategori widget'ını + ayarla açılan ek
+ * filtreleri basarız: kategori sayfası kutudan çıkar çıkmaz filtreli çalışsın (boş sütun göstermeyiz).
+ * `data-vt-shop-region` = AJAX gezinmede yenilenen bölge (inc/filters.php).
  *
  * @package VelocityTheme
  */
@@ -15,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 ?>
-<aside class="vt-sidebar vt-shop-sidebar" aria-label="<?php esc_attr_e( 'Product filters', 'velocity-theme' ); ?>">
+<aside class="vt-sidebar vt-shop-sidebar" data-vt-shop-region="filters" aria-label="<?php esc_attr_e( 'Product filters', 'velocity-theme' ); ?>">
 	<div class="vt-filters-head">
 		<span><?php esc_html_e( 'Filters', 'velocity-theme' ); ?></span>
 		<button type="button" class="vt-filters-close" aria-label="<?php esc_attr_e( 'Close', 'velocity-theme' ); ?>"><?php echo vt_icon( 'close' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
@@ -24,12 +25,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	if ( is_active_sidebar( 'shop-sidebar' ) ) {
 		dynamic_sidebar( 'shop-sidebar' );
 	} elseif ( class_exists( 'WC_Widget_Product_Categories' ) ) {
-		// Yalnız kategoriler yeterli — fiyat/puan filtreleri kaldırıldı (istek üzerine).
+		// Varsayılan yalnız kategoriler (istek üzerine); fiyat/stok/nitelik filtreleri Velocity ayarından açılır.
 		the_widget(
 			'WC_Widget_Product_Categories',
 			array( 'title' => __( 'Categories', 'velocity-theme' ), 'hierarchical' => 1, 'show_children_only' => 0 ),
-			array( 'before_widget' => '<div class="vt-widget">', 'after_widget' => '</div>', 'before_title' => '<h4 class="vt-widget-title">', 'after_title' => '</h4>' )
+			vt_filter_widget_args()
 		);
+		// Ayarla açılan ek filtreler (stok/indirim, fiyat, nitelikler) + seçili filtre çipleri — inc/filters.php.
+		vt_shop_extra_filters();
 	}
 	?>
 </aside>

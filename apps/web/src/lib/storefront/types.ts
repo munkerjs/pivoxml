@@ -144,6 +144,9 @@ export interface StoreWcSettings {
   language?: string;
   /** Kategori/mağaza sayfasında sayfa başına ürün (1–96). Boş/tanımsız = tema/WC varsayılanı (12). */
   productsPerPage?: number;
+  /** Mağaza (kategori) sayfası filtreleri — tema ≥1.9.0. ajax: sayfa yenilemeden filtre/sıralama/sayfalama (varsayılan açık);
+   *  stock/price/attributes: kenar çubuğuna ek filtre grupları (varsayılan kapalı = yalnız kategoriler). */
+  shopFilters?: { ajax?: boolean; stock?: boolean; price?: boolean; attributes?: boolean };
   /** Yayınlanan ürünlere otomatik "Çok Al Az Öde" adet paketi uygula (kâr-maksimum kademeler; eklenti ≥0.10). */
   autoBundle?: boolean;
   /** Google Merchant "yanlış beyan" uyumu — sitedeki tüm kargo/iade vaatleri BU değerlerden üretilir (merchantFacts.ts). */

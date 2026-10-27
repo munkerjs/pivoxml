@@ -50,6 +50,11 @@ function vt_enqueue() {
 		'compareUrl' => esc_url_raw( rest_url( 'velocity-theme/v1/compare' ) ),
 		'compareMax' => VT_COMPARE_MAX,
 		'compareOn'  => vt_compare_enabled(),
+		// Canlı arama (inc/search.php) + arşiv AJAX gezinme (inc/filters.php).
+		'searchUrl'  => esc_url_raw( rest_url( 'velocity-theme/v1/search' ) ),
+		'shopAjax'   => vt_shop_ajax_enabled(),
+		// Favoriler hesap senkronu (inc/wishlist.php) — yalnız girişli kullanıcıda.
+		'wishSync'   => is_user_logged_in() ? array( 'url' => esc_url_raw( rest_url( 'velocity-theme/v1/wishlist' ) ), 'nonce' => wp_create_nonce( 'wp_rest' ), 'user' => get_current_user_id() ) : false,
 		// JS'te metin SABİTLEMEYİZ: tema çevirilidir, etiketler buradan gider.
 		'i18n'      => array(
 			'inList'    => __( 'In list', 'velocity-theme' ),
@@ -75,6 +80,11 @@ function vt_enqueue() {
 			'cmpError'  => __( 'Could not load the comparison. Please try again.', 'velocity-theme' ),
 			'close'     => __( 'Close', 'velocity-theme' ),
 			'loading'   => __( 'Loading…', 'velocity-theme' ),
+			'srProducts' => __( 'Products', 'velocity-theme' ),
+			'srCats'     => __( 'Categories', 'velocity-theme' ),
+			'srAll'      => __( 'See all results', 'velocity-theme' ),
+			'srNone'     => __( 'No products found.', 'velocity-theme' ),
+			'srOut'      => __( 'Out of stock', 'velocity-theme' ),
 		),
 	) );
 

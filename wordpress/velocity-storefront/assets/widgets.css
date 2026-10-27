@@ -525,3 +525,29 @@
 .vst-lb-close { position: absolute; top: 18px; right: 22px; width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; transition: background .18s ease; }
 .vst-lb-close:hover { background: rgba(255, 255, 255, .28); }
 @media (max-width: 767px) { .vst-counters { gap: 10px; } }
+
+/* ============================================================ Editör notu (yalnız Elementor editöründe basılır) */
+.vst-el-note { padding: 14px 16px; border: 1px dashed var(--vt-line, #cbd5e1); border-radius: 8px; background: var(--vt-soft, #f8fafc); color: var(--vt-muted, #64748b); font-size: 13px; }
+
+/* ============================================================ Blog Yazıları */
+.vst-posts-title { margin: 0 0 18px; font-family: var(--vt-font-h, inherit); font-size: 26px; font-weight: 800; }
+.vst-posts { display: grid; grid-template-columns: repeat(var(--vst-post-cols, 3), minmax(0, 1fr)); gap: 22px; }
+.vst-post { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--vt-line, #e5e7eb); border-radius: var(--vt-radius, 12px); overflow: hidden; transition: box-shadow .2s ease, transform .2s ease; }
+.vst-post:hover { box-shadow: 0 14px 34px rgba(0, 0, 0, .08); transform: translateY(-2px); }
+.vst-post-img { display: block; aspect-ratio: 16 / 10; overflow: hidden; background: var(--vt-soft, #f5f6f7); }
+.vst-post-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .35s ease; }
+.vst-post:hover .vst-post-img img { transform: scale(1.03); }
+.vst-post-body { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px 18px; flex: 1; }
+.vst-post-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--vt-muted, #6b7280); }
+.vst-post-cat { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--vt-accent, #2563eb); }
+.vst-post-h { margin: 0; font-size: 17px; line-height: 1.35; }
+.vst-post-h a { color: var(--vt-text, #111827); text-decoration: none; }
+.vst-post-h a:hover { color: var(--vt-accent, #2563eb); }
+.vst-post-ex { margin: 0; font-size: 14px; line-height: 1.6; color: var(--vt-muted, #6b7280); }
+.vst-post-more { margin-top: auto; font-size: 14px; font-weight: 700; color: var(--vt-accent, #2563eb); text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { .vst-post, .vst-post-img img { transition: none; } .vst-post:hover, .vst-post:hover .vst-post-img img { transform: none; } }
+
+/* ============================================================ Ürün Sayfası Öğesi (Theme Builder ürün şablonu) */
+.vst-tb-product.product .vst-pp-gallery div.images { width: 100%; float: none; margin: 0; }
+.vst-tb-product.product .vst-pp .summary { width: 100%; float: none; margin: 0; }
+.vst-pp--title .product_title { margin: 0; }

@@ -1,6 +1,10 @@
 <?php
 /**
- * Theme Builder — özel header/footer ŞABLONLARI (vst_block) ata.
+ * Theme Builder — özel header / footer / ÜRÜN SAYFASI / MAĞAZA (arşiv) ŞABLONLARI (vst_block) ata.
+ *
+ * Ürün ve mağaza şablonları `template_include` ile sayfanın tamamını şablon bloğuyla basar (get_header/get_footer
+ * korunur); içerik Elementor'da "Ürün Sayfası Öğesi" / "Mağaza Sayfası Öğesi" widget'larıyla kurulur (başlık, galeri,
+ * fiyat, sepete ekle, sekmeler…; ürünler + filtreler). Atanmamış/yayında olmayan şablon → temanın normal sayfası.
  *
  * OPT-IN + GÜVENLİ GERİ-DÜŞÜŞ: şablon atanmazsa velocity_custom_header/footer filtreleri '' döner →
  * Velocity teması VARSAYILAN header/footer'ı basar (hiçbir şey değişmez, site bozulmaz). Bir vst_block
@@ -21,10 +25,22 @@ class VST_Theme_Builder {
 
 	const OPT = 'vst_settings';
 
+	/** Atanabilir şablon yuvaları: ayar anahtarı → yönetim etiketi. */
+	const SLOTS = array(
+		'header_block'         => 'Header şablonu',
+		'footer_block'         => 'Footer şablonu',
+		'single_product_block' => 'Ürün sayfası şablonu',
+		'archive_block'        => 'Mağaza / kategori sayfası şablonu',
+	);
+
 	public function __construct() {
 		add_filter( 'velocity_custom_header', array( $this, 'render_header' ) );
 		add_filter( 'velocity_custom_footer', array( $this, 'render_footer' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_template_css' ), 20 );
+		add_filter( 'template_include', array( $this, 'template_include' ), 99 );
+		// Şablon dosyaları atanan blok id'sini bu filtrelerden okur (sınıf örneğine global erişim gerekmez).
+		add_filter( 'vst_theme_builder_single_block', function () { return $this->assigned( 'single_product_block' ); } );
+		add_filter( 'vst_theme_builder_archive_block', function () { return $this->assigned( 'archive_block' ); } );
 		if ( is_admin() ) {
 			add_action( 'admin_menu', array( $this, 'menu' ), 20 );
 			add_action( 'admin_post_vst_theme_builder', array( $this, 'save' ) );
@@ -32,7 +48,7 @@ class VST_Theme_Builder {
 	}
 
 	/** Atanan (ve GEÇERLİ: yayında + doğru CPT) blok id'si; yoksa 0 → varsayılana düşülür. */
-	private function assigned( $key ) {
+	public function assigned( $key ) {
 		$s  = get_option( self::OPT, array() );
 		$id = ( is_array( $s ) && ! empty( $s[ $key ] ) ) ? (int) $s[ $key ] : 0;
 		if ( ! $id || ! class_exists( 'VST_Blocks' ) ) {
@@ -51,7 +67,7 @@ class VST_Theme_Builder {
 		if ( ! class_exists( '\Elementor\Plugin' ) || ! class_exists( '\Elementor\Core\Files\CSS\Post' ) ) {
 			return;
 		}
-		$ids = array_filter( array( $this->assigned( 'header_block' ), $this->assigned( 'footer_block' ) ) );
+		$ids = array_filter( array( $this->assigned( 'header_block' ), $this->assigned( 'footer_block' ), $this->page_block() ) );
 		if ( ! $ids ) {
 			return;
 		}
@@ -65,6 +81,37 @@ class VST_Theme_Builder {
 				\Elementor\Core\Files\CSS\Post::create( $id )->enqueue();
 			}
 		}
+	}
+
+	/** Bu istekte sayfanın tamamını basacak ürün/mağaza şablonu (yoksa 0). */
+	public function page_block() {
+		if ( ! function_exists( 'is_product' ) || is_admin() || is_embed() ) {
+			return 0;
+		}
+		$id = 0;
+		if ( is_product() ) {
+			$id = $this->assigned( 'single_product_block' );
+		} elseif ( is_shop() || is_product_taxonomy() ) {
+			$id = $this->assigned( 'archive_block' );
+		}
+		// YALNIZ Elementor açık ve şablon Elementor ile kurulmuşsa: aksi halde render_block post_content'e düşer —
+		// Elementor'un editörde kaydettiği düz HTML kopyası ÖRNEK ürünü içerir → her ürün sayfası aynı ürünü/fiyatı
+		// gösterirdi (Merchant fiyat uyuşmazlığı). Elementor kapalı/güvenli modda temanın normal sayfasına düş.
+		if ( ! $id || ! class_exists( '\Elementor\Plugin' ) || ! isset( \Elementor\Plugin::$instance->documents ) ) {
+			return 0;
+		}
+		$doc = \Elementor\Plugin::$instance->documents->get( $id );
+		return ( $doc && $doc->is_built_with_elementor() ) ? $id : 0;
+	}
+
+	/** Ürün / mağaza sayfası şablonu atanmışsa WooCommerce şablonu yerine eklentinin sarmalayıcı şablonu. */
+	public function template_include( $template ) {
+		$id = $this->page_block();
+		if ( ! $id ) {
+			return $template;
+		}
+		$file = VST_DIR . 'includes/templates/' . ( is_product() ? 'theme-builder-single.php' : 'theme-builder-archive.php' );
+		return file_exists( $file ) ? $file : $template;
 	}
 
 	public function render_header( $html ) {
@@ -90,15 +137,13 @@ class VST_Theme_Builder {
 
 	public function page() {
 		$s    = get_option( self::OPT, array() );
-		$hb   = ( is_array( $s ) && ! empty( $s['header_block'] ) ) ? (int) $s['header_block'] : 0;
-		$fb   = ( is_array( $s ) && ! empty( $s['footer_block'] ) ) ? (int) $s['footer_block'] : 0;
 		$opts = class_exists( 'VST_Blocks' ) ? VST_Blocks::options() : array();
 		$new  = admin_url( 'post-new.php?post_type=' . ( class_exists( 'VST_Blocks' ) ? VST_Blocks::CPT : 'vst_block' ) );
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Theme Builder', 'velocity-storefront' ); ?></h1>
 			<p class="description" style="max-width:640px">
-				<?php esc_html_e( 'Header ve footer için özel şablon (HTML Bloğu) atayabilirsin. Boş bırakırsan temanın VARSAYILAN header/footer’ı kullanılır (güvenli). Şablonu Elementor ile tasarla, sonra buradan ata. Yalnız Velocity teması aktifken geçerlidir.', 'velocity-storefront' ); ?>
+				<?php esc_html_e( 'Header, footer, ürün sayfası ve mağaza sayfası için özel şablon (HTML Bloğu) atayabilirsin. Boş bırakırsan temanın VARSAYILAN sayfası kullanılır (güvenli). Şablonu Elementor ile tasarla, sonra buradan ata. Header/footer yalnız Velocity teması aktifken geçerlidir; header’da sepet/arama/hesap için “Header Öğesi” widget’ını kullan.', 'velocity-storefront' ); ?>
 			</p>
 			<?php if ( isset( $_GET['saved'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Kaydedildi.', 'velocity-storefront' ); ?></p></div>
@@ -110,28 +155,24 @@ class VST_Theme_Builder {
 				<input type="hidden" name="action" value="vst_theme_builder">
 				<?php wp_nonce_field( 'vst_theme_builder' ); ?>
 				<table class="form-table">
+					<?php foreach ( self::SLOTS as $key => $label ) : $cur = ( is_array( $s ) && ! empty( $s[ $key ] ) ) ? (int) $s[ $key ] : 0; ?>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Header şablonu', 'velocity-storefront' ); ?></th>
+						<th scope="row"><?php echo esc_html( $label ); ?></th>
 						<td>
-							<select name="header_block">
-								<option value="0"><?php esc_html_e( '— Varsayılan (tema header’ı) —', 'velocity-storefront' ); ?></option>
+							<select name="<?php echo esc_attr( $key ); ?>">
+								<option value="0"><?php esc_html_e( '— Varsayılan (temanın kendi sayfası) —', 'velocity-storefront' ); ?></option>
 								<?php foreach ( $opts as $id => $title ) : ?>
-									<option value="<?php echo (int) $id; ?>" <?php selected( $hb, (int) $id ); ?>><?php echo esc_html( $title ); ?></option>
+									<option value="<?php echo (int) $id; ?>" <?php selected( $cur, (int) $id ); ?>><?php echo esc_html( $title ); ?></option>
 								<?php endforeach; ?>
 							</select>
+							<?php if ( 'single_product_block' === $key ) : ?>
+								<p class="description"><?php esc_html_e( 'Şablonu Elementor’da “Ürün Sayfası Öğesi” widget’larıyla kurun (galeri, başlık, fiyat, sepete ekle, sekmeler, benzer ürünler…).', 'velocity-storefront' ); ?></p>
+							<?php elseif ( 'archive_block' === $key ) : ?>
+								<p class="description"><?php esc_html_e( 'Şablonu “Mağaza Sayfası Öğesi” widget’larıyla kurun (başlık, ürün listesi, filtreler). Filtre/sıralama sayfa yenilenmeden çalışır.', 'velocity-storefront' ); ?></p>
+							<?php endif; ?>
 						</td>
 					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Footer şablonu', 'velocity-storefront' ); ?></th>
-						<td>
-							<select name="footer_block">
-								<option value="0"><?php esc_html_e( '— Varsayılan (tema footer’ı) —', 'velocity-storefront' ); ?></option>
-								<?php foreach ( $opts as $id => $title ) : ?>
-									<option value="<?php echo (int) $id; ?>" <?php selected( $fb, (int) $id ); ?>><?php echo esc_html( $title ); ?></option>
-								<?php endforeach; ?>
-							</select>
-						</td>
-					</tr>
+					<?php endforeach; ?>
 				</table>
 				<?php submit_button( __( 'Kaydet', 'velocity-storefront' ) ); ?>
 			</form>
@@ -152,8 +193,9 @@ class VST_Theme_Builder {
 		if ( ! is_array( $s ) ) {
 			$s = array();
 		}
-		$s['header_block'] = isset( $_POST['header_block'] ) ? (int) $_POST['header_block'] : 0;
-		$s['footer_block'] = isset( $_POST['footer_block'] ) ? (int) $_POST['footer_block'] : 0;
+		foreach ( array_keys( self::SLOTS ) as $key ) {
+			$s[ $key ] = isset( $_POST[ $key ] ) ? absint( $_POST[ $key ] ) : 0;
+		}
 		update_option( self::OPT, $s );
 		wp_safe_redirect( admin_url( 'admin.php?page=velocity-theme-builder&saved=1' ) );
 		exit;

@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.65.0
+Stable tag: 0.66.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,11 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.66.0 =
+* Yeni: Theme Builder ürün sayfası + mağaza/kategori sayfası şablonları (template_include; atanmazsa temanın sayfası).
+* Yeni Elementor widget'ları: Header Öğesi (logo/canlı arama/kategori menüsü/menü/ikonlar/mobil menü), Ürün Sayfası Öğesi (galeri, başlık, fiyat, sepete ekle, sekmeler, benzer ürünler, eklenti ekleri), Mağaza Sayfası Öğesi (ürün listesi, filtreler, başlık), Blog Yazıları.
+* Mağaza filtreleri ayarı (AJAX gezinme + stok/indirim, fiyat, nitelik filtreleri; Görünüm sekmesi ve /store-setup shop_filters).
 
 = 0.65.0 =
 * Yeni: GET /health — mağaza sağlık kontrolü (tema, WooCommerce, Elementor, ana sayfa, HTTPS, kalıcı bağlantılar, sayfalar, WC sayfaları, ödeme, kargo, menü, SMTP).

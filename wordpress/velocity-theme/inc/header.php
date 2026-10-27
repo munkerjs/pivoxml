@@ -186,9 +186,27 @@ function vt_header_main( $c, $wc ) {
 	echo '<div class="vt-hdr-main"><div class="vt-wrap">';
 
 	// Mobil burger (yalnız mobilde görünür — CSS). Nav barındaki burger mobilde gizlenir.
-	echo '<button type="button" class="vt-mobile-toggle vt-mobile-toggle--main" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">' . vt_icon( 'menu' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	vt_header_burger( 'vt-mobile-toggle--main' );
+	vt_header_logo();
+	vt_header_search( $c, $wc );
+	vt_header_icons( $c, $wc );
 
-	// Logo
+	echo '</div></div>';
+}
+
+/*
+ * Header PARÇALARI — varsayılan header ve eklentinin "Header Öğesi" Elementor widget'ı (Theme Builder özel header)
+ * AYNI fonksiyonları çağırır → özel header'da da sepet/favori/karşılaştır/hesap/arama/burger aynı sınıflarla
+ * basılır; drawer'lar (wp_footer), sayaç fragment'ları ve canlı arama ek ayarsız çalışır.
+ */
+
+/** Mobil menü (offcanvas) butonu. */
+function vt_header_burger( $extra_class = '' ) {
+	echo '<button type="button" class="vt-mobile-toggle' . ( $extra_class ? ' ' . esc_attr( $extra_class ) : '' ) . '" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">' . vt_icon( 'menu' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+}
+
+/** Logo (yoksa site adı). */
+function vt_header_logo() {
 	echo '<a class="vt-logo" href="' . esc_url( home_url( '/' ) ) . '">';
 	$logo_id  = (int) get_theme_mod( 'custom_logo' );
 	// has_custom_logo() yalnız theme_mod'un dolu olmasına bakar; ek görsel/medya kontrolü şart,
@@ -202,49 +220,80 @@ function vt_header_main( $c, $wc ) {
 		echo '<span class="vt-logo-text">' . esc_html( get_bloginfo( 'name' ) ) . '</span>';
 	}
 	echo '</a>';
+}
 
-	// Arama (kategori seçicili) — standart WooCommerce ürün araması
+/** Ürün arama kutusu — yazdıkça canlı sonuç (theme.js `vtLiveSearch`, REST velocity-theme/v1/search). */
+function vt_header_search( $c = null, $wc = null ) {
+	$c  = is_array( $c ) ? $c : vt_header_conf();
+	$wc = null === $wc ? class_exists( 'WooCommerce' ) : $wc;
 	echo '<form role="search" method="get" class="vt-search" action="' . esc_url( home_url( '/' ) ) . '">';
-	echo '<input type="search" name="s" class="vt-search-input" placeholder="' . esc_attr( $c['search_placeholder'] ) . '" aria-label="' . esc_attr( $c['search_placeholder'] ) . '" value="' . get_search_query() . '" autocomplete="off">';
+	echo '<input type="search" name="s" class="vt-search-input" placeholder="' . esc_attr( $c['search_placeholder'] ) . '" aria-label="' . esc_attr( $c['search_placeholder'] ) . '" value="' . get_search_query() . '" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false">';
 	// Kategori seçici bilinçli olarak YOK: arama yalnız ürünlerde yapılır (sade kutu).
 	if ( $wc ) {
 		echo '<input type="hidden" name="post_type" value="product">';
 	}
 	echo '<button type="submit" class="vt-search-btn" aria-label="' . esc_attr__( 'Search', 'velocity-theme' ) . '">' . vt_icon( 'search' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '</form>';
+}
 
-	// İkonlar
-	echo '<div class="vt-hdr-icons">';
-	$account = $wc ? wc_get_page_permalink( 'myaccount' ) : wp_login_url();
-	echo '<div class="vt-acc">';
-	echo '<a class="vt-ic vt-ic--account" href="' . esc_url( $account ) . '">' . vt_icon( 'user' ) . '<span class="vt-ic-label">' . esc_html( is_user_logged_in() ? __( 'My Account', 'velocity-theme' ) : __( 'Sign In', 'velocity-theme' ) ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput
-	vt_account_dropdown( $wc, $account );
-	echo '</div>';
+/**
+ * Hesap / favori / karşılaştır / sepet ikonları.
+ *
+ * @param array $opts show_account|show_wishlist|show_compare|show_cart|show_total|show_labels (bool) — boşsa header ayarı.
+ */
+function vt_header_icons( $c = null, $wc = null, $opts = array() ) {
+	$c  = is_array( $c ) ? $c : vt_header_conf();
+	$wc = null === $wc ? class_exists( 'WooCommerce' ) : $wc;
+	$o  = wp_parse_args( $opts, array(
+		'show_account'  => true,
+		'show_wishlist' => ! empty( $c['show_wishlist'] ),
+		'show_compare'  => ! empty( $c['show_compare'] ),
+		'show_cart'     => true,
+		'show_total'    => true,
+		'show_labels'   => true,
+	) );
+	echo '<div class="vt-hdr-icons' . ( $o['show_labels'] ? '' : ' vt-hdr-icons--nolabel' ) . '">';
+	if ( $o['show_account'] ) {
+		$account = $wc ? wc_get_page_permalink( 'myaccount' ) : wp_login_url();
+		echo '<div class="vt-acc">';
+		echo '<a class="vt-ic vt-ic--account" href="' . esc_url( $account ) . '">' . vt_icon( 'user' ) . '<span class="vt-ic-label">' . esc_html( is_user_logged_in() ? __( 'My Account', 'velocity-theme' ) : __( 'Sign In', 'velocity-theme' ) ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		vt_account_dropdown( $wc, $account );
+		echo '</div>';
+	}
 
-	// Favoriler — sağdan offcanvas açar (tema-içi localStorage listesi; harici eklenti gerekmez).
-	// Hesabım ile Sepetim arasında; sayaç JS ile localStorage'dan doldurulur (boşken CSS gizler).
-	if ( ! empty( $c['show_wishlist'] ) ) {
+	// Favoriler — sağdan offcanvas açar (tema-içi liste; girişli kullanıcıda hesaba da yazılır).
+	// Hesabım ile Sepetim arasında; sayaç JS ile doldurulur (boşken CSS gizler).
+	if ( $o['show_wishlist'] ) {
 		echo '<button type="button" class="vt-ic vt-wishlist-toggle" aria-label="' . esc_attr__( 'My Wishlist', 'velocity-theme' ) . '">' . vt_icon( 'heart' ) . '<span class="vt-ic-count vt-wish-count"></span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
-	if ( ! empty( $c['show_compare'] ) ) {
+	if ( $o['show_compare'] && vt_compare_enabled() ) {
 		echo '<button type="button" class="vt-ic vt-compare-toggle" aria-label="' . esc_attr__( 'Compare', 'velocity-theme' ) . '">' . vt_icon( 'compare' ) . '<span class="vt-ic-count vt-compare-count"></span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
-	if ( $wc ) {
+	if ( $wc && $o['show_cart'] ) {
 		$count = WC()->cart ? WC()->cart->get_cart_contents_count() : 0;
 		$total = WC()->cart ? WC()->cart->get_cart_subtotal() : '';
 		echo '<a class="vt-ic vt-cart-toggle" href="' . esc_url( wc_get_cart_url() ) . '" aria-label="' . esc_attr__( 'My Cart', 'velocity-theme' ) . '">';
 		echo vt_icon( 'cart' ) . '<span class="vt-ic-count vt-cart-count">' . esc_html( $count ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput
-		echo '<span class="vt-cart-total">' . wp_kses_post( $total ) . '</span></a>';
+		if ( $o['show_total'] ) {
+			echo '<span class="vt-cart-total">' . wp_kses_post( $total ) . '</span>';
+		}
+		echo '</a>';
 	}
 	echo '</div>';
-
-	echo '</div></div>';
 }
 
 /* ------------------------------------------------------------------ kategori + menü barı */
 function vt_header_nav( $c ) {
 	echo '<div class="vt-hdr-nav"><div class="vt-wrap">';
+	vt_header_cats( $c );
+	vt_header_menu();
+	vt_header_burger();
+	echo '</div></div>';
+}
 
+/** "Tüm Kategoriler" mega-menü butonu + paneli. */
+function vt_header_cats( $c = null ) {
+	$c = is_array( $c ) ? $c : vt_header_conf();
 	echo '<div class="vt-cats">';
 	echo '<button type="button" class="vt-cats-btn" aria-haspopup="true" aria-expanded="false">' . vt_icon( 'menu' ) . '<span>' . esc_html( $c['cats_label'] ) . '</span>' . vt_icon( 'chevron' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '<div class="vt-cats-panel">';
@@ -264,7 +313,10 @@ function vt_header_nav( $c ) {
 	}
 	echo '</div>';
 	echo '</div>';
+}
 
+/** Birincil menü (yoksa katalog yedeği). */
+function vt_header_menu() {
 	echo '<nav class="vt-nav">';
 	if ( has_nav_menu( 'primary' ) ) {
 		wp_nav_menu( array( 'theme_location' => 'primary', 'container' => false, 'menu_class' => 'vt-nav-menu', 'depth' => 2, 'fallback_cb' => false ) );
@@ -272,9 +324,6 @@ function vt_header_nav( $c ) {
 		echo vt_fallback_menu(); // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	echo '</nav>';
-
-	echo '<button type="button" class="vt-mobile-toggle" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">' . vt_icon( 'menu' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
-	echo '</div></div>';
 }
 
 

@@ -481,3 +481,41 @@ msgstr "Ölçüler"
 
 msgid "Description"
 msgstr "Açıklama"
+
+msgid "Products"
+msgstr "Ürünler"
+
+msgid "See all results"
+msgstr "Tüm sonuçları gör"
+
+msgid "No products found."
+msgstr "Ürün bulunamadı."
+
+msgid "In stock only"
+msgstr "Stokta olanlar"
+
+msgid "On sale"
+msgstr "İndirimdekiler"
+
+msgid "Active filters"
+msgstr "Seçili filtreler"
+
+msgid "Clear all"
+msgstr "Tümünü temizle"
+
+msgid "Min price"
+msgstr "En düşük fiyat"
+
+msgid "Max price"
+msgstr "En yüksek fiyat"
+
+#. translators: %s: currency symbol
+msgid "Min %s"
+msgstr "En az %s"
+
+#. translators: %s: currency symbol
+msgid "Max %s"
+msgstr "En çok %s"
+
+msgid "Apply"
+msgstr "Uygula"

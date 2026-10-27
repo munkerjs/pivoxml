@@ -28,6 +28,22 @@ abstract class VST_Widget_Base extends \Elementor\Widget_Base {
 		return array( 'velocity', 'woocommerce' );
 	}
 
+	/** Elementor editörü / önizlemesi içinde mi (şablon düzenlenirken örnek veriyle render için). */
+	protected function vst_is_editor() {
+		if ( ! class_exists( '\Elementor\Plugin' ) ) {
+			return false;
+		}
+		$el = \Elementor\Plugin::$instance;
+		return ( isset( $el->editor ) && $el->editor->is_edit_mode() ) || ( isset( $el->preview ) && $el->preview->is_preview_mode() );
+	}
+
+	/** Editörde, ilgili sayfa dışında görünecek açıklayıcı yer tutucu (ön yüzde hiçbir şey basmaz). */
+	protected function vst_editor_note( $text ) {
+		if ( $this->vst_is_editor() ) {
+			echo '<div class="vst-el-note">' . esc_html( $text ) . '</div>';
+		}
+	}
+
 	/**
 	 * Ürün kaynağı seçenekleri — ürün gösteren widget'lar paylaşır.
 	 *
