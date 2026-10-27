@@ -39,6 +39,8 @@ abstract class VST_Widget_Base extends \Elementor\Widget_Base {
 			'recent'       => __( 'En yeniler', 'velocity-storefront' ),
 			'featured'     => __( 'Öne çıkanlar', 'velocity-storefront' ),
 			'sale'         => __( 'İndirimdekiler', 'velocity-storefront' ),
+			'top_rated'    => __( 'En beğenilenler', 'velocity-storefront' ),
+			'category'     => __( 'Kategoriden', 'velocity-storefront' ),
 			'ids'          => __( 'Belirli ürünler (ID)', 'velocity-storefront' ),
 		);
 	}

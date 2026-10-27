@@ -14,6 +14,7 @@ import { generateContentImages } from "../../channels/[id]/blogActions";
 import { uiStrings, TR_LEGAL_LABELS } from "@/lib/storefront/i18n";
 import { withStoreDefaults } from "@/lib/storefront/design";
 import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
+import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
 import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct, StoreSmtp } from "@/lib/storefront/types";
 import { DEFAULT_CARD } from "@/lib/storefront/types";
@@ -122,9 +123,10 @@ export async function runDemoBuildPhase(channelId: string, phase: BuildPhase): P
   return runBuildPhase(channelId, demoBlueprint(), DEMO_OPTS, phase);
 }
 
-/** Temiz kurulum: kurucunun sayfalarını + menülerini siler VE ürünleri siteden kaldırır (yayın
- *  kayıtları temizlenir → MSC detayında bu site artık görünmez). Ürün havuzdaki MSC'ye dokunmaz. */
-export async function resetStore(channelId: string): Promise<{ ok: boolean; pages?: number; menus?: number; products?: number; productsFailed?: number; error?: string }> {
+/** Temiz kurulum: kurucunun sayfalarını ÇÖPE taşır (geri alınabilir) + menülerini siler. `removeProducts` yalnız
+ *  açıkça istenirse siteye yayınlanmış ürünleri de kaldırır (Woo ürünü silinir, yayın kaydı taslağa döner; havuzdaki
+ *  MSC'ye dokunmaz). Varsayılan: ürünlere DOKUNULMAZ. */
+export async function resetStore(channelId: string, opts: { removeProducts?: boolean } = {}): Promise<{ ok: boolean; pages?: number; menus?: number; products?: number; productsFailed?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const cred = await getChannelCredentials(tid, channelId);
@@ -135,10 +137,10 @@ export async function resetStore(channelId: string): Promise<{ ok: boolean; page
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const j = (await res.json().catch(() => ({}))) as { pages?: number; menus?: number };
 
-    // Ürünleri siteden kaldır: her yayınlı MSC için unpublish (Woo ürünü silinir + yayın kaydı taslağa döner).
+    // Ürünleri siteden kaldır (yalnız istenirse): her yayınlı MSC için unpublish (Woo ürünü silinir + yayın kaydı taslağa döner).
     let products = 0;
     let productsFailed = 0;
-    try {
+    if (opts.removeProducts) try {
       const links = await listChannelWooToMsc(tid, channelId);
       for (const l of links) {
         const r = await unpublishFromChannel(l.mscId, channelId).catch(() => ({ ok: false }));
@@ -205,8 +207,8 @@ export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean
     const res = await vstRequest(cred, "/self-update", {
       method: "POST",
       body: JSON.stringify({
-        ...(pluginZip ? { plugin_zip: pluginZip, plugin_version: VELOCITY_PLUGIN_VERSION } : {}),
-        ...(themeZip ? { theme_zip: themeZip, theme_version: VELOCITY_THEME_VERSION } : {}),
+        ...(pluginZip ? { plugin_zip: pluginZip, plugin_version: VELOCITY_PLUGIN_VERSION, plugin_sha256: (await publicZipSha256(`velocity-storefront-${VELOCITY_PLUGIN_VERSION}.zip`)) ?? undefined } : {}),
+        ...(themeZip ? { theme_zip: themeZip, theme_version: VELOCITY_THEME_VERSION, theme_sha256: (await publicZipSha256(`velocity-theme-${VELOCITY_THEME_VERSION}.zip`)) ?? undefined } : {}),
       }),
       signal: AbortSignal.timeout(120_000),
     });
@@ -232,11 +234,17 @@ export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean
 
 /** Sihirbaz yapılandırmasını (blueprint) siteye KAYDET — sonradan dönüp tema rengi/font/menü vb.
  *  düzenleyip yeniden uygulanabilsin. Kurulumdan sonra otomatik çağrılır. */
+/** SMTP şifresi plana YAZILMAZ ve tarayıcıya geri DÖNMEZ: sitedeki eklenti saklar; boş şifre gönderilince eklenti
+ *  kayıtlı şifreyi korur (class-vst-mail). Kayıtlı planı yükleyip yeniden kurmak şifreyi silmez. */
+function withoutSecrets(bp: StoreBlueprint): StoreBlueprint {
+  return bp.smtp ? { ...bp, smtp: { ...bp.smtp, pass: "" } } : bp;
+}
+
 export async function saveStoreBlueprint(channelId: string, blueprint: StoreBlueprint): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try {
-    await setChannelSettings(tid, channelId, { storeBlueprint: blueprint, storeBlueprintAt: new Date().toISOString() });
+    await setChannelSettings(tid, channelId, { storeBlueprint: withoutSecrets(blueprint), storeBlueprintAt: new Date().toISOString() });
     return { ok: true };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
@@ -249,7 +257,7 @@ export async function getStoreBlueprint(channelId: string): Promise<{ ok: boolea
     const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100, kind: "site" });
     const ch = rows.find((r) => r.id === channelId);
     const bp = ch?.settings?.storeBlueprint as StoreBlueprint | undefined;
-    return { ok: !!bp, blueprint: bp, savedAt: ch?.settings?.storeBlueprintAt as string | undefined };
+    return { ok: !!bp, blueprint: bp ? withoutSecrets(bp) : undefined, savedAt: ch?.settings?.storeBlueprintAt as string | undefined };
   } catch { return { ok: false }; }
 }
 
@@ -456,8 +464,13 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
     }
     return (await res.json().catch(() => ({}))) as Record<string, unknown>;
   };
-  const runStep = async (label: string, fn: () => Promise<string | void>): Promise<void> => {
-    try { const d = await fn(); steps.push({ step: label, ok: true, detail: typeof d === "string" ? d : undefined }); }
+  // fn: açıklama (string) ya da { detail, warn } döner — warn = işlem tamam ama dikkat ister (sarı; fazı başarısız saymaz).
+  const runStep = async (label: string, fn: () => Promise<string | void | { detail: string; warn: true }>): Promise<void> => {
+    try {
+      const d = await fn();
+      if (d && typeof d === "object") steps.push({ step: label, ok: true, warn: true, detail: d.detail });
+      else steps.push({ step: label, ok: true, detail: typeof d === "string" ? d : undefined });
+    }
     catch (e) { steps.push({ step: label, ok: false, detail: (e as Error).message }); }
   };
   const done = () => ({ ok: steps.every((s) => s.ok), steps });
@@ -489,7 +502,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
           "/provision",
           {
             switch_theme: true,
-            ...(zip ? { theme_zip: zip, theme: VELOCITY_THEME_SLUG, theme_version: VELOCITY_THEME_VERSION } : {}),
+            ...(zip ? { theme_zip: zip, theme: VELOCITY_THEME_SLUG, theme_version: VELOCITY_THEME_VERSION, theme_sha256: (await publicZipSha256(`velocity-theme-${VELOCITY_THEME_VERSION}.zip`)) ?? undefined } : {}),
           },
           280_000,
         );
@@ -561,6 +574,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
             header: {
               sticky: bp.header?.sticky ?? true,
               show_search: bp.header?.showSearch !== false,
+              show_compare: bp.header?.showCompare !== false,
               cats_label: bp.header?.catsLabel?.trim() || "Tüm Kategoriler",
               search_placeholder: bp.header?.searchPlaceholder?.trim() || "Ürünleri ara",
             },
@@ -591,7 +605,9 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     }
     await runStep("Marka kiti uygulandı", async () => {
       await vst("/settings", {
-        brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text },
+        brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text, heading_font: design.headingFont, body_font: design.bodyFont },
+        // İletişim formu ([velocity_contact_form]) mesajları bu adrese gider.
+        ...(bp.company.email?.trim() ? { contact_email: bp.company.email.trim() } : {}),
         // Ürün kartı tasarım deseni (grid/carousel/kategori aynı) — sihirbazdaki seçim.
         card_design: design.card ?? DEFAULT_CARD,
         // Ürün detayındaki avantaj kartları + prosedür sekmeleri (kargo/iade/toplu alım).
@@ -636,14 +652,15 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     if (tree?.nodes?.length) {
       await runStep("Kategori ağacı oluşturuldu (WooCommerce)", async () => {
         catTreeMap = await ensureWooCategoryTree(cred, tree);
-        return `${catTreeMap.size}/${tree.nodes.length} kategori`;
+        const msg = `${catTreeMap.size}/${tree.nodes.length} kategori`;
+        return catTreeMap.size < tree.nodes.length ? { detail: `${msg} — bir kısmı oluşturulamadı`, warn: true as const } : msg;
       });
     }
     if (opts.publishProducts) {
       const picked = bp.productSelection.selectedIds ?? [];
       const productIds = picked.length ? picked : await selectPoolProducts(tid, bp.productSelection);
       await runStep("Ürünler yayınlandı", async () => {
-        if (!productIds.length) return "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz.";
+        if (!productIds.length) return { detail: "Kritere uyan ürün bulunamadı — Ürünler adımından seçin ya da ürünleri elle yayınlayın.", warn: true as const };
         // Ağaç ataması: ürün MSC id → atandığı düğümün TERM ID'si. ID ile atama şart: aynı isimli
         // iki kategori (Kadın>Aksesuar / Erkek>Aksesuar) ada göre çözülünce yanlış term'e giderdi.
         let catIdByMsc: Record<string, number> | undefined;
@@ -667,7 +684,8 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
         if (r.published === 0 && r.failed > 0) {
           throw new Error(`${r.failed} ürünün tümü yayınlanamadı — ${reasons}`);
         }
-        return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız — ${reasons}` : ""}`;
+        const msg = `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız — ${reasons}` : ""}`;
+        return r.failed ? { detail: msg, warn: true as const } : msg;
       });
       // Otomatik adet paketi (Çok Al Az Öde) — kâr-maksimum kademeler yayınlanan ürünlere uygulanır.
       if (bp.wc?.autoBundle && productIds.length) {
@@ -707,7 +725,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
 
       const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: uiLang, aiContent: aiLegal ?? undefined });
       const nonContact = pages.filter((pg) => pg.slug !== "iletisim"); // iletişim Elementor sürümüyle basılır
-      const contactData = buildContactPage(bp.company, { language: uiLang, design, social: bp.footer?.social, hours: bp.footer?.hours || undefined, proForm: opts.provision });
+      const contactData = buildContactPage(bp.company, { language: uiLang, design, social: bp.footer?.social, hours: bp.footer?.hours || undefined });
       const contactFallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
       // Yasal sayfalar (paralel) + İletişim (Elementor) TÜMÜ PARALEL yazılır.
       await Promise.all([

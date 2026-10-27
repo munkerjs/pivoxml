@@ -116,6 +116,8 @@ export interface MenuItem {
 export interface StoreHeader {
   sticky: boolean;
   showSearch: boolean;
+  /** Ürün karşılaştırma (header ikonu + ürün sayfası düğmesi + tablo). Tanımsız = açık. */
+  showCompare?: boolean;
   menu: MenuItem[];
   catsLabel?: string; // kategori butonu metni (varsayılan "Tüm Kategoriler")
   searchPlaceholder?: string; // arama kutusu placeholder (varsayılan "Ürünleri ara")
@@ -296,6 +298,8 @@ export interface BuildOptions {
 export interface BuildStep {
   step: string;
   ok: boolean;
+  /** Başarılı ama dikkat ister (ör. 0 ürün yayınlandı, kategorilerin bir kısmı oluşmadı) → sarı uyarı. */
+  warn?: boolean;
   detail?: string;
   phase?: BuildPhase; // hangi faza ait (faz-tekrarında o fazın eski adımlarını temizlemek için)
 }

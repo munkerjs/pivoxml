@@ -49,6 +49,7 @@ import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
 import { velocityPluginZipUrl, velocityThemeZipUrl, VELOCITY_PLUGIN_VERSION, VELOCITY_THEME_VERSION } from "@/lib/storefront/theme";
+import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { smartRequest } from "@/lib/smartstore/client";
 
 /** SmartStore OrderStatusId → Woo benzeri durum slug'ı (ortak durum etiketleri/filtresi çalışsın diye). */
@@ -734,7 +735,7 @@ function cleanWhatsapp(w: Partial<WhatsappCfg> | undefined): WhatsappCfg {
 }
 
 /** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti + adet-paketi + yetkili satıcı + WhatsApp. */
-export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; bundle?: BundleStyle; authSeller?: AuthSellerStyle; whatsapp?: WhatsappCfg; error?: string }> {
+export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; appPassword?: boolean; brandKit?: BrandKit; bundle?: BundleStyle; authSeller?: AuthSellerStyle; whatsapp?: WhatsappCfg; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
@@ -748,7 +749,8 @@ export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; p
   const bundle = design?.bundle ? cleanBundleStyle(design.bundle) : DEFAULT_BUNDLE_STYLE;
   const authSeller = design?.authSeller ? cleanAuthSellerStyle(design.authSeller) : DEFAULT_AUTH_SELLER_STYLE;
   const whatsapp = design?.whatsapp ? cleanWhatsapp(design.whatsapp) : DEFAULT_WHATSAPP;
-  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {}, bundle, authSeller, whatsapp };
+  // Tasarım push'u + uzaktan güncelleme velocity/v1 uçlarını kullanır → yalnız App Password'lü bağlantıda çalışır.
+  return { ok: true, plugin: status, appPassword: c?.authMethod === "app_password", brandKit: ch.settings?.brandKit ?? {}, bundle, authSeller, whatsapp };
 }
 
 /** Marka kitini (+ opsiyonel adet-paketi + yetkili satıcı + WhatsApp) kaydet + plugin'e (velocity/v1/settings) push et. */
@@ -815,8 +817,8 @@ export async function selfUpdatePluginAction(channelId: string): Promise<{ ok: b
     const r = await vstRequest(c, "/self-update", {
       method: "POST",
       body: JSON.stringify({
-        ...(pluginZip ? { plugin_zip: pluginZip, plugin_version: VELOCITY_PLUGIN_VERSION } : {}),
-        ...(themeZip ? { theme_zip: themeZip, theme_version: VELOCITY_THEME_VERSION } : {}),
+        ...(pluginZip ? { plugin_zip: pluginZip, plugin_version: VELOCITY_PLUGIN_VERSION, plugin_sha256: (await publicZipSha256(`velocity-storefront-${VELOCITY_PLUGIN_VERSION}.zip`)) ?? undefined } : {}),
+        ...(themeZip ? { theme_zip: themeZip, theme_version: VELOCITY_THEME_VERSION, theme_sha256: (await publicZipSha256(`velocity-theme-${VELOCITY_THEME_VERSION}.zip`)) ?? undefined } : {}),
       }),
     });
     if (r.status === 404) return { ok: false, error: "Bu sitedeki eklenti sürümü uzaktan güncellemeyi desteklemiyor (≥0.47.0 gerekir) — bir kez manuel yükleyin." };

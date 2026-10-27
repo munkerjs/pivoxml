@@ -63,6 +63,7 @@ a:focus-visible, button:focus-visible, .vt-btn:focus-visible, input:focus-visibl
 .vt-mmenu { position: fixed; top: 0; left: 0; height: 100%; width: 330px; max-width: 86vw; background: #fff; z-index: 10001; transform: translateX(-100%); transition: transform .28s cubic-bezier(.4,0,.2,1), visibility .28s; visibility: hidden; display: flex; flex-direction: column; box-shadow: 8px 0 30px rgba(0,0,0,.16); }
 body.vt-mmenu-open .vt-mmenu-overlay { opacity: 1; visibility: visible; pointer-events: auto; }
 body.vt-mmenu-open .vt-mmenu { transform: none; visibility: visible; }
+body.vt-mmenu-open { overflow: hidden; } /* menü açıkken arkadaki sayfa kaymasın (sepet/favori/filtre çekmeceleriyle aynı) */
 .vt-mmenu-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid var(--vt-line); font-family: var(--vt-font-h); font-weight: 800; font-size: 16px; }
 .vt-mmenu-close { background: none; border: 0; cursor: pointer; color: var(--vt-text); padding: 4px; line-height: 0; }
 .vt-mmenu-tabs { display: flex; border-bottom: 1px solid var(--vt-line); }
@@ -908,3 +909,58 @@ body.vst-doc-lock { overflow: hidden; }
   background: var(--vt-soft, #f3f4f6); border-radius: 8px; color: var(--vt-primary); font-size: 14px; }
 .vt-delivery svg { color: var(--vt-accent); flex-shrink: 0; }
 .vt-delivery strong { color: var(--vt-primary); }
+
+/* ===== Ürün karşılaştırma (inc/compare.php + theme.js) ===== */
+.vt-compare-toggle { position: relative; }
+.vt-cmp-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9990; display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px 10px 18px; background: var(--vt-primary); color: var(--vt-primary-ink, #fff); border-radius: var(--vt-radius-pill);
+  box-shadow: var(--vt-shadow-lg); font-size: 14px; max-width: calc(100vw - 24px); }
+.vt-cmp-bar .button.vt-cmp-bar-open { background: var(--vt-accent); color: var(--vt-accent-ink); border-radius: var(--vt-radius-pill); padding: 8px 16px; min-height: 40px; }
+.vt-cmp-bar-clear { background: none; border: 0; color: inherit; opacity: .8; text-decoration: underline; cursor: pointer; font-size: 13px; min-height: 40px; }
+.vt-cmp-bar-txt { white-space: nowrap; }
+@media (max-width: 767px) { .vt-cmp-bar { bottom: 74px; } } /* mobil alt sabit menünün üstünde */
+
+.vt-cmp-modal { position: fixed; inset: 0; z-index: 99990; visibility: hidden; pointer-events: none; }
+body.vt-cmp-open { overflow: hidden; }
+body.vt-cmp-open .vt-cmp-modal { visibility: visible; pointer-events: auto; }
+.vt-cmp-overlay { position: absolute; inset: 0; background: rgba(17,24,39,.55); opacity: 0; transition: opacity .2s; }
+body.vt-cmp-open .vt-cmp-overlay { opacity: 1; }
+.vt-cmp-panel { position: absolute; inset: 4vh 3vw; background: var(--vt-card, #fff); border-radius: var(--vt-radius-lg); box-shadow: var(--vt-shadow-lg);
+  display: flex; flex-direction: column; overflow: hidden; transform: translateY(12px); opacity: 0; transition: transform .2s, opacity .2s; }
+body.vt-cmp-open .vt-cmp-panel { transform: none; opacity: 1; }
+.vt-cmp-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--vt-line); }
+.vt-cmp-title { margin: 0 auto 0 0; font-size: 18px; }
+.vt-cmp-diff { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.vt-cmp-share, .vt-cmp-clear { background: none; border: 1px solid var(--vt-line); border-radius: var(--vt-radius-sm); padding: 6px 12px; min-height: 40px; cursor: pointer; font-size: 13px; color: var(--vt-text); }
+.vt-cmp-share.is-copied { border-color: var(--vt-accent); color: var(--vt-accent); }
+.vt-cmp-close { background: none; border: 0; font-size: 28px; line-height: 1; width: 40px; height: 40px; cursor: pointer; color: var(--vt-text); }
+.vt-cmp-body { flex: 1; overflow: auto; }
+.vt-cmp-empty, .vt-cmp-loading, .vt-cmp-error { padding: 48px 20px; text-align: center; color: var(--vt-muted); }
+.vt-cmp-error { color: #b91c1c; }
+.vt-cmp-scroll { overflow-x: auto; }
+.vt-cmp-table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 14px; }
+.vt-cmp-table th, .vt-cmp-table td { padding: 12px 14px; border-bottom: 1px solid var(--vt-line); vertical-align: top; text-align: left; min-width: 200px; max-width: 260px; }
+.vt-cmp-table tbody th, .vt-cmp-corner { position: sticky; left: 0; z-index: 1; background: var(--vt-soft); min-width: 140px; width: 160px; font-weight: 600; color: var(--vt-primary); }
+.vt-cmp-corner { z-index: 2; }
+.vt-cmp-prod { position: relative; background: var(--vt-card, #fff); }
+.vt-cmp-rm { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--vt-line); background: #fff; cursor: pointer; font-size: 18px; line-height: 1; color: var(--vt-muted); }
+.vt-cmp-rm:hover { color: #b91c1c; border-color: #b91c1c; }
+.vt-cmp-img { display: block; aspect-ratio: 1; margin-bottom: 10px; }
+.vt-cmp-img img { width: 100%; height: 100%; object-fit: contain; }
+.vt-cmp-name { display: block; font-weight: 600; color: var(--vt-text); line-height: 1.35; margin-bottom: 6px; }
+.vt-cmp-price { font-weight: 700; color: var(--vt-accent); margin-bottom: 10px; }
+.vt-cmp-cart.button { width: 100%; text-align: center; min-height: 40px; }
+.vt-cmp-table td.is-in { color: #15803d; }
+.vt-cmp-table td.is-out { color: #b91c1c; }
+.vt-cmp-modal.only-diff tr.is-same { display: none; }
+.vt-cmp-table tr:not(.is-same) td { background: transparent; }
+@media (max-width: 767px) {
+  .vt-cmp-panel { inset: 0; border-radius: 0; }
+  .vt-cmp-table th, .vt-cmp-table td { min-width: 150px; padding: 10px; }
+  .vt-cmp-table tbody th, .vt-cmp-corner { min-width: 100px; width: 110px; }
+}
+@media (prefers-reduced-motion: reduce) { .vt-cmp-panel, .vt-cmp-overlay { transition: none; } }
+
+.vt-notice { position: fixed; left: 50%; top: 18px; transform: translate(-50%, -20px); z-index: 100000; padding: 10px 16px; border-radius: var(--vt-radius);
+  background: var(--vt-primary); color: var(--vt-primary-ink, #fff); font-size: 14px; box-shadow: var(--vt-shadow-lg); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.vt-notice.is-on { opacity: 1; transform: translate(-50%, 0); }

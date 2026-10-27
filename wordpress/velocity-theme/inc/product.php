@@ -53,9 +53,11 @@ function vt_product_actions() {
 
 	echo '<div class="vt-pactions">';
 
-	// Karşılaştır / Favori — tema-içi (localStorage); harici eklenti gerekmez.
-	echo '<button type="button" class="vt-pact vt-compare-add" data-id="' . esc_attr( $product->get_id() ) . '">'
-		. vt_icon( 'compare' ) . '<span>' . esc_html__( 'Compare', 'velocity-theme' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	// Karşılaştır / Favori — tema-içi (localStorage); harici eklenti gerekmez. Karşılaştır header ayarıyla kapatılabilir.
+	if ( vt_compare_enabled() ) {
+		echo '<button type="button" class="vt-pact vt-compare-add" data-id="' . esc_attr( $product->get_id() ) . '">'
+			. vt_icon( 'compare' ) . '<span>' . esc_html__( 'Compare', 'velocity-theme' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
 	echo '<button type="button" class="vt-pact vt-wish-add" data-id="' . esc_attr( $product->get_id() ) . '"'
 		. ' data-name="' . esc_attr( $title ) . '" data-url="' . esc_url( $url ) . '"'
 		. ' data-img="' . esc_url( $img ) . '" data-price="' . esc_attr( $price ) . '">'

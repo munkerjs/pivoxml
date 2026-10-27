@@ -147,6 +147,12 @@ class VST_Settings {
 	 * Sanitizasyon yardımcıları — admin formu ve REST push AYNI kodu kullanır.
 	 * ------------------------------------------------------------------- */
 
+	/** Google Fonts aile adı: harf/rakam/boşluk/tire, en fazla 60 karakter; geçersizse '' (tema varsayılanı). */
+	public static function sanitize_font( $v ) {
+		$v = trim( (string) $v );
+		return preg_match( '/^[A-Za-z0-9 \-]{2,60}$/', $v ) ? $v : '';
+	}
+
 	/** Sütun sayısı: tamsayı + 1–6 aralığına kıstır; sayı değilse varsayılan. */
 	public static function sanitize_columns( $value, $default = 4 ) {
 		if ( ! is_scalar( $value ) || '' === trim( (string) $value ) || ! is_numeric( $value ) ) {
@@ -520,6 +526,11 @@ class VST_Settings {
 		if ( null !== $request->get_param( 'min_order_amount' ) ) {
 			$cur['min_order_amount'] = max( 0, floatval( $request->get_param( 'min_order_amount' ) ) );
 		}
+		// İletişim formunun alıcısı (VST_Contact). Geçersiz/boş → WooCommerce/yönetici e-postasına düşülür.
+		if ( null !== $request->get_param( 'contact_email' ) ) {
+			$ce                     = sanitize_email( (string) $request->get_param( 'contact_email' ) );
+			$cur['contact_email'] = is_email( $ce ) ? $ce : '';
+		}
 		if ( null !== $request->get_param( 'force_classic' ) ) {
 			$cur['force_classic'] = (bool) $request->get_param( 'force_classic' );
 		}
@@ -528,6 +539,16 @@ class VST_Settings {
 			$clean = array();
 			foreach ( array( 'accent', 'primary', 'bg', 'text' ) as $k ) {
 				$clean[ $k ] = isset( $kit[ $k ] ) ? sanitize_text_field( (string) $kit[ $k ] ) : '';
+			}
+			// Fontlar (Google Fonts aile adı): tema tüm sayfalarda bunları kullanır. Gönderilmediyse MEVCUT korunur
+			// (yalnız renk gönderen Tasarım sekmesi mağaza kurucunun seçtiği fontu silmesin).
+			$prev = ( isset( $cur['brand_kit'] ) && is_array( $cur['brand_kit'] ) ) ? $cur['brand_kit'] : array();
+			foreach ( array( 'heading_font', 'body_font' ) as $k ) {
+				if ( array_key_exists( $k, $kit ) ) {
+					$clean[ $k ] = self::sanitize_font( $kit[ $k ] );
+				} elseif ( ! empty( $prev[ $k ] ) ) {
+					$clean[ $k ] = (string) $prev[ $k ];
+				}
 			}
 			$cur['brand_kit'] = $clean;
 		}

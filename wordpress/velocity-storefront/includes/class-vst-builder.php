@@ -25,6 +25,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class VST_Builder {
 
+	/** /page ile oluşturulan/güncellenen sayfaları işaretler → /reset yalnız bunlara (ve kurucu slug'larına) dokunur. */
+	const BUILDER_META = '_vst_builder_page';
+
 	public function hooks() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
 	}
@@ -44,19 +47,35 @@ class VST_Builder {
 	/* ============================================================ /reset */
 
 	/**
-	 * Kurucunun oluşturduğu sayfaları + menüleri SİL — temiz kurulum için. Body: {slugs?: string[]}.
-	 * Yalnız kurucu-slug'ları hedefler; ürünlere/WooCommerce ayarlarına dokunmaz.
+	 * Kurucunun oluşturduğu sayfaları ÇÖPE taşı + menüleri sil — temiz kurulum için. Body: {slugs?: string[]}.
+	 * Hedef: kurucu-slug'ları + /page ile oluşturulup BUILDER_META bayrağı taşıyan sayfalar (çeviri slug'ları dahil).
+	 * Kalıcı silme YOK: çöpten geri alınabilir (WP çöpe atarken slug'a __trashed ekler → yeni kurulum aynı slug'ı kullanır).
+	 * Ürünlere/WooCommerce ayarlarına dokunmaz.
 	 */
 	public function reset_store( WP_REST_Request $r ) {
 		$slugs = $r->get_param( 'slugs' );
 		$default = array( 'ana-sayfa', 'magaza', 'hakkimizda', 'iletisim', 'mesafeli-satis-sozlesmesi', 'on-bilgilendirme', 'gizlilik-politikasi', 'iade-ve-iptal-kosullari', 'cerez-politikasi', 'odeme-ve-teslimat', 'cok-satanlar', 'yeni-urunler', 'firsat-urunleri', 'siparis-takip' );
 		$slugs = ( is_array( $slugs ) && $slugs ) ? array_map( 'sanitize_title', $slugs ) : $default;
 
-		$pages = 0;
+		$ids = array();
 		foreach ( array_unique( $slugs ) as $slug ) {
 			$page = get_page_by_path( $slug, OBJECT, 'page' );
 			if ( $page instanceof WP_Post ) {
-				wp_delete_post( $page->ID, true ); // kalıcı sil (çöpe değil) → slug yeniden kullanılabilir
+				$ids[] = (int) $page->ID;
+			}
+		}
+		$flagged = get_posts(
+			array(
+				'post_type'      => 'page',
+				'post_status'    => array( 'publish', 'draft', 'private', 'pending' ),
+				'meta_key'       => self::BUILDER_META, // phpcs:ignore WordPress.DB.SlowDBQuery
+				'fields'         => 'ids',
+				'posts_per_page' => 200,
+			)
+		);
+		$pages = 0;
+		foreach ( array_unique( array_merge( $ids, array_map( 'intval', $flagged ) ) ) as $id ) {
+			if ( wp_trash_post( $id ) ) {
 				++$pages;
 			}
 		}
@@ -130,6 +149,7 @@ class VST_Builder {
 
 		$this->apply_template( $page_id, (string) $r->get_param( 'template' ) );
 		$this->apply_elementor( $page_id, $r->get_param( 'elementor_data' ) );
+		update_post_meta( $page_id, self::BUILDER_META, 1 ); // /reset yalnız kurucu sayfalarını hedeflesin
 
 		if ( $r->get_param( 'is_front' ) ) {
 			update_option( 'show_on_front', 'page' );
@@ -706,7 +726,7 @@ class VST_Builder {
 		$header = $r->get_param( 'header' );
 		if ( is_array( $header ) ) {
 			$clean = array();
-			foreach ( array( 'sticky', 'show_wishlist', 'show_search' ) as $k ) {
+			foreach ( array( 'sticky', 'show_wishlist', 'show_search', 'show_compare' ) as $k ) {
 				if ( isset( $header[ $k ] ) ) {
 					$clean[ $k ] = (bool) $header[ $k ];
 				}

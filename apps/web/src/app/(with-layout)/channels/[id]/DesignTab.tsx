@@ -29,6 +29,7 @@ function cmpVer(a: string, b: string): number {
 export function DesignTab({ channelId }: { channelId: string }) {
   const [loading, setLoading] = React.useState(true);
   const [plugin, setPlugin] = React.useState<Plugin | null>(null);
+  const [appPassword, setAppPassword] = React.useState(true);
   const [kit, setKit] = React.useState<BrandKit>({});
   const [bundle, setBundle] = React.useState<BundleStyle>(DEFAULT_BUNDLE_STYLE);
   const [authSeller, setAuthSeller] = React.useState<AuthSellerStyle>(DEFAULT_AUTH_SELLER_STYLE);
@@ -40,7 +41,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const load = React.useCallback((first = false) => {
     if (!first) setRechecking(true);
     getDesignInfo(channelId).then((r) => {
-      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) { setKit(r.brandKit ?? {}); setBundle(r.bundle ?? DEFAULT_BUNDLE_STYLE); setAuthSeller(r.authSeller ?? DEFAULT_AUTH_SELLER_STYLE); setWhatsapp(r.whatsapp ?? DEFAULT_WHATSAPP); } }
+      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); setAppPassword(r.appPassword !== false); if (first) { setKit(r.brandKit ?? {}); setBundle(r.bundle ?? DEFAULT_BUNDLE_STYLE); setAuthSeller(r.authSeller ?? DEFAULT_AUTH_SELLER_STYLE); setWhatsapp(r.whatsapp ?? DEFAULT_WHATSAPP); } }
       else toast.error(r.error ?? "Yüklenemedi");
     }).catch(() => {}).finally(() => { setLoading(false); setRechecking(false); });
   }, [channelId]);
@@ -80,6 +81,15 @@ export function DesignTab({ channelId }: { channelId: string }) {
 
   return (
     <div className="space-y-5">
+      {!appPassword && (
+        <Card className="border-amber-500/40 bg-amber-500/5">
+          <CardContent className="flex items-start gap-3 py-3 text-sm">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
+            <span>Bu site <b>Consumer Key/Secret</b> ile bağlı. Tasarım ayarlarının siteye uygulanması ve eklenti/tema uzaktan güncellemesi
+              <b> WordPress Uygulama Şifresi (App Password)</b> ister. Site &gt; Ayarlar&apos;dan bağlantıyı App Password ile güncelleyin; ayarlarınız şimdilik yalnız panelde kaydedilir.</span>
+          </CardContent>
+        </Card>
+      )}
       {/* Eklenti tespiti */}
       {plugin?.installed ? (
         <Card className="border-emerald-500/30 bg-emerald-500/5">

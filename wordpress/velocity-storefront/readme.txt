@@ -5,28 +5,33 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.62.5
+Stable tag: 0.63.0
 License: GPLv2 or later
 
-Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
+Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
 
 == Description ==
 
-Velocity Storefront, Velocity SaaS'in bir WooCommerce sitesini uÃ§tan uca uzaktan
-yÃ¶netmesini saÄlayan companion eklentidir. Faz 0 kapsamÄ±:
+Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçtan uca yönetmesini sağlar:
 
-* **Elementor REST meta kaydÄ±** â `_elementor_data` vb. korumalÄ± meta'yÄ± REST'e aÃ§ar; SaaS
-  app-password ile tam tasarÄ±mlÄ± Elementor sayfalarÄ± Ã¼retebilir.
-* **Ãzel sipariÅ statÃ¼leri** â "Ãretimde", "Kargoya Verildi" (kargo takip alanlÄ±) + SaaS'ten
-  eklenebilen Ã¶zel statÃ¼ler. HPOS uyumlu.
-* **Kargo takip** â takip no / firma / URL; admin sipariÅ ekranÄ±nda girilir veya REST'ten yazÄ±lÄ±r;
-  mÃ¼Återi sipariÅ detayÄ±nda + e-postada gÃ¶rÃ¼r.
-* **REST API (velocity/v1)** â /status, /order-statuses, /orders/{id}/shipment.
-
-YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme, kargo SMS), dÃ¶nÃ¼ÅÃ¼m widget'larÄ±
-(adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
+* **Mağaza kurulumu** — tema/eklenti kurulumu, mağaza ayarları, Elementor sayfaları, menüler, marka kiti (renk + font).
+* **Türk checkout** — bireysel/kurumsal fatura, TCKN/VKN, il/ilçe, sözleşme onayları, sipariş takip.
+* **Dönüşüm araçları** — adet paketi (Çok Al Az Öde), ücretsiz kargo, fiyat sorunuz, WhatsApp, yetkili satıcı, AI'ya sor.
+* **Kargo** — özel sipariş statüleri, kargo takip, firma bazlı takip bağlantıları.
+* **Elementor widget'ları** — ürün vitrini, slider, banner, kategori, sekmeler ve daha fazlası ("Velocity" kategorisi).
+* **İletişim formu** — [velocity_contact_form]; e-postayı site gönderir (SMTP modülüyle), spam korumalı.
+* **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.63.0 =
+* Mağaza sıfırlama artık sayfaları kalıcı silmez, çöpe taşır (geri alınabilir); yalnız kurucunun oluşturduğu sayfaları hedefler.
+* Uzaktan güncelleme: indirilen ZIP'ler SHA-256 ile doğrulanır; ProElements yalnız resmi GitHub sürümünden kurulur.
+* Marka kiti fontları (başlık/gövde) tüm siteye uygulanır (Velocity teması).
+* Ürün vitrini: "En beğenilenler" ve "Kategoriden" kaynakları (kısa kod + Elementor widget'ı).
+* Theme Builder: atanan header/footer şablonlarının Elementor stili sayfa başında yüklenir (stilsiz görünme biter).
+* Yeni: [velocity_contact_form] iletişim formu + /contact ucu (tuzak alanı, süre ve IP sınırı ile spam koruması).
+* Header ayarı: ürün karşılaştırma aç/kapa (show_compare).
 
 = 0.62.5 =
 * WoodMart yuvarlak (round-sm) ürün etiketleri: 12px köşe, 5px iç boşluk, kalın yazı.

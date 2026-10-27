@@ -3,7 +3,7 @@ import React from "react";
 import { toast } from "sonner";
 import {
   Sparkles, Wand2, Palette, LayoutTemplate, Star, PackageSearch, PanelsTopLeft, Settings2, Rocket, Mail,
-  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink, SlidersHorizontal, GripVertical, ChevronUp, ChevronDown,
+  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink, SlidersHorizontal, GripVertical, ChevronUp, ChevronDown, Play,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,7 @@ import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc, PROMO_PRESET
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint, generateHeroVariations, testStoreSmtp, ensureSiteLatest } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode, PromoBanner, HomeBlockKey, HomeBlockRow } from "@/lib/storefront/types";
-import type { StoreThemeChoice } from "@/lib/storefront/theme";
+import { VELOCITY_PLUGIN_VERSION, type StoreThemeChoice } from "@/lib/storefront/theme";
 import type { MscFacets } from "@velocity/db";
 
 const DEFAULT_SMTP: StoreSmtp = { enabled: false, host: "", port: 587, secure: "tls", user: "", pass: "", fromEmail: "", fromName: "" };
@@ -38,6 +38,7 @@ function cmpVer(a: string, b: string): number {
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] ?? 0) - (pb[i] ?? 0); if (d) return d < 0 ? -1 : 1; }
   return 0;
 }
+const ALL_PHASES: BuildPhase[] = ["provision", "store", "products", "legal", "pages", "menus"];
 const PHASE_LABEL: Record<BuildPhase, string> = { provision: "Stack kurulumu", store: "Mağaza ayarları", products: "Ürünler + kategoriler", legal: "Yasal + kurumsal sayfalar", pages: "Ana sayfa + katalog", menus: "Menüler" };
 const STEPS = [
   { id: "start", label: "Başlangıç", icon: Sparkles },
@@ -109,7 +110,9 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [smtpTestTo, setSmtpTestTo] = React.useState("");
   const [smtpTesting, setSmtpTesting] = React.useState(false);
   const [resetFirst, setResetFirst] = React.useState(false);
+  const [resetProducts, setResetProducts] = React.useState(false);
   const [failedPhases, setFailedPhases] = React.useState<BuildPhase[]>([]); // timeout/hata alan fazlar (tek tık tekrar)
+  const [pendingPhases, setPendingPhases] = React.useState<BuildPhase[]>([]); // temel faz başarısız olunca çalıştırılmayanlar
   const [picker, setPicker] = React.useState<null | "logo" | "hero" | "hero-add" | "favicon" | `banner-${number}`>(null);
   const [heroGen, setHeroGen] = React.useState(false);
   const [dragBlock, setDragBlock] = React.useState<HomeBlockKey | null>(null); // Ana Sayfa Düzeni sürüklenen blok
@@ -134,13 +137,19 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     finally { setCheckingPlugin(false); }
   };
 
-  const syncingRef = React.useRef(false);
+  const syncingRef = React.useRef<Promise<boolean> | null>(null);
   // "Plan oluştur" / kurulum öncesi: seçili sitede Velocity eklentisi + temasını en son sürüme çek (idempotent).
   // silent=true → arka plan (Plan oluştur): toast YOK; başarısızsa kurulum anındaki GÖRÜNÜR çağrı zaten uyarır.
-  // In-flight guard: aynı anda iki takas tetiklenmesin (kurulum çağrısı arka plan çağrısıyla çakışmasın).
+  // In-flight guard: aynı anda iki takas tetiklenmesin. Süren bir güncelleme varsa yenisi başlatılmaz, onun BİTMESİ
+  // beklenir → kurulum, eklenti dosyaları takas edilirken başlamaz.
   const syncSelectedSite = async (cid = channelId, silent = false): Promise<boolean> => {
-    if (!cid || syncingRef.current) return true;
-    syncingRef.current = true;
+    if (!cid) return true;
+    if (syncingRef.current) return syncingRef.current;
+    const p = doSync(cid, silent);
+    syncingRef.current = p;
+    try { return await p; } finally { syncingRef.current = null; }
+  };
+  const doSync = async (cid: string, silent: boolean): Promise<boolean> => {
     const tId = silent ? undefined : toast.loading("Seçili site güncelleniyor (eklenti + tema)…");
     try {
       const r = await ensureSiteLatest(cid);
@@ -159,8 +168,6 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     } catch {
       if (!silent) toast.error("Site güncellenemedi — bağlantı hatası.", tId ? { id: tId } : undefined);
       return false;
-    } finally {
-      syncingRef.current = false;
     }
   };
 
@@ -262,48 +269,73 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (!channelId) { toast.error("Kurulacak siteyi seçin (Başlangıç adımı)."); setStep(0); return; }
     if (!pluginReady) { toast.error(selChannel && !selChannel.appPassword ? "Site App Password ile bağlı olmalı." : "Bu sitede Velocity Storefront eklentisi kurulu değil. Eklentiyi kurup 'Eklentiyi Kontrol Et'e basın."); setStep(0); return; }
     if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
-    if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak.${resetFirst ? " ÖNCE mevcut kurucu sayfaları + menüler SİLİNECEK." : ""} Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
+    if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak.${resetFirst ? ` ÖNCE kurucunun sayfaları çöpe taşınacak, menüleri silinecek${resetProducts ? " ve siteye yayınlı TÜM ÜRÜNLER siteden KALDIRILACAK" : ""}.` : ""} Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
     // Kurulumdan ÖNCE seçili siteyi en son sürüme çek (idempotent) → eski eklenti/tema ile kurulmasın.
     await syncSelectedSite(channelId);
-    // Eklenti sürüm kapısı: tema kurulumu (ensure_theme_from_zip) + yeni ayarlar 0.24.0'da geldi.
-    // Daha eski eklentide tema WordPress Theme_Upgrader ile kurulur → "style.css eksik" hatası verir.
+    // Eklenti sürüm kapısı: sihirbazın kullandığı uçlar (SMTP, header/footer, logo kaldırma, font, iletişim formu…) güncel
+    // eklentiyi ister. Güncelleme yukarıda denendi; hâlâ eskiyse kullanıcı bilerek devam etmeli.
     const st = await recheckPlugin(channelId).catch(() => null);
-    if (st?.version && cmpVer(st.version, "0.24.0") < 0) {
-      if (!(await confirmDialog({ title: "Eklenti güncel değil", text: `Bu sitede Velocity Storefront v${st.version} kurulu. Tema kurulumu ve yeni özellikler için en az v0.24.0 gerekir (eski sürüm "style.css eksik" hatası verir). Önce eklentiyi güncelleyin. Yine de devam edilsin mi?`, confirmText: "Yine de dene" }))) return;
+    if (st?.version && cmpVer(st.version, VELOCITY_PLUGIN_VERSION) < 0) {
+      if (!(await confirmDialog({ title: "Eklenti güncel değil", text: `Bu sitede Velocity Storefront v${st.version} kurulu, güncel sürüm v${VELOCITY_PLUGIN_VERSION}. Otomatik güncelleme yapılamadı; eski eklentide bazı ayarlar (font, SMTP, header/footer, iletişim formu) siteye uygulanmaz. Önce eklentiyi güncellemeniz önerilir. Yine de devam edilsin mi?`, confirmText: "Yine de dene" }))) return;
     }
-    setBuilding(true); setSteps([]); setFailedPhases([]);
-    // Temiz kurulum: önce önceki artefaktları sil (kullanıcı istediyse).
-    if (resetFirst) {
-      const rr = await resetStore(channelId).catch(() => ({ ok: false, error: "bağlantı hatası", pages: 0, menus: 0, products: 0 }));
-      setSteps((prev) => [...(prev ?? []), { step: "Önceki kurulum sıfırlandı", ok: rr.ok, detail: rr.ok ? `${rr.pages ?? 0} sayfa, ${rr.menus ?? 0} menü, ${(rr as { products?: number }).products ?? 0} ürün siteden kaldırıldı` : rr.error }]);
-    }
-    // Fazları AYRI (kısa) isteklerle sırayla çalıştır → tek uzun istek nginx 504'ü önlenir; canlı ilerleme akar.
-    const phases: BuildPhase[] = ["provision", "store", "products", "legal", "pages", "menus"];
+    setBuilding(true); setSteps([]); setFailedPhases([]); setPendingPhases([]);
     let hadError = false;
-    for (const ph of phases) {
-      try {
-        const r = await runBuildPhase(channelId, bp, opts, ph);
-        if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps.map((st) => ({ ...st, phase: ph }))]);
-        if (!r.ok) {
-          hadError = true;
-          setFailedPhases((prev) => [...new Set([...prev, ph])]);
-          if (r.error) toast.error(r.error);
-          // Temel fazlar (stack + mağaza ayarı/eklenti) başarısızsa sonraki fazlar zaten çalışamaz →
-          // arka arkaya gürültülü hata üretmesin diye zinciri burada durdur. Ürün/yasal/sayfa/menü
-          // fazlarının başarısızlığı ise bloklamaz (kısmi kurulum sürebilir).
-          if (ph === "provision" || ph === "store") break;
-        }
-      } catch {
-        hadError = true;
-        setFailedPhases((prev) => [...new Set([...prev, ph])]);
-        setSteps((prev) => [...(prev ?? []), { step: `${PHASE_LABEL[ph]} fazı`, ok: false, phase: ph, detail: "İstek zaman aşımı — sağdaki 'Tekrar Dene' ile yalnız bu fazı yeniden çalıştırın" }]);
-      }
+    // Temiz kurulum: önce önceki artefaktları kaldır (kullanıcı istediyse).
+    if (resetFirst) {
+      const rr = await resetStore(channelId, { removeProducts: resetProducts }).catch(() => ({ ok: false, error: "bağlantı hatası", pages: 0, menus: 0, products: 0 }));
+      if (!rr.ok) hadError = true;
+      setSteps((prev) => [...(prev ?? []), { step: "Önceki kurulum sıfırlandı", ok: rr.ok, detail: rr.ok ? `${rr.pages ?? 0} sayfa çöpe taşındı, ${rr.menus ?? 0} menü silindi${resetProducts ? `, ${(rr as { products?: number }).products ?? 0} ürün siteden kaldırıldı` : ""}` : rr.error }]);
     }
+    if (!(await runPhases(ALL_PHASES))) hadError = true;
     setBuilding(false);
-    // Yapılandırmayı siteye kaydet → sonradan sihirbaza dönüp tema rengi/font/menü düzenlenebilir.
-    saveStoreBlueprint(channelId, bp).catch(() => toast.error("Yapılandırma siteye kaydedilemedi — sihirbaza dönünce ayarlar geri gelmeyebilir."));
+    await persistBlueprint();
     if (!hadError) toast.success("Mağaza kuruldu 🎉");
     else toast.error("Kurulum tamamlandı, bazı adımlar başarısız — listeye bakın.");
+  };
+
+  /** Fazları AYRI (kısa) isteklerle sırayla çalıştır → tek uzun istek nginx 504'ü önlenir; canlı ilerleme akar.
+   *  Temel faz (stack/mağaza ayarı) başarısızsa kalanlar çalıştırılmaz ama "Kalan fazlara devam et" için saklanır. */
+  const runPhases = async (phases: BuildPhase[]): Promise<boolean> => {
+    if (!bp || !channelId) return false;
+    let ok = true;
+    for (let i = 0; i < phases.length; i++) {
+      const ph = phases[i];
+      setSteps((prev) => (prev ?? []).filter((x) => x.phase !== ph)); // tekrar çalışan fazın eski adımları gitsin
+      try {
+        const r = await runBuildPhase(channelId, bp, opts, ph);
+        if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps.map((x) => ({ ...x, phase: ph }))]);
+        if (r.ok) { setFailedPhases((prev) => prev.filter((p) => p !== ph)); continue; }
+        ok = false;
+        setFailedPhases((prev) => [...new Set([...prev, ph])]);
+        if (r.error) toast.error(r.error);
+        // Temel fazlar başarısızsa sonrakiler zaten çalışamaz → zinciri durdur, kalanları beklet.
+        if (ph === "provision" || ph === "store") { setPendingPhases(phases.slice(i + 1)); return false; }
+      } catch {
+        ok = false;
+        setFailedPhases((prev) => [...new Set([...prev, ph])]);
+        setSteps((prev) => [...(prev ?? []), { step: `${PHASE_LABEL[ph]} fazı`, ok: false, phase: ph, detail: "İstek zaman aşımı — aşağıdaki 'Tekrar Dene' ile yalnız bu fazı yeniden çalıştırın" }]);
+      }
+    }
+    setPendingPhases([]);
+    return ok;
+  };
+
+  /** Yapılandırmayı siteye kaydet → sonradan sihirbaza dönüp tema rengi/font/menü düzenlenebilir. */
+  const persistBlueprint = async () => {
+    if (!bp || !channelId) return;
+    const r = await saveStoreBlueprint(channelId, bp).catch(() => ({ ok: false }));
+    if (!r.ok) toast.error("Yapılandırma kaydedilemedi — sihirbaza dönünce ayarlar geri gelmeyebilir.");
+  };
+
+  /** Temel faz düzeldikten sonra (Tekrar Dene) beklemede kalan fazları sırayla çalıştır. */
+  const continuePending = async () => {
+    if (!pendingPhases.length) return;
+    setBuilding(true);
+    const ok = await runPhases(pendingPhases);
+    setBuilding(false);
+    await persistBlueprint();
+    if (ok) toast.success("Kalan adımlar tamamlandı.");
+    else toast.error("Bazı adımlar yine başarısız — listeye bakın.");
   };
 
   /** Bu siteye kayıtlı son yapılandırmayı yükle (tema rengi/font/menü vb. düzenlemek için). */
@@ -781,6 +813,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             <div className="mb-3 flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.sticky} onCheckedChange={(v) => uHeader({ sticky: v })} /> Sabit (kaydırınca üstte kalsın)</label>
               <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.showSearch} onCheckedChange={(v) => uHeader({ showSearch: v })} /> Arama kutusu</label>
+              <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.showCompare !== false} onCheckedChange={(v) => uHeader({ showCompare: v })} /> Ürün karşılaştırma</label>
             </div>
             <div className="mb-3 grid gap-2 sm:grid-cols-2">
               <Field label="Kategori Butonu Metni"><Input value={hdr.catsLabel ?? ""} onChange={(e) => uHeader({ catsLabel: e.target.value })} placeholder="Tüm Kategoriler" /></Field>
@@ -906,7 +939,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                     <Field label="Güvenlik"><select value={sm.secure} onChange={(e) => uSmtp({ secure: e.target.value as StoreSmtp["secure"] })} className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><option value="tls">TLS</option><option value="ssl">SSL</option><option value="none">Yok</option></select></Field>
                   </div>
                   <Field label="Kullanıcı" hint="genelde e-posta adresi"><Input value={sm.user} onChange={(e) => uSmtp({ user: e.target.value })} autoComplete="off" /></Field>
-                  <Field label="Şifre" hint="uygulama şifresi önerilir"><Input type="password" value={sm.pass} onChange={(e) => uSmtp({ pass: e.target.value })} autoComplete="new-password" /></Field>
+                  <Field label="Şifre" hint="uygulama şifresi önerilir · panelde saklanmaz; boş bırakılırsa sitedeki kayıtlı şifre korunur"><Input type="password" value={sm.pass} onChange={(e) => uSmtp({ pass: e.target.value })} autoComplete="new-password" placeholder="Değiştirmeyecekseniz boş bırakın" /></Field>
                   <Field label="Gönderen E-posta" hint="boş = şirket e-postası"><Input value={sm.fromEmail} onChange={(e) => uSmtp({ fromEmail: e.target.value })} placeholder={c.email || "info@magaza.com"} /></Field>
                   <Field label="Gönderen Ad" hint="boş = mağaza adı"><Input value={sm.fromName} onChange={(e) => uSmtp({ fromName: e.target.value })} placeholder={bp.plan.storeName} /></Field>
                 </div>
@@ -956,8 +989,13 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             </div>
           )}
           <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 text-sm">
-            <Switch checked={resetFirst} onCheckedChange={setResetFirst} /> <span>Önce mevcut kurulumu <strong>sıfırla</strong> (kurucunun oluşturduğu sayfalar + menüler silinir; ürünlere dokunulmaz) — temiz kur için önerilir</span>
+            <Switch checked={resetFirst} onCheckedChange={setResetFirst} /> <span>Önce mevcut kurulumu <strong>sıfırla</strong> (kurucunun oluşturduğu sayfalar çöpe taşınır — WordPress çöpünden geri alınabilir — ve menüleri silinir) — temiz kur için önerilir</span>
           </label>
+          {resetFirst && (
+            <label className="mt-1 ml-6 flex cursor-pointer items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-sm">
+              <Switch checked={resetProducts} onCheckedChange={setResetProducts} /> <span>Siteye yayınlanmış <strong>ürünleri de kaldır</strong> (Woo&apos;daki ürünler silinir; havuzdaki kartlarınız kalır)</span>
+            </label>
+          )}
           {selChannel && !pluginReady && <Warn danger>{!selChannel.appPassword ? "Seçili site App Password ile bağlı değil" : "Seçili sitede Velocity Storefront eklentisi kurulu değil"} — kurulum başlatılamaz. Başlangıç adımından düzeltip &quot;Eklentiyi Kontrol Et&quot;e basın.</Warn>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button onClick={runBuild} disabled={building || !channelId || !pluginReady}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>
@@ -1001,11 +1039,19 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             <ul className="space-y-1.5">
               {steps.map((s, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm">
-                  {s.ok ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <X className="mt-0.5 size-4 shrink-0 text-destructive" />}
+                  {!s.ok ? <X className="mt-0.5 size-4 shrink-0 text-destructive" /> : s.warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" /> : <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />}
                   <span>{s.step}{s.detail ? <span className="text-muted-foreground"> — {s.detail}</span> : null}</span>
                 </li>
               ))}
             </ul>
+            {pendingPhases.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 text-sm">
+                <span>Temel adım başarısız olduğu için <b>{pendingPhases.map((p) => PHASE_LABEL[p]).join(", ")}</b> çalıştırılmadı. Önce başarısız adımı tekrar deneyin, sonra:</span>
+                <Button size="sm" disabled={building || failedPhases.some((p) => p === "provision" || p === "store")} onClick={continuePending}>
+                  {building ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Kalan adımlara devam et
+                </Button>
+              </div>
+            )}
             {failedPhases.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
                 <span className="text-xs text-muted-foreground">Başarısız fazı baştan yapmadan tekrar dene:</span>

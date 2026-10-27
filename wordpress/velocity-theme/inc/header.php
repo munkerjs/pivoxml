@@ -227,7 +227,7 @@ function vt_header_main( $c, $wc ) {
 		echo '<button type="button" class="vt-ic vt-wishlist-toggle" aria-label="' . esc_attr__( 'My Wishlist', 'velocity-theme' ) . '">' . vt_icon( 'heart' ) . '<span class="vt-ic-count vt-wish-count"></span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	if ( ! empty( $c['show_compare'] ) ) {
-		echo '<a class="vt-ic" href="#" aria-label="' . esc_attr__( 'Compare', 'velocity-theme' ) . '">' . vt_icon( 'compare' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<button type="button" class="vt-ic vt-compare-toggle" aria-label="' . esc_attr__( 'Compare', 'velocity-theme' ) . '">' . vt_icon( 'compare' ) . '<span class="vt-ic-count vt-compare-count"></span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	if ( $wc ) {
 		$count = WC()->cart ? WC()->cart->get_cart_contents_count() : 0;

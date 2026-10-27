@@ -5,6 +5,7 @@ import { Loader2, Check, X, Rocket, ExternalLink, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { confirmDialog } from "@/lib/confirm";
 import { runDemoBuildPhase, resetStore } from "./actions";
 import type { BuildStep, BuildPhase } from "@/lib/storefront/types";
 
@@ -25,7 +26,7 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
   // Yalnız App Password'lu siteler (özel velocity/v1 uçları manage_options ister → ck/cs çalışmaz).
   const usable = React.useMemo(() => channels.filter((c) => c.appPassword), [channels]);
   const [channelId, setChannelId] = React.useState("");
-  const [reset, setReset] = React.useState(true);
+  const [reset, setReset] = React.useState(false);
   const [building, setBuilding] = React.useState(false);
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
 
@@ -35,6 +36,7 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
   async function install() {
     if (!channelId) { toast.error("Önce bir site seçin."); return; }
     if (!pluginReady) { toast.error("Seçili sitede Velocity eklentisi kurulu değil."); return; }
+    if (!(await confirmDialog({ title: "Demo kurulsun mu?", text: `Demo mağaza ${sel?.storeUrl ?? "seçili site"} sitesine CANLI uygulanacak${reset ? "; önce kurucunun sayfaları çöpe taşınacak ve menüleri silinecek (ürünlere dokunulmaz)" : ""}. Devam?`, confirmText: "Evet, kur" }))) return;
     setBuilding(true);
     setSteps([]);
     let hadError = false; // en az bir adım/faz başarısızsa true → sahte "başarılı" toast'ı önle
@@ -97,7 +99,7 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
             </div>
             <label className="flex items-center gap-2 pb-2 text-xs">
               <Switch checked={reset} onCheckedChange={setReset} />
-              <span>Önce mevcut kurulumu sıfırla</span>
+              <span>Önce mevcut kurulumu sıfırla (sayfalar çöpe, ürünlere dokunulmaz)</span>
             </label>
             <Button onClick={install} disabled={building || !channelId || !pluginReady}>
               {building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Demoyu Kur

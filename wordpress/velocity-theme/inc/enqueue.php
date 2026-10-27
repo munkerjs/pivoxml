@@ -9,18 +9,32 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/** Google Fonts'ta ailenin GERÇEKTEN sunduğu ağırlıklar ('' = yalnız varsayılan 400). */
+function vt_font_weights( $family ) {
+	$map = array(
+		'Lato'             => '400;700',
+		'DM Serif Display' => '',
+		'Playfair Display' => '400;500;600;700',
+	);
+	if ( isset( $map[ $family ] ) ) {
+		return $map[ $family ];
+	}
+	// Yalnız Google'da 400–700 tüm ağırlıkları DOĞRULANMIŞ aileler (curl ile 200; sihirbazın FONT_PAIRS listesi).
+	$full = array( 'Poppins', 'Inter', 'Montserrat', 'Open Sans', 'Manrope', 'Nunito', 'Nunito Sans', 'Sora', 'DM Sans', 'Outfit' );
+	return in_array( $family, $full, true ) ? '400;500;600;700' : '';
+}
+
 add_action( 'wp_enqueue_scripts', 'vt_enqueue' );
 function vt_enqueue() {
 	$b = vt_brand();
 
-	// Google Fonts (marka tipografisi) — tek istek, display=swap.
-	$fams = array_unique( array_filter( array( $b['heading_font'], $b['body_font'] ) ) );
-	if ( $fams ) {
-		$q = array();
-		foreach ( $fams as $f ) {
-			$q[] = 'family=' . rawurlencode( $f ) . ':wght@400;500;600;700;800';
-		}
-		wp_enqueue_style( 'vt-fonts', 'https://fonts.googleapis.com/css2?' . implode( '&', $q ) . '&display=swap', array(), null );
+	// Google Fonts (marka tipografisi), display=swap. Aile başına AYRI istek: css2 API listedeki bir aile istenen
+	// ağırlıklardan birini taşımıyorsa TÜM isteği 400 ile reddeder (ör. DM Serif Display yalnız 400) → biri bozuk
+	// olsa diğeri yine yüklensin. Ağırlıklar bilinen ailelerde haritadan; bilinmeyen (AI seçimi) ailede yalnız 400.
+	$fams = array_values( array_unique( array_filter( array( $b['heading_font'], $b['body_font'] ) ) ) );
+	foreach ( $fams as $i => $f ) {
+		$w = vt_font_weights( $f );
+		wp_enqueue_style( 'vt-font-' . $i, 'https://fonts.googleapis.com/css2?family=' . rawurlencode( $f ) . ( $w ? ':wght@' . $w : '' ) . '&display=swap', array(), null );
 	}
 
 	wp_enqueue_style( 'vt-theme', VT_URI . '/assets/theme.css', array(), VT_VERSION );
@@ -32,6 +46,10 @@ function vt_enqueue() {
 		'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
 		// Drawer içi adet/sil AJAX'ı için nonce (vt_cart_update ucunu doğrular).
 		'cartNonce' => wp_create_nonce( 'vt-cart' ),
+		// Karşılaştırma tablosu verisi (inc/compare.php) + en fazla ürün.
+		'compareUrl' => esc_url_raw( rest_url( 'velocity-theme/v1/compare' ) ),
+		'compareMax' => VT_COMPARE_MAX,
+		'compareOn'  => vt_compare_enabled(),
 		// JS'te metin SABİTLEMEYİZ: tema çevirilidir, etiketler buradan gider.
 		'i18n'      => array(
 			'inList'    => __( 'In list', 'velocity-theme' ),
@@ -44,6 +62,19 @@ function vt_enqueue() {
 			'qtyMinus'  => __( 'Decrease quantity', 'velocity-theme' ),
 			'qtyPlus'   => __( 'Increase quantity', 'velocity-theme' ),
 			'sortTitle' => __( 'Sort products', 'velocity-theme' ),
+			'cmpTitle'  => __( 'Product Comparison', 'velocity-theme' ),
+			'cmpDiff'   => __( 'Show only differences', 'velocity-theme' ),
+			'cmpShare'  => __( 'Copy link', 'velocity-theme' ),
+			'cmpClear'  => __( 'Clear list', 'velocity-theme' ),
+			'cmpOpen'   => __( 'Compare now', 'velocity-theme' ),
+			/* translators: %d: number of products in the comparison list */
+			'cmpCount'  => __( '%d products in comparison', 'velocity-theme' ),
+			/* translators: %d: maximum number of products */
+			'cmpMax'    => __( 'You can compare up to %d products.', 'velocity-theme' ),
+			'cmpEmpty'  => __( 'Your comparison list is empty. Use the Compare button on product pages.', 'velocity-theme' ),
+			'cmpError'  => __( 'Could not load the comparison. Please try again.', 'velocity-theme' ),
+			'close'     => __( 'Close', 'velocity-theme' ),
+			'loading'   => __( 'Loading…', 'velocity-theme' ),
 		),
 	) );
 

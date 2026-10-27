@@ -32,13 +32,23 @@ function vt_brand() {
 		return preg_match( '/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $v ) ? $v : $fb;
 	};
 
+	$font = static function ( ...$vals ) {
+		foreach ( $vals as $v ) {
+			if ( is_string( $v ) && preg_match( '/^[A-Za-z0-9 \-]{2,60}$/', trim( $v ) ) ) {
+				return trim( $v );
+			}
+		}
+		return 'Inter';
+	};
+
 	$cache = array(
 		'accent'  => $hex( $kit['accent'] ?? '', '#e11d48' ),
 		'primary' => $hex( $kit['primary'] ?? '', '#1f2937' ),
 		'bg'      => $hex( $kit['bg'] ?? '', '#ffffff' ),
 		'text'    => $hex( $kit['text'] ?? '', '#111827' ),
-		'heading_font' => isset( $t['heading_font'] ) && is_string( $t['heading_font'] ) && $t['heading_font'] ? $t['heading_font'] : 'Poppins',
-		'body_font'    => isset( $t['body_font'] ) && is_string( $t['body_font'] ) && $t['body_font'] ? $t['body_font'] : 'Inter',
+		// Font: mağaza kurucunun seçtiği (eklenti brand_kit) → eski vst_theme ayarı → varsayılan.
+		'heading_font' => $font( $kit['heading_font'] ?? '', $t['heading_font'] ?? '', 'Poppins' ),
+		'body_font'    => $font( $kit['body_font'] ?? '', $t['body_font'] ?? '', 'Inter' ),
 	);
 	return $cache;
 }
@@ -50,7 +60,7 @@ function vt_header_conf() {
 	return wp_parse_args( $c, array(
 		'sticky'             => true,
 		'show_wishlist'      => true,
-		'show_compare'       => false,
+		'show_compare'       => true,
 		'cats_label'         => __( 'All Categories', 'velocity-theme' ),
 		'search_placeholder' => __( 'Search products', 'velocity-theme' ),
 		'topbar_text'        => '',

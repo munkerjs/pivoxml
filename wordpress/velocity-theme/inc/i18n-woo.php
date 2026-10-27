@@ -17,6 +17,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Ağ yalnız TÜRKÇE sitenin ÖN YÜZÜNDE çalışır: İngilizce/Almanca mağazada ya da WP yönetim panelinde (WooCommerce
+ * ayarları vb.) çevrilmemiş metinleri Türkçeye çevirmek yanlış olurdu. AJAX (sepet parçaları) ön yüz sayılır.
+ */
+function vt_woo_tr_active() {
+	if ( is_admin() && ! wp_doing_ajax() ) {
+		return false;
+	}
+	$locale = function_exists( 'determine_locale' ) ? determine_locale() : get_locale();
+	return 0 === strpos( (string) $locale, 'tr' );
+}
+
 /** İngilizce → Türkçe sözlük (mağaza yüzünde ziyaretçinin gördüğü çekirdek WooCommerce/WP metinleri). */
 function vt_woo_tr_map() {
 	static $m = null;
@@ -129,14 +141,16 @@ function vt_woo_tr_lookup( $translated, $original, $domain ) {
 	return isset( $m[ $original ] ) ? $m[ $original ] : $translated;
 }
 
-add_filter( 'gettext', 'vt_woo_tr_lookup', 20, 3 );
-add_filter( 'gettext_with_context', 'vt_woo_tr_ctx', 20, 4 );
+if ( vt_woo_tr_active() ) {
+	add_filter( 'gettext', 'vt_woo_tr_lookup', 20, 3 );
+	add_filter( 'gettext_with_context', 'vt_woo_tr_ctx', 20, 4 );
+	add_filter( 'ngettext', 'vt_woo_tr_n', 20, 5 );
+}
 function vt_woo_tr_ctx( $translated, $original, $context, $domain ) {
 	return vt_woo_tr_lookup( $translated, $original, $domain );
 }
 
 /** Çoğul (result count vb.) — yalnız çevrilmemişse. */
-add_filter( 'ngettext', 'vt_woo_tr_n', 20, 5 );
 function vt_woo_tr_n( $translated, $single, $plural, $number, $domain ) {
 	if ( 'woocommerce' !== $domain ) {
 		return $translated;
@@ -159,7 +173,9 @@ function vt_woo_tr_n( $translated, $single, $plural, $number, $domain ) {
 	$key = ( 1 === (int) $number ) ? $single : $plural;
 	return isset( $n[ $key ] ) ? $n[ $key ] : $translated;
 }
-add_filter( 'ngettext_with_context', 'vt_woo_tr_nctx', 20, 6 );
+if ( vt_woo_tr_active() ) {
+	add_filter( 'ngettext_with_context', 'vt_woo_tr_nctx', 20, 6 );
+}
 function vt_woo_tr_nctx( $translated, $single, $plural, $number, $context, $domain ) {
 	return vt_woo_tr_n( $translated, $single, $plural, $number, $domain );
 }

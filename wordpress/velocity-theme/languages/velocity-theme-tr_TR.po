@@ -422,3 +422,62 @@ msgstr "Sepetinizde henüz ürün yok. Ürünleri keşfetmenin tam zamanı!"
 
 msgid "(incl. VAT)"
 msgstr "(KDV Dahil)"
+
+#: inc/enqueue.php (karşılaştırma)
+msgid "Product Comparison"
+msgstr "Ürün Karşılaştırma"
+
+msgid "Show only differences"
+msgstr "Yalnız farkları göster"
+
+msgid "Clear list"
+msgstr "Listeyi temizle"
+
+msgid "Compare now"
+msgstr "Karşılaştır"
+
+msgid "%d products in comparison"
+msgstr "Karşılaştırmada %d ürün"
+
+msgid "You can compare up to %d products."
+msgstr "En fazla %d ürün karşılaştırabilirsiniz."
+
+msgid "Your comparison list is empty. Use the Compare button on product pages."
+msgstr "Karşılaştırma listeniz boş. Ürün sayfalarındaki Karşılaştır düğmesini kullanın."
+
+msgid "Could not load the comparison. Please try again."
+msgstr "Karşılaştırma yüklenemedi. Lütfen tekrar deneyin."
+
+msgid "Loading…"
+msgstr "Yükleniyor…"
+
+#: inc/compare.php
+msgid "In stock"
+msgstr "Stokta var"
+
+msgid "Out of stock"
+msgstr "Stokta yok"
+
+msgid "Price"
+msgstr "Fiyat"
+
+msgid "Availability"
+msgstr "Stok durumu"
+
+msgid "Rating"
+msgstr "Puan"
+
+msgid "Brand"
+msgstr "Marka"
+
+msgid "Category"
+msgstr "Kategori"
+
+msgid "Weight"
+msgstr "Ağırlık"
+
+msgid "Dimensions"
+msgstr "Ölçüler"
+
+msgid "Description"
+msgstr "Açıklama"

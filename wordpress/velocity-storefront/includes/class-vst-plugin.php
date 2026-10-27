@@ -160,6 +160,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-merchant.php';
 		require_once VST_DIR . 'includes/class-vst-seo.php';
 		require_once VST_DIR . 'includes/class-vst-whatsapp.php';
+		require_once VST_DIR . 'includes/class-vst-contact.php';
 		require_once VST_DIR . 'includes/class-vst-schema.php';
 		require_once VST_DIR . 'includes/class-vst-tracking.php';
 		require_once VST_DIR . 'includes/class-vst-carousel.php';
@@ -221,6 +222,7 @@ final class VST_Plugin {
 		}
 		$this->builder->hooks();
 		( new VST_Menus() )->hooks();
+		( new VST_Contact() )->hooks();
 		if ( $m( 'mail' ) ) {
 			$this->mail->hooks();
 		} else {

@@ -24,6 +24,7 @@ class VST_Theme_Builder {
 	public function __construct() {
 		add_filter( 'velocity_custom_header', array( $this, 'render_header' ) );
 		add_filter( 'velocity_custom_footer', array( $this, 'render_footer' ) );
+		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_template_css' ), 20 );
 		if ( is_admin() ) {
 			add_action( 'admin_menu', array( $this, 'menu' ), 20 );
 			add_action( 'admin_post_vst_theme_builder', array( $this, 'save' ) );
@@ -39,6 +40,31 @@ class VST_Theme_Builder {
 		}
 		$p = get_post( $id );
 		return ( $p && VST_Blocks::CPT === $p->post_type && 'publish' === $p->post_status ) ? $id : 0;
+	}
+
+	/**
+	 * Atanan header/footer Elementor şablonlarının CSS'ini <head>'de yükle. Şablon wp_head SONRASI (vt_header içinde)
+	 * render edildiği için Elementor kendi stilini footer'a basıyordu → header bir an stilsiz görünüyordu (FOUC),
+	 * özellikle Elementor'suz sayfalarda (ürün, mağaza) Elementor'un genel stilleri hiç yüklenmiyordu.
+	 */
+	public function enqueue_template_css() {
+		if ( ! class_exists( '\Elementor\Plugin' ) || ! class_exists( '\Elementor\Core\Files\CSS\Post' ) ) {
+			return;
+		}
+		$ids = array_filter( array( $this->assigned( 'header_block' ), $this->assigned( 'footer_block' ) ) );
+		if ( ! $ids ) {
+			return;
+		}
+		$el = \Elementor\Plugin::$instance;
+		if ( isset( $el->frontend ) ) {
+			$el->frontend->enqueue_styles();
+		}
+		foreach ( $ids as $id ) {
+			$doc = isset( $el->documents ) ? $el->documents->get( $id ) : null;
+			if ( $doc && $doc->is_built_with_elementor() ) {
+				\Elementor\Core\Files\CSS\Post::create( $id )->enqueue();
+			}
+		}
 	}
 
 	public function render_header( $html ) {

@@ -9,7 +9,8 @@
  *
  * Shortcode parametreleri (Elementor widget'ı aynı değerleri showcase()'e geçer):
  *   - title   : vitrin başlığı (boşsa başlık basılmaz)
- *   - source  : best_selling | recent | featured | sale | ids
+ *   - source  : best_selling | recent | featured | sale | top_rated | category | ids
+ *   - category: source="category" iken virgüllü ürün kategorisi slug listesi
  *   - ids     : source="ids" iken virgüllü ürün id listesi (ör. 12,44,90)
  *   - limit   : ürün sayısı (varsayılan 12, 1–48)
  *   - columns : masaüstü sütun sayısı (varsayılan 6, 1–8)
@@ -82,7 +83,7 @@ class VST_Carousel {
 	 * @param int    $limit  ürün sayısı
 	 * @return array<string,mixed>
 	 */
-	private static function query_args( $source, $ids, $limit ) {
+	private static function query_args( $source, $ids, $limit, $cats = array() ) {
 		$args = array(
 			'limit'      => $limit,
 			'status'     => 'publish',
@@ -105,6 +106,21 @@ class VST_Carousel {
 				$sale = function_exists( 'wc_get_product_ids_on_sale' ) ? wc_get_product_ids_on_sale() : array();
 				// Boşsa "filtre yok → her şey" hatasına düşmemek için imkânsız id ver.
 				$args['include'] = ! empty( $sale ) ? $sale : array( 0 );
+				break;
+
+			case 'top_rated':
+				$args['orderby']  = 'meta_value_num';
+				$args['meta_key'] = '_wc_average_rating'; // phpcs:ignore WordPress.DB.SlowDBQuery
+				$args['order']    = 'DESC';
+				break;
+
+			case 'category':
+				// Kategori boşsa "filtre yok → her şey" yerine çok satanlara düş (vitrin boş kalmasın).
+				if ( ! empty( $cats ) ) {
+					$args['category'] = $cats;
+				}
+				$args['orderby'] = 'popularity';
+				$args['order']   = 'DESC';
 				break;
 
 			case 'ids':
@@ -140,15 +156,16 @@ class VST_Carousel {
 			array(
 				'title'   => '',
 				'source'  => 'best_selling',
-				'ids'     => array(),
-				'limit'   => 12,
-				'columns' => 6,
-				'layout'  => 'carousel',
+				'ids'      => array(),
+				'category' => '',
+				'limit'    => 12,
+				'columns'  => 6,
+				'layout'   => 'carousel',
 			),
 			$a
 		);
 
-		$allowed = array( 'best_selling', 'recent', 'featured', 'sale', 'ids' );
+		$allowed = array( 'best_selling', 'recent', 'featured', 'sale', 'top_rated', 'category', 'ids' );
 		$source  = in_array( $a['source'], $allowed, true ) ? $a['source'] : 'best_selling';
 		$limit   = max( 1, min( 48, (int) $a['limit'] ) );
 		$columns = max( 1, min( 8, (int) $a['columns'] ) );
@@ -158,7 +175,8 @@ class VST_Carousel {
 			: array_values( array_filter( array_map( 'absint', explode( ',', (string) $a['ids'] ) ) ) );
 		$title   = trim( (string) $a['title'] );
 
-		$products = wc_get_products( self::query_args( $source, $ids, $limit ) );
+		$cats     = array_values( array_filter( array_map( 'sanitize_title', explode( ',', (string) $a['category'] ) ) ) );
+		$products = wc_get_products( self::query_args( $source, $ids, $limit, $cats ) );
 		if ( empty( $products ) ) {
 			return '';
 		}
@@ -245,11 +263,12 @@ class VST_Carousel {
 		$atts = shortcode_atts(
 			array(
 				'title'   => '',
-				'source'  => 'best_selling',
-				'ids'     => '',
-				'limit'   => 12,
-				'columns' => 6,
-				'layout'  => 'carousel',
+				'source'   => 'best_selling',
+				'ids'      => '',
+				'category' => '',
+				'limit'    => 12,
+				'columns'  => 6,
+				'layout'   => 'carousel',
 			),
 			$atts,
 			self::SHORTCODE
@@ -259,8 +278,9 @@ class VST_Carousel {
 			array(
 				'title'   => (string) $atts['title'],
 				'source'  => (string) $atts['source'],
-				'ids'     => (string) $atts['ids'],
-				'limit'   => (int) $atts['limit'],
+				'ids'      => (string) $atts['ids'],
+				'category' => (string) $atts['category'],
+				'limit'    => (int) $atts['limit'],
 				'columns' => (int) $atts['columns'],
 				'layout'  => (string) $atts['layout'],
 			)

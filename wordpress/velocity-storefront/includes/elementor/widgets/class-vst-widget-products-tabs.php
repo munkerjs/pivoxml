@@ -81,6 +81,17 @@ class VST_Widget_Products_Tabs extends VST_Widget_Base {
 		);
 
 		$repeater->add_control(
+			'category',
+			array(
+				'label'       => __( 'Kategori (slug)', 'velocity-storefront' ),
+				'type'        => \Elementor\Controls_Manager::TEXT,
+				'default'     => '',
+				'placeholder' => 'lazer-toner',
+				'condition'   => array( 'source' => 'category' ),
+			)
+		);
+
+		$repeater->add_control(
 			'ids',
 			array(
 				'label'       => __( 'Ürün ID’leri', 'velocity-storefront' ),
@@ -191,8 +202,9 @@ class VST_Widget_Products_Tabs extends VST_Widget_Base {
 						array(
 							'title'   => '',
 							'source'  => isset( $tab['source'] ) ? (string) $tab['source'] : 'best_selling',
-							'ids'     => $ids,
-							'limit'   => $limit,
+							'ids'      => $ids,
+							'category' => isset( $tab['category'] ) ? (string) $tab['category'] : '',
+							'limit'    => $limit,
 							'columns' => $cols,
 							'layout'  => $layout,
 						)

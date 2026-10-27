@@ -435,62 +435,14 @@ function contactInfoCard(company: StoreCompany, t: ContactLabels, primary: strin
   return html(`<style>${css}</style><div class="vlc-ic">${rows.join("")}${socialBlock}</div>`);
 }
 
-/** YEDEK (varsayılan) form: gömülü html mailto formu — Pro/SMTP GEREKTİRMEZ, her kurulumda render eder. */
-function htmlContactForm(t: ContactLabels, email: string, accent: string, onAccent: string): ElNode {
-  const to = escHtml(String(email || "").replace(/[^\w.@+-]/g, ""));
-  const css =
-    `.vlc-cf{display:grid;gap:14px;font-family:inherit}` +
-    `.vlc-cf .vlc-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}` +
-    `@media(max-width:600px){.vlc-cf .vlc-row{grid-template-columns:1fr}}` +
-    `.vlc-cf label{display:grid;gap:6px;font-size:14px;font-weight:600;color:#374151}` +
-    `.vlc-cf input,.vlc-cf textarea{width:100%;padding:12px 14px;border:1px solid #d1d5db;border-radius:10px;font:inherit;font-weight:400;color:#111827;background:#fff}` +
-    `.vlc-cf input:focus,.vlc-cf textarea:focus{outline:none;border-color:${accent};box-shadow:0 0 0 3px rgba(0,0,0,.06)}` +
-    `.vlc-cf .vlc-kvkk{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:10px;font-weight:400;font-size:13px;color:#6b7280}` +
-    `.vlc-cf .vlc-kvkk input{width:auto;margin-top:3px}` +
-    `.vlc-cf button{justify-self:start;background:${accent};color:${onAccent};border:0;padding:13px 32px;border-radius:10px;font:inherit;font-weight:700;cursor:pointer}` +
-    `.vlc-cf button:hover{opacity:.92}`;
-  const form =
-    `<form class="vlc-cf" action="mailto:${to}" method="post" enctype="text/plain">` +
-    `<div class="vlc-row">` +
-    `<label>${t.fName}<input type="text" name="${t.fName}" required></label>` +
-    `<label>${t.fEmail}<input type="email" name="${t.fEmail}" required></label>` +
-    `</div><div class="vlc-row">` +
-    `<label>${t.fPhone}<input type="tel" name="${t.fPhone}"></label>` +
-    `<label>${t.fSubject}<input type="text" name="${t.fSubject}"></label>` +
-    `</div>` +
-    `<label>${t.fMessage}<textarea name="${t.fMessage}" rows="5" required></textarea></label>` +
-    `<label class="vlc-kvkk"><input type="checkbox" required> ${t.kvkk}</label>` +
-    `<button type="submit">${t.submit}</button></form>`;
-  return html(`<style>${css}</style>${form}`);
-}
-
-/** İSTEĞE BAĞLI: Elementor Pro "form" widget'ı (schema-uyumlu). Yalnız Pro/ProElements aktifken
- *  render eder; aktif değilse widget boş kalır → varsayılan htmlContactForm tercih edilir. */
-function proContactForm(t: ContactLabels, email: string, accent: string, onAccent: string): ElNode {
-  const field = (id: string, label: string, type: string, width: string, required: boolean, extra: Record<string, unknown> = {}) => ({
-    custom_id: id, field_type: type, field_label: label, placeholder: label, width, required: required ? "true" : "", _id: eid(), ...extra,
-  });
-  return widget("form", {
-    form_name: "İletişim",
-    form_fields: [
-      field("name", t.fName, "text", "50", true),
-      field("email", t.fEmail, "email", "50", true),
-      field("phone", t.fPhone, "tel", "50", false),
-      field("subject", t.fSubject, "text", "50", false),
-      field("message", t.fMessage, "textarea", "100", true, { rows: 5 }),
-      field("kvkk", t.kvkk, "acceptance", "100", true, { acceptance_text: t.kvkk }),
-    ],
-    button_text: t.submit,
-    button_size: "md",
-    button_background_color: accent,
-    button_text_color: onAccent,
-    submit_actions: ["email"],
-    email_to: email,
-    email_subject: t.formTitle,
-    email_content: "[all-fields]",
-    email_from: email,
-    email_reply_to: '[field id="email"]',
-  });
+/** İletişim formu: eklentinin [velocity_contact_form] kısa kodu — e-postayı SİTE gönderir (wp_mail / Velocity SMTP),
+ *  Elementor Pro gerekmez, spam korumalı. Etiketler mağaza dilinde; alıcı eklentideki contact_email (kurucu yazar). */
+function contactFormWidget(t: ContactLabels, accent: string): ElNode {
+  const a = (k: string, v: string) => `${k}="${scAttr(v)}"`;
+  return shortcode(`[velocity_contact_form ${[
+    a("name", t.fName), a("email", t.fEmail), a("phone", t.fPhone), a("subject", t.fSubject), a("message", t.fMessage),
+    a("consent", t.kvkk), a("submit", t.submit), a("accent", accent),
+  ].join(" ")}]`);
 }
 
 /* ------------------------------------------------- ana sayfa ürün vitrini (carousel shortcode)
@@ -504,11 +456,15 @@ function scAttr(v: string): string {
 }
 
 /** Ana sayfa ürün bloğunu `[velocity_carousel]` shortcode'una çevir (mevcut source/limit korunur). */
-function carouselShortcodeFrom(block: StoreProductBlock): string {
+export function carouselShortcodeFrom(block: StoreProductBlock): string {
   const sc = String(block.shortcode || "");
   // Kaynak eşlemesi: WooCommerce shortcode adı/parametresi → carousel source.
-  let source: "best_selling" | "recent" | "featured" | "sale" | "ids" = "best_selling";
+  let source: "best_selling" | "recent" | "featured" | "sale" | "top_rated" | "category" | "ids" = "best_selling";
+  // product_category / [products category=…] → kategori vitrini (slug'ı eklenti sanitize_title ile Woo slug'ına çevirir).
+  const cat = sc.match(/\bcategory=["']([^"']+)["']/)?.[1]?.trim() ?? "";
   if (block.productIds?.length) source = "ids";
+  else if (/top_rated_products/.test(sc) || /orderby=["']?rating/.test(sc)) source = "top_rated";
+  else if (cat) source = "category";
   else if (/best_selling_products/.test(sc) || /orderby=["']?popularity/.test(sc)) source = "best_selling";
   else if (/recent_products/.test(sc) || /orderby=["']?date/.test(sc)) source = "recent";
   else if (/featured_products/.test(sc) || /\bfeatured=["']?(true|1|yes)/.test(sc)) source = "featured";
@@ -520,6 +476,7 @@ function carouselShortcodeFrom(block: StoreProductBlock): string {
   const limit = limitMatch ? Math.max(1, Math.min(48, parseInt(limitMatch[1], 10))) : 12;
 
   const parts = [`title="${scAttr(block.heading || "")}"`, `source="${source}"`, `limit="${limit}"`, `columns="6"`];
+  if (source === "category") parts.push(`category="${scAttr(cat)}"`);
   if (source === "ids") {
     const raw = block.productIds?.length ? block.productIds : (sc.match(/\bids=["']([\d,\s]+)["']/)?.[1] ?? "").split(",");
     const ids = raw.map((x) => String(x).trim()).filter((x) => /^\d+$/.test(x));
@@ -588,15 +545,12 @@ export interface ContactPageOptions {
   social?: { type: string; url: string }[];
   /** Mesai saatleri metni. Verilmezse dile göre sabit ("Hafta içi 09:00 – 18:00"). */
   hours?: string;
-  /** true → Elementor Pro "form" widget'ı kullan (yalnız Pro aktif kurulumlarda). Varsayılan false = güvenli html form. */
-  proForm?: boolean;
 }
 
 /**
  * İletişim sayfası (Elementor _elementor_data): SOL sütun bilgi kartı + SAĞ sütun form,
  * EN ALTTA tam-genişlik Google Haritalar, (whatsapp varsa) kayan WhatsApp destek butonu.
- * Harita sorgusu: company.mapQuery ?? (adres + şehir). Form varsayılan olarak Pro'ya bağımlı
- * OLMAYAN html mailto formudur (opts.proForm ile Pro form widget'ına geçilebilir).
+ * Harita sorgusu: company.mapQuery ?? (adres + şehir). Form = eklentinin [velocity_contact_form] kısa kodu.
  */
 export function buildContactPage(company: StoreCompany, opts: ContactPageOptions = {}): ElNode[] {
   const t = contactLabels(opts.language);
@@ -607,7 +561,7 @@ export function buildContactPage(company: StoreCompany, opts: ContactPageOptions
   const onAccent = contrastText(accent);
   const headColor = safeColor(d?.text, "#111827");
 
-  const formWidget = opts.proForm ? proContactForm(t, company.email, accent, onAccent) : htmlContactForm(t, company.email, accent, onAccent);
+  const formWidget = contactFormWidget(t, accent);
 
   const twoCol = section(
     [

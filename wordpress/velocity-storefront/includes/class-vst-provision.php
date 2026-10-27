@@ -242,7 +242,7 @@ class VST_Provision {
 	 * @param string $slug    Beklenen tema dizini (ZIP kökündeki klasör adı da bu olmalı).
 	 * @param string $version SaaS'teki sürüm (boşsa yalnız "kurulu değilse kur").
 	 */
-	private function ensure_theme_from_zip( $zip_url, $slug, $version ) {
+	private function ensure_theme_from_zip( $zip_url, $slug, $version, $sha256 = '' ) {
 		if ( ! preg_match( '#^https://#i', $zip_url ) ) {
 			return array( 'ok' => false, 'step' => 'url', 'error' => 'theme_zip https olmalı' );
 		}
@@ -274,6 +274,11 @@ class VST_Provision {
 		$tmp = download_url( $zip_url, 180 );
 		if ( is_wp_error( $tmp ) ) {
 			return array( 'ok' => false, 'step' => 'download', 'error' => $tmp->get_error_message() );
+		}
+		$bad = self::verify_sha256( $tmp, $sha256 );
+		if ( $bad ) {
+			wp_delete_file( $tmp );
+			return array( 'ok' => false, 'step' => 'verify', 'error' => $bad );
 		}
 
 		// 2) Tema kökünde nokta-önekli geçici dizine aç. Nokta ile başlayan dizinler tema taramasında
@@ -497,6 +502,10 @@ class VST_Provision {
 
 		// ProElements: URL verildiyse onu; yoksa otomatik çöz (Elementor'dan SONRA).
 		$pro_zip = isset( $args['proelements_zip'] ) ? esc_url_raw( (string) $args['proelements_zip'] ) : '';
+		// Yalnız ProElements'in resmi GitHub sürümleri (rastgele bir ZIP etkinleştirilmesin).
+		if ( '' !== $pro_zip && ! preg_match( '#^https://github\.com/proelements/proelements/releases/download/#i', $pro_zip ) ) {
+			$pro_zip = '';
+		}
 		if ( '' === $pro_zip && empty( $args['skip_proelements'] ) ) {
 			$pro_zip = $this->resolve_proelements_url();
 		}
@@ -512,7 +521,8 @@ class VST_Provision {
 		}
 		if ( '' !== $theme_zip ) {
 			$version          = isset( $args['theme_version'] ) ? sanitize_text_field( (string) $args['theme_version'] ) : '';
-			$results['theme'] = $this->ensure_theme_from_zip( $theme_zip, $theme, $version );
+			$sha              = isset( $args['theme_sha256'] ) ? (string) $args['theme_sha256'] : '';
+			$results['theme'] = $this->ensure_theme_from_zip( $theme_zip, $theme, $version, $sha );
 		} else {
 			$results['theme'] = $this->ensure_theme( $theme );
 		}
@@ -560,6 +570,7 @@ class VST_Provision {
 				'theme'            => $request->get_param( 'theme' ),
 				'theme_zip'        => $request->get_param( 'theme_zip' ),
 				'theme_version'    => $request->get_param( 'theme_version' ),
+				'theme_sha256'     => $request->get_param( 'theme_sha256' ),
 				'switch_theme'     => $request->get_param( 'switch_theme' ),
 			)
 		);
@@ -586,6 +597,24 @@ class VST_Provision {
 		);
 	}
 
+	/**
+	 * İndirilen ZIP'in SHA-256 özeti SaaS'in gönderdiğiyle aynı mı? Özet verilmediyse (eski panel) kontrol atlanır.
+	 * Bozuk/yarım indirme ya da yolda değiştirilmiş paket canlı dosyalara hiç dokunmadan reddedilir.
+	 *
+	 * @return string Hata mesajı; sorun yoksa ''.
+	 */
+	private static function verify_sha256( $file, $sha256 ) {
+		$sha256 = strtolower( trim( (string) $sha256 ) );
+		if ( '' === $sha256 ) {
+			return '';
+		}
+		if ( ! preg_match( '/^[0-9a-f]{64}$/', $sha256 ) ) {
+			return 'geçersiz sha256';
+		}
+		$got = hash_file( 'sha256', $file );
+		return ( $got && hash_equals( $sha256, $got ) ) ? '' : 'ZIP bütünlük kontrolü başarısız (sha256 uyuşmuyor)';
+	}
+
 	/** REST: /self-update — SADECE Velocity eklentisi + teması en son sürüme (sürüm-kapılı, idempotent). */
 	public function do_self_update( WP_REST_Request $request ) {
 		if ( function_exists( 'set_time_limit' ) ) {
@@ -604,13 +633,13 @@ class VST_Provision {
 		$theme_zip = esc_url_raw( (string) $request->get_param( 'theme_zip' ) );
 		if ( '' !== $theme_zip ) {
 			$tv               = sanitize_text_field( (string) $request->get_param( 'theme_version' ) );
-			$results['theme'] = $this->ensure_theme_from_zip( $theme_zip, self::VT_SLUG, $tv );
+			$results['theme'] = $this->ensure_theme_from_zip( $theme_zip, self::VT_SLUG, $tv, (string) $request->get_param( 'theme_sha256' ) );
 		}
 
 		$plugin_zip = esc_url_raw( (string) $request->get_param( 'plugin_zip' ) );
 		if ( '' !== $plugin_zip ) {
 			$pv                = sanitize_text_field( (string) $request->get_param( 'plugin_version' ) );
-			$results['plugin'] = $this->ensure_self_plugin_from_zip( $plugin_zip, self::VS_PLUGIN_SLUG, $pv );
+			$results['plugin'] = $this->ensure_self_plugin_from_zip( $plugin_zip, self::VS_PLUGIN_SLUG, $pv, (string) $request->get_param( 'plugin_sha256' ) );
 		}
 
 		// NOT: eklenti dosyaları takas edildiyse bu istek ESKİ kodla biter; yeni kod BİR SONRAKİ istekte yüklenir.
@@ -636,7 +665,7 @@ class VST_Provision {
 	 * @param string $slug    Beklenen eklenti dizini = ZIP kökündeki klasör.
 	 * @param string $version SaaS'teki sürüm (boşsa yalnız kurulu değilse; doluysa sürüm-kapılı).
 	 */
-	private function ensure_self_plugin_from_zip( $zip_url, $slug, $version ) {
+	private function ensure_self_plugin_from_zip( $zip_url, $slug, $version, $sha256 = '' ) {
 		if ( ! preg_match( '#^https://#i', $zip_url ) ) {
 			return array( 'ok' => false, 'step' => 'url', 'error' => 'plugin_zip https olmalı' );
 		}
@@ -668,6 +697,11 @@ class VST_Provision {
 		$tmp = download_url( $zip_url, 180 );
 		if ( is_wp_error( $tmp ) ) {
 			return array( 'ok' => false, 'step' => 'download', 'error' => $tmp->get_error_message() );
+		}
+		$bad = self::verify_sha256( $tmp, $sha256 );
+		if ( $bad ) {
+			wp_delete_file( $tmp );
+			return array( 'ok' => false, 'step' => 'verify', 'error' => $bad );
 		}
 		// 2) Eklenti kökünde nokta-önekli geçici dizine aç (get_plugins() '.' ile başlayan dizinleri atlar → "bozuk eklenti" uyarısı çıkmaz).
 		$suffix = time() . '-' . wp_generate_password( 6, false, false );

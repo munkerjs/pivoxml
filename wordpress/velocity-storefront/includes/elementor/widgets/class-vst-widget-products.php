@@ -103,6 +103,18 @@ class VST_Widget_Products extends VST_Widget_Base {
 		);
 
 		$this->add_control(
+			'category',
+			array(
+				'label'       => __( 'Kategori (slug)', 'velocity-storefront' ),
+				'type'        => \Elementor\Controls_Manager::TEXT,
+				'default'     => '',
+				'placeholder' => 'lazer-toner, murekkep',
+				'description' => __( 'Yalnız “Kategoriden” kaynağında kullanılır (virgülle birden çok).', 'velocity-storefront' ),
+				'condition'   => array( 'source' => 'category' ),
+			)
+		);
+
+		$this->add_control(
 			'limit',
 			array(
 				'label'   => __( 'Ürün sayısı', 'velocity-storefront' ),
@@ -154,8 +166,9 @@ class VST_Widget_Products extends VST_Widget_Base {
 			array(
 				'title'   => isset( $s['title'] ) ? (string) $s['title'] : '',
 				'source'  => isset( $s['source'] ) ? (string) $s['source'] : 'best_selling',
-				'ids'     => $ids,
-				'limit'   => isset( $s['limit'] ) ? (int) $s['limit'] : 12,
+				'ids'      => $ids,
+				'category' => isset( $s['category'] ) ? (string) $s['category'] : '',
+				'limit'    => isset( $s['limit'] ) ? (int) $s['limit'] : 12,
 				'columns' => isset( $s['columns'] ) ? (int) $s['columns'] : 6,
 				'layout'  => isset( $s['layout'] ) ? (string) $s['layout'] : 'carousel',
 			)

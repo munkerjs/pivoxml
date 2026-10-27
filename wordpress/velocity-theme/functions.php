@@ -28,4 +28,5 @@ require_once VT_DIR . '/inc/footer.php';
 require_once VT_DIR . '/inc/woo.php';
 require_once VT_DIR . '/inc/i18n-woo.php';
 require_once VT_DIR . '/inc/product.php';
+require_once VT_DIR . '/inc/compare.php';
 require_once VT_DIR . '/inc/compat.php';

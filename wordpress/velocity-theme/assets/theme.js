@@ -6,12 +6,23 @@
 	 * olur). Daha önce perdenin `hidden` özniteliği açılışta kaldırılıp kapanışta geri konmuyordu →
 	 * kapandıktan sonra saydam ama tıklamaları yutan tam-ekran katman kalıyor, site tıklanamaz
 	 * hale geliyordu. Bu yüzden `hidden` ile oynanmıyor. */
-	/* Erişilebilirlik: drawer açılınca odağı içine taşı (ilk odaklanabilir öğe = kapat butonu), kapanınca
-	 * tetikleyiciye geri döndür. Klavye/ekran-okuyucu kullanıcısı drawer'ın arkasındaki tüm sayfayı
-	 * Tab'lamak zorunda kalmasın. (Tam Tab-tuzağı sonraki tur; bu bile büyük iyileştirme.) */
-	var vtLastFocus = null;
+	/* Erişilebilirlik: drawer/pencere açılınca odağı içine taşı (ilk odaklanabilir öğe = kapat butonu), kapanınca
+	 * tetikleyiciye geri döndür; açıkken Tab / Shift+Tab İÇERİDE döner (odak tuzağı) — klavye/ekran-okuyucu
+	 * kullanıcısı arkadaki sayfaya kaçmaz (aria-modal="true" sözü tutulur). */
+	var vtLastFocus = null, vtTrapEl = null;
+	var VT_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+	document.addEventListener("keydown", function (e) {
+		if (e.key !== "Tab" || !vtTrapEl) return;
+		var f = Array.prototype.filter.call(vtTrapEl.querySelectorAll(VT_FOCUSABLE), function (x) { return x.offsetParent !== null || x === document.activeElement; });
+		if (!f.length) { e.preventDefault(); return; }
+		var first = f[0], last = f[f.length - 1];
+		if (!vtTrapEl.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+		else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+		else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+	});
 	function vtDrawerFocus(open, selector) {
 		var el = document.querySelector(selector);
+		vtTrapEl = open ? el : null;
 		if (open) {
 			vtLastFocus = document.activeElement;
 			if (el) { var f = el.querySelector("button, a[href], input, [tabindex]"); if (f) { setTimeout(function () { try { f.focus(); } catch (e) { /* yoksay */ } }, 40); } }
@@ -57,15 +68,15 @@
 		$body.on("click", ".vt-cart-close, .vt-cart-overlay", function () { closeCart(); });
 
 		// Arşiv filtre offcanvas (mobil): Filtreler butonu açar, perde/kapat kapatır.
-		function closeFilters() { $body.removeClass("vt-filters-open"); }
-		$body.on("click", ".vt-filters-toggle", function (e) { e.preventDefault(); $body.addClass("vt-filters-open"); });
+		function closeFilters() { if (!$body.hasClass("vt-filters-open")) return; $body.removeClass("vt-filters-open"); vtDrawerFocus(false, ".vt-shop-sidebar"); }
+		$body.on("click", ".vt-filters-toggle", function (e) { e.preventDefault(); $body.addClass("vt-filters-open"); vtDrawerFocus(true, ".vt-shop-sidebar"); });
 		$body.on("click", ".vt-filters-close, .vt-filters-overlay", function () { closeFilters(); });
 
-		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); closeMmenu(); closeFilters(); setWish(false); $(".vt-cats").removeClass("open"); } });
+		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); closeMmenu(); closeFilters(); setWish(false); if (typeof cmpClose === "function") cmpClose(); $(".vt-cats").removeClass("open"); } });
 
 		// AJAX sepete-ekleme sonrası drawer aç (arşiv + tekil). Favori drawer'ından eklenmişse ÖNCE onu
 		// kapat → iki drawer üst üste binmesin (favorideki ürünü sepete atınca favori kapanır, sepet açılır).
-		$body.on("added_to_cart", function () { setWish(false); openCart(); });
+		$body.on("added_to_cart", function () { setWish(false); if (typeof cmpClose === "function") cmpClose(); openCart(); });
 
 		// Footer accordion (mobil): başlığa basınca bloğu aç/kapa. Masaüstünde gövde daima açık (CSS).
 		$body.on("click", ".vt-footer-toggle", function () {
@@ -289,10 +300,7 @@
 			var $b = $(this);
 			if (wishIndex(wishGet(), $b.data("id")) > -1) $b.addClass("is-on").find("span").text(T.inList || "In list");
 		});
-		$(".vt-compare-add").each(function () {
-			var $b = $(this);
-			if (LS.get("vt_compare").indexOf(String($b.data("id"))) > -1) $b.addClass("is-on").find("span").text(T.inList || "In list");
-		});
+		cmpButtons();
 		$body.on("click", ".vt-wish-add", function () {
 			var $b = $(this), list = wishGet(), i = wishIndex(list, $b.data("id"));
 			if (i > -1) { list.splice(i, 1); $b.removeClass("is-on").find("span").text(T.wish || "Favorilere ekle"); }
@@ -302,9 +310,151 @@
 			}
 			LS.set("vt_wishlist", list); wishSyncCount(); renderWishlist();
 		});
+		/* ---- Karşılaştırma: liste = ürün id'leri (localStorage vt_compare, en fazla VT.compareMax). Tablo verisi
+		 * inc/compare.php REST ucundan; satırlar fiyat/stok/marka/SKU + TÜM görünür niteliklerin birleşimi.
+		 * Paylaşılabilir bağlantı: ?vt-compare=12,44 → liste o ürünler olur ve tablo açılır. ---- */
+		var CMP_MAX = (window.VT && VT.compareMax) || 6, cmpData = null;
+		function fmtN(str, n) { return String(str || "").replace("%d", n); }
+		function cmpGet() { return LS.get("vt_compare").map(String).filter(function (x) { return /^\d+$/.test(x); }); }
+		function cmpSet(list) { LS.set("vt_compare", list); cmpButtons(); cmpSync(); }
+		function cmpButtons() {
+			var list = cmpGet();
+			$(".vt-compare-add").each(function () {
+				var $b = $(this), on = list.indexOf(String($b.data("id"))) > -1;
+				$b.toggleClass("is-on", on).find("span").text(on ? (T.inList || "In list") : (T.compare || "Compare"));
+			});
+		}
+		function vtNotice(msg) {
+			var $n = $(".vt-notice");
+			if (!$n.length) $n = $('<div class="vt-notice" role="status" aria-live="polite"></div>').appendTo($body);
+			$n.text(msg).addClass("is-on");
+			clearTimeout(vtNotice.t); vtNotice.t = setTimeout(function () { $n.removeClass("is-on"); }, 2600);
+		}
+		function cmpSync() {
+			if (window.VT && VT.compareOn === false) { $(".vt-cmp-bar").remove(); return; } // karşılaştırma kapalı
+			var n = cmpGet().length;
+			$(".vt-compare-count").text(n > 0 ? n : "");
+			var $bar = $(".vt-cmp-bar");
+			if (!n || $body.hasClass("vt-cmp-open")) { $bar.remove(); return; }
+			if (!$bar.length) {
+				$bar = $('<div class="vt-cmp-bar" role="region"></div>').attr("aria-label", T.cmpTitle || "Product Comparison");
+				$('<span class="vt-cmp-bar-txt"></span>').appendTo($bar);
+				$('<button type="button" class="button vt-cmp-bar-open"></button>').text(T.cmpOpen || "Compare now").appendTo($bar);
+				$('<button type="button" class="vt-cmp-bar-clear"></button>').text(T.cmpClear || "Clear list").appendTo($bar);
+				$body.append($bar);
+			}
+			$bar.find(".vt-cmp-bar-txt").text(fmtN(T.cmpCount || "%d products in comparison", n));
+		}
+		function cmpModal() {
+			var $m = $(".vt-cmp-modal");
+			if ($m.length) return $m;
+			$m = $('<div class="vt-cmp-modal" aria-hidden="true"><div class="vt-cmp-overlay"></div>'
+				+ '<div class="vt-cmp-panel" role="dialog" aria-modal="true"><div class="vt-cmp-head"><h2 class="vt-cmp-title"></h2>'
+				+ '<label class="vt-cmp-diff"><input type="checkbox"><span></span></label>'
+				+ '<button type="button" class="vt-cmp-share"></button><button type="button" class="vt-cmp-clear"></button>'
+				+ '<button type="button" class="vt-cmp-close">&times;</button></div><div class="vt-cmp-body"></div></div></div>');
+			$m.find(".vt-cmp-title").text(T.cmpTitle || "Product Comparison");
+			$m.find(".vt-cmp-diff span").text(T.cmpDiff || "Show only differences");
+			$m.find(".vt-cmp-share").text(T.cmpShare || "Copy link");
+			$m.find(".vt-cmp-clear").text(T.cmpClear || "Clear list");
+			$m.find(".vt-cmp-close").attr("aria-label", T.close || "Close");
+			$m.find(".vt-cmp-panel").attr("aria-label", T.cmpTitle || "Product Comparison");
+			return $m.appendTo($body);
+		}
+		function cmpOpen() {
+			if (window.VT && VT.compareOn === false) return;
+			var $m = cmpModal();
+			$body.addClass("vt-cmp-open"); $m.attr("aria-hidden", "false");
+			cmpSync(); vtDrawerFocus(true, ".vt-cmp-panel");
+			cmpLoad();
+		}
+		function cmpClose() {
+			if (!$body.hasClass("vt-cmp-open")) return;
+			$body.removeClass("vt-cmp-open"); $(".vt-cmp-modal").attr("aria-hidden", "true");
+			vtDrawerFocus(false, ".vt-cmp-panel"); cmpSync();
+		}
+		function cmpMsg(cls, txt) { $(".vt-cmp-body").empty().append($("<p></p>").addClass(cls).text(txt)); }
+		function cmpLoad() {
+			var ids = cmpGet();
+			if (!ids.length) { cmpData = null; cmpMsg("vt-cmp-empty", T.cmpEmpty || ""); return; }
+			cmpMsg("vt-cmp-loading", T.loading || "…");
+			$.getJSON(VT.compareUrl, { ids: ids.join(",") })
+				.done(function (d) {
+					cmpData = d || { products: [], rows: [] };
+					// Yayından kalkmış/silinmiş ürünler listeden düşer.
+					var alive = (cmpData.products || []).map(function (p) { return String(p.id); });
+					if (alive.length !== ids.length) cmpSet(ids.filter(function (id) { return alive.indexOf(id) > -1; }));
+					cmpRender();
+				})
+				.fail(function () { cmpMsg("vt-cmp-error", T.cmpError || "Error"); });
+		}
+		function cmpCell(p, key) {
+			if (key === "stock") return p.stock || "";
+			if (key === "rating") return p.rating ? "★ " + String(p.rating).replace(".", ",") + (p.reviews ? " (" + p.reviews + ")" : "") : "";
+			if (key.indexOf("attr:") === 0) return (p.attributes && p.attributes[key.slice(5)]) || "";
+			return p[key] == null ? "" : String(p[key]);
+		}
+		function cmpRender() {
+			var prods = (cmpData && cmpData.products) || [];
+			if (!prods.length) { cmpMsg("vt-cmp-empty", T.cmpEmpty || ""); return; }
+			var $t = $('<table class="vt-cmp-table"></table>'), $head = $("<tr></tr>").append('<th class="vt-cmp-corner" scope="col"></th>');
+			prods.forEach(function (p) {
+				var $th = $('<th scope="col" class="vt-cmp-prod"></th>');
+				$('<button type="button" class="vt-cmp-rm"></button>').attr("data-id", p.id).attr("aria-label", T.remove || "Remove").html("&times;").appendTo($th);
+				$('<a class="vt-cmp-img"></a>').attr("href", p.url).append($("<img>").attr({ src: p.image, alt: p.name, loading: "lazy" })).appendTo($th);
+				$('<a class="vt-cmp-name"></a>').attr("href", p.url).text(p.name).appendTo($th);
+				$('<div class="vt-cmp-price"></div>').html(p.price_html || "").appendTo($th); // sunucuda wp_kses_post'tan geçti
+				var c = p.cart || {};
+				var $btn = $('<a class="button vt-cmp-cart" rel="nofollow"></a>').attr("href", c.url || p.url).text(c.text || T.addCart || "Add to cart");
+				if (c.ajax) $btn.addClass("add_to_cart_button ajax_add_to_cart").attr({ "data-product_id": String(p.id), "data-quantity": "1" });
+				$btn.appendTo($th);
+				$head.append($th);
+			});
+			$t.append($("<thead></thead>").append($head));
+			var $tb = $("<tbody></tbody>");
+			(cmpData.rows || []).forEach(function (r) {
+				if (r.key === "price") return; // fiyat başlık hücresinde
+				var vals = prods.map(function (p) { return cmpCell(p, r.key); });
+				if (vals.every(function (v) { return !v; })) return; // hiçbir üründe yok
+				var same = vals.every(function (v) { return v === vals[0]; });
+				var $tr = $("<tr></tr>").toggleClass("is-same", same && prods.length > 1).append($('<th scope="row"></th>').text(r.label));
+				vals.forEach(function (v, i) {
+					var $td = $("<td></td>").text(v || "—");
+					if (r.key === "stock") $td.addClass(prods[i].in_stock ? "is-in" : "is-out");
+					$tr.append($td);
+				});
+				$tb.append($tr);
+			});
+			$t.append($tb);
+			$(".vt-cmp-body").empty().append($('<div class="vt-cmp-scroll"></div>').append($t));
+		}
 		$body.on("click", ".vt-compare-add", function () {
-			toggleList("vt_compare", String($(this).data("id")), $(this), T.inList || "In list", T.compare || "Karşılaştır");
+			var id = String($(this).data("id")), list = cmpGet(), i = list.indexOf(id);
+			if (i > -1) list.splice(i, 1);
+			else if (list.length >= CMP_MAX) { vtNotice(fmtN(T.cmpMax || "Max %d", CMP_MAX)); return; }
+			else list.push(id);
+			cmpSet(list);
 		});
+		$body.on("click", ".vt-compare-toggle, .vt-cmp-bar-open", function (e) { e.preventDefault(); cmpOpen(); });
+		$body.on("click", ".vt-cmp-close, .vt-cmp-overlay", function () { cmpClose(); });
+		$body.on("click", ".vt-cmp-bar-clear, .vt-cmp-clear", function () { cmpSet([]); if (cmpData) { cmpData.products = []; cmpRender(); } });
+		$body.on("change", ".vt-cmp-diff input", function () { $(".vt-cmp-modal").toggleClass("only-diff", this.checked); });
+		$body.on("click", ".vt-cmp-rm", function () {
+			var id = String($(this).data("id"));
+			cmpSet(cmpGet().filter(function (x) { return x !== id; }));
+			if (cmpData) { cmpData.products = (cmpData.products || []).filter(function (p) { return String(p.id) !== id; }); cmpRender(); }
+		});
+		$body.on("click", ".vt-cmp-share", function () {
+			var url = location.origin + location.pathname + "?vt-compare=" + cmpGet().join(",");
+			vtCopy(url, $(this)); vtNotice(T.copied || "Link copied");
+		});
+		(function () {
+			var m = /[?&]vt-compare=([\d,]+)/.exec(location.search);
+			if (m) {
+				var ids = m[1].split(",").filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, CMP_MAX);
+				if (ids.length) { cmpSet(ids); cmpOpen(); }
+			} else { cmpSync(); }
+		})();
 		// Favoriler offcanvas: sayaç + aç/kapa/sil
 		wishSyncCount();
 		function setWish(open) { $body.toggleClass("vt-wish-open", open); var a = document.querySelector(".vt-wish-drawer"); if (a) a.setAttribute("aria-hidden", open ? "false" : "true"); vtDrawerFocus(open, ".vt-wish-drawer"); }
