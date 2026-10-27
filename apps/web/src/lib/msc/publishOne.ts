@@ -18,7 +18,7 @@ import { contentPolicyFor, restrictForPivoseo, PIVOSEO_SKIP_META } from "../chan
 import { noteProductsChanged } from "../siteFeeds/notify";
 import { wooSeoMeta } from "./seoMeta";
 import { customFieldMeta } from "./customFieldMeta";
-import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage, saleFields, makerBrand, wooBrandTermId } from "./publishCore";
+import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage, saleFields, makerBrand, wooBrandTermId, cardGtin } from "./publishCore";
 import { isMarketplace } from "../marketplace/registry";
 import type { PublishSettings } from "./publishTypes";
 
@@ -69,8 +69,10 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
 
   // Ayarları kaydet.
+  // Önceki yayın ayarları: "Öne Çıkan"/vergi sınıfı DEĞİŞTİYSE mevcut ürüne de gönderilir (aşağıda).
+  const prevPublication = await getPublication(tid, mscId, channelId).catch(() => null);
   try {
-    const savedPublication = s.transientUpdateFields ? await getPublication(tid, mscId, channelId) : null;
+    const savedPublication = s.transientUpdateFields ? prevPublication : null;
     await upsertPublication(tid, {
       mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
       categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, expectedManualStock: s.expectedManualStock, featured: s.featured,
@@ -110,7 +112,9 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   const fieldWanted = fieldGate(s.updateFields, !!existingId);
   const want = (field: string) => !s.transientUpdateFields && excel.managed && (field === "price" || field === "stock") || fieldWanted(field);
 
-  const body: Record<string, unknown> = { type: "simple", status: "publish", ...(excel.managed ? { backorders: "no" } : {}) };
+  // type YALNIZ oluşturmada: güncellemede "simple" göndermek devralınan VARYASYONLU ürünü basite çevirip
+  // varyasyonlarını öksüz bırakıyordu (her kart kaydı / AI doldurma / içerik içe aktarmada).
+  const body: Record<string, unknown> = { ...(existingId ? {} : { type: "simple" }), status: "publish", ...(excel.managed ? { backorders: "no" } : {}) };
   if (want("name")) body.name = msc.name;
   if (want("longDescription")) body.description = msc.longDescription ?? "";
   if (want("shortDescription")) body.short_description = msc.shortDescription ?? "";
@@ -134,12 +138,11 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   }
   // Marka: yayında seçilen marka; seçilmediyse KARTIN markası (geçersiz "HP;CANON"/"Noname" hariç) — önceden kart markası
   // hiç gitmiyordu, sitede ilk yayındaki (ör. XML'in yazıcı markası) kalıyordu (Merchant yanlış beyan riski).
+  // Kartın markası önceliklidir (senkronla aynı kural); kart markası boş/geçersizse yayında seçilen marka.
   if (want("brand")) {
-    if (s.brandId) body.brands = [{ id: s.brandId }];
-    else if (c.type === "woocommerce" && makerBrand(msc.brand)) {
-      const bid = await wooBrandTermId(c, channelId, makerBrand(msc.brand));
-      if (bid) body.brands = [{ id: bid }];
-    }
+    const cardBrandId = makerBrand(msc.brand) ? await wooBrandTermId(c, channelId, makerBrand(msc.brand)) : null;
+    if (cardBrandId) body.brands = [{ id: cardBrandId }];
+    else if (s.brandId) body.brands = [{ id: s.brandId }];
   }
   // Basit ürün nitelikleri (global nitelik id + seçili terim ADLARI). Yalnız seçim VARSA gönderilir —
   // boş `attributes: []` göndermek üründeki mevcut nitelikleri SİLER. Oluşturmada hep; toplu yayında
@@ -161,9 +164,13 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     const w = parseFloat(msc.weight ?? "") || 0;
     if (w > 0) body.weight = String(w);
   }
-  // Öne çıkan + vergi sınıfı: oluşturmada HEP; güncellemede alan-kısıtı yoksa (updateFields=null → want true).
-  if (want("featured") || !existingId) body.featured = !!s.featured;
-  if (want("taxClass") || !existingId) body.tax_class = s.taxClass ?? "";
+  // Öne çıkan + vergi sınıfı = YAYIN AYARI: oluşturmada hep; mevcut üründe panelde DEĞİŞTİRİLDİYSE (eskiden modal
+  // updateFields'i bu anahtarları içermediği için hiç gitmiyordu). Değişmediyse gönderilmez → site sahibinin sitede elle
+  // yaptığı "öne çıkar" işaretini her kart kaydında ezmez.
+  const featuredChanged = !s.transientUpdateFields && !!prevPublication && !!prevPublication.featured !== !!s.featured;
+  const taxChanged = !s.transientUpdateFields && !!prevPublication && (prevPublication.taxClass ?? "") !== (s.taxClass ?? "");
+  if (want("featured") || !existingId || featuredChanged) body.featured = !!s.featured;
+  if (want("taxClass") || !existingId || taxChanged) body.tax_class = s.taxClass ?? "";
   // SKU / slug yalnız oluşturmada (SEO/eşleşme bozulmasın).
   if (!existingId) {
     if (msc.sku) body.sku = msc.sku;
@@ -227,7 +234,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   }
   if (contentPolicy.skipFlag !== null) metaData.push({ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag });
   // Üretici markası (_vst_brand): eklenti Merchant feed'i + JSON-LD'si bunu okur → muadil ürün OEM markasıyla gitmez.
-  if (!s.transientUpdateFields) metaData.push({ key: "_vst_brand", value: makerBrand(msc.brand) });
+  if (!s.transientUpdateFields) metaData.push({ key: "_vst_brand", value: makerBrand(msc.brand) }, { key: "_vst_gtin", value: cardGtin(msc.barcode) });
   if (metaData.length) body.meta_data = metaData;
 
   try {

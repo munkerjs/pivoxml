@@ -2,7 +2,7 @@
 import {
   getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct, listCustomFields, getSupplier,
   upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, setPublicationResult, listActivePricingRules,
-  insertSyncLogs, completePublicationSync,
+  insertSyncLogs, completePublicationSync, markPublicationsPendingSync,
   type PublicationRow, type ChannelCredentials, type MscRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -193,6 +193,8 @@ const FIELD_TO_SMART: Record<string, string[]> = {
   metaTitle: ["MetaTitle"],
   metaDescription: ["MetaDescription"],
   dimensions: ["Weight", "Length", "Width", "Height"],
+  // Tedarikçiden Güncelle "Ağırlık" seçilince de gitsin (eskiden yalnız "dimensions" altında eşliydi → hiçbir şey yapmıyordu).
+  weight: ["Weight"],
 };
 
 const smartImgName = (abs: string, n: number) => ((abs.split("/").pop() || `image-${n + 1}.jpg`).split("?")[0]) || `image-${n + 1}.jpg`;
@@ -457,7 +459,13 @@ export async function resyncPublishedFull(mscId: string, forceContent = false, u
       transientUpdateFields: updateFieldsOverride !== undefined,
     };
     const r = await publishToChannel(mscId, pub.channelId, s);
-    if (r.ok) updated++; else failed++;
+    if (r.ok) updated++;
+    else {
+      failed++;
+      // Anlık gönderim başarısız (site 5xx/zaman aşımı) → yeni fiyat/stok kaybolmasın: yayını senkron kuyruğuna al
+      // (drain ≤5 dk'da tekrar dener). Başarılıysa işaretlenmez → çift gönderim olmaz.
+      if (tid) await markPublicationsPendingSync(tid, [mscId]).catch(() => 0);
+    }
   }
   return { ok: true, updated, failed };
 }

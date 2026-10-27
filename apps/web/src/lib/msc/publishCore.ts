@@ -10,7 +10,7 @@ import { notePriceStock, noteProductsChanged } from "../siteFeeds/notify";
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
 import {
-  getSyncMonitorTargets, getChannelCredentials, getChannel, getMasterStockCard, getPublication, listPublicationsForMsc, listActivePricingRules, setPublicationResult, completePublicationSync,
+  getSyncMonitorTargets, getSupplier, getChannelCredentials, getChannel, getMasterStockCard, getPublication, listPublicationsForMsc, listActivePricingRules, setPublicationResult, completePublicationSync,
   clearPublicationPending, bumpPublicationSyncAttempt, markPublicationBatchFailed, markPublicationBatchDone,
   type PricingRuleRow, type ChannelCredentials, type MscRow, type PublicationRow,
 } from "@velocity/db";
@@ -27,9 +27,20 @@ export function makerBrand(brand: string | null | undefined): string {
   return cleanBrand(brand);
 }
 /** Fiyat/stok senkronuyla da giden _vst_brand meta'sı → eklenti Merchant feed'i/JSON-LD üretici markasını kullanır. */
-function brandMeta(msc: Pick<MscRow, "brand">): { key: string; value: string }[] {
-  // Boş da yazılır: kart markası silinirse/geçersizse eski üretici markası sitede kalmasın.
-  return [{ key: "_vst_brand", value: makerBrand(msc.brand) }];
+function brandMeta(msc: Pick<MscRow, "brand" | "barcode">): { key: string; value: string }[] {
+  // Boş da yazılır: kart markası/barkodu silinirse/geçersizse eski değer sitede kalmasın.
+  // GTIN Woo'nun global_unique_id alanına YAZILMAZ: o alan site genelinde benzersizlik ister → çakışan barkodda TÜM PUT
+  // (fiyat/stok dahil) 400 olurdu. Eklenti Merchant feed'i/JSON-LD _vst_gtin meta'sını okur.
+  return [{ key: "_vst_brand", value: makerBrand(msc.brand) }, { key: "_vst_gtin", value: cardGtin(msc.barcode) }];
+}
+/** Geçerli GTIN (8/12/13/14 hane + GS1 kontrol hanesi) ya da "". */
+export function cardGtin(raw: string | null | undefined): string {
+  const d = String(raw ?? "").replace(/\D/g, "");
+  if (![8, 12, 13, 14].includes(d.length)) return "";
+  const digits = d.split("").map(Number);
+  const check = digits.pop()!;
+  const sum = digits.reverse().reduce((acc, n, i) => acc + n * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === check ? d : "";
 }
 
 export function saleFields(pub: Pick<PublicationRow, "saleEnabled" | "salePercent" | "saleFrom" | "saleTo">, regular: number, now = new Date()): Record<string, string> {
@@ -186,7 +197,12 @@ export function toAbsoluteImage(u: string): string | null {
 
 /** Hızlı senkronla siteye OTOMATİK basılabilen içerik alanları. sefUrl (URL kırar), marka/kategori
  *  (site taksonomi ID-eşlemeli), sku (eşleştirme anahtarı) bilinçli olarak dışarıda. */
-const CONTENT_PUSH_FIELDS = new Set(["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "images", "brand"]);
+const CONTENT_PUSH_FIELDS = new Set(["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "metaKeywords", "weight", "images", "brand", "dimensions", "deliveryDays"]);
+
+/** "Güncellenecek Alanlar" listesinde ayrı seçeneği olmayan alanın bağlı olduğu seçenek (anahtar kelime → meta başlık;
+ *  teslim süresi → ilk yayında hep giden meta, seçimden bağımsız → null = her zaman). */
+const gateKey = (f: string): string | null => (f === "metaKeywords" ? "metaTitle" : f === "deliveryDays" ? null : f);
+const gateOk = (uf: string[] | null | undefined, f: string) => { const k = gateKey(f); return !Array.isArray(uf) || k === null || uf.includes(k); };
 
 /** Woo marka terimi id'si (ada göre bul, yoksa oluştur) — süreç içi önbellek (kanal+ad). */
 const brandTermCache = new Map<string, number>();
@@ -311,7 +327,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // gitmez ve clearDead bekleyen içerik işaretini de siler. MP/SmartStore içerik göndermez → onlar için
     // eski davranış (yalnız fiyat/stok/ek-kargo yoksa çık); wooContentPending yalnız Woo'da true olur.
     const wooContentPending = c.type !== "smartstore" && !isMarketplace(c.type)
-      && (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
+      && (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && gateOk(uf, f));
     if (!wantPrice && !wantStock && !wantExtraShipping && !wooContentPending && !(c.type === "woocommerce" && ((pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("freeShipping") || (ownerPending && contentPolicy.skipFlag !== null)))) { await clearDead(); continue; }
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
@@ -399,10 +415,12 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
     // orderIncrement bekliyorsa (toplu/geçici değişiklik — 1'e indirme dahil) fiyat/stok aynı olsa da gönder.
     const oiPending = (pub.pendingFields ?? []).includes("orderIncrement");
-    const changed = !!excel?.managed || oiPending || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("freeShipping") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
+    // İçerik sahibi (PivoSEO) değişikliği bekliyorsa fiyat/stok aynı olsa da gönder (eskiden dedup onu atlayıp işareti
+    // temizliyordu → _pivoseo_skip meta'sı hiç yazılmıyordu; toplu içerik sahibi değişikliğinde hep oluyordu).
+    const changed = !!excel?.managed || oiPending || (ownerPending && contentPolicy.skipFlag !== null) || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("freeShipping") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
     // Bekleyen İÇERİK alanları (Kilitli Alanlar sözleşmesi: kilitliyse MSC'ye yazılmadı → burada yok;
     // kilitsizse XML'i takip eder → siteye de gider). Yayının "Güncellenecek Alanlar" seçimi de sayılır.
-    const contentFields = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
+    const contentFields = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && gateOk(uf, f));
     const contentPending = contentFields.length > 0;
     // Değer sitede zaten doğru VE içerik beklemiyor → istek atmadan işareti temizle (dedup).
     if (!force && !changed && !contentPending) { await clearPublicationPending(tid, pub.id, pend).catch(() => {}); continue; }
@@ -410,12 +428,26 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       if (contentFields.includes("name") && (msc.name ?? "").trim()) body.name = msc.name;
       if (contentFields.includes("shortDescription")) body.short_description = msc.shortDescription ?? "";
       if (contentFields.includes("longDescription")) body.description = msc.longDescription ?? "";
-      if (contentFields.includes("weight")) { const w = parseFloat(msc.weight ?? ""); body.weight = Number.isFinite(w) && w > 0 ? String(w) : ""; }
+      if (contentFields.includes("weight")) { const w = parseFloat(msc.weight ?? ""); if (Number.isFinite(w) && w > 0) body.weight = String(w); /* boş/0 → GÖNDERME: sitedeki ağırlığı silmez (publishOne ile aynı) */ }
       // Marka: kart markası değişince (feed/elle) sitedeki marka da güncellenir. Geçersiz/boş marka gönderilmez
       // (sitedeki markayı silmek yerine korur); _vst_brand meta'sı her senkronda zaten gider.
+      if (contentFields.includes("deliveryDays")) {
+        // Tahmini teslim (kargoya verilme) = tedarikçi ortalaması + karta özel ek gün (publishOne ile aynı). 0 → temizle.
+        const sup = msc.supplierId ? await getSupplier(tid, msc.supplierId).catch(() => null) : null;
+        const total = (sup?.avgDeliveryDays ?? 0) + (msc.deliveryDays ?? 0);
+        body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vt_delivery_days", value: total > 0 ? String(total) : "" }];
+      }
+      if (contentFields.includes("dimensions")) {
+        // publishOne ile aynı eşleme: en=genişlik, boy=uzunluk, yükseklik=height; boş değer gönderilmez (sitedekini silmez).
+        const d = (v?: string | null) => { const n = parseFloat(v ?? "") || 0; return n > 0 ? String(n) : undefined; };
+        const dims = { length: d(msc.boy), width: d(msc.en), height: d(msc.yukseklik) };
+        if (dims.length || dims.width || dims.height) body.dimensions = Object.fromEntries(Object.entries(dims).filter(([, v]) => v));
+      }
       if (contentFields.includes("brand")) {
+        // KARTIN markası önceliklidir (kaynak gerçek budur; yayındaki brandId ilk yayında karttan doldurulmuş eski değer
+        // olabilir → onu tekrar göndermek değişikliği yutardı). Kart markası boş/geçersizse yayında seçilen marka.
         const b = makerBrand(msc.brand);
-        const id = b ? await wooBrandTermId(c, pub.channelId, b) : null;
+        const id = b ? await wooBrandTermId(c, pub.channelId, b) : pub.brandId ?? null;
         if (id) body.brands = [{ id }];
       }
       if (contentFields.includes("images")) {
@@ -434,15 +466,17 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           if (mediaIds.length > 0) body.images = mediaIds.map((id) => ({ id }));
         }
       }
-      if (contentFields.includes("metaTitle") || contentFields.includes("metaDescription")) {
+      if (contentFields.includes("metaTitle") || contentFields.includes("metaDescription") || contentFields.includes("metaKeywords")) {
         // SEO meta yalnız kanalda eklenti seçiliyse gidebilir (anahtar adları eklentiye göre).
         const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, pub.channelId))?.settings ?? {} });
         if (seoPlugin) {
           const md = wooSeoMeta(seoPlugin, {
             title: contentFields.includes("metaTitle") ? msc.metaTitle : null,
             description: contentFields.includes("metaDescription") ? msc.metaDescription : null,
+            // Odak anahtar kelime (ilk anahtar kelime) — publishOne ile aynı; eskiden senkronda hiç gitmiyordu.
+            focusKeyword: contentFields.includes("metaKeywords") ? msc.metaKeywords?.[0] ?? null : null,
           });
-          if (md.length) body.meta_data = md;
+          if (md.length) body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), ...md]; // teslim süresi meta'sını ezme
         }
       }
     }
@@ -669,16 +703,18 @@ type PubClass =
 
 /** Bir Woo yayınını sınıfla: batch'lenebilir fiyat/stok mı, atla mı (dedup/pasif), yoksa per-ürün yola mı düşsün.
  *  Fiyat/stok gövde mantığı syncPublishedPricesFor'un Woo dalıyla BİREBİR aynı tutulmalıdır. */
-function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials | null, rules: ReturnType<typeof toPrRules>, force: boolean, hasBundle = false): PubClass {
+function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials | null, rules: ReturnType<typeof toPrRules>, force: boolean, hasBundle = false, supplierAvgDays = 0): PubClass {
   if (!c || c.type !== "woocommerce" || !pub.wooProductId) return { kind: "fallback" }; // Woo değil / kimlik yok / ürün bağsız → eski yol
   if (!c.status) return { kind: "skip", note: "Site pasif olduğu için gönderilmedi.", clearPend: { pubId: pub.id, pend: pub.pendingAt ?? null } }; // pasif kanal → gönderme + işareti temizle
   if (pub.status === "removed") return { kind: "skip" }; // kaldırılan ürün → dokunma
   const uf = pub.updateFields;
   const wantPrice = !Array.isArray(uf) || uf.includes("price");
   const wantStock = !Array.isArray(uf) || uf.includes("stock");
-  const pendingContent = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
+  const pendingContent = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && gateOk(uf, f));
   // Yalnız ağırlık bekliyorsa batch gövdesine eklenir (medya yok → per-ürün yola düşmeye gerek yok; binlerce üründe hızlı).
-  const weightOnly = pendingContent.length > 0 && pendingContent.every((f) => f === "weight");
+  // Ağırlık / teslim süresi (meta) bekliyorsa batch gövdesine eklenir (medya yok → per-ürün yola gerek yok; tedarikçi
+  // teslim süresi değişince binlerce ürünü tek tek PUT etmesin).
+  const weightOnly = pendingContent.length > 0 && pendingContent.every((f) => f === "weight" || f === "deliveryDays");
   const contentPending = pendingContent.length > 0 && !weightOnly;
   const oiPending = (pub.pendingFields ?? []).includes("orderIncrement");
   if (contentPending || msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("freeShipping") || (pub.pendingFields ?? []).includes("contentOwner")) return { kind: "fallback" }; // içerik/görsel → per-ürün (medya yükleme gerekir)
@@ -696,7 +732,11 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
   const minInc = msc.orderIncrement ?? 1;
   body.meta_data = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...brandMeta(msc), ...(minInc > 1 || oiPending ? [{ key: "_vst_min_qty", value: minInc }] : [])];
-  if (weightOnly) { const w = parseFloat(msc.weight ?? ""); body.weight = Number.isFinite(w) && w > 0 ? String(w) : ""; }
+  if (weightOnly && pendingContent.includes("weight")) { const w = parseFloat(msc.weight ?? ""); if (Number.isFinite(w) && w > 0) body.weight = String(w); /* boş/0 → GÖNDERME: sitedeki ağırlığı silmez (publishOne ile aynı) */ }
+  if (weightOnly && pendingContent.includes("deliveryDays")) {
+    const total = supplierAvgDays + (msc.deliveryDays ?? 0);
+    (body.meta_data as { key: string; value: unknown }[]).push({ key: "_vt_delivery_days", value: total > 0 ? String(total) : "" });
+  }
   const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
   const changed = oiPending || weightOnly || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
   if (!force && !changed) return { kind: "skip", note: "Fiyat ve stok önceki gönderimle aynı; yeniden gönderilmedi.", clearPend: { pubId: pub.id, pend } }; // değer zaten doğru → istek atma (dedup)
@@ -780,6 +820,12 @@ export async function syncManyPublished(
     return cfgCache.get(ch)!;
   };
 
+  // Tedarikçi ortalama teslim süresi (batch'te _vt_delivery_days meta'sı için) — çağrı içi önbellek.
+  const supAvgCache = new Map<string, number>();
+  const supplierAvgDays = async (sid: string): Promise<number> => {
+    if (!supAvgCache.has(sid)) supAvgCache.set(sid, (await getSupplier(tid, sid).catch(() => null))?.avgDeliveryDays ?? 0);
+    return supAvgCache.get(sid)!;
+  };
   for (let w = 0; w < mscIds.length; w += WOO_BATCH_WINDOW) {
     const windowIds = mscIds.slice(w, w + WOO_BATCH_WINDOW);
     const batchByChannel = new Map<string, WooBatchItem[]>();
@@ -813,7 +859,11 @@ export async function syncManyPublished(
         const credentials = await getCred(pub.channelId);
         // Excel teklifleri capability, revision ve checkout metası için tekil güvenli yoldan geçer.
         const offer = credentials?.type === "woocommerce" ? await getExcelOfferForPublication(tid, mscId, pub.channelId) : null;
-        const cls = offer ? { kind: "fallback" as const } : classifyWooPub(msc, pub, credentials, rules, force, bundled.has(msc.id));
+        // PivoSEO kısıtlı site → batch yalnız yayının kendi alanlarına bakar, site kısıtını bilmez (Site > Ayarlar'da
+        // kapatılan fiyat/stok/ağırlık yine yazılırdı) → per-ürün yola (restrictForPivoseo uygular).
+        const pivoseo = credentials?.type === "woocommerce" ? await contentPolicyFor(tid, pub.channelId, msc.contentOwner).catch(() => null) : null;
+        const supAvg = msc.supplierId && (pub.pendingFields ?? []).includes("deliveryDays") ? await supplierAvgDays(msc.supplierId) : 0;
+        const cls = offer || pivoseo?.allowed ? { kind: "fallback" as const } : classifyWooPub(msc, pub, credentials, rules, force, bundled.has(msc.id), supAvg);
         if (cls.kind === "fallback") { allHandled = false; break; }
         if (cls.kind === "batch") built.push(cls.item);
         else { if (pub.status !== "removed") skippedChannels.push({ channel: pub.channelId, note: cls.note }); if (cls.clearPend) skips.push(cls.clearPend); }

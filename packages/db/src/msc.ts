@@ -239,7 +239,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
     const res = await tx.execute(sql`
       WITH before AS (
         SELECT id, list_price, stock, discount1, discount2, discount3, discount4, discount5, fx_rate, cost_currency,
-               name, short_description, long_description, meta_title, meta_description, weight, images, brand
+               name, short_description, long_description, meta_title, meta_description, weight, images, brand, en, boy, yukseklik
         FROM master_stock_cards WHERE feed_id = ${feedId} ${beforeFilter}
       ), upd AS (
         UPDATE master_stock_cards m SET
@@ -272,6 +272,10 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
           meta_description = CASE WHEN NOT ${use("metaDescription")} OR m.locked_fields ? 'metaDescription'  THEN m.meta_description ELSE COALESCE(p.meta_description, m.meta_description) END,
           sef_url          = CASE WHEN NOT ${use("sefUrl")} OR m.locked_fields ? 'sefUrl'           THEN m.sef_url          ELSE COALESCE(p.sef_url, m.sef_url) END,
           weight           = CASE WHEN NOT ${use("weight")} OR m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
+          -- Ölçüler (desi/kargo + ürün sayfası): eskiden yalnız kart açılırken kopyalanıyordu, tedarikçi güncellese de kalıyordu.
+          en               = CASE WHEN NOT ${use("dimensions")} OR m.locked_fields ? 'dimensions'   THEN m.en               ELSE COALESCE(p.en, m.en) END,
+          boy              = CASE WHEN NOT ${use("dimensions")} OR m.locked_fields ? 'dimensions'   THEN m.boy              ELSE COALESCE(p.boy, m.boy) END,
+          yukseklik        = CASE WHEN NOT ${use("dimensions")} OR m.locked_fields ? 'dimensions'   THEN m.yukseklik        ELSE COALESCE(p.yukseklik, m.yukseklik) END,
           unit             = CASE WHEN NOT ${use("unit")} OR m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
           -- Feed BOŞ görsel verirse (geçici XML hiccup / kısmi ingest) MSC görselini KORU. Aksi halde
           -- p.images = '[]' mevcut görselleri silerdi (feed_products.images NOT NULL DEFAULT '[]').
@@ -283,7 +287,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
         FROM feed_products p
         WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId} ${updFilter}
         RETURNING m.id, m.list_price, m.stock, m.discount1, m.discount2, m.discount3, m.discount4, m.discount5, m.fx_rate, m.cost_currency,
-                  m.name, m.short_description, m.long_description, m.meta_title, m.meta_description, m.weight, m.images, m.brand
+                  m.name, m.short_description, m.long_description, m.meta_title, m.meta_description, m.weight, m.images, m.brand, m.en, m.boy, m.yukseklik
       )
       SELECT upd.id,
         (upd.list_price IS DISTINCT FROM b.list_price
@@ -302,7 +306,8 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
         upd.meta_description  IS DISTINCT FROM b.meta_description  AS f_mdesc,
         upd.weight            IS DISTINCT FROM b.weight            AS f_weight,
         upd.images            IS DISTINCT FROM b.images            AS f_images,
-        upd.brand             IS DISTINCT FROM b.brand             AS f_brand
+        upd.brand             IS DISTINCT FROM b.brand             AS f_brand,
+        (upd.en, upd.boy, upd.yukseklik) IS DISTINCT FROM (b.en, b.boy, b.yukseklik) AS f_dims
       FROM upd JOIN before b ON b.id = upd.id
       WHERE upd.list_price IS DISTINCT FROM b.list_price
          OR upd.stock      IS DISTINCT FROM b.stock
@@ -321,9 +326,10 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
          OR upd.weight            IS DISTINCT FROM b.weight
          OR upd.images            IS DISTINCT FROM b.images
          OR upd.brand             IS DISTINCT FROM b.brand
+         OR (upd.en, upd.boy, upd.yukseklik) IS DISTINCT FROM (b.en, b.boy, b.yukseklik)
     `);
     const list = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
-    const rows = list as { id: string; volatile_chg: boolean; f_name: boolean; f_short: boolean; f_long: boolean; f_mtitle: boolean; f_mdesc: boolean; f_weight: boolean; f_images: boolean; f_brand: boolean }[];
+    const rows = list as { id: string; volatile_chg: boolean; f_name: boolean; f_short: boolean; f_long: boolean; f_mtitle: boolean; f_mdesc: boolean; f_weight: boolean; f_images: boolean; f_brand: boolean; f_dims: boolean }[];
     const volatile: string[] = [];
     const content: { id: string; fields: string[] }[] = [];
     for (const r of rows) {
@@ -339,6 +345,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
       // Marka da sitelere gider (önceden gitmiyordu → yayındaki ürünlerde ilk yayındaki marka kalıyordu; ör. Aksel
       // XML'indeki yazıcı markası, kart PRINTPEN olduktan sonra da Woo'da OEM kalıp Merchant yanlış beyan riski).
       if (r.f_brand) fields.push("brand");
+      if (r.f_dims) fields.push("dimensions");
       if (fields.length) content.push({ id: r.id, fields });
     }
     return { volatile, content };
@@ -349,17 +356,41 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
 export async function applyFeedDiscountSetting(tenantId: string, feedId: string, enabled: boolean): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const res = enabled
+      // Fiyatı değişen kartların yayınları aynı statement'ta senkron kuyruğuna (applyFeedDefaultMarginToMscs ile aynı):
+      // eskiden işaretlenmiyordu → iskonto aç/kapa kart fiyatını değiştirir ama siteye tedarikçi fiyatı değişene dek gitmezdi.
       ? await tx.execute(sql`
-          UPDATE master_stock_cards m SET
-            discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5, updated_at = now()
-          FROM feed_products p
-          WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}`)
+          with changed as (
+            UPDATE master_stock_cards m SET
+              discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5, updated_at = now()
+            FROM feed_products p
+            WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}
+              AND (m.discount1, m.discount2, m.discount3, m.discount4, m.discount5) IS DISTINCT FROM (p.discount1, p.discount2, p.discount3, p.discount4, p.discount5)
+            RETURNING m.id
+      ), pend as (
+        update msc_publications p set pending_at = now(), sync_attempts = 0, last_sync_attempt_at = null, updated_at = now()
+        from changed c
+        where p.msc_id = c.id and p.status <> 'removed'
+          and (p.woo_product_id is not null or coalesce(p.external_sku, '') <> '')
+        returning p.id
+      )
+      select (select count(*) from changed)::int as cards`)
       : await tx.execute(sql`
-          UPDATE master_stock_cards SET
-            discount1 = NULL, discount2 = NULL, discount3 = NULL, discount4 = NULL, discount5 = NULL, updated_at = now()
-          WHERE feed_id = ${feedId}
-            AND (discount1 IS NOT NULL OR discount2 IS NOT NULL OR discount3 IS NOT NULL OR discount4 IS NOT NULL OR discount5 IS NOT NULL)`);
-    return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+          with changed as (
+            UPDATE master_stock_cards SET
+              discount1 = NULL, discount2 = NULL, discount3 = NULL, discount4 = NULL, discount5 = NULL, updated_at = now()
+            WHERE feed_id = ${feedId}
+              AND (discount1 IS NOT NULL OR discount2 IS NOT NULL OR discount3 IS NOT NULL OR discount4 IS NOT NULL OR discount5 IS NOT NULL)
+            RETURNING id
+      ), pend as (
+        update msc_publications p set pending_at = now(), sync_attempts = 0, last_sync_attempt_at = null, updated_at = now()
+        from changed c
+        where p.msc_id = c.id and p.status <> 'removed'
+          and (p.woo_product_id is not null or coalesce(p.external_sku, '') <> '')
+        returning p.id
+      )
+      select (select count(*) from changed)::int as cards`);
+    const rows = (res as unknown as { rows?: { cards: number }[] }).rows ?? (res as unknown as { cards: number }[]);
+    return Number((rows as { cards: number }[])[0]?.cards ?? 0);
   });
 }
 
@@ -419,11 +450,23 @@ export async function convertFeedFixedZeroToPercent(tenantId: string, feedId: st
   const margin = await resolveFeedMargin(tenantId, feedId);
   if (margin == null) return 0;
   return withTenant(tenantId, async (tx) => {
+    // Yüzde marja geçen kartların fiyatı değişir → yayınları senkron kuyruğuna (aynı statement).
     const res = await tx.execute(sql`
-      UPDATE master_stock_cards SET margin_type = 'percent', supplier_margin = ${margin}, updated_at = now()
-      WHERE feed_id = ${feedId} AND source_feed_product_id IS NOT NULL
-        AND margin_type = 'fixed' AND coalesce(margin_value, '0')::numeric = 0`);
-    return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+      with changed as (
+        UPDATE master_stock_cards SET margin_type = 'percent', supplier_margin = ${margin}, updated_at = now()
+        WHERE feed_id = ${feedId} AND source_feed_product_id IS NOT NULL
+          AND margin_type = 'fixed' AND coalesce(margin_value, '0')::numeric = 0
+        RETURNING id
+      ), pend as (
+        update msc_publications p set pending_at = now(), sync_attempts = 0, last_sync_attempt_at = null, updated_at = now()
+        from changed c
+        where p.msc_id = c.id and p.status <> 'removed'
+          and (p.woo_product_id is not null or coalesce(p.external_sku, '') <> '')
+        returning p.id
+      )
+      select (select count(*) from changed)::int as cards`);
+    const rows = (res as unknown as { rows?: { cards: number }[] }).rows ?? (res as unknown as { cards: number }[]);
+    return Number((rows as { cards: number }[])[0]?.cards ?? 0);
   });
 }
 

@@ -14,6 +14,7 @@ export const SUPPLIER_REFRESH_FIELDS = [
   { key: "metaDescription", label: "Meta açıklaması", group: "Açıklama ve SEO" },
   { key: "sefUrl", label: "SEF URL", group: "Açıklama ve SEO" },
   { key: "weight", label: "Ağırlık", group: "Diğer" },
+  { key: "dimensions", label: "Ölçüler (en/boy/yükseklik)", group: "Diğer" },
   { key: "unit", label: "Miktar birimi", group: "Diğer" },
   { key: "images", label: "Görseller", group: "Diğer" },
   { key: "customValues", label: "Özel alanlar", group: "Diğer" },
@@ -21,7 +22,7 @@ export const SUPPLIER_REFRESH_FIELDS = [
 
 export type SupplierRefreshField = (typeof SUPPLIER_REFRESH_FIELDS)[number]["key"];
 const PUBLISH_FIELDS_BY_PLATFORM: Record<string, Set<string>> = {
-  woocommerce: new Set(["price", "stock", "name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "images", "brand", "category", "customValues"]),
+  woocommerce: new Set(["price", "stock", "name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "dimensions", "images", "brand", "category", "customValues"]),
   smartstore: new Set(["price", "stock", "name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "images", "barcode", "modelNo", "unit"]),
   trendyol: new Set(["price", "stock"]),
   hepsiburada: new Set(["price", "stock"]),

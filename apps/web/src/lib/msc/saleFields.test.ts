@@ -14,3 +14,13 @@ describe("indirim alanları (Merchant: sahte indirim yok)", () => {
     expect(saleFields({ saleEnabled: true, salePercent: "150", saleFrom: null, saleTo: null }, 200, now)).toEqual(clear);
   });
 });
+
+import { cardGtin } from "./publishCore";
+describe("kart GTIN doğrulama", () => {
+  it("geçerli EAN-13 / kontrol hanesi hatalı / kısa", () => {
+    expect(cardGtin("8680272185456")).toBe("8680272185456");
+    expect(cardGtin("8680272185457")).toBe("");
+    expect(cardGtin("12345")).toBe("");
+    expect(cardGtin(null)).toBe("");
+  });
+});

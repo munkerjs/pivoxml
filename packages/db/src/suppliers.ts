@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -139,7 +139,21 @@ export async function updateSupplier(tenantId: string, id: string, patch: Partia
       "priority", "defaultProfitMargin", "avgDeliveryDays", "employeeCount",
     ];
     for (const k of keys) if (patch[k] !== undefined) set[k] = patch[k];
+    const [prev] = patch.avgDeliveryDays !== undefined
+      ? await tx.select({ d: schema.suppliers.avgDeliveryDays }).from(schema.suppliers).where(eq(schema.suppliers.id, id)).limit(1)
+      : [];
     await tx.update(schema.suppliers).set(set).where(eq(schema.suppliers.id, id));
+    // Ortalama teslim süresi değişti → bu tedarikçinin sitedeki ürünlerinin "En geç X iş günü içinde kargoya verilir"
+    // bilgisi (_vt_delivery_days) güncellensin: yayınları "deliveryDays" bekleyen alanıyla işaretle (eskiden hiç gitmiyordu).
+    if (prev && (prev.d ?? null) !== (patch.avgDeliveryDays ?? null)) {
+      await tx.execute(sql`
+        update msc_publications p set
+          pending_at = ${new Date().toISOString()}::timestamptz, sync_attempts = 0, last_sync_attempt_at = null,
+          pending_fields = (select coalesce(jsonb_agg(distinct e), '[]'::jsonb) from jsonb_array_elements_text(coalesce(p.pending_fields, '[]'::jsonb) || '["deliveryDays"]'::jsonb) as t(e))
+        from master_stock_cards m
+        where m.id = p.msc_id and m.supplier_id = ${id}::uuid and m.deleted_at is null
+          and p.status <> 'removed' and p.woo_product_id is not null`);
+    }
   });
 }
 

@@ -70,7 +70,7 @@ const SITE_SYNC_FIELDS = new Set<string>([
 ]);
 /** Bekleyen alan olarak işaretlenenler: fiyat-stok aynı kalsa da drain gönderir (içerik alanları yayının
  *  "Güncellenecek Alanlar" ayarına ve PivoSEO kapısına tabidir — publishCore). */
-const PENDING_FIELD_KEYS = new Set<string>(["orderIncrement", "weight", "name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "askPriceWhenOutOfStock", "freeShipping"]);
+const PENDING_FIELD_KEYS = new Set<string>(["orderIncrement", "weight", "name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "askPriceWhenOutOfStock", "freeShipping", "brand", "metaKeywords", "deliveryDays", "en", "boy", "yukseklik"]);
 
 /** Ücretsiz kargo ön koşulu: ürünlerin yayında olduğu her WooCommerce sitesinde "Ücretsiz Kargo Limiti" ve "Kargo
  *  Ücreti" tanımlı olmalı (feedlerde eşik altı ücret + sepette ücretsiz kargo mantığı bunlara dayanır). Eksik siteler. */
@@ -120,7 +120,8 @@ export async function bulkUpdateMscFields(mscIds: string[], updates: MscBulkFiel
     // gönderir). Eskiden işaretlenmiyordu: kart değişir, site eski fiyatta kalırdı.
     if (updates.some((u) => SITE_SYNC_FIELDS.has(u.field))) await markPublicationsPendingSync(tid, mscIds).catch(() => 0);
     // Adet artışı / ağırlık: fiyat-stok aynı kalsa da gönderilsin diye bekleyen alan olarak işaretle (drain atlamasın).
-    const fieldPend = [...new Set(updates.map((u) => u.field as string).filter((f) => PENDING_FIELD_KEYS.has(f)))];
+    // Ölçü alanları (en/boy/yükseklik) senkronda tek "dimensions" içerik alanıdır.
+    const fieldPend = [...new Set(updates.map((u) => u.field as string).filter((f) => PENDING_FIELD_KEYS.has(f)).map((f) => (f === "en" || f === "boy" || f === "yukseklik" ? "dimensions" : f)))];
     if (fieldPend.length) await markPublicationsPendingFields(tid, mscIds, fieldPend).catch(() => 0);
     // Değişiklik Geçmişi (best-effort — güncellemeyi bloklamaz): her ürün için gerçek değişen alanları logla.
     try {
