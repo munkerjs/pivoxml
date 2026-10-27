@@ -422,12 +422,23 @@ export async function bulkSetOrderStatus(channelId: string, ids: number[], statu
 
 export interface WooLineItem { id: number; productId: number; name: string; sku: string; quantity: number; total: string; image: string | null }
 export interface WooFeeLine { id: number; name: string; total: string }
-export interface WooAddress { name: string; company: string; address: string; city: string; state: string; postcode: string; country: string; phone: string; email: string }
+export interface WooAddress {
+  name: string; company: string; address: string; city: string; state: string; postcode: string; country: string; phone: string; email: string;
+  // Düzenleme için ham WooCommerce alanları (name/address yukarıda gösterim için birleşik).
+  firstName: string; lastName: string; address1: string; address2: string;
+}
+/** Velocity eklentisinin ödeme sayfasında topladığı fatura kimliği (sipariş meta'sı, `_billing_*`). */
+export interface WooInvoiceInfo { type: "bireysel" | "kurumsal" | ""; tckn: string; firma: string; vergiDairesi: string; vergiNo: string }
+/** Adres düzenleme gövdesi (WooCommerce billing/shipping alan adlarıyla; state = "TR34" gibi il kodu, city = ilçe). */
+export interface OrderAddressInput {
+  first_name: string; last_name: string; company: string; address_1: string; address_2: string;
+  city: string; state: string; postcode: string; country: string; phone: string; email?: string;
+}
 export interface WooOrderNote { id: number; note: string; customerNote: boolean; date: string; author: string }
 export interface WooOrderDetail {
   id: number; number: string; status: string; currency: string; total: string; subtotal: string; shippingTotal: string;
   discountTotal: string; totalTax: string; paymentMethodTitle: string; customerNote: string; date: string;
-  billing: WooAddress; shipping: WooAddress;
+  billing: WooAddress; shipping: WooAddress; invoice: WooInvoiceInfo;
   lineItems: WooLineItem[]; feeLines: WooFeeLine[];
   origin: { source: string; medium: string; campaign: string; device: string; referrer: string; sourceType: string };
 }
@@ -439,6 +450,8 @@ function addr(a: Record<string, unknown> | undefined): WooAddress {
     address: [a.address_1, a.address_2].filter(Boolean).join(" ").trim(), city: String(a.city ?? ""),
     state: String(a.state ?? ""), postcode: String(a.postcode ?? ""), country: String(a.country ?? ""),
     phone: String(a.phone ?? ""), email: String(a.email ?? ""),
+    firstName: String(a.first_name ?? ""), lastName: String(a.last_name ?? ""),
+    address1: String(a.address_1 ?? ""), address2: String(a.address_2 ?? ""),
   };
 }
 function metaVal(meta: { key?: string; value?: unknown }[], key: string): string {
@@ -455,6 +468,11 @@ function mapOrderDetail(o: Record<string, any>): WooOrderDetail {
     shippingTotal: String(o.shipping_total ?? ""), discountTotal: String(o.discount_total ?? ""), totalTax: String(o.total_tax ?? ""),
     paymentMethodTitle: String(o.payment_method_title ?? ""), customerNote: String(o.customer_note ?? ""), date: String(o.date_created ?? ""),
     billing: addr(o.billing), shipping: addr(o.shipping),
+    invoice: {
+      type: (["bireysel", "kurumsal"].includes(metaVal(meta, "billing_fatura_tipi")) ? metaVal(meta, "billing_fatura_tipi") : "") as WooInvoiceInfo["type"],
+      tckn: metaVal(meta, "billing_tckn"), firma: metaVal(meta, "billing_firma"),
+      vergiDairesi: metaVal(meta, "billing_vergi_dairesi"), vergiNo: metaVal(meta, "billing_vergi_no"),
+    },
     lineItems: ((o.line_items ?? []) as any[]).map((li) => ({ id: Number(li.id), productId: Number(li.product_id ?? 0) || 0, name: String(li.name ?? ""), sku: String(li.sku ?? ""), quantity: Number(li.quantity ?? 0), total: String(li.total ?? ""), image: li.image?.src ?? null })),
     feeLines: ((o.fee_lines ?? []) as any[]).map((fl) => ({ id: Number(fl.id), name: String(fl.name ?? ""), total: String(fl.total ?? "") })),
     origin: {
@@ -489,6 +507,69 @@ async function putOrder(channelId: string, orderId: number, body: Record<string,
 }
 
 export async function setOrderStatus(channelId: string, orderId: number, status: string) { return putOrder(channelId, orderId, { status }); }
+
+const ADDR_KEYS = ["first_name", "last_name", "company", "address_1", "address_2", "city", "state", "postcode", "country", "phone", "email"] as const;
+const ADDR_LABEL: Record<string, string> = {
+  first_name: "Ad", last_name: "Soyad", company: "Firma", address_1: "Adres", address_2: "Adres 2", city: "İlçe/Şehir", state: "İl",
+  postcode: "Posta kodu", country: "Ülke", phone: "Telefon", email: "E-posta",
+};
+const clean = (v: unknown, max = 200) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
+
+/** Sipariş fatura + teslimat adresini (ve Velocity fatura kimliğini) WooCommerce siparişine yazar. Yalnız DEĞİŞEN
+ *  alanlar gönderilir; değişiklik özeti siparişe özel not olarak düşülür (kim/ne değişti izlenebilsin). İl kodu (TR34)
+ *  ve ilçe, eklentinin ödeme sayfasıyla aynı yere yazılır (state + city, ilçe meta'sı `_billing_ilce`/`_shipping_ilce`). */
+export async function updateOrderAddresses(channelId: string, orderId: number, input: {
+  billing: OrderAddressInput; shipping: OrderAddressInput; invoice?: WooInvoiceInfo;
+}): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
+  const cur = await getOrder(channelId, orderId);
+  if (!cur.ok || !cur.order) return { ok: false, error: cur.error ?? "Sipariş alınamadı." };
+  const before = cur.order;
+  const rawOf = (a: WooAddress): Record<string, string> => ({
+    first_name: a.firstName, last_name: a.lastName, company: a.company, address_1: a.address1, address_2: a.address2,
+    city: a.city, state: a.state, postcode: a.postcode, country: a.country, phone: a.phone, email: a.email,
+  });
+  const body: Record<string, unknown> = {};
+  const changes: string[] = [];
+  for (const kind of ["billing", "shipping"] as const) {
+    const prev = rawOf(before[kind]), next = input[kind], patch: Record<string, string> = {};
+    for (const k of ADDR_KEYS) {
+      if (k === "email" && kind === "shipping") continue;
+      const v = clean(next[k as keyof OrderAddressInput], k === "address_1" || k === "address_2" ? 300 : 200);
+      if (k === "email" && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return { ok: false, error: "Geçerli bir e-posta adresi girin." };
+      if (v !== (prev[k] ?? "")) { patch[k] = v; changes.push(`${kind === "billing" ? "Fatura" : "Teslimat"} ${ADDR_LABEL[k]}: "${prev[k] || "—"}" → "${v || "—"}"`); }
+    }
+    if (Object.keys(patch).length) body[kind] = patch;
+  }
+  const meta: { key: string; value: string }[] = [];
+  // İlçe eklentinin ödeme sayfasında ayrı meta'da da tutulur → city ile aynı tut.
+  if ((body.billing as Record<string, string> | undefined)?.city !== undefined) meta.push({ key: "_billing_ilce", value: clean(input.billing.city) });
+  if ((body.shipping as Record<string, string> | undefined)?.city !== undefined) meta.push({ key: "_shipping_ilce", value: clean(input.shipping.city) });
+  if (input.invoice) {
+    const inv = input.invoice, old = before.invoice;
+    const type = inv.type === "kurumsal" ? "kurumsal" : inv.type === "bireysel" ? "bireysel" : "";
+    const tckn = clean(inv.tckn, 40).replace(/\D/g, ""), vno = clean(inv.vergiNo, 40).replace(/\D/g, "");
+    if (type === "bireysel" && tckn && tckn.length !== 11) return { ok: false, error: "TC Kimlik No 11 haneli olmalı." };
+    if (type === "kurumsal" && (!clean(inv.firma) || !clean(inv.vergiDairesi) || !vno)) return { ok: false, error: "Kurumsal fatura için Firma Ünvanı, Vergi Dairesi ve Vergi No zorunlu." };
+    if (type === "kurumsal" && vno.length !== 10 && vno.length !== 11) return { ok: false, error: "Vergi No 10 (VKN) ya da 11 (TCKN) haneli olmalı." };
+    const pairs: [string, string, string, string][] = [
+      ["_billing_fatura_tipi", "Fatura tipi", old.type, type], ["_billing_tckn", "TC Kimlik No", old.tckn, tckn],
+      ["_billing_firma", "Firma ünvanı", old.firma, clean(inv.firma)], ["_billing_vergi_dairesi", "Vergi dairesi", old.vergiDairesi, clean(inv.vergiDairesi)],
+      ["_billing_vergi_no", "Vergi no", old.vergiNo, vno],
+    ];
+    for (const [key, label, from, to] of pairs) if ((from ?? "") !== to) { meta.push({ key, value: to }); changes.push(`${label}: "${from || "—"}" → "${to || "—"}"`); }
+    // Kurumsal ünvan WooCommerce'in kendi fatura firma alanına da yazılır (eklentinin ödeme davranışıyla aynı).
+    if (type === "kurumsal" && clean(inv.firma) && clean(inv.firma) !== before.billing.company && !(body.billing as Record<string, string> | undefined)?.company) {
+      body.billing = { ...(body.billing as Record<string, string> | undefined), company: clean(inv.firma) };
+    }
+  }
+  if (meta.length) body.meta_data = meta;
+  if (!Object.keys(body).length) return { ok: true, order: before };
+  const r = await putOrder(channelId, orderId, body);
+  if (r.ok) {
+    await addOrderNote(channelId, orderId, `pivoxml: adres bilgileri güncellendi\n${changes.join("\n")}`.slice(0, 4000), false).catch(() => ({ ok: false }));
+  }
+  return r;
+}
 
 /** Siparişi "Kargoya Verildi" durumuna alır: kargo firması + takip no order meta'sına yazılır, müşteriye not düşülür.
  *  NOT: statusSlug'ın WooCommerce'de kayıtlı bir sipariş durumu olması gerekir (kargo takip eklentisi vb.). */

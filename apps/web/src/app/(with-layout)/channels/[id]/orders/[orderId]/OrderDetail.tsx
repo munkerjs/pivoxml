@@ -15,8 +15,10 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, fetchOrderProductSiteState, fetchMscMarginInfo, fetchMscByOrderNames, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, fetchOrderProductSiteState, fetchMscMarginInfo, fetchMscByOrderNames, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress, type WooInvoiceInfo,
 } from "../../actions";
+import { AddressEditModal } from "./AddressEditModal";
+import { trStateName } from "@/lib/tr-geo";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 const SHIPPED = "vst-shipped"; // eklentinin kayıtlı statü slug'ı (wc-vst-shipped). "kargoya-verildi" WC'de YOK → completed'e düşerdi.
@@ -36,6 +38,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
   const [addProd, setAddProd] = React.useState(false);
   const [addFee, setAddFee] = React.useState(false);
   const [ship, setShip] = React.useState(false);
+  const [addrEdit, setAddrEdit] = React.useState<"billing" | "shipping" | null>(null);
   const [carrier, setCarrier] = React.useState("");
   const [tracking, setTracking] = React.useState("");
   const [carriers, setCarriers] = React.useState<{ id: string; name: string; trackingUrlTemplate: string }[]>([]);
@@ -357,8 +360,8 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
           </CardContent>
         </Card>
 
-        <AddressCard title="Fatura Bilgileri" a={o.billing} />
-        <AddressCard title="Teslimat Bilgileri" a={o.shipping} />
+        <AddressCard title="Fatura Bilgileri" a={o.billing} invoice={o.invoice} onEdit={() => setAddrEdit("billing")} disabled={busy} />
+        <AddressCard title="Teslimat Bilgileri" a={o.shipping} onEdit={() => setAddrEdit("shipping")} disabled={busy} />
       </div>
 
       {o.customerNote && <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Müşteri Notu</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">{o.customerNote}</CardContent></Card>}
@@ -380,6 +383,8 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
         </CardContent>
       </Card>
 
+      <AddressEditModal open={addrEdit !== null} onClose={() => setAddrEdit(null)} channelId={channelId} orderId={orderId} order={o}
+        initialTab={addrEdit ?? "billing"} onSaved={(next) => { setOrder(next); refreshNotes(); }} />
       <Modal open={addProd} onClose={() => setAddProd(false)} title="Siparişe Ürün Ekle" className="max-w-2xl">
         <AddProduct channelId={channelId} onPick={(pid, qty) => { setAddProd(false); act(() => addOrderProduct(channelId, orderId, pid, qty), "Ürün eklendi"); }} />
       </Modal>
@@ -424,15 +429,23 @@ function Back({ channelId }: { channelId: string }) {
   return <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link href="/channels/orders"><ArrowLeft className="size-4" /> Siparişlere Dön</Link></Button>;
 }
 function RowKV({ k, v }: { k: string; v: string }) { return <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{k}</span><span className="min-w-0 break-words text-right font-medium">{v}</span></div>; }
-function AddressCard({ title, a }: { title: string; a: WooAddress }) {
+function AddressCard({ title, a, invoice, onEdit, disabled }: { title: string; a: WooAddress; invoice?: WooInvoiceInfo; onEdit: () => void; disabled?: boolean }) {
+  // TR siparişlerde il kodu (TR34) adla, ilçe/il "Kadıköy / İstanbul" biçiminde gösterilir.
+  const il = !a.country || a.country === "TR" ? trStateName(a.state) : a.state;
+  const place = [a.city, il].filter(Boolean).join(" / ");
   return (
-    <Card><CardHeader className="pb-2"><CardTitle className="text-sm">{title}</CardTitle></CardHeader>
+    <Card><CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm">{title}</CardTitle>
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={disabled} onClick={onEdit}><Pencil className="size-3.5" /> Düzenle</Button>
+      </CardHeader>
       <CardContent className="space-y-0.5 text-sm">
         <div className="font-medium">{a.name || "—"}{a.company ? ` · ${a.company}` : ""}</div>
         {a.address && <div className="text-muted-foreground">{a.address}</div>}
-        {(a.city || a.state || a.postcode) && <div className="text-muted-foreground">{[a.postcode, a.city, a.state, a.country].filter(Boolean).join(" ")}</div>}
+        {(place || a.postcode) && <div className="text-muted-foreground">{[a.postcode, place, a.country && a.country !== "TR" ? a.country : ""].filter(Boolean).join(" ")}</div>}
         {a.phone && <div className="text-muted-foreground">☎ {a.phone}</div>}
         {a.email && <div className="text-muted-foreground">✉ {a.email}</div>}
+        {invoice?.type === "bireysel" && <div className="pt-1 text-muted-foreground">Bireysel fatura{invoice.tckn ? ` · TCKN ${invoice.tckn}` : ""}</div>}
+        {invoice?.type === "kurumsal" && <div className="pt-1 text-muted-foreground">Kurumsal fatura · {invoice.firma || "—"}{invoice.vergiDairesi ? ` · ${invoice.vergiDairesi} VD` : ""}{invoice.vergiNo ? ` · ${invoice.vergiNo}` : ""}</div>}
       </CardContent>
     </Card>
   );
