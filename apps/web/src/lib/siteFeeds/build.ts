@@ -156,7 +156,7 @@ export function decide(p: Payload, spec: PlatformFeedSpec, cfg: SiteFeedConfig, 
   // Google toplu satış kuralı: sitede yalnız N'li (adet katı) satılan üründe feed fiyatı = N × birim fiyat + g:multipack N
   // (sayfa birim fiyat + min adet gösterir). Kural zaten uyguladıysa tekrar çarpılmaz.
   const step = Math.max(1, Math.floor(p.orderStep ?? 1));
-  if (spec.platform === "google" && step > 1 && !it.multipack) {
+  if (spec.platform === "google" && s.autoMultipack && step > 1 && !it.multipack) {
     it.price *= step; if (it.salePrice != null) it.salePrice *= step; it.multipack = step;
   }
   // Kural marka yazmadıysa (boş) yalnız ayarda bilerek verilen yedek marka; mağaza adı OTOMATİK marka değil.

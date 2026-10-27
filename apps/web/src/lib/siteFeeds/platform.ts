@@ -104,6 +104,9 @@ export interface FeedSettings {
   unknownStockQty?: number | null;
   /** Tüm fiyatlara % ayar (+/-) — ör. platform komisyonu. */
   priceAdjustPercent?: number | null;
+  /** Google: adet katı/min adetli üründe fiyat = adet × birim + g:multipack. Varsayılan KAPALI — açmadan önce ürün
+   *  sayfası (ve JSON-LD) paket fiyatını/min adedi göstermeli, yoksa Google fiyat uyuşmazlığı verebilir. */
+  autoMultipack?: boolean;
   /** Fiyat yuvarlama: yok | tam sayı | ,90 ile bitir. */
   priceRounding?: "none" | "integer" | "x90";
   /** Başlık şablonu: {ad} {marka} {sku} {kategori}. Boş = ürün adı. */
@@ -287,6 +290,7 @@ export function sanitizeSettings(v: Partial<FeedSettings> | null | undefined): F
     shippingFreeMin: pos(s.shippingFreeMin), shippingCost: pos(s.shippingCost), defaultDeliveryDays: pos(s.defaultDeliveryDays),
     unknownStockQty: pos(s.unknownStockQty), priceAdjustPercent: (() => { const n = numOr(s.priceAdjustPercent); return n != null && n > -90 && n < 1000 ? n : null; })(),
     priceRounding: s.priceRounding === "integer" || s.priceRounding === "x90" ? s.priceRounding : "none",
+    autoMultipack: s.autoMultipack === true,
     titleTemplate: String(s.titleTemplate ?? "").trim().slice(0, 300), descriptionSource: s.descriptionSource === "short" ? "short" : "long",
     linkQuery: String(s.linkQuery ?? "").trim().replace(/^[?&]+/, "").slice(0, 500), maxItems: (() => { const n = pos(s.maxItems); return n ? Math.floor(n) : null; })(),
     refreshMinutes: REFRESH_OPTIONS.some((o) => o.v === Number(s.refreshMinutes)) ? Number(s.refreshMinutes) : null,

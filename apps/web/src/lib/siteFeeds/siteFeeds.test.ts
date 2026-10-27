@@ -196,8 +196,9 @@ describe("pivoxml alanları: adet artışı + ağırlık + kural sayaçları", (
     expect(x).toContain("<price>3500.00</price>");
     expect(x).toContain("HP 106A Muadil Toner (10 Adet)</name>");
   });
-  it("Google: 10'lu satılan üründe fiyat paket toplamı + g:multipack (kural varsa tekrar çarpılmaz)", () => {
-    const x = buildPlatformFeed(rows.slice(0, 1), cfg, spec("google"), enrich).xml;
+  it("Google: 10'lu satılan üründe (ayar açıksa) fiyat paket toplamı + g:multipack (kural varsa tekrar çarpılmaz)", () => {
+    expect(buildPlatformFeed(rows.slice(0, 1), cfg, spec("google"), enrich).xml).not.toContain("<g:multipack>"); // varsayılan kapalı
+    const x = buildPlatformFeed(rows.slice(0, 1), cfg, spec("google", { settings: { autoMultipack: true } }), enrich).xml;
     expect(x).toContain("<g:price>3905.20 TRY</g:price>");
     expect(x).toContain("<g:sale_price>3500.00 TRY</g:sale_price>");
     expect(x).toContain("<g:multipack>10</g:multipack>");

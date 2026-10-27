@@ -449,11 +449,16 @@ function SettingsPanel({ s, up, isGoogle }: { s: FeedSettings; up: (p: Partial<F
           </select></label>
       </Section>
       <Section title="Fiyat" hint="Site fiyatı KDV dahil olarak alınır (site KDV hariç fiyat giriyorsa vergi sınıfının oranı eklenir).">
-        <NumField label="Tüm fiyatlara % ayar" value={s.priceAdjustPercent} onChange={(v) => up({ priceAdjustPercent: v })} placeholder="ör. 5 veya -3" tip="Platform komisyonu vb. için. Kurallarla ürün bazında ayrıca değiştirilebilir." />
+        <NumField label="Tüm fiyatlara % ayar" value={s.priceAdjustPercent} onChange={(v) => up({ priceAdjustPercent: v })} placeholder="ör. 5 veya -3" tip="Platform komisyonu vb. için. Google/Meta feed'inde UYGULANMAZ (fiyat ürün sayfasıyla aynı olmalı — Merchant kuralı)." />
         <label className="block space-y-1 text-xs"><span className="text-muted-foreground">Yuvarlama</span>
           <select className={sel} value={s.priceRounding ?? "none"} onChange={(e) => up({ priceRounding: e.target.value as FeedSettings["priceRounding"] })}>
             <option value="none">Yok (kuruşlu)</option><option value="integer">Tam sayıya yuvarla</option><option value="x90">,90 ile bitir (123,45 → 123,90)</option>
           </select></label>
+        <label className="block space-y-1 text-xs"><span className="text-muted-foreground">Adet katlı ürünlerde paket fiyatı (Google)</span>
+          <select className={sel} value={s.autoMultipack ? "on" : "off"} onChange={(e) => up({ autoMultipack: e.target.value === "on" })}>
+            <option value="off">Kapalı — birim fiyat gönder</option><option value="on">Açık — adet × birim fiyat + multipack</option>
+          </select>
+          <span className="block text-[11px] text-muted-foreground">Yalnız N'li satılan ürünlerde. Açmadan önce ürün sayfası paket fiyatını göstermeli; aksi hâlde Google fiyat uyuşmazlığı verebilir.</span></label>
       </Section>
       <Section title="Kargo ve teslimat" hint={isGoogle ? "Google'a g:shipping (TR) olarak gönderilir. Boş bırakılırsa Merchant Center'daki kargo ayarı geçerli olur." : "Akakçe kargo ücreti (shipPrice) ve teslim süresi."}>
         <div className="grid grid-cols-2 gap-3">
