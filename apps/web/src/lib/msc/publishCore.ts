@@ -186,7 +186,29 @@ export function toAbsoluteImage(u: string): string | null {
 
 /** Hızlı senkronla siteye OTOMATİK basılabilen içerik alanları. sefUrl (URL kırar), marka/kategori
  *  (site taksonomi ID-eşlemeli), sku (eşleştirme anahtarı) bilinçli olarak dışarıda. */
-const CONTENT_PUSH_FIELDS = new Set(["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "images"]);
+const CONTENT_PUSH_FIELDS = new Set(["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "images", "brand"]);
+
+/** Woo marka terimi id'si (ada göre bul, yoksa oluştur) — süreç içi önbellek (kanal+ad). */
+const brandTermCache = new Map<string, number>();
+export async function wooBrandTermId(c: ChannelCredentials, channelId: string, name: string): Promise<number | null> {
+  const key = `${channelId}|${name.toLocaleLowerCase("tr")}`;
+  const hit = brandTermCache.get(key);
+  if (hit) return hit;
+  try {
+    const r = await wooRequest(c, `/products/brands?search=${encodeURIComponent(name)}&per_page=100`);
+    if (r.status === 404) return null; // WC < 9.6: marka taksonomisi REST'te yok
+    const arr = r.ok ? ((await r.json()) as { id?: number; name?: string }[]) : [];
+    const found = arr.find((t) => String(t.name ?? "").trim().toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr"));
+    let id = found?.id ? Number(found.id) : null;
+    if (!id) {
+      const cr = await wooRequest(c, "/products/brands", { method: "POST", body: JSON.stringify({ name }) });
+      const j = (await cr.json().catch(() => ({}))) as { id?: number; data?: { resource_id?: number } };
+      id = cr.ok && j.id ? Number(j.id) : j.data?.resource_id ? Number(j.data.resource_id) : null;
+    }
+    if (id) brandTermCache.set(key, id);
+    return id;
+  } catch { return null; }
+}
 
 /** "Güncellenecek Alanlar" süzgeci: var olan üründe yalnız seçili alanlar; yeni üründe/`null`da hepsi. */
 export function fieldGate(updateFields: string[] | null | undefined, isUpdate: boolean) {
@@ -389,6 +411,13 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       if (contentFields.includes("shortDescription")) body.short_description = msc.shortDescription ?? "";
       if (contentFields.includes("longDescription")) body.description = msc.longDescription ?? "";
       if (contentFields.includes("weight")) { const w = parseFloat(msc.weight ?? ""); body.weight = Number.isFinite(w) && w > 0 ? String(w) : ""; }
+      // Marka: kart markası değişince (feed/elle) sitedeki marka da güncellenir. Geçersiz/boş marka gönderilmez
+      // (sitedeki markayı silmek yerine korur); _vst_brand meta'sı her senkronda zaten gider.
+      if (contentFields.includes("brand")) {
+        const b = makerBrand(msc.brand);
+        const id = b ? await wooBrandTermId(c, pub.channelId, b) : null;
+        if (id) body.brands = [{ id }];
+      }
       if (contentFields.includes("images")) {
         const abs = (msc.images ?? []).slice(0, 10).map(toAbsoluteImage).filter((u): u is string => !!u);
         // Yalnız çözülmüş görsel VARKEN galeriyi değiştir — boş liste WooCommerce'de galeriyi TAMAMEN

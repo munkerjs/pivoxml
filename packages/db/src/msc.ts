@@ -239,7 +239,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
     const res = await tx.execute(sql`
       WITH before AS (
         SELECT id, list_price, stock, discount1, discount2, discount3, discount4, discount5, fx_rate, cost_currency,
-               name, short_description, long_description, meta_title, meta_description, weight, images
+               name, short_description, long_description, meta_title, meta_description, weight, images, brand
         FROM master_stock_cards WHERE feed_id = ${feedId} ${beforeFilter}
       ), upd AS (
         UPDATE master_stock_cards m SET
@@ -283,7 +283,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
         FROM feed_products p
         WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId} ${updFilter}
         RETURNING m.id, m.list_price, m.stock, m.discount1, m.discount2, m.discount3, m.discount4, m.discount5, m.fx_rate, m.cost_currency,
-                  m.name, m.short_description, m.long_description, m.meta_title, m.meta_description, m.weight, m.images
+                  m.name, m.short_description, m.long_description, m.meta_title, m.meta_description, m.weight, m.images, m.brand
       )
       SELECT upd.id,
         (upd.list_price IS DISTINCT FROM b.list_price
@@ -301,7 +301,8 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
         upd.meta_title        IS DISTINCT FROM b.meta_title        AS f_mtitle,
         upd.meta_description  IS DISTINCT FROM b.meta_description  AS f_mdesc,
         upd.weight            IS DISTINCT FROM b.weight            AS f_weight,
-        upd.images            IS DISTINCT FROM b.images            AS f_images
+        upd.images            IS DISTINCT FROM b.images            AS f_images,
+        upd.brand             IS DISTINCT FROM b.brand             AS f_brand
       FROM upd JOIN before b ON b.id = upd.id
       WHERE upd.list_price IS DISTINCT FROM b.list_price
          OR upd.stock      IS DISTINCT FROM b.stock
@@ -319,9 +320,10 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
          OR upd.meta_description  IS DISTINCT FROM b.meta_description
          OR upd.weight            IS DISTINCT FROM b.weight
          OR upd.images            IS DISTINCT FROM b.images
+         OR upd.brand             IS DISTINCT FROM b.brand
     `);
     const list = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
-    const rows = list as { id: string; volatile_chg: boolean; f_name: boolean; f_short: boolean; f_long: boolean; f_mtitle: boolean; f_mdesc: boolean; f_weight: boolean; f_images: boolean }[];
+    const rows = list as { id: string; volatile_chg: boolean; f_name: boolean; f_short: boolean; f_long: boolean; f_mtitle: boolean; f_mdesc: boolean; f_weight: boolean; f_images: boolean; f_brand: boolean }[];
     const volatile: string[] = [];
     const content: { id: string; fields: string[] }[] = [];
     for (const r of rows) {
@@ -334,6 +336,9 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
       if (r.f_mdesc) fields.push("metaDescription");
       if (r.f_weight) fields.push("weight");
       if (r.f_images) fields.push("images");
+      // Marka da sitelere gider (önceden gitmiyordu → yayındaki ürünlerde ilk yayındaki marka kalıyordu; ör. Aksel
+      // XML'indeki yazıcı markası, kart PRINTPEN olduktan sonra da Woo'da OEM kalıp Merchant yanlış beyan riski).
+      if (r.f_brand) fields.push("brand");
       if (fields.length) content.push({ id: r.id, fields });
     }
     return { volatile, content };

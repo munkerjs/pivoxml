@@ -18,7 +18,7 @@ import { contentPolicyFor, restrictForPivoseo, PIVOSEO_SKIP_META } from "../chan
 import { noteProductsChanged } from "../siteFeeds/notify";
 import { wooSeoMeta } from "./seoMeta";
 import { customFieldMeta } from "./customFieldMeta";
-import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage, saleFields, makerBrand } from "./publishCore";
+import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage, saleFields, makerBrand, wooBrandTermId } from "./publishCore";
 import { isMarketplace } from "../marketplace/registry";
 import type { PublishSettings } from "./publishTypes";
 
@@ -132,7 +132,15 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     const catId = s.categoryId ?? (catName ? await ensureWooCategory(c, catName) : null);
     if (catId) body.categories = [{ id: catId }];
   }
-  if (want("brand") && s.brandId) body.brands = [{ id: s.brandId }];
+  // Marka: yayında seçilen marka; seçilmediyse KARTIN markası (geçersiz "HP;CANON"/"Noname" hariç) — önceden kart markası
+  // hiç gitmiyordu, sitede ilk yayındaki (ör. XML'in yazıcı markası) kalıyordu (Merchant yanlış beyan riski).
+  if (want("brand")) {
+    if (s.brandId) body.brands = [{ id: s.brandId }];
+    else if (c.type === "woocommerce" && makerBrand(msc.brand)) {
+      const bid = await wooBrandTermId(c, channelId, makerBrand(msc.brand));
+      if (bid) body.brands = [{ id: bid }];
+    }
+  }
   // Basit ürün nitelikleri (global nitelik id + seçili terim ADLARI). Yalnız seçim VARSA gönderilir —
   // boş `attributes: []` göndermek üründeki mevcut nitelikleri SİLER. Oluşturmada hep; toplu yayında
   // (updateFields=null → want true) mevcut ürünlere de uygulanır. Tekil modal nitelik toplamadığı için
