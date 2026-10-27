@@ -4,7 +4,8 @@ import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
-import { toPrRules } from "@/lib/msc/publishCore";
+import { toPrRules, mscPricingOf, prCtx, syncPublishedPricesFor } from "@/lib/msc/publishCore";
+import { applyPricingRules } from "@/lib/msc/pricingRules";
 import type { PrRule } from "@/lib/msc/pricingRules";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
 import { generateText, extractJson, AiFreeExhaustedError } from "@/lib/ai/generate";
@@ -400,6 +401,60 @@ export async function fetchMscIdsAll(filters: MscFilters, search?: string): Prom
   if (!tid) return { ids: [], capped: false };
   const ids = await listAllMscIds(tid, filters, search || undefined, { limit: 50_000 });
   return { ids, capped: ids.length >= 50_000 };
+}
+
+/** Gridde gösterilen KDV-dahil satış fiyatı (kâr + tüm-site fiyat kuralları + KDV) — MscGrid "Satış Fiyatı" ile AYNI formül. */
+function gridIncPrice(card: MscRow, rules: PrRule[]): number {
+  const exVat = applyPricingRules(mscPricingOf(card).saleExVatTRY, prCtx(card), rules).finalExVat;
+  return exVat * (1 + (parseFloat(card.vatRate ?? "") || 0) / 100);
+}
+
+/**
+ * Manuel Ürünler gridinde çift tıkla düzenleme: KDV-dahil net satış fiyatı ve/veya stok.
+ * - Fiyat: girilen KDV-dahil fiyatı VERECEK ham liste fiyatı (maliyet) ikili aramayla bulunur — marj tipi/değeri,
+ *   iskontolar, tedarikçi marjı, KDV ve fiyat kuralları aynen korunur; grid ve sitede aynı formül.
+ * - Kaydedince yayındaki sitelere HEMEN gönderilir; yalnız düzenlenen alan (fiyat düzenlemesi stoğu, stok düzenlemesi
+ *   fiyatı ezmez). Değişiklik Geçmişi'ne yazılır (updateMsc).
+ */
+export async function inlineEditManualMsc(id: string, edit: { incPrice?: number; stock?: number; expectedStock?: number }): Promise<{ ok: boolean; error?: string; listPrice?: string; incPrice?: number; sites?: number; failed?: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  const card = await getMasterStockCard(tid, id);
+  if (!card) return { ok: false, error: "Ürün bulunamadı." };
+  if (card.feedId || card.sourceFeedProductId) return { ok: false, error: "Bu ürün bir tedarikçi XML'ine bağlı; fiyat/stok feed'den gelir. Ürün detayından düzenleyin." };
+  const patch: Partial<MscInput> = {};
+  const fields: ("price" | "stock")[] = [];
+  let incPrice: number | undefined;
+  if (edit.incPrice !== undefined) {
+    const target = Number(edit.incPrice);
+    if (!Number.isFinite(target) || target <= 0) return { ok: false, error: "Geçerli bir satış fiyatı girin." };
+    if ((parseFloat(card.repricePrice ?? "") || 0) > 0) return { ok: false, error: "Bu üründe otomatik fiyatlama (rakip takibi) etkin; sitedeki fiyatı o belirliyor. Önce otomatik fiyatlamayı kapatın." };
+    const rules = toPrRules(await listActivePricingRules(tid));
+    const at = (lp: number) => gridIncPrice({ ...card, listPrice: String(lp) }, rules);
+    // Fiyat ham fiyata göre artan → ikili arama. Üst sınırı hedefi aşana kadar büyüt.
+    let lo = 0, hi = Math.max(target, 1);
+    for (let i = 0; i < 40 && at(hi) < target; i++) hi *= 2;
+    if (at(hi) < target) return { ok: false, error: "Bu fiyat mevcut marj/kural ayarlarıyla hesaplanamıyor." };
+    for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (at(mid) < target) lo = mid; else hi = mid; }
+    const lp = Number(hi.toFixed(4));
+    if (Math.abs(at(lp) - target) > 0.01) return { ok: false, error: `Bu fiyat tam tutturulamıyor (en yakın ${at(lp).toFixed(2)} ₺) — sabit marj/fiyat kuralı olabilir.` };
+    patch.listPrice = String(lp);
+    incPrice = Number(at(lp).toFixed(2));
+    fields.push("price");
+  }
+  if (edit.stock !== undefined) {
+    const st = Number(edit.stock);
+    if (!Number.isInteger(st) || st < 0) return { ok: false, error: "Stok sıfır veya pozitif tam sayı olmalı." };
+    patch.stock = st;
+    fields.push("stock");
+  }
+  if (!fields.length) return { ok: false, error: "Değişiklik yok." };
+  const saved = await updateMsc(id, patch, edit.stock !== undefined ? edit.expectedStock : undefined);
+  if (!saved.ok) return { ok: false, error: saved.error };
+  const r = await syncPublishedPricesFor(tid, id, "manual", undefined, undefined, fields).catch((e: Error) => ({ ok: false, updated: 0, failed: 1, checked: 0, error: e.message }));
+  // Bir sitede gönderilemediyse değişiklik kaybolmasın: senkron sırasına al (drain ≤5 dk'da yeniden dener).
+  if (r.failed) await markPublicationsPendingSync(tid, [id]).catch(() => 0);
+  return { ok: true, listPrice: patch.listPrice ?? undefined, incPrice, sites: r.updated, failed: r.failed };
 }
 
 export async function updateMsc(id: string, patch: Partial<MscInput>, expectedStock?: number): Promise<{ ok: boolean; error?: string }> {

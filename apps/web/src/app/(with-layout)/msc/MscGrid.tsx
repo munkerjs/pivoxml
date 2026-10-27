@@ -9,6 +9,7 @@ import { SupplierSuggestionsButton } from "./SupplierSuggestions";
 import { PublishFailuresModal } from "./PublishFailuresModal";
 import { MscFilterPanel, EMPTY, toFilters, type Draft } from "./MscFilterPanel";
 import { SeoCell } from "./SeoCell";
+import { InlineNumberCell } from "./InlineNumberCell";
 import { BulkAiFillModal } from "./BulkAiFillModal";
 import { BulkImageStudioModal } from "./BulkImageStudioModal";
 import { BulkPricingRulesPanel } from "./BulkPricingRulesPanel";
@@ -30,7 +31,7 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Pencil, Plus, X, Link2, Sparkles, Wand2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets, inlineEditManualMsc } from "./actions";
 import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
 
 /** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için.
@@ -293,6 +294,19 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   // Detay linkine hangi listeden gelindiği (?from) → menü aktifliği + "Geri" hedefi buna göre.
   const detailSuffix = exhaustedManual ? "?from=manual-stock" : sold ? "?from=sold" : baseFilter?.source === "manual" ? "?from=manual" : "";
 
+  // Manuel Ürünler: Satış Fiyatı (KDV dahil) ve Stok hücreleri çift tıkla düzenlenir → kaydedilir + sitelere hemen gider.
+  const manualView = baseFilter?.source === "manual" && !exhaustedManual && baseFilter?.trashed !== "yes";
+  const saveInline = React.useCallback(async (r: MscRow, edit: { incPrice?: number; stock?: number }) => {
+    const res = await inlineEditManualMsc(r.id, { ...edit, expectedStock: edit.stock !== undefined ? r.stock : undefined });
+    if (!res.ok) { toast.error(res.error ?? "Kaydedilemedi"); return false; }
+    const what = edit.incPrice !== undefined ? `Fiyat ${fmtTRY(res.incPrice ?? edit.incPrice)}` : `Stok ${edit.stock}`;
+    const where = res.sites ? ` · ${res.sites} sitede güncellendi` : " · yayında olduğu site yok";
+    if (res.failed) toast.warning(`${what} kaydedildi${where} · ${res.failed} sitede gönderilemedi (senkron sırası yeniden dener)`);
+    else toast.success(`${what} kaydedildi${where}`);
+    reloadGrid();
+    return true;
+  }, [reloadGrid]);
+
   const columns = useMemo<ColumnDef<MscRow, unknown>[]>(() => [
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
       const imgs = row.original.images ?? [];
@@ -354,14 +368,22 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       const r = row.original;
       const exVat = applyPricingRules(rowPricing(r).saleExVatTRY, prCtx(r), rules).finalExVat;
       const inc = exVat * (1 + num(r.vatRate) / 100);
-      return <span className="whitespace-nowrap font-semibold" title="Kâr + fiyat kuralları + KDV sonrası, sitedeki satış fiyatı">{fmtTRY(inc)}</span>;
+      const shown = <span className="whitespace-nowrap font-semibold" title="Kâr + fiyat kuralları + KDV sonrası, sitedeki satış fiyatı">{fmtTRY(inc)}</span>;
+      if (!manualView || r.feedId) return shown;
+      return <InlineNumberCell value={inc} display={shown} title="Çift tıkla: KDV dahil net satış fiyatını yazın — ham fiyat buna göre hesaplanır, sitelere hemen gider"
+        onSave={(next) => saveInline(r, { incPrice: next })} />;
     } },
     { accessorKey: "stock", header: "Stok", cell: ({ row }) => {
       const ms = row.original.manualStocks ?? [];
       const extra = ms.reduce((a, m) => a + m.qty, 0);
+      const r = row.original;
+      const stockText = manualView && !r.feedId
+        ? <InlineNumberCell integer value={r.stock ?? 0} display={<span className="tabular-nums">{r.stock ?? 0}</span>} title="Çift tıkla: stoğu değiştirin — sitelere hemen gider (fiyata dokunulmaz)"
+            onSave={(next) => saveInline(r, { stock: next })} />
+        : (r.stock ?? 0);
       return (
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-          {row.original.stock ?? 0}
+          {stockText}
           {extra > 0 && <small className="font-medium text-amber-700 dark:text-amber-400" title={`Manuel ek stok (sitede görünen = kart stoğu + ek stok):\n${ms.map((m) => `${m.name}: +${m.qty.toLocaleString("tr-TR")}`).join("\n")}`}>+{extra.toLocaleString("tr-TR")}</small>}
         </span>
       );
@@ -407,7 +429,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     { id: "source", header: "Kaynak", enableSorting: false, cell: ({ row }) => row.original.feedId ? <Badge variant="outline">XML</Badge> : <Badge variant="secondary">Manuel</Badge> },
     { id: "lockedFields", header: "Kilitli Alanlar", enableSorting: false, cell: ({ row }) => { const l = row.original.lockedFields ?? []; return l.length ? <span className="block max-w-[220px] truncate text-xs" title={l.map((k) => LOCK_LABEL[k] ?? k).join(", ")}>{l.map((k) => LOCK_LABEL[k] ?? k).join(", ")}</span> : "—"; } },
     { accessorKey: "updatedAt", header: "Güncellenme", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.updatedAt)}</span> },
-  ], [sold, rules, exhaustedManual, detailSuffix]);
+  ], [sold, rules, exhaustedManual, detailSuffix, manualView, saveInline]);
 
   const filtersSlot = <MscFilterPanel draft={draft} setDraft={setDraft} applyDraft={applyDraft} facets={facets} eff={eff} pending={pending} sold={sold} baseFilter={baseFilter} />;
 

@@ -254,7 +254,10 @@ async function purgeChannelPost(c: ChannelCredentials, channelId: string, postId
  *  - Yalnız "fiyat"/"stok" seçili alanlar gönderilir (updateFields null = ikisi de).
  *  - Ürün sitede yoksa (404) yayından otomatik düşürülür (reconcile).
  *  İçerik (ad/açıklama/görsel) bu yolla GİTMEZ; onlar modaldan "Güncelle & Yayınla" ile gider. */
-export async function syncPublishedPricesFor(tid: string, mscId: string, source: SyncLogSource = "feed-sync", channelId?: string, observation?: SyncObservation): Promise<SyncResult> {
+export async function syncPublishedPricesFor(tid: string, mscId: string, source: SyncLogSource = "feed-sync", channelId?: string, observation?: SyncObservation,
+  /** Yalnız bu alanlar gönderilsin (ör. gridde stok düzenleme → yalnız stok; sitedeki fiyat ezilmez). Yayında bekleyen
+   *  başka bir değişiklik (pending) varsa daraltma YAPILMAZ — aksi halde bekleyen fiyat işi gönderilmeden temizlenirdi. */
+  onlyFields?: ("price" | "stock")[]): Promise<SyncResult> {
   let msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, updated: 0, failed: 0, checked: 0, error: "Ürün yok." };
   const productName = msc.name ?? null; // ilerleme panelinde "şu an işlenen ürün"
@@ -316,8 +319,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     const contentPolicy: ContentPolicy = c.type === "woocommerce" && pub.wooProductId ? await contentPolicyFor(tid, pub.channelId, msc.contentOwner) : { allowed: null, skipFlag: null };
     const ownerPending = (pub.pendingFields ?? []).includes("contentOwner");
     const uf = restrictForPivoseo(pub.updateFields, contentPolicy.allowed);
-    const wantPrice = !!excel?.managed || !Array.isArray(uf) || uf.includes("price");
-    const wantStock = !!excel?.managed || !Array.isArray(uf) || uf.includes("stock");
+    const narrow = onlyFields?.length && !pub.pendingAt ? new Set(onlyFields) : null;
+    const wantPrice = (!!excel?.managed || !Array.isArray(uf) || uf.includes("price")) && (!narrow || narrow.has("price"));
+    const wantStock = (!!excel?.managed || !Array.isArray(uf) || uf.includes("stock")) && (!narrow || narrow.has("stock"));
     // Ek Nakliye Ücreti (SmartStore AdditionalShippingCharge) AYRI kapı: fiyattan bağımsız, YALNIZ açıkça
     // "Ek Kargo Ücreti" seçiliyse gider. null/varsayılan (yalnız fiyat+stok) → GİTMEZ; müşterinin SmartStore'daki
     // kendi ek nakliye değeri seçilmedikçe ezilmez. (SmartStore'a özel; Woo'da ek kargo fiyata gömülür.)
