@@ -83,7 +83,7 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
 
 
   return (
-    <div className="mb-6 rounded-xl border border-amber-300/60 bg-amber-50/50 p-4 dark:border-amber-500/30 dark:bg-amber-950/20">
+    <div className="rounded-xl border border-amber-300/60 bg-amber-50/50 p-4 dark:border-amber-500/30 dark:bg-amber-950/20">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
           <Zap className="size-5" />

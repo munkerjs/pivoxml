@@ -4,6 +4,7 @@ import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { StoreBuilderWizard } from "./StoreBuilderWizard";
 import { DemoInstaller } from "./DemoInstaller";
+import { StoreBuilderShell } from "./StoreBuilderShell";
 import { listBuilderChannels } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -17,12 +18,11 @@ export default async function StoreBuilderPage({ searchParams }: { searchParams:
   return (
     <div>
       <PageHeader title="AI Mağaza Kurucu" parent="Pazarlama" />
-      <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
-        Tek bir niş yazın → yapay zekâ tasarım (renk/font), içerik (ana sayfa, USP, SSS) ve havuzdan ürün seçim planı üretsin →
-        önizleyip onaylayınca WooCommerce siteniz uçtan uca kurulsun (Elementor ana sayfa + Türkçe yasal sayfalar + menü + ürünler).
-      </p>
-      <DemoInstaller channels={channels} />
-      <StoreBuilderWizard channels={channels} facets={facets} categories={bc.categories} initialChannelId={channel} />
+      <StoreBuilderShell
+        startTab={channel ? "build" : undefined}
+        wizard={<StoreBuilderWizard channels={channels} facets={facets} categories={bc.categories} initialChannelId={channel} />}
+        demo={<DemoInstaller channels={channels} />}
+      />
     </div>
   );
 }

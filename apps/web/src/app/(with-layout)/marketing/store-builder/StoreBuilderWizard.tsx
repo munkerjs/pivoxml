@@ -42,15 +42,15 @@ function cmpVer(a: string, b: string): number {
 const ALL_PHASES: BuildPhase[] = ["provision", "store", "products", "legal", "pages", "menus"];
 const PHASE_LABEL: Record<BuildPhase, string> = { provision: "Stack kurulumu", store: "Mağaza ayarları", products: "Ürünler + kategoriler", legal: "Yasal + kurumsal sayfalar", pages: "Ana sayfa + katalog", menus: "Menüler" };
 const STEPS = [
-  { id: "start", label: "Başlangıç", icon: Sparkles },
-  { id: "design", label: "Tasarım", icon: Palette },
-  { id: "home", label: "Ana Sayfa", icon: LayoutTemplate },
-  { id: "usp", label: "Avantajlar", icon: Star },
-  { id: "products", label: "Ürünler", icon: PackageSearch },
-  { id: "layout", label: "Header/Footer", icon: PanelsTopLeft },
-  { id: "settings", label: "Ayarlar", icon: Settings2 },
-  { id: "email", label: "E-posta", icon: Mail },
-  { id: "build", label: "Önizle & Kur", icon: Rocket },
+  { id: "start", label: "Başlangıç", desc: "Site, niş ve başlangıç yöntemi", icon: Sparkles },
+  { id: "design", label: "Tasarım", desc: "Renkler, yazı tipi, logo, bannerlar", icon: Palette },
+  { id: "home", label: "Ana Sayfa", desc: "Hero, bloklar, SSS, düzen", icon: LayoutTemplate },
+  { id: "usp", label: "Avantajlar", desc: "Güven şeridi (gerçek koşullar)", icon: Star },
+  { id: "products", label: "Ürünler", desc: "Havuzdan seçim, kategori ağacı", icon: PackageSearch },
+  { id: "layout", label: "Header/Footer", desc: "Menüler, sosyal, iletişim", icon: PanelsTopLeft },
+  { id: "settings", label: "Ayarlar", desc: "Firma, kargo, iade, para birimi", icon: Settings2 },
+  { id: "email", label: "E-posta", desc: "SMTP ile güvenilir gönderim", icon: Mail },
+  { id: "build", label: "Önizle & Kur", desc: "Uygunluk kontrolü ve kurulum", icon: Rocket },
 ] as const;
 
 const USP_ICONS = [
@@ -114,6 +114,7 @@ export function StoreBuilderWizard({ channels, facets, categories, initialChanne
   const [resetProducts, setResetProducts] = React.useState(false);
   const [failedPhases, setFailedPhases] = React.useState<BuildPhase[]>([]); // timeout/hata alan fazlar (tek tık tekrar)
   const [pendingPhases, setPendingPhases] = React.useState<BuildPhase[]>([]); // temel faz başarısız olunca çalıştırılmayanlar
+  const [runningPhase, setRunningPhase] = React.useState<BuildPhase | null>(null); // ilerleme zaman çizelgesi için
   const [picker, setPicker] = React.useState<null | "logo" | "hero" | "hero-add" | "favicon" | `banner-${number}`>(null);
   const [heroGen, setHeroGen] = React.useState(false);
   const [dragBlock, setDragBlock] = React.useState<HomeBlockKey | null>(null); // Ana Sayfa Düzeni sürüklenen blok
@@ -307,6 +308,7 @@ export function StoreBuilderWizard({ channels, facets, categories, initialChanne
     for (let i = 0; i < phases.length; i++) {
       const ph = phases[i];
       setSteps((prev) => (prev ?? []).filter((x) => x.phase !== ph)); // tekrar çalışan fazın eski adımları gitsin
+      setRunningPhase(ph);
       try {
         const r = await runBuildPhase(channelId, bp, opts, ph);
         if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps.map((x) => ({ ...x, phase: ph }))]);
@@ -315,7 +317,7 @@ export function StoreBuilderWizard({ channels, facets, categories, initialChanne
         setFailedPhases((prev) => [...new Set([...prev, ph])]);
         if (r.error) toast.error(r.error);
         // Temel fazlar başarısızsa sonrakiler zaten çalışamaz → zinciri durdur, kalanları beklet.
-        if (ph === "provision" || ph === "store") { setPendingPhases(phases.slice(i + 1)); return false; }
+        if (ph === "provision" || ph === "store") { setPendingPhases(phases.slice(i + 1)); setRunningPhase(null); return false; }
       } catch {
         ok = false;
         setFailedPhases((prev) => [...new Set([...prev, ph])]);
@@ -323,6 +325,7 @@ export function StoreBuilderWizard({ channels, facets, categories, initialChanne
       }
     }
     setPendingPhases([]);
+    setRunningPhase(null);
     return ok;
   };
 
@@ -397,69 +400,119 @@ export function StoreBuilderWizard({ channels, facets, categories, initialChanne
   };
 
   const canPreview = !!bp;
+  const [previewOpen, setPreviewOpen] = React.useState(false);
+
+  const cur = STEPS[step];
+  const progress = bp ? Math.round(((step + 1) / STEPS.length) * 100) : 0;
+  const previewFrame = (h: string) => (
+    <div className="overflow-hidden rounded-xl border bg-background shadow-sm">
+      {/* Tarayıcı çerçevesi: sitenin gerçekte nasıl görüneceği hissi */}
+      <div className="flex items-center gap-2 border-b bg-muted/50 px-3 py-2">
+        <span className="flex gap-1"><i className="size-2.5 rounded-full bg-red-400/80" /><i className="size-2.5 rounded-full bg-amber-400/80" /><i className="size-2.5 rounded-full bg-emerald-400/80" /></span>
+        <span className="min-w-0 flex-1 truncate rounded-md bg-background px-2 py-0.5 text-[11px] text-muted-foreground">{selChannel?.storeUrl?.replace(/^https?:\/\//, "") || "magazaniz.com"}</span>
+        <div className="flex gap-0.5">
+          <Button variant={device === "desktop" ? "secondary" : "ghost"} size="icon" className="size-6" onClick={() => setDevice("desktop")} aria-label="Masaüstü"><Monitor className="size-3.5" /></Button>
+          <Button variant={device === "mobile" ? "secondary" : "ghost"} size="icon" className="size-6" onClick={() => setDevice("mobile")} aria-label="Mobil"><Smartphone className="size-3.5" /></Button>
+        </div>
+      </div>
+      <div className={cn("overflow-y-auto bg-muted/20", h)}>
+        <div className={cn("mx-auto transition-all", device === "mobile" ? "max-w-[390px] py-3" : "")}>{bp && <LivePreview bp={bp} device={device} />}</div>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-      {/* Stepper rayı */}
-      <aside className="lg:sticky lg:top-4 lg:self-start">
-        <ol className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-0.5">
-          {STEPS.map((s, i) => {
-            const active = i === step;
-            const done = i < step && bp;
-            const disabled = i > 0 && !bp;
-            return (
-              <li key={s.id}>
-                <button
-                  onClick={() => !disabled && setStep(i)}
-                  disabled={!!disabled}
-                  className={cn("flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors",
-                    active ? "bg-primary text-primary-foreground" : disabled ? "text-muted-foreground/50" : "hover:bg-muted",
-                  )}
-                >
-                  <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full text-xs", active ? "bg-primary-foreground/20" : done ? "bg-emerald-500/15 text-emerald-600" : "bg-muted")}>
-                    {done ? <Check className="size-3.5" /> : <s.icon className="size-3.5" />}
-                  </span>
-                  <span className="hidden lg:inline">{s.label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </aside>
+    <div className="space-y-4">
+      {/* Üst çubuk: mağaza + ilerleme + hızlı eylemler */}
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3">
+        <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><Store className="size-5" /></div>
+        <div className="min-w-0">
+          <div className="truncate font-semibold">{bp?.plan.storeName || "Yeni mağaza"}</div>
+          <div className="truncate text-xs text-muted-foreground">{selChannel ? `${selChannel.name} · ${selChannel.storeUrl}` : "Hedef site seçilmedi"}</div>
+        </div>
+        {bp && (
+          <div className="ml-auto flex min-w-[180px] flex-1 items-center gap-3 sm:max-w-xs">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress}%` }} /></div>
+            <span className="text-xs tabular-nums text-muted-foreground">{step + 1}/{STEPS.length}</span>
+          </div>
+        )}
+        {canPreview && (
+          <Button size="sm" variant="outline" className="xl:hidden" onClick={() => setPreviewOpen(true)}><Monitor className="size-4" /> Önizle</Button>
+        )}
+      </div>
 
-      {/* İçerik + önizleme */}
-      <div className="min-w-0 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
-        <div className="min-w-0 space-y-4">
-          {renderStep()}
-          {/* Gezinme */}
+      <div className={cn("grid gap-5", canPreview ? "lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_minmax(0,1.05fr)]" : "lg:grid-cols-[230px_minmax(0,1fr)]")}>
+        {/* Adım rayı */}
+        <aside className="lg:sticky lg:top-4 lg:self-start">
+          <ol className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-1">
+            {STEPS.map((st, i) => {
+              const active = i === step;
+              const done = i < step && bp;
+              const disabled = i > 0 && !bp;
+              return (
+                <li key={st.id}>
+                  <button
+                    onClick={() => !disabled && setStep(i)}
+                    disabled={!!disabled}
+                    aria-current={active ? "step" : undefined}
+                    className={cn("group flex w-full items-start gap-3 whitespace-nowrap rounded-lg px-2.5 py-2 text-left transition-colors",
+                      active ? "bg-primary/10 ring-1 ring-primary/30" : disabled ? "opacity-45" : "hover:bg-muted",
+                    )}
+                  >
+                    <span className={cn("mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
+                      active ? "border-primary bg-primary text-primary-foreground" : done ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600" : "bg-background text-muted-foreground")}>
+                      {done ? <Check className="size-3.5" /> : i + 1}
+                    </span>
+                    <span className="hidden min-w-0 lg:block">
+                      <span className={cn("block text-sm font-medium", active && "text-primary")}>{st.label}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">{st.desc}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </aside>
+
+        {/* Form paneli */}
+        <section className="min-w-0">
+          <div className="mb-4 flex items-start gap-3 border-b pb-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><cur.icon className="size-5" /></span>
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Adım {step + 1} / {STEPS.length}</div>
+              <h2 className="text-lg font-semibold leading-tight">{cur.label}</h2>
+              <p className="text-sm text-muted-foreground">{cur.desc}</p>
+            </div>
+          </div>
+          <div className="space-y-4">{renderStep()}</div>
+          {/* Gezinme — sabit alt çubuk */}
           {bp && (
-            <div className="flex items-center justify-between border-t pt-4">
-              <Button variant="ghost" size="sm" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}><ArrowLeft className="size-4" /> Geri</Button>
+            <div className="sticky bottom-0 z-10 mt-5 flex items-center justify-between gap-2 border-t bg-background/95 py-3 backdrop-blur">
+              <Button variant="ghost" size="sm" disabled={step === 0} onClick={() => setStep((x) => Math.max(0, x - 1))}><ArrowLeft className="size-4" /> Geri</Button>
               {step < STEPS.length - 1
-                ? <Button size="sm" onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}>İleri <ArrowRight className="size-4" /></Button>
-                : <span className="text-xs text-muted-foreground">Kurulum aşağıdaki <strong>Mağazayı Kur</strong> ile başlar</span>}
+                ? <Button size="sm" onClick={() => setStep((x) => Math.min(STEPS.length - 1, x + 1))}>{STEPS[step + 1].label} <ArrowRight className="size-4" /></Button>
+                : <span className="text-xs text-muted-foreground">Kurulum yukarıdaki <strong>Mağazayı Kur</strong> ile başlar</span>}
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Canlı önizleme */}
+        {/* Canlı önizleme (geniş ekran) */}
         {canPreview && (
           <div className="hidden xl:block">
-            <div className="sticky top-4">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Canlı Önizleme</span>
-                <div className="flex gap-1">
-                  <Button variant={device === "desktop" ? "secondary" : "ghost"} size="icon" className="size-7" onClick={() => setDevice("desktop")}><Monitor className="size-4" /></Button>
-                  <Button variant={device === "mobile" ? "secondary" : "ghost"} size="icon" className="size-7" onClick={() => setDevice("mobile")}><Smartphone className="size-4" /></Button>
-                </div>
-              </div>
-              <div className="max-h-[78vh] overflow-y-auto rounded-xl border bg-muted/20 p-3">
-                {bp && <LivePreview bp={bp} device={device} />}
-              </div>
+            <div className="sticky top-4 space-y-2">
+              <div className="text-xs font-medium text-muted-foreground">Canlı önizleme — değişiklikler anında yansır</div>
+              {previewFrame("max-h-[80vh]")}
             </div>
           </div>
         )}
       </div>
+
+      {/* Küçük ekran: önizleme tam panel */}
+      {canPreview && (
+        <Offcanvas open={previewOpen} onClose={() => setPreviewOpen(false)} title="Canlı Önizleme" size="xl">
+          {previewFrame("max-h-[calc(100vh-140px)]")}
+        </Offcanvas>
+      )}
 
       {/* Görsel seçici (logo / hero) — hedef site medyasına yükler */}
       {picker && channelId && (
@@ -1103,16 +1156,39 @@ export function StoreBuilderWizard({ channels, facets, categories, initialChanne
             </Card>
           );
         })()}
-        {steps && steps.length > 0 && (
+        {(building || (steps && steps.length > 0)) && (
           <Card title="Kurulum İlerlemesi">
-            <ul className="space-y-1.5">
-              {steps.map((s, i) => (
-                <li key={i} className="flex items-start gap-2 text-sm">
-                  {!s.ok ? <X className="mt-0.5 size-4 shrink-0 text-destructive" /> : s.warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" /> : <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />}
-                  <span>{s.step}{s.detail ? <span className="text-muted-foreground"> — {s.detail}</span> : null}</span>
-                </li>
-              ))}
-            </ul>
+            {/* Aşama zaman çizelgesi: her aşama bekliyor / çalışıyor / tamam / uyarı / hata */}
+            <ol className="relative space-y-3 border-l pl-5">
+              {ALL_PHASES.map((ph) => {
+                const ps = (steps ?? []).filter((x) => x.phase === ph);
+                const state = runningPhase === ph ? "run" : failedPhases.includes(ph) ? "fail" : pendingPhases.includes(ph) ? "skip" : ps.length ? (ps.some((x) => x.warn) ? "warn" : "done") : "wait";
+                return (
+                  <li key={ph} className="relative">
+                    <span className={cn("absolute -left-[29px] top-0.5 flex size-4 items-center justify-center rounded-full border-2 bg-background",
+                      state === "done" ? "border-emerald-500" : state === "warn" ? "border-amber-500" : state === "fail" ? "border-destructive" : state === "run" ? "border-primary" : "border-muted-foreground/30")}>
+                      {state === "run" && <Loader2 className="size-3 animate-spin text-primary" />}
+                    </span>
+                    <div className={cn("text-sm font-medium", state === "wait" || state === "skip" ? "text-muted-foreground" : "")}>
+                      {PHASE_LABEL[ph]}{state === "run" ? " — çalışıyor…" : state === "skip" ? " — bekliyor" : ""}
+                    </div>
+                    {ps.length > 0 && (
+                      <ul className="mt-1 space-y-1">
+                        {ps.map((s, i) => (
+                          <li key={i} className="flex items-start gap-2 text-xs">
+                            {!s.ok ? <X className="mt-0.5 size-3.5 shrink-0 text-destructive" /> : s.warn ? <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" /> : <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />}
+                            <span>{s.step}{s.detail ? <span className="text-muted-foreground"> — {s.detail}</span> : null}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            {(steps ?? []).filter((s) => !s.phase).map((s, i) => (
+              <p key={`r${i}`} className="mt-2 flex items-start gap-2 text-xs">{s.ok ? <Check className="size-3.5 text-emerald-600" /> : <X className="size-3.5 text-destructive" />}{s.step}{s.detail ? ` — ${s.detail}` : ""}</p>
+            ))}
             {pendingPhases.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 text-sm">
                 <span>Temel adım başarısız olduğu için <b>{pendingPhases.map((p) => PHASE_LABEL[p]).join(", ")}</b> çalıştırılmadı. Önce başarısız adımı tekrar deneyin, sonra:</span>
