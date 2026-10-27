@@ -9,7 +9,8 @@ import { listBuilderChannels } from "./actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "AI Mağaza Kurucu" };
 
-export default async function StoreBuilderPage() {
+export default async function StoreBuilderPage({ searchParams }: { searchParams: Promise<{ channel?: string }> }) {
+  const { channel } = await searchParams;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const [channels, facets, bc] = await Promise.all([listBuilderChannels(), getMscFacets(tid), getBrandCategoryFacets(tid)]);
@@ -21,7 +22,7 @@ export default async function StoreBuilderPage() {
         önizleyip onaylayınca WooCommerce siteniz uçtan uca kurulsun (Elementor ana sayfa + Türkçe yasal sayfalar + menü + ürünler).
       </p>
       <DemoInstaller channels={channels} />
-      <StoreBuilderWizard channels={channels} facets={facets} categories={bc.categories} />
+      <StoreBuilderWizard channels={channels} facets={facets} categories={bc.categories} initialChannelId={channel} />
     </div>
   );
 }

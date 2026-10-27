@@ -762,6 +762,8 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
     kitId: kit.kitId ? String(kit.kitId).slice(0, 40) : undefined,
     template: kit.template ? String(kit.template).slice(0, 40) : undefined,
     accent: clip(kit.accent), primary: clip(kit.primary), bg: clip(kit.bg), text: clip(kit.text),
+    headingFont: kit.headingFont && /^[A-Za-z0-9 \-]{2,60}$/.test(kit.headingFont) ? kit.headingFont : undefined,
+    bodyFont: kit.bodyFont && /^[A-Za-z0-9 \-]{2,60}$/.test(kit.bodyFont) ? kit.bodyFont : undefined,
   };
   const cleanBundle = bundle ? cleanBundleStyle(bundle) : undefined;
   const cleanAuth = authSeller ? cleanAuthSellerStyle(authSeller) : undefined;
@@ -771,9 +773,17 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
   const nextDesign = (cleanBundle || cleanAuth || cleanWa)
     ? { ...curDesign, ...(cleanBundle ? { bundle: cleanBundle } : {}), ...(cleanAuth ? { authSeller: cleanAuth } : {}), ...(cleanWa ? { whatsapp: cleanWa } : {}) }
     : undefined;
+  // TEK KAYNAK: Mağaza Kurucu ile kurulmuş sitede kayıtlı planın renk/fontu da güncellenir → "Sihirbazda düzenle" /
+  // "yeniden uygula" Tasarım sekmesindeki değişikliği geri ezmez.
+  const resolved = resolveKitColors(clean);
+  const bpSaved = ch?.settings?.storeBlueprint as { design?: Record<string, unknown> } | undefined;
+  const nextBlueprint = bpSaved?.design
+    ? { ...bpSaved, design: { ...bpSaved.design, ...resolved, ...(clean.headingFont ? { headingFont: clean.headingFont } : {}), ...(clean.bodyFont ? { bodyFont: clean.bodyFont } : {}) } }
+    : undefined;
   await setChannelSettings(tid, channelId, {
     brandKit: clean,
     ...(nextDesign ? { design: nextDesign } : {}),
+    ...(nextBlueprint ? { storeBlueprint: nextBlueprint } : {}),
   });
   let pushed = false;
   const c = await cred(channelId);
@@ -786,7 +796,7 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
       const r = await vstRequest(c, "/settings", {
         method: "POST",
         body: JSON.stringify({
-          brand_kit: resolveKitColors(clean),
+          brand_kit: { ...resolved, ...(clean.headingFont ? { heading_font: clean.headingFont } : {}), ...(clean.bodyFont ? { body_font: clean.bodyFont } : {}) },
           carriers,
           ...(cleanBundle ? { bundle_style: cleanBundle } : {}),
           ...(cleanAuth ? { authorized_seller: { enabled: cleanAuth.show, auto: cleanAuth.auto, show_doc: cleanAuth.showDoc, heading: cleanAuth.heading, doc_label: cleanAuth.docLabel } } : {}),

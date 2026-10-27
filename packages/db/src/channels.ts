@@ -35,7 +35,7 @@ export interface ChannelSettings {
   /** Velocity Storefront eklentisi tespit sonucu (getVstStatus). */
   velocityPlugin?: { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; theme?: string; checkedAt?: string };
   /** Site tasarımı: seçili marka kiti (palet id) + şablon stili + özelleştirilmiş renkler. */
-  brandKit?: { kitId?: string; template?: string; accent?: string; primary?: string; bg?: string; text?: string };
+  brandKit?: { kitId?: string; template?: string; accent?: string; primary?: string; bg?: string; text?: string; headingFont?: string; bodyFont?: string };
   /** Kanal başına kalıcı tasarım ayarları (Tasarım sekmesi): ürün kartı + (ileride) blok düzeni/hizalama/mobil.
    *  `Record<string, unknown>`: db paketi SaaS/storefront tiplerine bağımlı olmasın (actions.ts cast eder). */
   design?: Record<string, unknown>;

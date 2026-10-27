@@ -57,7 +57,8 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
   const blkOrder = (k: HomeBlockKey) => { const i = homeLayout.findIndex((r) => r.key === k); return i < 0 ? 99 : i; };
 
   // Dil (basit tr/en) → topbar/menü etiketleri. Plan varsayılanı TR.
-  const tr = !(bp.language ?? "tr").toLowerCase().startsWith("en");
+  // Siteye giden sayfalarla aynı kural (i18n.uiStrings): Türkçe değilse İngilizce.
+  const tr = (bp.language ?? "tr").toLowerCase().startsWith("tr");
   const L = tr
     ? { cats: "Tüm Kategoriler", search: "Ürün ara...", account: "Hesabım",
         left: ["Sipariş Takip", "Hakkımızda", "İletişim"],

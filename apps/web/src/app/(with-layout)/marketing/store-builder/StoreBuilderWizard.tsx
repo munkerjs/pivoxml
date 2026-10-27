@@ -95,10 +95,10 @@ function Card({ title, desc, children }: { title?: string; desc?: string; childr
 }
 
 /* ------------------------------------------------------------------ ana sihirbaz */
-export function StoreBuilderWizard({ channels, facets, categories }: { channels: Channel[]; facets: MscFacets; categories: string[] }) {
+export function StoreBuilderWizard({ channels, facets, categories, initialChannelId }: { channels: Channel[]; facets: MscFacets; categories: string[]; initialChannelId?: string }) {
   const [step, setStep] = React.useState(0);
   const [bp, setBp] = React.useState<StoreBlueprint | null>(null);
-  const [channelId, setChannelId] = React.useState("");
+  const [channelId, setChannelId] = React.useState(initialChannelId && channels.some((c) => c.id === initialChannelId) ? initialChannelId : "");
   const [mode, setMode] = React.useState<"ai" | "manual">("ai");
   const [prompt, setPrompt] = React.useState("");
   const [storeName, setStoreName] = React.useState("");
@@ -294,6 +294,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (!(await runPhases(ALL_PHASES))) hadError = true;
     setBuilding(false);
     await persistBlueprint();
+    if (!hadError) { try { localStorage.removeItem(DRAFT_KEY); } catch { /* yoksay */ } }
     if (!hadError) toast.success("Mağaza kuruldu 🎉");
     else toast.error("Kurulum tamamlandı, bazı adımlar başarısız — listeye bakın.");
   };
@@ -342,6 +343,31 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (ok) toast.success("Kalan adımlar tamamlandı.");
     else toast.error("Bazı adımlar yine başarısız — listeye bakın.");
   };
+
+  // Site > Tasarım > "Sihirbazda düzenle" (?channel=…) → o sitenin kayıtlı planı otomatik açılır.
+  const autoLoaded = React.useRef(false);
+  React.useEffect(() => {
+    if (autoLoaded.current || !initialChannelId || channelId !== initialChannelId) return;
+    autoLoaded.current = true;
+    void getStoreBlueprint(initialChannelId).then((r) => { if (r.ok && r.blueprint) { setBp(withStoreDefaults(r.blueprint)); setStep(1); } }).catch(() => {});
+  }, [initialChannelId, channelId]);
+
+  // TASLAK: plan tarayıcıda otomatik saklanır (sayfa yenilense/sekme kapansa kaybolmasın). Kurulumdan sonra temizlenir.
+  const DRAFT_KEY = "vsb-draft-v1";
+  const [draft, setDraft] = React.useState<{ bp: StoreBlueprint; at: string; channelId: string } | null>(null);
+  React.useEffect(() => {
+    if (initialChannelId) return;
+    try { const raw = localStorage.getItem(DRAFT_KEY); if (raw) setDraft(JSON.parse(raw)); } catch { /* yok/erişilemez */ }
+  }, [initialChannelId]);
+  React.useEffect(() => {
+    if (!bp) return;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ bp: { ...bp, smtp: bp.smtp ? { ...bp.smtp, pass: "" } : bp.smtp }, at: new Date().toISOString(), channelId })); } catch { /* kota */ }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [bp, channelId]);
+  const restoreDraft = () => { if (!draft) return; setBp(withStoreDefaults(draft.bp)); if (draft.channelId) setChannelId(draft.channelId); setStep(1); setDraft(null); toast.success("Taslak geri yüklendi."); };
+  const dropDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch { /* yoksay */ } setDraft(null); };
 
   /** Bu siteye kayıtlı son yapılandırmayı yükle (tema rengi/font/menü vb. düzenlemek için). */
   const loadSaved = async () => {
@@ -465,6 +491,15 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (step === 0) {
       return (
         <div className="space-y-4">
+          {draft && !bp && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--link)]/30 bg-[var(--link)]/5 p-3 text-sm">
+              <span>Kaydedilmemiş bir taslağınız var: <b>{draft.bp.plan?.storeName || "adsız mağaza"}</b> · {new Date(draft.at).toLocaleString("tr-TR")}</span>
+              <div className="ml-auto flex gap-2">
+                <Button size="sm" onClick={restoreDraft}>Taslağı aç</Button>
+                <Button size="sm" variant="ghost" onClick={dropDraft}>Sil</Button>
+              </div>
+            </div>
+          )}
           <Card title="Nasıl başlayalım?" desc="Yapay zekâ sıfırdan bir plan üretsin ya da boş bir taslakla manuel başlayın.">
             <div className="grid gap-2 sm:grid-cols-2">
               <ModeCard active={mode === "ai"} onClick={() => setMode("ai")} icon={<Wand2 className="size-5" />} title="AI ile Üret" desc="Niş yaz → tasarım + içerik + ürün planı otomatik" />

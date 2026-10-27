@@ -298,6 +298,11 @@ export interface BuildOptions {
   createPages: boolean; // ana sayfa + yasal + menü
   /** true ise yasal sayfalar AI YERİNE statik şablonla üretilir (AI kredisi yakmaz — demo kurulumu). */
   skipAiLegal?: boolean;
+  /** Kurulum SONRASI yeniden uygulama: "pages" fazında yalnız bu parçalar (boş/tanımsız = hepsi). */
+  onlyParts?: ("home" | "collections" | "tracking")[];
+  /** Sitede ELLE düzenlenmiş Elementor sayfasını ezme (eklenti 409 döner); forceOverwrite ile yine de yaz. */
+  pageGuard?: boolean;
+  forceOverwrite?: boolean;
 }
 /** Kurulum sırasında tek bir adımın sonucu (canlı ilerleme paneli için). */
 export interface BuildStep {

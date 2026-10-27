@@ -34,6 +34,9 @@ export interface BrandKit {
   primary?: string;
   bg?: string;
   text?: string;
+  /** Google Fonts aile adları (başlık/gövde) — tema tüm sitede kullanır. Boş = değiştirme. */
+  headingFont?: string;
+  bodyFont?: string;
 }
 
 export function paletteById(id?: string): BrandPalette | undefined {

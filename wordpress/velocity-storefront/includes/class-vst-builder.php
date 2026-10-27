@@ -27,6 +27,8 @@ class VST_Builder {
 
 	/** /page ile oluşturulan/güncellenen sayfaları işaretler → /reset yalnız bunlara (ve kurucu slug'larına) dokunur. */
 	const BUILDER_META = '_vst_builder_page';
+	/** Kurucunun yazdığı Elementor verisinin özeti → sonradan elle düzenlendi mi anlaşılır (guard). */
+	const HASH_META = '_vst_builder_hash';
 
 	public function hooks() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
@@ -42,6 +44,7 @@ class VST_Builder {
 		register_rest_route( VST_REST_NS, '/menu', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'set_menu' ) ) ) ) );
 		register_rest_route( VST_REST_NS, '/store-setup', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'store_setup' ) ) ) ) );
 		register_rest_route( VST_REST_NS, '/reset', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'reset_store' ) ) ) ) );
+		register_rest_route( VST_REST_NS, '/health', array( array_merge( $args, array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'health' ) ) ) ) );
 	}
 
 	/* ============================================================ /reset */
@@ -96,6 +99,84 @@ class VST_Builder {
 		return rest_ensure_response( array( 'ok' => true, 'pages' => $pages, 'menus' => $menus ) );
 	}
 
+	/** Sayfanın şu anki Elementor verisinin özeti ('' = Elementor verisi yok). */
+	private static function elementor_hash( $page_id ) {
+		$raw = (string) get_post_meta( $page_id, '_elementor_data', true );
+		return '' === $raw ? '' : md5( $raw );
+	}
+
+	/** Kurucu bu sayfayı yazdıktan sonra Elementor verisi değişti mi? (Özet yoksa — eski kurulum — bilinemez: false.) */
+	public static function manually_edited( $page_id ) {
+		$stored = (string) get_post_meta( $page_id, self::HASH_META, true );
+		return '' !== $stored && $stored !== self::elementor_hash( $page_id );
+	}
+
+	/* ============================================================ /health */
+
+	/**
+	 * Mağaza sağlık kontrolü (panel > Site > Tasarım > Mağaza). Her madde: key, ok, detail. Salt-okur.
+	 */
+	public function health() {
+		$checks = array();
+		$add    = static function ( $key, $ok, $detail = '' ) use ( &$checks ) {
+			$checks[] = array( 'key' => $key, 'ok' => (bool) $ok, 'detail' => (string) $detail );
+		};
+		$theme = wp_get_theme();
+		$add( 'theme', 'velocity-theme' === get_stylesheet() || 'velocity-theme' === get_template(), $theme->get( 'Name' ) . ' ' . $theme->get( 'Version' ) );
+		$add( 'woocommerce', class_exists( 'WooCommerce' ), defined( 'WC_VERSION' ) ? WC_VERSION : '' );
+		$add( 'elementor', defined( 'ELEMENTOR_VERSION' ), defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : '' );
+		$front = (int) get_option( 'page_on_front' );
+		$add( 'front_page', 'page' === get_option( 'show_on_front' ) && $front && 'publish' === get_post_status( $front ), $front ? get_the_title( $front ) : '' );
+		$add( 'https', 0 === strpos( home_url(), 'https://' ), home_url() );
+		$add( 'permalinks', '' !== (string) get_option( 'permalink_structure' ), (string) get_option( 'permalink_structure' ) );
+		$add( 'coming_soon', 'yes' !== get_option( 'woocommerce_coming_soon' ), '' );
+		$missing = array();
+		foreach ( array( 'ana-sayfa', 'magaza', 'iletisim', 'hakkimizda', 'mesafeli-satis-sozlesmesi', 'on-bilgilendirme', 'gizlilik-politikasi', 'iade-ve-iptal-kosullari', 'odeme-ve-teslimat' ) as $slug ) {
+			$p = get_page_by_path( $slug, OBJECT, 'page' );
+			if ( ! $p || 'publish' !== $p->post_status ) {
+				$missing[] = $slug;
+			}
+		}
+		$add( 'pages', ! $missing, implode( ', ', $missing ) );
+		if ( function_exists( 'wc_get_page_id' ) ) {
+			$wc_missing = array();
+			foreach ( array( 'shop', 'cart', 'checkout', 'myaccount' ) as $wp ) {
+				$id = (int) wc_get_page_id( $wp );
+				if ( $id <= 0 || 'publish' !== get_post_status( $id ) ) {
+					$wc_missing[] = $wp;
+				}
+			}
+			$add( 'wc_pages', ! $wc_missing, implode( ', ', $wc_missing ) );
+			$gateways = function_exists( 'WC' ) && WC()->payment_gateways() ? array_keys( WC()->payment_gateways()->get_available_payment_gateways() ) : array();
+			$add( 'payments', count( $gateways ) > 0, implode( ', ', $gateways ) );
+			$zones = class_exists( 'WC_Shipping_Zones' ) ? WC_Shipping_Zones::get_zones() : array();
+			$methods = 0;
+			foreach ( $zones as $z ) {
+				$methods += count( isset( $z['shipping_methods'] ) ? $z['shipping_methods'] : array() );
+			}
+			$add( 'shipping', $methods > 0, (string) $methods );
+		}
+		$locs = get_nav_menu_locations();
+		$add( 'menu', ! empty( $locs['primary'] ), '' );
+		$smtp = get_option( 'vst_smtp', array() );
+		$add( 'smtp', is_array( $smtp ) && ! empty( $smtp['enabled'] ) && ! empty( $smtp['host'] ), '' );
+		$edited = array();
+		foreach ( array( 'ana-sayfa', 'iletisim', 'cok-satanlar', 'yeni-urunler', 'firsat-urunleri' ) as $slug ) {
+			$p = get_page_by_path( $slug, OBJECT, 'page' );
+			if ( $p && self::manually_edited( $p->ID ) ) {
+				$edited[] = $slug;
+			}
+		}
+		return rest_ensure_response(
+			array(
+				'ok'              => true,
+				'plugin_version'  => defined( 'VST_VERSION' ) ? VST_VERSION : '',
+				'checks'          => $checks,
+				'manually_edited' => $edited,
+			)
+		);
+	}
+
 	/* ============================================================ /page */
 
 	/**
@@ -124,6 +205,10 @@ class VST_Builder {
 		$content = (string) $r->get_param( 'content' );
 
 		$existing = get_page_by_path( $slug, OBJECT, 'page' );
+		// guard=true: kurucunun önceki yazımından sonra sayfa Elementor'da ELLE düzenlendiyse EZME (409). force ile ezilir.
+		if ( $existing instanceof WP_Post && $r->get_param( 'guard' ) && ! $r->get_param( 'force' ) && self::manually_edited( $existing->ID ) ) {
+			return new WP_Error( 'vst_modified', 'Sayfa kurulumdan sonra elle düzenlenmiş; üzerine yazmak için onay gerekli.', array( 'status' => 409, 'page_id' => (int) $existing->ID, 'modified' => get_post_modified_time( 'c', true, $existing ) ) );
+		}
 		$postarr  = array(
 			'post_type'    => 'page',
 			'post_name'    => $slug,
@@ -150,6 +235,7 @@ class VST_Builder {
 		$this->apply_template( $page_id, (string) $r->get_param( 'template' ) );
 		$this->apply_elementor( $page_id, $r->get_param( 'elementor_data' ) );
 		update_post_meta( $page_id, self::BUILDER_META, 1 ); // /reset yalnız kurucu sayfalarını hedeflesin
+		update_post_meta( $page_id, self::HASH_META, self::elementor_hash( $page_id ) );
 
 		if ( $r->get_param( 'is_front' ) ) {
 			update_option( 'show_on_front', 'page' );

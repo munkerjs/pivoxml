@@ -7,6 +7,7 @@
 // hiçbir dünya dilinde Türkçe metin sızmaz.
 
 export interface UiStrings {
+  faqHeading: string; productsHeading: string;
   // sayfa başlıkları
   pageShop: string;
   pageContact: string;
@@ -45,6 +46,7 @@ export interface UiStrings {
 }
 
 const EN: UiStrings = {
+  faqHeading: "Frequently Asked Questions", productsHeading: "Products",
   pageShop: "Shop", pageContact: "Contact", pageTracking: "Order Tracking",
   catBest: "Best Sellers", catNew: "New Arrivals", catDeals: "Deals",
   collBestIntro: "Our best-selling products.",
@@ -65,6 +67,7 @@ const EN: UiStrings = {
 };
 
 const TR: UiStrings = {
+  faqHeading: "Sık Sorulan Sorular", productsHeading: "Ürünler",
   pageShop: "Mağaza", pageContact: "İletişim", pageTracking: "Sipariş Takip",
   catBest: "Çok Satanlar", catNew: "Yeni Ürünler", catDeals: "Fırsat Ürünleri",
   collBestIntro: "En çok satan ürünlerimiz.",

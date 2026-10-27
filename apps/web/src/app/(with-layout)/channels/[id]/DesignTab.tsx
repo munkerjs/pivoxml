@@ -12,6 +12,8 @@ import { BRAND_PALETTES, TEMPLATE_STYLES, type BrandKit } from "@/lib/brandKits"
 import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
 import { getDesignInfo, saveBrandKit, selfUpdatePluginAction } from "./actions";
+import { StoreManageCard } from "./StoreManageCard";
+import { FONT_PAIRS } from "@/lib/storefront/design";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
 
@@ -116,6 +118,9 @@ export function DesignTab({ channelId }: { channelId: string }) {
         </Card>
       )}
 
+      {/* Kurulum sonrası yönetim: sağlık kontrolü + kayıtlı plandan yeniden uygulama (Mağaza Kurucu). */}
+      {plugin?.installed && appPassword && <StoreManageCard channelId={channelId} />}
+
       {/* Eklenti indirme — pivoxml sunucusundan HER ZAMAN en güncel sürüm (velocityPluginZipUrl ile aynı yol). */}
       <Card className={outdated ? "border-primary/40 bg-primary/5" : undefined}>
         <CardContent className="flex flex-wrap items-center gap-3 py-3 text-sm">
@@ -163,6 +168,18 @@ export function DesignTab({ channelId }: { channelId: string }) {
             );
           })}
         </div>
+      </div>
+
+      {/* Yazı tipi — tema tüm sitede (header, ürün, yasal sayfalar) kullanır; Mağaza Kurucu planıyla ortak. */}
+      <div className="space-y-2">
+        <Label>Yazı Tipi</Label>
+        <select value={FONT_PAIRS.find((f) => f.heading === kit.headingFont && f.body === kit.bodyFont)?.id ?? (kit.headingFont ? "custom" : "")}
+          onChange={(e) => { const f = FONT_PAIRS.find((x) => x.id === e.target.value); setKit((k) => ({ ...k, headingFont: f?.heading, bodyFont: f?.body })); }}
+          className="h-9 w-full max-w-sm rounded-md border bg-background px-2 text-sm">
+          <option value="">Tema varsayılanı (Poppins + Inter)</option>
+          {kit.headingFont && !FONT_PAIRS.some((f) => f.heading === kit.headingFont && f.body === kit.bodyFont) && <option value="custom">{kit.headingFont} + {kit.bodyFont} (kurucudan)</option>}
+          {FONT_PAIRS.map((f) => <option key={f.id} value={f.id}>{f.label} — {f.heading} + {f.body}</option>)}
+        </select>
       </div>
 
       {/* Özel vurgu rengi */}

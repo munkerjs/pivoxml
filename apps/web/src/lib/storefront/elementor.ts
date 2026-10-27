@@ -5,6 +5,7 @@
 // Çıktı: plugin'in POST /velocity/v1/page ucuna `elementor_data` olarak geçilecek section dizisi.
 import type { HomeBlockKey, PromoBanner, StoreCompany, StoreDesign, StorePlan, StoreProductBlock, StoreUsp } from "./types";
 import { normalizeHomeLayout } from "./design";
+import { uiStrings } from "./i18n";
 
 /* ------------------------------------------------------------------ primitives */
 
@@ -359,13 +360,13 @@ function aboutSnippetSection(plan: StorePlan, d: StoreDesign): ElNode {
   );
 }
 
-function faqSection(faq: { q: string; a: string }[], d: StoreDesign): ElNode {
+function faqSection(faq: { q: string; a: string }[], d: StoreDesign, title = "Sık Sorulan Sorular"): ElNode {
   const accordion = widget("accordion", {
     tabs: faq.slice(0, 8).map((f) => ({ tab_title: f.q, tab_content: `<p>${escHtml(f.a)}</p>` })),
     title_color: d.text,
   });
   return section(
-    [column([heading("Sık Sorulan Sorular", { size: "h2", color: d.text, fontSize: 28, weight: "700", font: d.headingFont }), spacer(8), accordion], { _column_size: 90 })],
+    [column([heading(title, { size: "h2", color: d.text, fontSize: 28, weight: "700", font: d.headingFont }), spacer(8), accordion], { _column_size: 90 })],
     { background_background: "classic", background_color: "#ffffff", padding: gap(56, 56), content_width: "boxed" },
   );
 }
@@ -502,7 +503,7 @@ function carouselBlockSection(block: StoreProductBlock, d: StoreDesign, bg: stri
  * Satışa hazır ana sayfa layout'u (Elementor _elementor_data dizisi).
  * Sıra: Hero → USP şeridi → ürün vitrinleri (carousel, dönüşümlü arka plan) → kategori/hakkımızda → CTA bandı.
  */
-export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
+export function buildHomepage(plan: StorePlan, design: StoreDesign, language?: string): ElNode[] {
   // Blok düzeni (sıralı + aç-kapa). Kaydedilmiş düzen yoksa varsayılan kanonik sıra + hepsi açık.
   const layout = normalizeHomeLayout(plan.homepageLayout);
   const productBlocks = plan.productBlocks?.length ? plan.productBlocks : [{ heading: "Çok Satanlar", shortcode: '[products limit="8" columns="4" orderby="popularity"]' }];
@@ -514,7 +515,7 @@ export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
     category: () => (plan.categoryBand && plan.categoryBand.heading?.trim() ? [categoryBandSection(plan.categoryBand, design)] : []),
     products: () => productBlocks.map((b, i) => carouselBlockSection(b, design, i % 2 === 0 ? "#ffffff" : design.bg)),
     about: () => [aboutSnippetSection(plan, design)],
-    faq: () => (plan.faq?.length ? [faqSection(plan.faq, design)] : []),
+    faq: () => (plan.faq?.length ? [faqSection(plan.faq, design, uiStrings(language).faqHeading)] : []),
     cta: () => [ctaBandSection(plan, design)],
   };
   const sections: ElNode[] = [];
@@ -525,14 +526,14 @@ export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
 }
 
 /** Basit tek-bölüm landing (koleksiyon/kategori sayfası): başlık + açıklama + ürün shortcode. */
-export function buildCollectionPage(headingText: string, intro: string, sc: string, design: StoreDesign): ElNode[] {
+export function buildCollectionPage(headingText: string, intro: string, sc: string, design: StoreDesign, language?: string): ElNode[] {
   return [
     section([column([heading(headingText, { size: "h1", color: "#ffffff", fontSize: 40, weight: "700", font: design.headingFont }), text(intro, { color: "#ffffffcc", fontSize: 17, font: design.bodyFont })])], {
       background_background: "classic",
       background_color: design.primary,
       padding: gap(72, 72),
     }),
-    productBlockSection("Ürünler", sc, design, "#ffffff"),
+    productBlockSection(uiStrings(language).productsHeading, sc, design, "#ffffff"),
   ];
 }
 

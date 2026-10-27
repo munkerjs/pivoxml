@@ -596,6 +596,8 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
         wc?.language ? 240_000 : undefined);
       });
     }
+    // TEK KAYNAK: kurulumun renk/fontu Site > Tasarım'ın marka kitine de yazılır (orada palet seçmek özel renkleri silmesin).
+    await setChannelSettings(tid, channelId, { brandKit: { kitId: "custom", accent: design.accent, primary: design.primary, bg: design.bg, text: design.text, headingFont: design.headingFont, bodyFont: design.bodyFont } }).catch(() => {});
     await runStep("Marka kiti uygulandı", async () => {
       await vst("/settings", {
         brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text, heading_font: design.headingFont, body_font: design.bodyFont },
@@ -736,6 +738,10 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
   // ---- Faz 4b: Ana sayfa + katalog + Sipariş Takip ----
   if (phase === "pages") {
     if (opts.createPages) {
+    const part = (p: "home" | "collections" | "tracking") => !opts.onlyParts?.length || opts.onlyParts.includes(p);
+    // Yeniden uygulamada: elle düzenlenmiş sayfa ezilmez (409 → adım "elle düzenlenmiş" der, kullanıcı onaylarsa force).
+    const guard = opts.pageGuard ? { guard: true, force: !!opts.forceOverwrite } : {};
+    if (part("tracking")) {
     const trackStatus = await getVstStatus(cred).catch(() => ({ version: undefined as string | undefined }));
     if (!trackStatus.version || cmpVersion(trackStatus.version, "0.24.0") >= 0) {
       await runStep("Sipariş Takip sayfası", async () => {
@@ -744,12 +750,13 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     } else {
       steps.push({ step: "Sipariş Takip sayfası atlandı", ok: false, detail: `eklenti v${trackStatus.version} — güncelleyip tekrar kurun` });
     }
+    }
 
-    await runStep("Ana sayfa üretildi (Elementor)", async () => {
+    if (part("home")) await runStep("Ana sayfa üretildi (Elementor)", async () => {
       // Güven şeridi: kullanıcı kendi avantajlarını yazmadıysa GERÇEK ayarlardan (kargo/hazırlık/iade) üretilir.
-      const homeData = buildHomepage(plan.usps?.length ? plan : { ...plan, usps: factUsps(bp) }, design);
+      const homeData = buildHomepage(plan.usps?.length ? plan : { ...plan, usps: factUsps(bp) }, design, uiLang);
       const fallback = `<h1>${escapeHtml(plan.hero.heading)}</h1><p>${escapeHtml(plan.hero.sub)}</p>[best_selling_products limit="8" columns="4"]`;
-      const hp = await vst("/page", { slug: "ana-sayfa", title: plan.storeName, content: fallback, template: "header_footer", elementor_data: homeData, is_front: true, hide_title: true });
+      const hp = await vst("/page", { slug: "ana-sayfa", title: plan.storeName, content: fallback, template: "header_footer", elementor_data: homeData, is_front: true, hide_title: true, ...guard });
       return typeof hp.url === "string" ? hp.url : undefined;
     });
 
@@ -757,15 +764,15 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     // Elementor ile MARKA renkli başlık bandı + ürün ızgarası (buildCollectionPage). WooCommerce
     // shortcode ürünleri otomatik listeler; menü bunlara bağlanır. (Kategori arşivleriyle çakışmaz —
     // bunlar kategori-ötesi kürasyonlardır, ayrı slug'larda.)
-    await runStep("Koleksiyon sayfaları (Çok Satanlar/Yeni/Fırsat)", async () => {
+    if (part("collections")) await runStep("Koleksiyon sayfaları (Çok Satanlar/Yeni/Fırsat)", async () => {
       const cats = [
         { slug: "cok-satanlar", title: t.catBest, intro: t.collBestIntro, sc: '[best_selling_products limit="24" columns="4" paginate="true"]' },
         { slug: "yeni-urunler", title: t.catNew, intro: t.collNewIntro, sc: '[recent_products limit="24" columns="4" paginate="true"]' },
         { slug: "firsat-urunleri", title: t.catDeals, intro: t.collDealsIntro, sc: '[sale_products limit="24" columns="4" paginate="true"]' }, // "Fırsat" = GERÇEKTEN indirimdekiler (Merchant: sahte fırsat yok)
       ];
       for (const c of cats) {
-        const data = buildCollectionPage(c.title, c.intro, c.sc, design);
-        await vst("/page", { slug: c.slug, title: c.title, content: `<h1>${escapeHtml(c.title)}</h1>${c.sc}`, template: "header_footer", elementor_data: data, status: "publish", hide_title: true }, 60_000);
+        const data = buildCollectionPage(c.title, c.intro, c.sc, design, uiLang);
+        await vst("/page", { slug: c.slug, title: c.title, content: `<h1>${escapeHtml(c.title)}</h1>${c.sc}`, template: "header_footer", elementor_data: data, status: "publish", hide_title: true, ...guard }, 60_000);
       }
     });
     }
@@ -850,4 +857,66 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
 
 function escapeHtml(v: string): string {
   return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/* ---------------------------------------------------------------- kurulum sonrası yönetim (Site > Tasarım > Mağaza) */
+
+export interface StoreHealth {
+  ok: boolean; error?: string;
+  pluginVersion?: string; themeVersion?: string; latestPlugin: string; latestTheme: string;
+  checks: { key: string; ok: boolean; detail: string }[];
+  manuallyEdited: string[];
+  blueprintSavedAt?: string;
+}
+
+/** Mağaza sağlık kontrolü: eklentinin /health ucu + sürüm karşılaştırması + kayıtlı mağaza planı. */
+export async function getStoreHealth(channelId: string): Promise<StoreHealth> {
+  const base: StoreHealth = { ok: false, latestPlugin: VELOCITY_PLUGIN_VERSION, latestTheme: VELOCITY_THEME_VERSION, checks: [], manuallyEdited: [] };
+  const tid = await currentTenantId();
+  if (!tid) return { ...base, error: "Oturum yok." };
+  const cred = await getChannelCredentials(tid, channelId);
+  if (!cred || cred.type !== "woocommerce") return { ...base, error: "WooCommerce sitesi bulunamadı." };
+  if (cred.authMethod !== "app_password") return { ...base, error: "Sağlık kontrolü App Password ile bağlı sitede çalışır." };
+  const saved = await getStoreBlueprint(channelId).catch(() => ({ ok: false as const, savedAt: undefined }));
+  try {
+    const res = await vstRequest(cred, "/health", { method: "GET", signal: AbortSignal.timeout(30_000) });
+    if (res.status === 404) return { ...base, blueprintSavedAt: saved.savedAt, error: "Eklenti eski — sağlık kontrolü için eklentiyi güncelleyin." };
+    if (!res.ok) return { ...base, blueprintSavedAt: saved.savedAt, error: `HTTP ${res.status}` };
+    const j = (await res.json()) as { plugin_version?: string; checks?: { key: string; ok: boolean; detail: string }[]; manually_edited?: string[] };
+    const theme = (j.checks ?? []).find((c) => c.key === "theme")?.detail.match(/(\d+\.\d+\.\d+)/)?.[1];
+    return { ...base, ok: true, pluginVersion: j.plugin_version, themeVersion: theme, checks: j.checks ?? [], manuallyEdited: j.manually_edited ?? [], blueprintSavedAt: saved.savedAt };
+  } catch (e) { return { ...base, blueprintSavedAt: saved.savedAt, error: (e as Error).message }; }
+}
+
+export type ReapplyPart = "home" | "collections" | "store" | "menus";
+
+/**
+ * Kayıtlı mağaza planından YALNIZ seçilen parçayı yeniden uygula (sihirbazı baştan çalıştırmadan, AI kredisi harcamadan).
+ * Sayfalarda elle düzenleme koruması: sitede Elementor'da elle değiştirilmiş sayfa EZİLMEZ (modified döner) —
+ * kullanıcı onaylarsa force ile yazılır.
+ */
+export async function reapplyStorePart(channelId: string, part: ReapplyPart, force = false): Promise<{ ok: boolean; steps: BuildStep[]; modified?: boolean; error?: string }> {
+  const saved = await getStoreBlueprint(channelId);
+  if (!saved.ok || !saved.blueprint) return { ok: false, steps: [], error: "Bu site için kayıtlı mağaza planı yok — önce Mağaza Kurucu ile kurun." };
+  const opts: BuildOptions = { provision: false, setupStore: part === "store", publishProducts: false, createPages: part !== "store", pageGuard: true, forceOverwrite: force };
+  if (part === "home") opts.onlyParts = ["home"];
+  if (part === "collections") opts.onlyParts = ["collections"];
+  const phase: BuildPhase = part === "store" ? "store" : part === "menus" ? "menus" : "pages";
+  const r = await runBuildPhase(channelId, saved.blueprint, opts, phase);
+  const modified = r.steps.some((s) => !s.ok && /HTTP 409/.test(s.detail ?? ""));
+  return { ...r, modified };
+}
+
+/** Kiracının tüm App Password'lü sitelerinde eklenti + temayı en son sürüme getir (sürüm-kapılı, idempotent). */
+export async function updateAllSites(): Promise<{ ok: boolean; results: { name: string; ok: boolean; detail: string }[] }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, results: [] };
+  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site" });
+  // Paralel (site başına ~1-2 dk sürebilir; sırayla yapılırsa istek zaman aşımına düşer).
+  const sites = rows.filter((r) => r.type === "woocommerce" && r.status);
+  const results = await Promise.all(sites.map(async (ch) => {
+    const r = await ensureSiteLatest(ch.id).catch((e) => ({ ok: false, error: (e as Error).message } as Awaited<ReturnType<typeof ensureSiteLatest>>));
+    return { name: ch.name, ok: r.ok, detail: r.ok ? (r.skipped ? "zaten güncel / atlandı" : [r.plugin && `eklenti v${r.plugin}`, r.theme && `tema v${r.theme}`].filter(Boolean).join(", ") || "güncel") : r.error ?? "güncellenemedi" };
+  }));
+  return { ok: true, results };
 }
