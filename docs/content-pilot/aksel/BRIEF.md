@@ -11,9 +11,13 @@ hiçbirinde açıklama yok. İnsanlar Google'da çoğunlukla **yazıcı modeliyl
 - `template.json`: kullanıcının elle optimize ettiği örnek (HP 106A / W1106A). **Ton, yapı ve HTML biçimi bunu birebir izlemeli.**
 
 ## Her ürün için üretilecekler
-1. **name** — kalıp: `{OEM marka} {kısa kod} {Muadil} {Toner|Mürekkep|Drum} {Renk} {tam OEM kodu}, {kapasite} ({ana uyumlu yazıcılar} Uyumlu)`
-   - Örnek: `HP 106A Muadil Toner Siyah W1106A, 1000 Sayfa (HP Laser 107 / MFP 135 / 137 / 138 Uyumlu)`
-   - Birden çok OEM kodu varsa (ör. HP CE285A + Canon CRG-725) en çok aranan kısa kodları öne al: `HP 85A / Canon 725 ...`
+1. **name** — kalıp (GOOGLE MERCHANT ZORUNLU, 2026-10-27): `PRINTPEN Muadil {Toner|Mürekkep|Drum} {OEM marka} {kısa kod} {Renk} {tam OEM kodu}, {kapasite} ({ana uyumlu yazıcılar} Uyumlu)`
+   - Örnek: `PRINTPEN Muadil Toner HP 106A Siyah W1106A, 1000 Sayfa (HP Laser 107 / MFP 135 / 137 / 138 Uyumlu)`
+   - **Ad ASLA OEM markasıyla (HP, Canon, Brother, Epson, Kyocera…) BAŞLAMAZ.** Google Merchant "muadil ürün" kuralı:
+     başlık üretici markası (PRINTPEN) ya da "Muadil" ile başlar; OEM adı/kodu başta olamaz, ortada olabilir.
+     (support.google.com/merchants/answer/7558050 — ihlal = ürün reddi / hesap askısı.)
+   - Birden çok OEM kodu varsa (ör. HP CE285A + Canon CRG-725) en çok aranan kısa kodları OEM bölümünde öne al: `PRINTPEN Muadil Toner HP 85A / Canon 725 ...`
+   - metaTitle de aynı kurala uyar (OEM ile başlamaz).
    - Kapasite ham addan: `1.6K` = 1600 sayfa, `(70ml.)` = 70 ml. Renk Türkçe (Siyah, Camgöbeği/Mavi, Macenta/Kırmızı, Sarı).
    - Ürün **muadildir** (Printpen markası). Asla "orijinal" deme, OEM markasını marka gibi sunma.
    - **XBox**: ham adında `XBox` geçenler Printpen'in ayrı bir ürün serisi. Ne anlama geldiğini araştır ve adı normal (XBox'sız)
