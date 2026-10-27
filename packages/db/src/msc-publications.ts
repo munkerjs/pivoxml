@@ -586,6 +586,48 @@ export async function logManualStockChange(tx: Parameters<Parameters<typeof with
       changes: [{ field: `manualStock:${e.channelId}`, label: `Manuel ek stok (${info?.channel ?? "site"})`, from: String(e.from), to: String(e.to) }] } });
 }
 
+/** Toplu alan düzenleme > Manuel Stok: hedef kartların seçili site(ler)deki yayın kayıtlarına aynı manuel ek
+ *  stoğu yazar. Kayıt OLUŞTURMAZ (yalnız var olan yayınlar). Değişen her kayıt Değişiklik Geçmişi'ne yazılır;
+ *  yayındakiler senkron kuyruğuna işaretlenir (site stoğu = kart stoğu + ek stok, drain ≤5 dk'da gönderir).
+ *  Sipariş-düşüm dönemi (manual_stock_started_at) DB tetikleyicisiyle yeniden başlar — elle düzenlemeyle aynı. */
+export async function bulkSetPublicationManualStock(tenantId: string, mscIds: string[], qty: number,
+  opts: { channelId?: string | null; userId?: string | null } = {}): Promise<{ updated: number }> {
+  if (!Number.isInteger(qty) || qty < 0) throw new Error("Manuel stok sıfır veya pozitif tam sayı olmalıdır.");
+  const ids = [...new Set(mscIds)].filter(Boolean);
+  if (!ids.length) return { updated: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications, m = schema.masterStockCards, ch = schema.channels;
+    const rows = await tx.select({ id: p.id, mscId: p.mscId, channelId: p.channelId, prev: p.manualStock, mscName: m.name, channel: ch.name })
+      .from(p).innerJoin(m, eq(m.id, p.mscId)).innerJoin(ch, eq(ch.id, p.channelId))
+      .where(and(inArray(p.mscId, ids), sql`${p.manualStock} <> ${qty}`, opts.channelId ? eq(p.channelId, opts.channelId) : undefined))
+      .for("update", { of: p });
+    if (!rows.length) return { updated: 0 };
+    const pubIds = rows.map((r) => r.id);
+    await tx.update(p).set({ manualStock: qty, manualStockExhaustedAt: null, updatedAt: new Date() }).where(inArray(p.id, pubIds));
+    await tx.update(p).set({ pendingAt: sql`greatest(clock_timestamp(), ${p.pendingAt} + interval '1 millisecond')`, syncAttempts: 0, lastSyncAttemptAt: null })
+      .where(and(inArray(p.id, pubIds), eq(p.status, "published")));
+    for (let i = 0; i < rows.length; i += 500) {
+      await tx.insert(schema.auditLogs).values(rows.slice(i, i + 500).map((r) => ({
+        tenantId, userId: opts.userId ?? null, action: "msc.manual-stock", entity: "msc", entityId: r.mscId,
+        meta: { name: r.mscName, bulk: true, changes: [{ field: `manualStock:${r.channelId}`, label: `Manuel ek stok (${r.channel})`, from: String(r.prev), to: String(qty) }] },
+      })));
+    }
+    return { updated: rows.length };
+  });
+}
+
+/** Toplu manuel stok hedef seçimi: seçili kartların yayın kaydı olan siteler (kayıt sayısı + ek stoğu olan sayısı). */
+export async function listManualStockTargets(tenantId: string, mscIds: string[]): Promise<{ id: string; name: string; pubs: number; withStock: number }[]> {
+  const ids = [...new Set(mscIds)].filter(Boolean);
+  if (!ids.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications, ch = schema.channels;
+    const rows = await tx.select({ id: ch.id, name: ch.name, pubs: sql<number>`count(*)::int`, withStock: sql<number>`count(*) filter (where ${p.manualStock} > 0)::int` })
+      .from(p).innerJoin(ch, eq(ch.id, p.channelId)).where(inArray(p.mscId, ids)).groupBy(ch.id, ch.name).orderBy(asc(ch.name));
+    return rows;
+  });
+}
+
 /** (mscId, channelId) yayın ayarlarını oluşturur/günceller. */
 export async function upsertPublication(tenantId: string, input: PublicationInput): Promise<{ id: string }> {
   if (input.manualStock !== undefined && (!Number.isInteger(input.manualStock) || input.manualStock < 0)) {

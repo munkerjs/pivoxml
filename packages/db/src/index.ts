@@ -210,7 +210,7 @@ export type { AssistantAttachment, AssistantTurnContext } from "./assistant-cont
 
 export * from "./excel-management";
 
-export { listSelectedWooPublications } from "./msc-publications";
+export { listSelectedWooPublications, bulkSetPublicationManualStock, listManualStockTargets } from "./msc-publications";
 
 export * from "./growth";
 export * from "./site-feeds";

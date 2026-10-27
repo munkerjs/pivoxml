@@ -9,12 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
-import { bulkUpdateMscFields } from "./actions";
+import { bulkUpdateMscFields, bulkSetManualStock, fetchManualStockTargets } from "./actions";
 
 /** Alan düzenleme seçenekleri — ürün detayındaki tüm düzenlenebilir alanlar, sekme gruplarıyla
  *  (Yayınlanan Ürünler toplu düzenleme + sipariş detayı ürün bazlı düzenleme). Görseller / özel alanlar /
  *  adet paketi kendi editörlerinde. */
-type FieldType = "text" | "textarea" | "number" | "owner" | "bool" | "choice" | "keywords";
+type FieldType = "text" | "textarea" | "number" | "owner" | "bool" | "choice" | "keywords" | "manualStock";
+/** Kart alanı DEĞİL, sitedeki yayın kaydının alanı (site ek stoğu) — ayrı eylemle yazılır (bulkSetManualStock). */
+const MANUAL_STOCK = "manualStock" as MscBulkField;
 export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; group: string; type: FieldType; options?: { value: string; label: string }[]; hint?: string }[] = [
   { value: "name", label: "Ürün Adı", group: "Temel", type: "text", hint: "Ürüne özel alan — seçili tüm ürünlere AYNI ad yazılır." },
   { value: "sku", label: "Stok Kodu (SKU)", group: "Temel", type: "text", hint: "Ürüne özel alan — eşleştirme anahtarıdır; çok ürüne aynı SKU yazmayın." },
@@ -42,6 +44,7 @@ export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; group: strin
   { value: "askPriceWhenOutOfStock", label: "Stok yokken \"Fiyat Sorunuz\"", group: "Fiyat", type: "bool", options: [{ value: "true", label: "Açık" }, { value: "false", label: "Kapalı" }] },
   { value: "freeShipping", label: "Ücretsiz Kargo", group: "Nakliye", type: "bool", options: [{ value: "true", label: "Açık" }, { value: "false", label: "Kapalı" }] },
   { value: "stock", label: "Stok (Satış Adedi)", group: "Stok & Sipariş", type: "number" },
+  { value: MANUAL_STOCK, label: "Manuel Stok (site ek stoğu)", group: "Stok & Sipariş", type: "manualStock", hint: "Sitede görünen stok = kart stoğu + bu ek stok. Yalnız ürünün o sitede yayın kaydı varsa yazılır; değişiklik geçmişe kaydedilir ve siteye birkaç dakika içinde gönderilir." },
   { value: "minStock", label: "Min Stok", group: "Stok & Sipariş", type: "number" },
   { value: "maxStock", label: "Max Stok", group: "Stok & Sipariş", type: "number" },
   { value: "orderIncrement", label: "Adet Artış Miktarı", group: "Stok & Sipariş", type: "number" },
@@ -83,6 +86,17 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
 }) {
   const [rows, setRows] = useState<FieldRow[]>([{ field: "brand", value: "", lock: false }]);
   const [busy, setBusy] = useState(false);
+  // Manuel stok satırı: hedef site ("" = yayın kaydı olan tüm siteler) + seçili kartların site listesi.
+  const [msChannel, setMsChannel] = useState("");
+  const [msTargets, setMsTargets] = useState<{ id: string; name: string; pubs: number; withStock: number }[] | null>(null);
+  const hasManualRow = rows.some((r) => r.field === MANUAL_STOCK);
+  const idsKey = mscIds.join(",");
+  useEffect(() => {
+    if (!open || !hasManualRow || msTargets) return;
+    fetchManualStockTargets(mscIds).then(setMsTargets).catch(() => setMsTargets([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, hasManualRow, idsKey]);
+  useEffect(() => { if (!open) { setMsTargets(null); setMsChannel(""); } }, [open]);
   const initialKey = JSON.stringify(initial ?? null);
   useEffect(() => {
     if (!open) return;
@@ -104,16 +118,21 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
     // Yalnız geçerli alanı olan satırlar (alan boşsa yok say — sayaç/özet doğru olsun).
     const valid = rows.filter((r) => MSC_EDIT_FIELDS.some((f) => f.value === r.field));
     if (!valid.length) { toast.error("Geçerli bir alan seçin."); return; }
+    const msRow = valid.find((r) => r.field === MANUAL_STOCK);
+    const msQty = msRow ? Number(msRow.value.trim() === "" ? 0 : msRow.value) : 0;
+    if (msRow && (!Number.isInteger(msQty) || msQty < 0)) { toast.error("Manuel stok sıfır veya pozitif tam sayı olmalı."); return; }
+    const fieldRows = valid.filter((r) => r.field !== MANUAL_STOCK);
     // Seçmeli alanlar dokunulmadıysa ekranda görünen varsayılan değer gönderilir; kilit yalnız kilitlenebilir alanlarda.
     const shownValue = (r: FieldRow) => {
       const m = MSC_EDIT_FIELDS.find((f) => f.value === r.field);
       return (m?.type === "bool" || m?.type === "choice") && !r.value ? (m.options?.[m.type === "bool" ? 1 : 0]?.value ?? "") : r.value;
     };
-    const updates: MscBulkFieldUpdate[] = valid.map((r) => ({ field: r.field, value: shownValue(r), lock: r.lock && LOCKABLE.has(r.field) }));
+    const updates: MscBulkFieldUpdate[] = fieldRows.map((r) => ({ field: r.field, value: shownValue(r), lock: r.lock && LOCKABLE.has(r.field) }));
     const summary = valid
       .map((r) => {
         const m = MSC_EDIT_FIELDS.find((f) => f.value === r.field);
         const v = shownValue(r);
+        if (r.field === MANUAL_STOCK) return `${m?.label}: ${msQty} (${msChannel ? (msTargets?.find((t) => t.id === msChannel)?.name ?? "seçili site") : "tüm siteler"})`;
         const shown = r.field === "contentOwner" ? (OWNER_OPTIONS.find((o) => o.value === (v || "site"))?.label ?? v)
           : m?.options ? (m.options.find((o) => o.value === v)?.label ?? v)
           : v.trim() === "" ? "temizle" : `"${v.length > 60 ? v.slice(0, 60) + "…" : v}"`;
@@ -127,9 +146,20 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
     }))) return;
     setBusy(true);
     try {
-      const r = await bulkUpdateMscFields(mscIds, updates);
-      if (r.ok) { toast.success(`${r.updated ?? 0} ürün güncellendi (${valid.length} alan)`); onClose(); await onDone?.(r.updated ?? 0); }
-      else toast.error(r.error ?? "Güncellenemedi");
+      let updated = 0;
+      if (updates.length) {
+        const r = await bulkUpdateMscFields(mscIds, updates);
+        if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); return; }
+        updated = r.updated ?? 0;
+      }
+      if (msRow) {
+        const m = await bulkSetManualStock(mscIds, msQty, msChannel || null);
+        if (!m.ok) { toast.error(m.error ?? "Manuel stok güncellenemedi"); return; }
+        toast.success(`Manuel stok: ${m.updated ?? 0} site kaydı güncellendi`);
+        if (!updates.length) updated = m.updated ?? 0;
+      }
+      if (updates.length) toast.success(`${updated} ürün güncellendi (${updates.length} alan)`);
+      onClose(); await onDone?.(updated);
     } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
     finally { setBusy(false); }
   };
@@ -147,7 +177,15 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
                 <div className="w-full shrink-0 sm:w-56">
                   <SearchSelect value={r.field} onChange={(v) => { if (v) updateRow(idx, { field: v as MscBulkField, value: "", unitManual: false }); }} options={MSC_EDIT_FIELDS.filter((f) => f.value === r.field || !used.has(f.value)).map((f) => ({ value: f.value, label: `${f.group} · ${f.label}`, search: `${f.label} ${f.group}` }))} />
                 </div>
-                {r.field === "contentOwner" ? (
+                {r.field === MANUAL_STOCK ? (
+                  <div className="flex min-w-[120px] flex-1 flex-wrap items-center gap-2">
+                    <Input className="w-28" type="number" min={0} step={1} value={r.value} onChange={(e) => updateRow(idx, { value: e.target.value })} placeholder="0" />
+                    <div className="min-w-[160px] flex-1">
+                      <SearchSelect value={msChannel} allLabel={`Tüm siteler${msTargets ? ` (${msTargets.reduce((a, t) => a + t.pubs, 0)} kayıt)` : ""}`} onChange={(v) => setMsChannel(v ?? "")}
+                        options={(msTargets ?? []).map((t) => ({ value: t.id, label: `${t.name} · ${t.pubs} kayıt${t.withStock ? ` · ${t.withStock} ek stoklu` : ""}` }))} />
+                    </div>
+                  </div>
+                ) : r.field === "contentOwner" ? (
                   <div className="min-w-[120px] flex-1">
                     <SearchSelect value={r.value || "site"} onChange={(v) => updateRow(idx, { value: v && v !== "site" ? v : "" })} options={OWNER_OPTIONS} />
                   </div>

@@ -1,5 +1,5 @@
 "use server";
-import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel } from "@velocity/db";
+import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel, bulkSetPublicationManualStock, listManualStockTargets } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
@@ -101,6 +101,26 @@ async function freeShippingGaps(tid: string, mscIds: string[]): Promise<string[]
 }
 const freeShippingGapError = (sites: string[]) =>
   `Ücretsiz kargo için şu ${sites.length > 1 ? "sitelerde" : "sitede"} "Ücretsiz Kargo Limiti" ve "Kargo Ücreti" tanımlı olmalı: ${sites.join(", ")}. Siteler > ilgili site > Düzenle'den girin.`;
+
+/** Toplu manuel stok: hedef seçimi için seçili kartların yayın kaydı olan siteleri. */
+export async function fetchManualStockTargets(mscIds: string[]): Promise<{ id: string; name: string; pubs: number; withStock: number }[]> {
+  const tid = await currentTenantId();
+  if (!tid || !mscIds.length) return [];
+  return listManualStockTargets(tid, mscIds);
+}
+
+/** Toplu manuel stok: seçili kartların seçili sitedeki (ya da tüm sitelerdeki) yayınlarına aynı ek stoğu yazar. */
+export async function bulkSetManualStock(mscIds: string[], qty: number, channelId: string | null): Promise<{ ok: boolean; updated?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  if (!mscIds.length) return { ok: false, error: "Ürün seçilmedi." };
+  if (!Number.isInteger(qty) || qty < 0) return { ok: false, error: "Manuel stok sıfır veya pozitif tam sayı olmalıdır." };
+  try {
+    const uid = await currentUserId().catch(() => null);
+    const r = await bulkSetPublicationManualStock(tid, mscIds, qty, { channelId, userId: uid });
+    return { ok: true, updated: r.updated };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
 
 /** Toplu alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş = temizle). lock = senkron ezmesin.
  *  Her ürün için Değişiklik Geçmişi'ne (audit) tek tek yansıtılır — tıpkı manuel düzenleme gibi. */
