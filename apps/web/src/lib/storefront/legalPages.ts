@@ -6,6 +6,7 @@
 // NOT: Bu metinler TR mevzuatına (Mesafeli Sözleşmeler Yönetmeliği, 6698 KVKK) uygun ŞABLONLARDIR;
 // satıcının kendi bilgileriyle doldurulur ve yayına almadan önce gözden geçirmesi önerilir (hukuki tavsiye değildir).
 import type { StoreCompany } from "./types";
+import { deliveryText, returnShippingText, type StoreFacts } from "./merchantFacts";
 
 export interface LegalPageDoc {
   slug: string;
@@ -27,6 +28,8 @@ export interface CorporateInput {
   /** AI ile üretilen sayfa içerikleri { slug: html }. Bir slug varsa statik şablon yerine O kullanılır.
    *  buildCorporatePages SAF kalır — AI çağrısını actions.ts yapıp sonucunu buraya geçer. */
   aiContent?: Record<string, string>;
+  /** Kargo/iade gerçekleri (merchantFacts.storeFacts) — sözleşme, iade ve teslimat metinleri BUNLARDAN üretilir. */
+  facts: StoreFacts;
 }
 
 /** Dile duyarlı statik metinler için basit taban dil: tr_* → "tr", diğer her şey → "en" (EN'e düşer). */
@@ -76,7 +79,7 @@ const ORDER_BLOCK = `{{urun_tablosu}}
 <tr><td><strong>Ödeme Şekli</strong></td><td style="text-align:right">{{odeme_yontemi}}</td></tr>
 </table>`;
 
-const MESAFELI_TEMPLATE = `
+const mesafeliTemplate = (f: StoreFacts) => `
 <h3>1. TARAFLAR</h3>
 <p>İşbu sözleşme, aşağıda unvanı ve bilgileri belirtilen <strong>Satıcı</strong> ile işbu sözleşmeyi elektronik ortamda onaylayan <strong>Alıcı</strong> arasında, 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği (RG: 27.11.2014/29188) hükümleri gereğince akdedilmiştir.</p>
 <h4>SATICI</h4>
@@ -92,7 +95,7 @@ ${ORDER_BLOCK}
 <p>4.1. Alıcı, sözleşme konusu ürünü inceleyerek aldığını, tüm özellik ve niteliklerine vakıf olduğunu ve oluşabilecek ek hizmet bedellerini ödemeyi kabul ve beyan eder.</p>
 <p>4.2. Alıcı, beyan ettiği tüm bilgilerin doğru olduğunu, bilgilerin yanlış çıkması durumunda Satıcı'nın sorumluluğunun olmadığını kabul eder.</p>
 <p>4.3. Satıcı, siparişin kendisine ulaştığı andan itibaren edimini her hâlükârda 30 (otuz) günü geçmeyecek şekilde yerine getirir. Bu süre içinde edim yerine getirilemezse Alıcı sözleşmeyi feshedebilir.</p>
-<p>4.4. Alıcı, 14 (on dört) gün içinde herhangi bir gerekçe göstermeksizin ve cezai şart ödemeksizin sözleşmeden cayma hakkına sahiptir.</p>
+<p>4.4. Alıcı, ${f.returnDays} gün içinde herhangi bir gerekçe göstermeksizin ve cezai şart ödemeksizin sözleşmeden cayma hakkına sahiptir.</p>
 <h3>5. TESLİMAT VE ÖDEME</h3>
 <p>5.1. Alıcı, ürünü teslim almadan önce kontrol edecek; hasarlı/ayıplı ürünü kargo şirketinden teslim almayacaktır. Teslim alınan ürünün hasarsız ve sağlam olduğu kabul edilir.</p>
 <p>5.2. Satıcı, ürünü sağlam, eksiksiz, siparişte belirtilen niteliklere uygun, varsa garanti belgeleriyle teslim etmekten sorumludur.</p>
@@ -101,7 +104,7 @@ ${ORDER_BLOCK}
 <p>5.5. Alıcı 18 yaşından büyük olduğunu beyan eder.</p>
 <p>5.6. İade taleplerinde nakit iade yapılmaz; iade, ödemenin yapıldığı karta/hesaba banka üzerinden yapılır.</p>
 <h3>6. CAYMA HAKKI</h3>
-<p>6.1. Alıcı, ürünün kendisine veya gösterdiği adresteki kişiye tesliminden itibaren 14 (on dört) gün içinde hiçbir gerekçe göstermeksizin ve cezai şart ödemeksizin cayma hakkına sahiptir. İade teslimat masrafları Alıcı'ya aittir.</p>
+<p>6.1. Alıcı, ürünün kendisine veya gösterdiği adresteki kişiye tesliminden itibaren ${f.returnDays} gün içinde hiçbir gerekçe göstermeksizin ve cezai şart ödemeksizin cayma hakkına sahiptir. ${returnShippingText(f)}</p>
 <p>6.2. Cayma hakkının kullanılması için aynı süre içinde Satıcı'ya bildirimde bulunulması ve ürünün kullanılmamış, tekrar satılabilir durumda olması şarttır. Fatura aslı ile birlikte iade edilmelidir.</p>
 <p>6.3. Cayma hakkı; kişiye özel hazırlanan ürünlerde, çabuk bozulabilen/son kullanma tarihi geçebilecek ürünlerde, ambalajı/mührü açılmış hijyenik ürünlerde, kopyalanabilir dijital ürünlerde ve mevzuatça istisna tanınan hallerde kullanılamaz.</p>
 <h3>7. UYUŞMAZLIKLARIN ÇÖZÜMÜ</h3>
@@ -109,7 +112,7 @@ ${ORDER_BLOCK}
 <h3>8. ONAY</h3>
 <p>Alıcı, işbu Mesafeli Satış Sözleşmesi'ni okuduğunu, anladığını ve tüm hükümleriyle kabul ettiğini elektronik ortamda onaylamakla beyan eder. <strong>Tarih:</strong> {{siparis_tarihi}}</p>`;
 
-const ONBILGI_TEMPLATE = `
+const onbilgiTemplate = (f: StoreFacts) => `
 <h3>SATICI BİLGİLERİ</h3>
 ${SELLER_BLOCK}
 <h3>ALICI BİLGİLERİ</h3>
@@ -118,9 +121,9 @@ ${BUYER_BLOCK}
 ${ORDER_BLOCK}
 <p>Satışa sunulan ürünlerin fiyatları KDV dahildir. Fiyatlar güncelleme yapılana kadar geçerlidir.</p>
 <h3>TESLİMAT VE ÖDEME</h3>
-<p>Ürünler, sipariş onayının (ödeme onayı) ardından yasal süre içinde (en geç 30 gün) Alıcı'nın bildirdiği adrese kargo ile teslim edilir. Ürün bedeline kargo ücreti dahil değildir; toplu/ağır ürünlerde ek kargo ücreti sipariş özetinde belirtilir.</p>
+<p>${deliveryText(f)} Teslimat her durumda yasal süre olan 30 günü aşmaz. Kargo ücreti ve varsa ek kargo bedeli sipariş tamamlanmadan önce sipariş özetinde gösterilir.</p>
 <h3>CAYMA HAKKI</h3>
-<p>Alıcı, teslim tarihinden itibaren 14 (on dört) gün içinde hiçbir gerekçe göstermeksizin cayma hakkını kullanabilir. Cayma bildirimi Satıcı'nın yukarıdaki iletişim bilgilerine yapılır. İade teslimat masrafları Alıcı'ya aittir. Cayma hakkının kullanılamayacağı ürünler Mesafeli Satış Sözleşmesi'nin 6.3. maddesinde belirtilmiştir.</p>
+<p>Alıcı, teslim tarihinden itibaren ${f.returnDays} gün içinde hiçbir gerekçe göstermeksizin cayma hakkını kullanabilir. Cayma bildirimi Satıcı'nın yukarıdaki iletişim bilgilerine yapılır. ${returnShippingText(f)} Cayma hakkının kullanılamayacağı ürünler Mesafeli Satış Sözleşmesi'nin 6.3. maddesinde belirtilmiştir.</p>
 <h3>ŞİKÂYET VE İTİRAZ</h3>
 <p>Alıcı, şikâyet ve itirazlarını yukarıdaki iletişim kanallarından Satıcı'ya iletebilir; ayrıca yasal parasal sınırlar dâhilinde yerleşim yerindeki Tüketici Hakem Heyeti veya Tüketici Mahkemesi'ne başvurabilir.</p>
 <p>İşbu Ön Bilgilendirme Formu, Alıcı tarafından elektronik ortamda okunup onaylanmıştır. <strong>Tarih:</strong> {{bugunun_tarihi}}</p>`;
@@ -131,6 +134,7 @@ export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
   const seller = c.legalName || storeName;
   const lang = baseLang(input.language);
   const ai = input.aiContent;
+  const f = input.facts;
   /** AI içeriği varsa onu, yoksa statik şablonu kullan (slug bazında). */
   const pick = (slug: string, staticHtml: string): string => {
     const v = ai?.[slug];
@@ -164,13 +168,13 @@ export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
     slug: "mesafeli-satis-sozlesmesi",
     title: "Mesafeli Satış Sözleşmesi",
     wcPage: "terms",
-    content: pick("mesafeli-satis-sozlesmesi", MESAFELI_TEMPLATE),
+    content: pick("mesafeli-satis-sozlesmesi", mesafeliTemplate(f)),
   };
 
   const onbilgi: LegalPageDoc = {
     slug: "on-bilgilendirme",
     title: "Ön Bilgilendirme Formu",
-    content: pick("on-bilgilendirme", ONBILGI_TEMPLATE),
+    content: pick("on-bilgilendirme", onbilgiTemplate(f)),
   };
 
   const kvkk: LegalPageDoc = {
@@ -196,19 +200,24 @@ export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
   const iade: LegalPageDoc = {
     slug: "iade-ve-iptal-kosullari",
     title: "İade ve İptal Koşulları",
-    content: pick("iade-ve-iptal-kosullari", `
+    // Taahhüt metni → AI DEĞİL, ayarlardan (Merchant: iade adımları, koşullar, süre, ödeme zamanı, iade kargo bedeli, ücretler).
+    content: `
 <h3>Sipariş İptali</h3>
-<p>Kargoya verilmemiş siparişlerinizi iletişim kanallarımızdan bize ulaşarak iptal ettirebilirsiniz. İptal edilen siparişlerin ücreti, ödeme yönteminize bağlı olarak ilgili banka süreçleri dâhilinde iade edilir.</p>
-<h3>Cayma / İade</h3>
-<p>Teslimden itibaren <strong>14 gün</strong> içinde cayma hakkınızı kullanabilirsiniz. İade edilecek ürünün kullanılmamış, yeniden satılabilir durumda ve faturası ile birlikte gönderilmesi gerekir.</p>
+<p>Kargoya verilmemiş siparişlerinizi iletişim kanallarımızdan bize ulaşarak ücretsiz iptal ettirebilirsiniz. İptal edilen siparişin ödemesi en geç 14 gün içinde, ödemeyi yaptığınız yönteme iade edilir.</p>
+<h3>Cayma / İade Hakkı</h3>
+<p>Ürünü teslim aldığınız tarihten itibaren <strong>${f.returnDays} gün</strong> içinde hiçbir gerekçe göstermeden iade edebilirsiniz. İade edilecek ürünün kullanılmamış, yeniden satılabilir durumda, ambalajıyla ve faturasıyla birlikte gönderilmesi gerekir.</p>
 <h3>İade Süreci</h3>
-<ul>
-<li>İade talebinizi ${c.email ? `<a href="mailto:${h(c.email)}">${h(c.email)}</a>` : "iletişim kanallarımız"} üzerinden iletin.</li>
-<li>Onay sonrası ürünü anlaşmalı kargo ile gönderin.</li>
-<li>Ürün tarafımıza ulaşıp incelendikten sonra bedel iadesi 14 gün içinde başlatılır.</li>
-</ul>
+<ol>
+<li>İade talebinizi ${c.email ? `<a href="mailto:${h(c.email)}">${h(c.email)}</a>` : "iletişim kanallarımız"}${c.phone ? ` ya da ${h(c.phone)}` : ""} üzerinden iletin.</li>
+<li>Ürünü ${c.returnCargo ? h(c.returnCargo) : "bildirdiğimiz anlaşmalı kargo firması"} ile gönderin.</li>
+<li>Ürün tarafımıza ulaşıp kontrol edildikten sonra bedeli en geç 14 gün içinde, ödemeyi yaptığınız yönteme iade edilir.</li>
+</ol>
+<h3>İade Kargo Bedeli ve Ücretler</h3>
+<p>${returnShippingText(f)} İade için stok/işlem ücreti gibi ek bir ücret alınmaz.</p>
+<h3>Ayıplı veya Hatalı Ürün</h3>
+<p>Ürün hasarlı, ayıplı ya da siparişinizden farklı gönderilmişse iade/değişim masrafları tarafımızca karşılanır.</p>
 <h3>İade Alınamayan Ürünler</h3>
-<p>Hijyenik ürünler (ambalajı açılmış), kişiye özel üretilen ürünler ve hızlı bozulabilen ürünler mevzuat gereği iade kapsamı dışındadır.</p>`),
+<p>Ambalajı açılmış hijyenik ürünler, kişiye özel üretilen ürünler ve hızlı bozulabilen ürünler mevzuat gereği cayma hakkı kapsamı dışındadır.</p>`,
   };
 
   const cerez: LegalPageDoc = {
@@ -231,20 +240,22 @@ export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
 <h3>Ödeme Yöntemleri</h3>
 <p>Siparişlerinizi kredi/banka kartı ile güvenli ödeme altyapısı üzerinden ödeyebilirsiniz. Tüm ödemeler 256-bit SSL ile şifrelenir; kart bilgileriniz tarafımızca saklanmaz.</p>
 <h3>Kargo ve Teslimat</h3>
-<p>Onaylanan siparişler, stok durumuna göre en geç yasal süre (30 gün) içinde anlaşmalı kargo firmasıyla belirttiğiniz adrese teslim edilir. Kargo ücreti ve ücretsiz kargo eşiği sepet/ödeme adımında görüntülenir.</p>
+<p>${deliveryText(f)} Teslimat her durumda yasal süre olan 30 günü aşmaz.</p>
+<p>${f.free ? `${f.free} ₺ ve üzeri siparişlerde kargo ücretsizdir. ` : ""}${f.flat ? `Kargo ücreti sipariş başına ${f.flat} ₺'dir. ` : ""}Kargo ücreti siparişi tamamlamadan önce sepet ve ödeme adımında gösterilir; ödeme adımında ek ücret çıkmaz.</p>
 <h3>Sipariş Takibi</h3>
 <p>Siparişiniz kargoya verildiğinde takip numarası e-posta ile iletilir; ayrıca "Siparişlerim" sayfasından takip edebilirsiniz.</p>`;
   const odemeEn = `
 <h3>Payment Methods</h3>
 <p>You can pay for your orders by credit/debit card through a secure payment infrastructure. All payments are encrypted with 256-bit SSL, and your card details are never stored by us.</p>
 <h3>Shipping &amp; Delivery</h3>
-<p>Confirmed orders are delivered to the address you provide via our contracted courier, subject to stock availability. The shipping fee and any free-shipping threshold are shown at the cart/checkout step.</p>
+<p>Orders are handed to the courier within ${f.handlingDays === 0 ? "the same business day" : `${f.handlingDays} business days`} after payment confirmation; transit usually takes ${f.transitDays} business days depending on the address. The shipping fee${f.free ? ` (free over ${f.free} ₺)` : ""} is shown at the cart/checkout step before you pay.</p>
 <h3>Order Tracking</h3>
 <p>Once your order is shipped, a tracking number is sent to you by email; you can also follow it from the "My Orders" page.</p>`;
   const odeme: LegalPageDoc = {
     slug: "odeme-ve-teslimat",
     title: lang === "tr" ? "Ödeme ve Teslimat" : "Payment & Delivery",
-    content: pick("odeme-ve-teslimat", lang === "tr" ? odemeTr : odemeEn),
+    // Teslimat/kargo taahhüdü → AI değil, ayarlardan (Merchant: hazırlık + taşıma süresi ve tüm kargo ücreti açık).
+    content: lang === "tr" ? odemeTr : odemeEn,
   };
 
   return [about, contact, mesafeli, onbilgi, kvkk, iade, cerez, odeme];

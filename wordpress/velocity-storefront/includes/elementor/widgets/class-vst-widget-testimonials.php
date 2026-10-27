@@ -45,7 +45,7 @@ class VST_Widget_Testimonials extends VST_Widget_Base {
 			'label'   => __( 'Yorum', 'velocity-storefront' ),
 			'type'    => \Elementor\Controls_Manager::TEXTAREA,
 			'rows'    => 3,
-			'default' => __( 'Harika bir alışveriş deneyimiydi, ürünler çok kaliteli ve kargo hızlıydı.', 'velocity-storefront' ),
+			'default' => '',
 		) );
 		$repeater->add_control( 'rating', array(
 			'label'   => __( 'Yıldız', 'velocity-storefront' ),
@@ -56,12 +56,12 @@ class VST_Widget_Testimonials extends VST_Widget_Base {
 		$repeater->add_control( 'name', array(
 			'label'   => __( 'Ad', 'velocity-storefront' ),
 			'type'    => \Elementor\Controls_Manager::TEXT,
-			'default' => __( 'Ayşe K.', 'velocity-storefront' ),
+			'default' => '',
 		) );
 		$repeater->add_control( 'role', array(
 			'label'   => __( 'Rol / alt bilgi', 'velocity-storefront' ),
 			'type'    => \Elementor\Controls_Manager::TEXT,
-			'default' => __( 'Doğrulanmış müşteri', 'velocity-storefront' ),
+			'default' => '',
 		) );
 		$repeater->add_control( 'avatar', array(
 			'label' => __( 'Avatar', 'velocity-storefront' ),
@@ -73,11 +73,9 @@ class VST_Widget_Testimonials extends VST_Widget_Base {
 			'type'        => \Elementor\Controls_Manager::REPEATER,
 			'fields'      => $repeater->get_controls(),
 			'title_field' => '{{{ name }}}',
-			'default'     => array(
-				array( 'name' => __( 'Ayşe K.', 'velocity-storefront' ), 'role' => __( 'Doğrulanmış müşteri', 'velocity-storefront' ), 'rating' => '5', 'text' => __( 'Ürünler çok kaliteli, kargo hızlıydı. Kesinlikle tavsiye ederim.', 'velocity-storefront' ) ),
-				array( 'name' => __( 'Mehmet Y.', 'velocity-storefront' ), 'role' => __( 'Doğrulanmış müşteri', 'velocity-storefront' ), 'rating' => '5', 'text' => __( 'Sipariş verdikten sonra bir gün içinde elime ulaştı. Teşekkürler.', 'velocity-storefront' ) ),
-				array( 'name' => __( 'Zeynep A.', 'velocity-storefront' ), 'role' => __( 'Doğrulanmış müşteri', 'velocity-storefront' ), 'rating' => '4', 'text' => __( 'Fiyat/performans çok iyi. Müşteri hizmetleri ilgiliydi.', 'velocity-storefront' ) ),
-			),
+			// Google Merchant "yanlış beyan": hazır SAHTE yorum yok — yalnız gerçek müşteri yorumlarınızı ekleyin.
+			'default'     => array(),
+			'description' => __( 'Yalnız GERÇEK müşteri yorumlarını ekleyin (uydurma yorum Google Merchant\'ta yanlış beyan sayılır).', 'velocity-storefront' ),
 		) );
 
 		$this->add_responsive_control( 'columns', array(

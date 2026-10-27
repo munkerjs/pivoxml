@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
-import { runDemoBuildPhase, resetStore } from "./actions";
-import type { BuildStep, BuildPhase } from "@/lib/storefront/types";
+import { runDemoBuildPhase, resetStore, getStoreBlueprint } from "./actions";
+import { Input } from "@/components/ui/input";
+import type { BuildStep, BuildPhase, StoreCompany } from "@/lib/storefront/types";
 
 type Channel = { id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean };
 
@@ -30,12 +31,22 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
   const [building, setBuilding] = React.useState(false);
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
 
+  // Demo da CANLI siteye kurulur → Google Merchant "yanlış beyan" gereği GERÇEK firma bilgisi zorunlu (sahte demo kimliği yok).
+  const [company, setCompany] = React.useState<StoreCompany>({ legalName: "", email: "", phone: "", address: "", city: "" });
+  const uC = (p: Partial<StoreCompany>) => setCompany((c) => ({ ...c, ...p }));
+  React.useEffect(() => {
+    if (!channelId) return;
+    void getStoreBlueprint(channelId).then((r) => { if (r.ok && r.blueprint?.company) setCompany((c) => ({ ...c, ...r.blueprint!.company })); }).catch(() => {});
+  }, [channelId]);
   const sel = usable.find((c) => c.id === channelId);
   const pluginReady = !!sel?.pluginInstalled;
 
   async function install() {
     if (!channelId) { toast.error("Önce bir site seçin."); return; }
     if (!pluginReady) { toast.error("Seçili sitede Velocity eklentisi kurulu değil."); return; }
+    if (!company.legalName.trim() || !company.email.trim() || !(company.phone ?? "").trim() || !(company.address ?? "").trim() || !(company.city ?? "").trim()) {
+      toast.error("Firma ünvanı, adres, şehir, telefon ve e-posta zorunlu (Google Merchant gerçek işletme bilgisi ister)."); return;
+    }
     if (!(await confirmDialog({ title: "Demo kurulsun mu?", text: `Demo mağaza ${sel?.storeUrl ?? "seçili site"} sitesine CANLI uygulanacak${reset ? "; önce kurucunun sayfaları çöpe taşınacak ve menüleri silinecek (ürünlere dokunulmaz)" : ""}. Devam?`, confirmText: "Evet, kur" }))) return;
     setBuilding(true);
     setSteps([]);
@@ -53,7 +64,7 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
 
     for (const ph of PHASES) {
       try {
-        const r = await runDemoBuildPhase(channelId, ph);
+        const r = await runDemoBuildPhase(channelId, ph, company);
         if (!r.ok || r.steps.some((st) => !st.ok)) hadError = true;
         if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps.map((st) => ({ ...st, phase: ph }))]);
       } catch {
@@ -101,6 +112,15 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
               <Switch checked={reset} onCheckedChange={setReset} />
               <span>Önce mevcut kurulumu sıfırla (sayfalar çöpe, ürünlere dokunulmaz)</span>
             </label>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <Input placeholder="Firma ünvanı (gerçek)" value={company.legalName} onChange={(e) => uC({ legalName: e.target.value })} />
+            <Input placeholder="E-posta" type="email" value={company.email} onChange={(e) => uC({ email: e.target.value })} />
+            <Input placeholder="Telefon" value={company.phone ?? ""} onChange={(e) => uC({ phone: e.target.value })} />
+            <Input className="sm:col-span-2" placeholder="Açık adres" value={company.address ?? ""} onChange={(e) => uC({ address: e.target.value })} />
+            <Input placeholder="Şehir" value={company.city ?? ""} onChange={(e) => uC({ city: e.target.value })} />
+          </div>
+          <div className="mt-3 flex flex-wrap items-end gap-3">
             <Button onClick={install} disabled={building || !channelId || !pluginReady}>
               {building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Demoyu Kur
             </Button>

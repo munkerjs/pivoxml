@@ -137,7 +137,7 @@ export function BundleTab({ mscId }: { mscId: string }) {
                   </div>
                 </div>
                 <div className="space-y-1"><Label className="text-xs">Rozet</Label>
-                  <Input value={t.badge} onChange={(e) => patchTier(i, { badge: e.target.value })} placeholder="En Popüler" />
+                  <Input value={t.badge} onChange={(e) => patchTier(i, { badge: e.target.value })} placeholder="ör. 3'lü Paket" />
                 </div>
                 <div className="space-y-1"><Label className="text-xs"><Gift className="inline size-3" /> Hediye ürün ID</Label>
                   <Input type="number" value={t.gift || ""} onChange={(e) => patchTier(i, { gift: Number(e.target.value) || 0 })} placeholder="site ürün ID" />

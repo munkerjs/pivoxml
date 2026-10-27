@@ -157,6 +157,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-header.php';
 		require_once VST_DIR . 'includes/class-vst-sidecart.php';
 		require_once VST_DIR . 'includes/class-vst-footer.php';
+		require_once VST_DIR . 'includes/class-vst-merchant-policy.php';
 		require_once VST_DIR . 'includes/class-vst-merchant.php';
 		require_once VST_DIR . 'includes/class-vst-seo.php';
 		require_once VST_DIR . 'includes/class-vst-whatsapp.php';

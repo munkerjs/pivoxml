@@ -16,6 +16,37 @@ import {
 } from "@velocity/db";
 
 /** Otomatik senkronda: gönderilecek fiyat/stok, siteye SON gönderilenle aynı mı? Aynıysa push edilmez. */
+/**
+ * İndirim alanları (sale_price + tarih aralığı) — Google Merchant "yanlış beyan": süresi BİTMİŞ indirim tekrar
+ * gönderilmez, tarihler Woo'ya da yazılır. Eskiden tarihsiz sale_price her senkronda geri geliyordu → WooCommerce
+ * planlı indirimi bitirse bile normal fiyat kalıcı "üstü çizili" kalıyordu (sürekli sahte indirim).
+ * İndirim yüzdesi [0,100) dışında (yanlış giriş) → indirim uygulanmaz (0/negatif fiyat Woo'da 400 ya da bedava satış).
+ */
+/** Kartın üretici markası (geçersiz "HP;CANON"/"Noname" → boş). Woo marka TAKSONOMİSİNE dokunmaz; yalnız meta. */
+export function makerBrand(brand: string | null | undefined): string {
+  return cleanBrand(brand);
+}
+/** Fiyat/stok senkronuyla da giden _vst_brand meta'sı → eklenti Merchant feed'i/JSON-LD üretici markasını kullanır. */
+function brandMeta(msc: Pick<MscRow, "brand">): { key: string; value: string }[] {
+  // Boş da yazılır: kart markası silinirse/geçersizse eski üretici markası sitede kalmasın.
+  return [{ key: "_vst_brand", value: makerBrand(msc.brand) }];
+}
+
+export function saleFields(pub: Pick<PublicationRow, "saleEnabled" | "salePercent" | "saleFrom" | "saleTo">, regular: number, now = new Date()): Record<string, string> {
+  const pct = parseFloat(pub.salePercent ?? "") || 0;
+  const validPct = pct > 0 && pct < 100 ? pct : 0;
+  const ended = !!pub.saleTo && new Date(pub.saleTo).getTime() <= now.getTime();
+  // Kapatırken yalnız sale_price "" (eski davranış; boş tarih alanı göndermek WC şemasında risk).
+  if (!pub.saleEnabled || !validPct || ended) return { sale_price: "" };
+  // Tarihler GMT alanlarıyla, milisaniyesiz ISO (WC katı biçimi) → Istanbul'da 3 saat erken bitme olmaz.
+  const gmt = (d: Date) => new Date(d).toISOString().slice(0, 19);
+  return {
+    sale_price: (regular * (1 - validPct / 100)).toFixed(2),
+    ...(pub.saleFrom ? { date_on_sale_from_gmt: gmt(pub.saleFrom) } : {}),
+    ...(pub.saleTo ? { date_on_sale_to_gmt: gmt(pub.saleTo) } : {}),
+  };
+}
+
 function alreadySynced(pub: PublicationRow, price: number | null, stock: number | null): boolean {
   if (price != null) {
     const lp = pub.lastSyncedPrice == null ? null : parseFloat(pub.lastSyncedPrice);
@@ -43,6 +74,7 @@ async function handleSiteNotFound(tid: string, pub: { id: string; channelId: str
 }
 import { computeMscPricing, type MarginType } from "./pricing";
 import { applyPricingRules, type PrRule } from "./pricingRules";
+import { cleanBrand } from "../merchantPolicy";
 
 /** Kanalın eşleştirme alanına göre SmartStore OData alan adı (SKU ya da ManufacturerPartNumber). */
 export const smartMatchColumn = (c: ChannelCredentials) => (c.smartMatchField === "mpn" ? "ManufacturerPartNumber" : "Sku");
@@ -336,9 +368,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       // PUT'u 400'ler — 400 durumunda regular_price+stok AYNI gövdede olduğundan o ürünün fiyat VE stok
       // güncellemesi hiç uygulanmaz ve her retry aynı bozuk değerle 400 alır (kalıcı bloke). Geçersiz
       // yüzde (yanlış giriş: 100/150…) → indirim UYGULAMA (boş sale_price gönder).
-      const pct = parseFloat(pub.salePercent ?? "") || 0;
-      const validPct = pct > 0 && pct < 100 ? pct : 0;
-      body.sale_price = pub.saleEnabled && validPct > 0 ? (regular * (1 - validPct / 100)).toFixed(2) : "";
+      Object.assign(body, saleFields(pub, regular));
     }
     const wooQty = channelStock(msc, excel?.manualStock ?? pub.manualStock);
     // stock_status AÇIKÇA gönderilir (WC qty=0'da durumu her zaman çevirmez; tema stok sayısını gizlediğinden
@@ -396,7 +426,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       md.push({ key: "_vst_min_qty", value: minInc });
       body.meta_data = md;
     }
-    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...excelOfferMeta(excel?.offer ?? null, wooQty),
+    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...brandMeta(msc), ...excelOfferMeta(excel?.offer ?? null, wooQty),
       ...(contentPolicy.skipFlag !== null && (ownerPending || contentPending) ? [{ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag }] : [])];
     if (excel?.managed) body.backorders = "no";
     try {
@@ -474,6 +504,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             // Adet paketi: birim fiyat değiştiyse (ya da elle zorlanan senkronda) paket fiyatlarını da yeniden çöz + gönder.
             const bundle = wantPrice && (changed || force) ? await getMscBundle(tid, mscId).catch(() => null) : null;
             if (bundle && pub.wooProductId) {
+              // Paket fiyatları NORMAL birim fiyattan (paket yalnız fiyat değişince yeniden gönderilir; indirimden
+              // çözülürse indirim bitince paket indirimli kalırdı). İndirim dönemindeki "eski fiyat" eklentide canlı
+              // birim fiyatla sınırlanır (class-vst-bundle).
               const bundleRes = await pushBundlePrices(c, pub.wooProductId, bundle, channelUnitIncPrice(msc, rules, pub.channelId, c.pricesTaxInclusive), msc.orderIncrement ?? 1);
               if (bundleRes === "failed")
                 await writeLog([{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: "Fiyat gönderildi ama adet paketi fiyatları güncellenemedi" }]).catch(() => {});
@@ -628,14 +661,12 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const body: Record<string, unknown> = { id: pub.wooProductId };
   if (wantPrice) {
     body.regular_price = regular.toFixed(2);
-    const pct = parseFloat(pub.salePercent ?? "") || 0;
-    const validPct = pct > 0 && pct < 100 ? pct : 0;
-    body.sale_price = pub.saleEnabled && validPct > 0 ? (regular * (1 - validPct / 100)).toFixed(2) : "";
+    Object.assign(body, saleFields(pub, regular));
   }
   const wooQty = channelStock(msc, pub.manualStock);
   if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
   const minInc = msc.orderIncrement ?? 1;
-  body.meta_data = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...(minInc > 1 || oiPending ? [{ key: "_vst_min_qty", value: minInc }] : [])];
+  body.meta_data = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...brandMeta(msc), ...(minInc > 1 || oiPending ? [{ key: "_vst_min_qty", value: minInc }] : [])];
   if (weightOnly) { const w = parseFloat(msc.weight ?? ""); body.weight = Number.isFinite(w) && w > 0 ? String(w) : ""; }
   const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
   const changed = oiPending || weightOnly || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);

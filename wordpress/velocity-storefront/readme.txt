@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.63.0
+Stable tag: 0.64.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,13 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.64.0 =
+* Google Merchant "yanlış beyan" uyumu: muadil ürünlerde Merchant feed'i ve JSON-LD üretici markasını (_vst_brand) kullanır; OEM markası / "HP;CANON" gibi geçersiz marka yazılmaz, OEM ile başlayan muadil başlık düzeltilir. Mağaza adı artık otomatik yedek marka değildir.
+* Sözleşme sayfalarında {{değişken}} çıplak görünmez: satıcı bilgileri doldurulur, sipariş alanları "sipariş sırasında doldurulur" notuna döner.
+* Yetkili Satıcı kartı yalnız yetki belgesi yüklü markada ve muadil olmayan üründe görünür; varsayılan metinde "orijinal / hızlı teslimat" vaadi kaldırıldı.
+* Elementor widget'larında hazır sahte yorum, uydurma istatistik ve "koşulsuz iade / 7-24 / aynı gün kargo" gibi vaatler kaldırıldı.
+* Teslim süresi ifadesi tek modelde: "En geç X iş günü içinde kargoya verilir". Footer'da uydurma çalışma saati gösterilmez.
 
 = 0.63.0 =
 * Mağaza sıfırlama artık sayfaları kalıcı silmez, çöpe taşır (geri alınabilir); yalnız kurucunun oluşturduğu sayfaları hedefler.

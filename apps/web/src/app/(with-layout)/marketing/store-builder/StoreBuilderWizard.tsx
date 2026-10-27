@@ -21,6 +21,7 @@ import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetSto
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode, PromoBanner, HomeBlockKey, HomeBlockRow } from "@/lib/storefront/types";
 import { VELOCITY_PLUGIN_VERSION, type StoreThemeChoice } from "@/lib/storefront/theme";
+import { claimWarnings, merchantChecklist } from "@/lib/storefront/merchantFacts";
 import type { MscFacets } from "@velocity/db";
 
 const DEFAULT_SMTP: StoreSmtp = { enabled: false, host: "", port: 587, secure: "tls", user: "", pass: "", fromEmail: "", fromName: "" };
@@ -269,6 +270,10 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (!channelId) { toast.error("Kurulacak siteyi seçin (Başlangıç adımı)."); setStep(0); return; }
     if (!pluginReady) { toast.error(selChannel && !selChannel.appPassword ? "Site App Password ile bağlı olmalı." : "Bu sitede Velocity Storefront eklentisi kurulu değil. Eklentiyi kurup 'Eklentiyi Kontrol Et'e basın."); setStep(0); return; }
     if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
+    const mBlock = merchantChecklist(bp, selChannel?.storeUrl).filter((c) => c.blocking && !c.ok);
+    if (mBlock.length) { toast.error(`Google Merchant için gerçek işletme bilgisi gerekli: ${mBlock.map((c) => c.label).join(", ")}`); setStep(6); return; }
+    const mClaims = claimWarnings(bp);
+    if (mClaims.length && !(await confirmDialog({ title: "Riskli ifadeler var", text: `${mClaims.length} ifade Google Merchant'ın yanlış beyan politikasına takılabilir (ör. ${mClaims[0].where}: "${mClaims[0].text.slice(0, 60)}" — ${mClaims[0].why}). Bunlar GERÇEKTEN doğruysa devam edin; değilse geri dönüp düzeltin.`, confirmText: "Doğru, devam et" }))) return;
     if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak.${resetFirst ? ` ÖNCE kurucunun sayfaları çöpe taşınacak, menüleri silinecek${resetProducts ? " ve siteye yayınlı TÜM ÜRÜNLER siteden KALDIRILACAK" : ""}.` : ""} Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
     // Kurulumdan ÖNCE seçili siteyi en son sürüme çek (idempotent) → eski eklenti/tema ile kurulmasın.
     await syncSelectedSite(channelId);
@@ -876,6 +881,15 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><Switch checked={w.taxIncluded ?? true} onCheckedChange={(v) => uWc({ taxIncluded: v })} /> Fiyatlara KDV dahil</label></div>
               <Field label="Sabit Kargo (₺)" hint="boş = yok"><Input value={w.flatShipping} onChange={(e) => uWc({ flatShipping: e.target.value })} /></Field>
               <Field label="Ücretsiz Kargo Eşiği (₺)" hint="boş = yok"><Input value={w.freeShippingMin} onChange={(e) => uWc({ freeShippingMin: e.target.value })} /></Field>
+              <Field label="Kargoya Verilme Süresi (iş günü)" hint="en geç · 0 = aynı gün · sitede bu yazar"><Input type="number" min={0} max={30} value={w.handlingDays ?? ""} placeholder="2" onChange={(e) => uWc({ handlingDays: e.target.value === "" ? undefined : Math.max(0, Math.min(30, parseInt(e.target.value, 10) || 0)) })} /></Field>
+              <Field label="Kargo Taşıma Süresi (iş günü)" hint="ör. 1-3"><Input value={w.transitDays ?? ""} placeholder="1-3" onChange={(e) => uWc({ transitDays: e.target.value.replace(/[^\d-]/g, "").slice(0, 5) || undefined })} /></Field>
+              <Field label="İade Süresi (gün)" hint="teslimattan itibaren · en az 14"><Input type="number" min={14} max={365} value={w.returnDays ?? ""} placeholder="14" onChange={(e) => uWc({ returnDays: e.target.value === "" ? undefined : Math.max(14, Math.min(365, parseInt(e.target.value, 10) || 14)) })} /></Field>
+              <Field label="İade Kargo Bedeli">
+                <select value={w.returnShippingPayer ?? "seller"} onChange={(e) => uWc({ returnShippingPayer: e.target.value as "seller" | "buyer" })} className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <option value="seller">Anlaşmalı kargo ile ücretsiz (satıcı öder)</option>
+                  <option value="buyer">Alıcı öder (ayıplı üründe satıcı)</option>
+                </select>
+              </Field>
               <Field label="Sayfa Başına Ürün" hint="1–96 · boş = 12"><Input type="number" min={1} max={96} value={w.productsPerPage ?? ""} onChange={(e) => uWc({ productsPerPage: e.target.value ? Math.max(1, Math.min(96, parseInt(e.target.value, 10) || 12)) : undefined })} /></Field>
             </div>
             <label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={!w.comingSoon} onCheckedChange={(v) => uWc({ comingSoon: !v })} /> Mağaza herkese açık (Çok Yakında modu kapalı)</label>
@@ -956,8 +970,28 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     }
 
     // 8) Önizle & Kur
+    const checklist = merchantChecklist(bp, selChannel?.storeUrl);
+    const blockers = checklist.filter((c) => c.blocking && !c.ok);
+    const claims = claimWarnings(bp);
     return (
       <div className="space-y-4">
+        <Card title="Google Merchant Uygunluğu" desc="Yanlış beyan politikası: gerçek işletme kimliği, açık kargo/iade koşulları, doğrulanamayan iddia yok. Kırmızılar düzelmeden kurulum başlamaz.">
+          <ul className="grid gap-1.5 sm:grid-cols-2">
+            {checklist.map((c) => (
+              <li key={c.key} className="flex items-start gap-2 text-sm">
+                {c.ok ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : c.blocking ? <X className="mt-0.5 size-4 shrink-0 text-destructive" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />}
+                <span>{c.label}{!c.ok && c.hint ? <span className="text-muted-foreground"> — {c.hint}</span> : null}</span>
+              </li>
+            ))}
+          </ul>
+          {claims.length > 0 && (
+            <div className="mt-3 space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 text-xs">
+              <div className="font-medium">Riskli ifadeler — düzeltmeniz önerilir (gerçek değilse Merchant askıya alabilir):</div>
+              {claims.slice(0, 12).map((w, i) => <div key={i}><b>{w.where}:</b> “{w.text}” — {w.why}</div>)}
+              {claims.length > 12 && <div>+{claims.length - 12} ifade daha</div>}
+            </div>
+          )}
+        </Card>
         <Card title="Kurulum Adımları">
           <div className="grid gap-2 sm:grid-cols-2">
             <Toggle label="Stack kur (Elementor + ProElements + tema)" checked={opts.provision} onChange={(v) => setOpts({ ...opts, provision: v })} />
@@ -998,7 +1032,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
           )}
           {selChannel && !pluginReady && <Warn danger>{!selChannel.appPassword ? "Seçili site App Password ile bağlı değil" : "Seçili sitede Velocity Storefront eklentisi kurulu değil"} — kurulum başlatılamaz. Başlangıç adımından düzeltip &quot;Eklentiyi Kontrol Et&quot;e basın.</Warn>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button onClick={runBuild} disabled={building || !channelId || !pluginReady}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>
+            <Button onClick={runBuild} disabled={building || !channelId || !pluginReady || blockers.length > 0} title={blockers.length ? `Eksik: ${blockers.map((b) => b.label).join(", ")}` : undefined}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>
             {selChannel && <span className="text-xs text-muted-foreground">Hedef: {selChannel.name}</span>}
             {!pluginReady && channelId && <span className="text-xs text-destructive">Eklenti kurulu değil — Başlangıç adımından kontrol edin.</span>}
           </div>
@@ -1364,14 +1398,10 @@ function blankBlueprint(name: string): StoreBlueprint {
     plan: {
       storeName: name, tagline: "", niche: "",
       hero: { heading: name, sub: "", ctaText: "Alışverişe Başla", ctaUrl: "/magaza" },
-      usps: [
-        { icon: "fas fa-truck", title: "Hızlı Kargo", text: "Aynı gün kargo" },
-        { icon: "fas fa-lock", title: "Güvenli Ödeme", text: "256-bit SSL" },
-        { icon: "fas fa-undo", title: "Kolay İade", text: "14 gün içinde" },
-      ],
+      usps: [], // boş = kurulumda gerçek kargo/iade ayarlarından üretilir (merchantFacts.factUsps)
       productBlocks: [{ heading: "Çok Satanlar", shortcode: '[best_selling_products limit="8" columns="4"]' }],
       about: { heading: "Hakkımızda", body: "" },
-      cta: { heading: "Fırsatları Kaçırma", text: "", ctaText: "Alışverişe Başla", ctaUrl: "/magaza" },
+      cta: { heading: "Ürünlerimizi Keşfedin", text: "", ctaText: "Alışverişe Başla", ctaUrl: "/magaza" },
       faq: [],
     },
     company: { legalName: name, email: "" },

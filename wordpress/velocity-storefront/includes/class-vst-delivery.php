@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class VST_Delivery {
 
 	/** Panelden değiştirilmezse kullanılan varsayılan şablon. {gun} = tahmini gün sayısı. */
-	const DEFAULT_TEMPLATE = 'Tahmini teslimat: {gun} iş günü içinde kargoda';
+	const DEFAULT_TEMPLATE = 'En geç {gun} iş günü içinde kargoya verilir';
 
 	public function hooks() {
 		add_shortcode( 'velocity_teslimat', array( $this, 'shortcode' ) );

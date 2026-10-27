@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { Thumb } from "../competition/Thumb";
 import { previewContentImport, previewContentFile, applyContentItem, type ContentPreviewRow } from "./actions";
 import { ContentExport } from "./ContentExport";
+import { fixCompatibleTitleWithMaker } from "@/lib/merchantPolicy";
 
 const CONF: Record<string, { label: string; cls: string }> = {
   high: { label: "Yüksek", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
@@ -60,7 +61,7 @@ function ImportPane() {
   const show = (r: { rows: ContentPreviewRow[]; errors: string[] }) => {
     setRows(r.rows); setErrors(r.errors); setState({});
     // Varsayılan: kartı bulunan, değişikliği olan ve güveni düşük olmayanlar.
-    setSel(new Set(r.rows.filter((x) => x.current && x.changed.length && x.item.confidence !== "low").map((x) => x.item.mscId)));
+    setSel(new Set(r.rows.filter((x) => x.current && x.changed.length && !x.policy.length && x.item.confidence !== "low").map((x) => x.item.mscId)));
   };
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -70,6 +71,16 @@ function ImportPane() {
     const r = await previewContentFile(fd).catch((e) => ({ ok: false, rows: [], errors: [(e as Error).message] }));
     setBusy(false);
     show(r);
+  };
+
+  /** Merchant'a aykırı muadil adları (OEM ile başlayan / "orijinal") düzelt → aynı listeyi yeniden önizle. */
+  const fixPolicy = async () => {
+    if (!rows) return;
+    const items = rows.map((r) => (r.policy.length && r.item.name
+      ? { ...r.item, name: fixCompatibleTitleWithMaker(r.item.name, r.current?.brand), metaTitle: r.item.metaTitle ? fixCompatibleTitleWithMaker(r.item.metaTitle, r.current?.brand) : r.item.metaTitle }
+      : r.item));
+    await preview(JSON.stringify(items));
+    toast.success("Muadil ürün adları Google Merchant kuralına göre düzenlendi — kontrol edip uygulayın.");
   };
 
   const apply = async () => {
@@ -90,7 +101,8 @@ function ImportPane() {
 
   const list = rows ?? [];
   const found = list.filter((r) => r.current);
-  const changedRows = found.filter((r) => r.changed.length);
+  const changedRows = found.filter((r) => r.changed.length && !r.policy.length);
+  const policyRows = found.filter((r) => r.policy.length);
   const count = (c: string) => found.filter((r) => (r.item.confidence ?? "") === c).length;
   const done = Object.values(state).filter((s) => s.status === "done").length;
   const running = Object.values(state).some((s) => s.status === "running");
@@ -138,6 +150,8 @@ function ImportPane() {
             <span><b className="tabular-nums">{found.length}</b> ürün · <b className="tabular-nums">{changedRows.length}</b> değişiklikli</span>
             {(["high", "medium", "low"] as const).map((c) => <span key={c} className={cn("rounded px-1.5 py-0.5 text-xs font-medium", CONF[c].cls)}>{CONF[c].label}: {count(c)}</span>)}
             {done > 0 && <span className="text-[var(--sev-success)]">· {done} uygulandı</span>}
+            {policyRows.length > 0 && <span className="text-destructive" title="Google Merchant: muadil ürün adı OEM markasıyla başlayamaz, 'orijinal' içeremez">· {policyRows.length} Merchant kuralına aykırı (uygulanmaz)</span>}
+            {policyRows.length > 0 && <Button size="sm" variant="outline" disabled={busy} onClick={fixPolicy}>Merchant&apos;a uygun hale getir ({policyRows.length})</Button>}
             <div className="ml-auto flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-xs"><Switch checked={push} onCheckedChange={setPush} /> Sitelere de gönder</label>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRows(null); setErrors([]); setText(""); }}>Başka dosya</Button>
@@ -160,13 +174,14 @@ function ImportPane() {
                   return (
                     <React.Fragment key={id}>
                       <tr className={cn(on && "bg-primary/5", (!r.current || !r.changed.length) && "opacity-50")}>
-                        <td className="px-2 py-2 align-top"><input type="checkbox" disabled={!r.current || !r.changed.length} checked={on} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })} aria-label="Seç" /></td>
+                        <td className="px-2 py-2 align-top"><input type="checkbox" disabled={!r.current || !r.changed.length || r.policy.length > 0} checked={on} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })} aria-label="Seç" /></td>
                         <td className="px-2 py-2">
                           <div className="flex items-start gap-2">
                             <Thumb src={r.current?.image ?? null} title={r.item.name ?? r.current?.name ?? ""} className="size-10" />
                             <div className="min-w-0">
                               {r.changed.includes("name") && <div className="text-xs text-muted-foreground line-through decoration-muted-foreground/50">{r.current?.name}</div>}
                               <div className="font-medium leading-snug">{r.changed.includes("name") ? r.item.name : r.current?.name ?? r.item.name ?? "Kart bulunamadı"}</div>
+                              {r.policy.length > 0 && <div className="mt-1 rounded bg-destructive/10 px-1.5 py-1 text-[11px] text-destructive">{r.policy.map((p) => p.message).join(" ")}</div>}
                               {r.current && <div className="mt-0.5 flex flex-wrap gap-1">{r.changed.length ? r.changed.map((f) => <span key={f} className="rounded bg-[var(--link)]/10 px-1.5 text-[10px] font-medium text-[var(--link)]">{FIELD_LABEL[f]}</span>) : <span className="text-[10px] text-muted-foreground">Değişiklik yok</span>}</div>}
                               <div className="text-[11px] text-muted-foreground">{(r.item.name ?? r.current?.name ?? "").length} karakter{r.current && <> · <Link href={`/msc/${id}?from=sold`} className="text-[var(--link)] hover:underline" target="_blank">kartı aç</Link></>}{r.current?.lockedFields.includes("name") && <> · <Lock className="inline size-3" /> ad zaten kilitli</>}</div>
                             </div>

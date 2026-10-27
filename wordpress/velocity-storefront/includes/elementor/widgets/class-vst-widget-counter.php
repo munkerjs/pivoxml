@@ -2,7 +2,7 @@
 /**
  * Elementor widget'ı: "Sayı Sayacı" (velocity-counter).
  *
- * Görünür olunca yukarı sayan istatistik bandı (ör. "10.000+ mutlu müşteri · 4.9 puan · 24s kargo").
+ * Görünür olunca yukarı sayan istatistik bandı. Değerler GERÇEK olmalı (uydurma sayı Merchant'ta yanlış beyan).
  * Repeater ile çoklu öğe + ikon + ön/son ek + etiket. Marka rengi otomatik. Bağımsız (kendi JS'i).
  *
  * @package VelocityStorefront
@@ -67,7 +67,7 @@ class VST_Widget_Counter extends VST_Widget_Base {
 		$rep->add_control( 'label', array(
 			'label'   => __( 'Etiket', 'velocity-storefront' ),
 			'type'    => \Elementor\Controls_Manager::TEXT,
-			'default' => __( 'Mutlu müşteri', 'velocity-storefront' ),
+			'default' => '',
 		) );
 
 		$this->add_control( 'items', array(
@@ -76,10 +76,7 @@ class VST_Widget_Counter extends VST_Widget_Base {
 			'fields'      => $rep->get_controls(),
 			'title_field' => '{{{ prefix }}}{{{ to }}}{{{ suffix }}} — {{{ label }}}',
 			'default'     => array(
-				array( 'to' => 10000, 'suffix' => '+', 'label' => __( 'Mutlu müşteri', 'velocity-storefront' ) ),
-				array( 'to' => 4.9, 'suffix' => '', 'label' => __( 'Ortalama puan', 'velocity-storefront' ) ),
-				array( 'to' => 24, 'suffix' => 's', 'label' => __( 'Hızlı kargo', 'velocity-storefront' ) ),
-				array( 'to' => 100, 'suffix' => '%', 'label' => __( 'Güvenli ödeme', 'velocity-storefront' ) ),
+				// Hazır uydurma istatistik YOK (boş başlar; render boşsa hiçbir şey basmaz) — yalnız doğrulanabilir sayılar ekleyin.
 			),
 		) );
 

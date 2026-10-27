@@ -2,6 +2,7 @@
 import React from "react";
 import { Search, ShoppingCart, Star, User, Heart, Menu, ChevronDown, Camera, ThumbsUp, Play, AtSign, MessageCircle, Music2 } from "lucide-react";
 import type { StoreBlueprint, HomeBlockKey } from "@/lib/storefront/types";
+import { factUsps } from "@/lib/storefront/merchantFacts";
 import { normalizeHomeLayout } from "@/lib/storefront/design";
 import { DEFAULT_CARD } from "@/lib/storefront/types";
 
@@ -40,7 +41,9 @@ function useGoogleFonts(heading: string, body: string) {
 
 /** Blueprint'ten anlık render olan mini ana sayfa önizlemesi (mobil/masaüstü). */
 export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; device?: "desktop" | "mobile" }) {
-  const { design: d, plan: p } = bp;
+  const { design: d } = bp;
+  // Avantaj yazılmadıysa sitede gerçek ayarlardan üretilecek güven şeridi önizlenir (merchantFacts).
+  const p = bp.plan.usps?.length ? bp.plan : { ...bp.plan, usps: factUsps(bp) };
   useGoogleFonts(d.headingFont, d.bodyFont);
   const H = { fontFamily: `'${d.headingFont}', sans-serif` };
   const B = { fontFamily: `'${d.bodyFont}', sans-serif` };

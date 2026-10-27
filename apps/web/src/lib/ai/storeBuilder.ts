@@ -34,7 +34,17 @@ written in fluent, conversion-focused ${lang}. Colors valid hex (#RRGGBB). Fonts
 (Poppins, Inter, Montserrat, Nunito, Manrope). USP icons Font Awesome 5 solid class (e.g. "fas fa-truck").
 Product shortcodes ONLY WooCommerce product shortcodes (products, featured_products, sale_products,
 best_selling_products, product_category). Pick categories ONLY from the provided pool categories.
-Do NOT translate technical tokens (shortcodes, hex, font names, icon classes, URLs like /magaza).`;
+Do NOT translate technical tokens (shortcodes, hex, font names, icon classes, URLs like /magaza).
+GOOGLE MERCHANT CENTER COMPLIANCE (misrepresentation policy — violations get the store suspended), STRICT:
+- Never invent facts: no customer counts ("thousands of customers"), ratings, awards, founding year, years of experience,
+  team size, warehouse/stock ownership, partnerships, certifications or testimonials.
+- No unverifiable or absolute claims: "cheapest", "best price", "100%", "guaranteed", "24/7 support", "same-day shipping",
+  "unconditional returns", "limited time", "up to X% off", "original/genuine". No health, miracle or cure claims.
+- Never imply being an official/authorized dealer or affiliated with any brand; the store name must NOT contain any
+  third-party brand or trademark (e.g. HP, Canon, Brother, Samsung, Epson, Apple, Nike…).
+- Do NOT mention shipping speed, delivery times, return periods, discounts or prices anywhere (hero, about, CTA, FAQ):
+  the store adds these automatically from its real settings. FAQ answers must stay general (how to order, track, contact).
+- Write honest, descriptive, benefit-oriented copy about the product range instead of promises.`;
 }
 
 function userPrompt(input: StoreBuilderInput, facets: { brands: string[]; categories: string[] }): string {
@@ -53,7 +63,6 @@ function userPrompt(input: StoreBuilderInput, facets: { brands: string[]; catego
           tagline: "",
           niche: "",
           hero: { heading: "", sub: "", ctaText: "", ctaUrl: "/magaza" },
-          usps: [{ icon: "fas fa-truck", title: "", text: "" }],
           productBlocks: [{ heading: "", shortcode: '[best_selling_products limit="8" columns="4"]' }],
           categoryBand: { heading: "", text: "", ctaText: "", ctaUrl: "/magaza" },
           about: { heading: "", body: "" },
@@ -90,23 +99,6 @@ function safeShortcode(v: unknown): string {
   return "";
 }
 
-function normUsps(v: unknown, language?: string): StoreUsp[] {
-  const arr = Array.isArray(v) ? v : [];
-  const out: StoreUsp[] = [];
-  for (const u of arr.slice(0, 4)) {
-    const o = u as Record<string, unknown>;
-    const title = str(o?.title);
-    if (!title) continue;
-    out.push({ icon: /^fa[srlbd]? fa-[a-z0-9-]+$/.test(String(o?.icon ?? "")) ? String(o.icon) : "fas fa-check", title, text: str(o?.text) });
-  }
-  if (out.length) return out;
-  const t = uiStrings(language);
-  return [
-    { icon: "fas fa-truck", title: t.uspFastShipTitle, text: t.uspFastShipText },
-    { icon: "fas fa-lock", title: t.uspSecurePayTitle, text: t.uspSecurePayText },
-    { icon: "fas fa-undo", title: t.uspEasyReturnTitle, text: t.uspEasyReturnText },
-  ];
-}
 
 function normDesign(v: unknown): StoreDesign {
   const d = (v ?? {}) as Record<string, unknown>;
@@ -155,7 +147,8 @@ function normPlan(v: unknown, storeName: string, language?: string): StorePlan {
       ctaText: str(hero.ctaText, t.ctaShopNow),
       ctaUrl: safePath(hero.ctaUrl),
     },
-    usps: normUsps(p.usps, language),
+    // Güven şeridi AI'dan ALINMAZ: kurulumda gerçek kargo/iade ayarlarından üretilir (merchantFacts.factUsps).
+    usps: [],
     productBlocks,
     categoryBand: band.heading ? { heading: str(band.heading), text: str(band.text), ctaText: str(band.ctaText, t.ctaDiscover), ctaUrl: safePath(band.ctaUrl) } : undefined,
     about: { heading: str(about.heading, t.aboutHeading), body: str(about.body, "") },

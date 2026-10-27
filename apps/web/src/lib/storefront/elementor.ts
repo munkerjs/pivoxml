@@ -406,7 +406,8 @@ function contactInfoCard(company: StoreCompany, t: ContactLabels, primary: strin
   const rows: string[] = [];
   const addr = [company.address, company.city].filter(Boolean).map((v) => escHtml(String(v))).join(", ");
   if (addr) rows.push(item("location", t.address, addr));
-  rows.push(item("clock", t.hours, escHtml(hoursOverride || t.defaultHours)));
+  // Çalışma saati YALNIZ satıcı girdiyse (uydurma varsayılan saat Merchant'ta yanlış beyan sayılabilir).
+  if (hoursOverride?.trim()) rows.push(item("clock", t.hours, escHtml(hoursOverride)));
   if (company.phone) {
     const tel = String(company.phone).replace(/[^\d+]/g, "");
     rows.push(item("phone", t.phone, `<a href="tel:${escHtml(tel)}">${escHtml(company.phone)}</a>`));

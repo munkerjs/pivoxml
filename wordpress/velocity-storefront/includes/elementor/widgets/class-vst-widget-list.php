@@ -63,10 +63,10 @@ class VST_Widget_List extends VST_Widget_Base {
 			'fields'      => $rep->get_controls(),
 			'title_field' => '{{{ text }}}',
 			'default'     => array(
-				array( 'text' => __( 'Ücretsiz ve hızlı kargo', 'velocity-storefront' ), 'icon' => array( 'value' => 'fas fa-truck', 'library' => 'fa-solid' ) ),
-				array( 'text' => __( '14 gün koşulsuz iade', 'velocity-storefront' ), 'icon' => array( 'value' => 'fas fa-undo', 'library' => 'fa-solid' ) ),
-				array( 'text' => __( 'Güvenli ödeme altyapısı', 'velocity-storefront' ), 'icon' => array( 'value' => 'fas fa-shield-alt', 'library' => 'fa-solid' ) ),
-				array( 'text' => __( '7/24 müşteri desteği', 'velocity-storefront' ), 'icon' => array( 'value' => 'fas fa-headset', 'library' => 'fa-solid' ) ),
+				// Doğrulanamayan vaat yok ("koşulsuz iade", "7/24", "hızlı kargo") — koşullarınızı kendiniz yazın.
+				array( 'text' => __( 'Kargo ücreti sepette gösterilir', 'velocity-storefront' ), 'icon' => array( 'value' => 'fas fa-truck', 'library' => 'fa-solid' ) ),
+				array( 'text' => __( 'İade koşulları sayfamızda yazılıdır', 'velocity-storefront' ), 'icon' => array( 'value' => 'fas fa-undo', 'library' => 'fa-solid' ) ),
+				array( 'text' => __( 'SSL ile şifrelenmiş ödeme sayfası', 'velocity-storefront' ), 'icon' => array( 'value' => 'fas fa-shield-alt', 'library' => 'fa-solid' ) ),
 			),
 		) );
 

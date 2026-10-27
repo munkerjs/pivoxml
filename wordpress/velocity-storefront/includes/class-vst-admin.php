@@ -442,7 +442,7 @@ JS;
 
 		$this->card_open(
 			__( 'Hizmet Kartları', 'velocity-storefront' ),
-			__( 'Ürün detay sayfasında fiyatın altında görünen güven/avantaj rozetleri (ör. "Aynı gün kargo"). Boş bıraktığınız satırlar gösterilmez; en fazla 6 kart.', 'velocity-storefront' )
+			__( 'Ürün detay sayfasında fiyatın altında görünen güven/avantaj rozetleri (ör. "750 TL üzeri ücretsiz kargo") — yalnız GERÇEK koşulları yazın. Boş bıraktığınız satırlar gösterilmez; en fazla 6 kart.', 'velocity-storefront' )
 		);
 		echo '<div class="vst-repeater">';
 		echo '<div class="vst-repeater__head"><span>' . esc_html__( 'İkon', 'velocity-storefront' ) . '</span><span>' . esc_html__( 'Başlık', 'velocity-storefront' ) . '</span><span>' . esc_html__( 'Açıklama', 'velocity-storefront' ) . '</span></div>';
@@ -463,7 +463,7 @@ JS;
 				'<input type="text" name="vst_services[%1$d][title]" value="%2$s" placeholder="%3$s">',
 				(int) $i,
 				esc_attr( $row['title'] ),
-				esc_attr__( 'Aynı gün kargo', 'velocity-storefront' )
+				esc_attr__( 'ör. 2 iş günü içinde kargoda', 'velocity-storefront' )
 			);
 			printf(
 				'<input type="text" name="vst_services[%1$d][text]" value="%2$s" placeholder="%3$s">',

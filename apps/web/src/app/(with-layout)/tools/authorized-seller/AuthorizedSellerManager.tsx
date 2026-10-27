@@ -130,7 +130,7 @@ export function AuthorizedSellerManager({ initialRows, brands, siteCount }: { in
             <textarea value={form.note} onChange={(e) => u({ note: e.target.value })} rows={3}
               placeholder="Boş bırakılırsa otomatik metin kullanılır. {marka} ve {site} yer tutucularını kullanabilirsin."
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" />
-            <p className="text-[11px] text-muted-foreground">Örn: &quot;{"{site}"}, bir {"{marka}"} Yetkili Bayisidir. Tüm siparişler orijinal ürün ve hızlı teslimat güvencesiyle gönderilir.&quot;</p>
+            <p className="text-[11px] text-muted-foreground">Örn: &quot;{"{site}"}, {"{marka}"} markasının yetkili bayisidir.&quot; — Google Merchant kuralı: kart yalnız yetki BELGESİ yüklü markalarda ve muadil olmayan ürünlerde görünür; &quot;orijinal&quot;, &quot;hızlı teslimat&quot; gibi vaat eklemeyin.</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">

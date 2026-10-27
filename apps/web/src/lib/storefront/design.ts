@@ -73,20 +73,21 @@ export interface PromoPreset {
 export const PROMO_PRESETS: PromoPreset[] = [
   {
     id: "value-props",
-    name: "Değer Önerileri (kalite • fiyat • kargo)",
+    name: "Değer Önerileri (güvenli ödeme • toplu alım • kargo)",
+    // Merchant "yanlış beyan": kalıplar doğrulanamayan vaat içermez ("orijinal", "aynı gün", "garanti" YOK).
     banners: [
-      { heading: "KALİTE GARANTİSİ", sub: "Orijinal ürün • Güvenli alışveriş", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "modern minimalist e-ticaret banner arka planı, premium ürün kalitesi teması, koyu profesyonel ton, sol tarafta metin için boşluk, fotogerçekçi, yüksek çözünürlük" },
-      { heading: "TOPTAN FİYAT AVANTAJI", sub: "Daha fazla al • Daha az öde", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "depo / toptan satış temalı banner arka planı, istiflenmiş kutular ve raflar, koyu profesyonel ton, sol tarafta metin boşluğu, fotogerçekçi" },
-      { heading: "AYNI GÜN KARGO", sub: "Hızlı gönderim • Güvenli teslimat", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "kargo / lojistik temalı banner arka planı, konveyör bant üzerinde koliler, hız ve hareket hissi, koyu ton, fotogerçekçi" },
+      { heading: "GÜVENLİ ALIŞVERİŞ", sub: "SSL korumalı ödeme • Sipariş takibi", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "modern minimalist e-ticaret banner arka planı, premium ürün kalitesi teması, koyu profesyonel ton, sol tarafta metin için boşluk, fotogerçekçi, yüksek çözünürlük" },
+      { heading: "TOPLU ALIMDA AVANTAJ", sub: "Adet arttıkça birim fiyat düşer", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "depo / toptan satış temalı banner arka planı, istiflenmiş kutular ve raflar, koyu profesyonel ton, sol tarafta metin boşluğu, fotogerçekçi" },
+      { heading: "HIZLI HAZIRLIK", sub: "Kargo süresi ürün sayfasında yazar", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "kargo / lojistik temalı banner arka planı, konveyör bant üzerinde koliler, hız ve hareket hissi, koyu ton, fotogerçekçi" },
     ],
   },
   {
     id: "campaign",
-    name: "Kampanya (indirim • yeni • çok satan)",
+    name: "Vitrin (indirimli • yeni • çok satan)",
     banners: [
-      { heading: "BÜYÜK İNDİRİM", sub: "Sınırlı süre • Kaçırma", ctaText: "Fırsatları Gör", textMode: "overlay", promptHint: "canlı renkli kampanya/indirim banner arka planı, enerjik atmosfer, sol tarafta metin boşluğu, fotogerçekçi" },
+      { heading: "İNDİRİMLİ ÜRÜNLER", sub: "İndirimdeki ürünleri gör", ctaText: "İndirimleri Gör", textMode: "overlay", promptHint: "canlı renkli kampanya/indirim banner arka planı, enerjik atmosfer, sol tarafta metin boşluğu, fotogerçekçi" },
       { heading: "YENİ SEZON", sub: "Taze koleksiyon", ctaText: "Yenileri Keşfet", textMode: "overlay", promptHint: "modern yeni sezon vitrin banner arka planı, ferah aydınlık kompozisyon, sol tarafta metin boşluğu, fotogerçekçi" },
-      { heading: "ÇOK SATANLAR", sub: "Herkesin tercihi", ctaText: "İncele", textMode: "overlay", promptHint: "popüler ürünler / trend temalı banner arka planı, dikkat çekici, sol tarafta metin boşluğu, fotogerçekçi" },
+      { heading: "ÇOK SATANLAR", sub: "En çok tercih edilenler", ctaText: "İncele", textMode: "overlay", promptHint: "popüler ürünler / trend temalı banner arka planı, dikkat çekici, sol tarafta metin boşluğu, fotogerçekçi" },
     ],
   },
 ];

@@ -10,6 +10,7 @@ import { tableToContentList } from "@/lib/contentImport/table";
 import { exportQueryToFilters, type ContentExportQuery } from "@/lib/contentImport/exportQuery";
 import { parseExcelFile } from "@/lib/excelManagement/parse";
 import { resyncPublishedFull } from "../[id]/publishActions";
+import { cleanBrand, compatibleTitleIssues, isCompatibleProductText, isOemBrand, type PolicyIssue } from "@/lib/merchantPolicy";
 
 /** Karta yazılabilen içerik alanları (kilit adlarıyla aynı). */
 type ContentField = "name" | "metaTitle" | "metaDescription" | "metaKeywords" | "shortDescription" | "longDescription";
@@ -17,9 +18,11 @@ const SITE_FIELDS: ContentField[] = ["name", "shortDescription", "longDescriptio
 
 export interface ContentPreviewRow {
   item: ContentItem;
-  current: { name: string; metaTitle: string | null; metaDescription: string | null; shortLen: number; longLen: number; lockedFields: string[]; sefUrl: string | null; image: string | null } | null;
+  current: { name: string; brand: string | null; metaTitle: string | null; metaDescription: string | null; shortLen: number; longLen: number; lockedFields: string[]; sefUrl: string | null; image: string | null } | null;
   /** Dosyada dolu VE karttakinden farklı alanlar — yalnız bunlar yazılır. Boş = değişiklik yok. */
   changed: ContentField[];
+  /** Google Merchant ihlali (muadil adı OEM ile başlıyor / "orijinal"). Doluysa ad UYGULANMAZ. */
+  policy: PolicyIssue[];
   /** Önizleme için temizlenmiş HTML (sitede ne görüneceği). */
   shortHtml: string; longHtml: string;
 }
@@ -40,6 +43,16 @@ function changedFields(item: ContentItem, m: { name: string; metaTitle?: string 
   return out;
 }
 
+/** Yeni ad Merchant muadil kuralına uyuyor mu? Muadillik: adda "muadil" işareti ya da kart markası üçüncü taraf
+ *  (OEM değil) + uyumlu model listesi. OEM markalı kart (orijinal ürün) muadil sayılmaz ("Muadil" adı yoksa). */
+function namePolicy(item: ContentItem, currentName?: string, cardBrand?: string | null): PolicyIssue[] {
+  if (!item.name) return [];
+  const oemCard = isOemBrand(cardBrand);
+  const compatible = (isCompatibleProductText(item.name, currentName) && !(oemCard && !/\bmuadil\b/iu.test(item.name)))
+    || (!!cleanBrand(cardBrand) && !oemCard && item.compatiblePrinters.length > 0);
+  return compatibleTitleIssues(item.name, compatible);
+}
+
 async function buildPreview(t: string, items: ContentItem[], errors: string[]): Promise<{ ok: boolean; rows: ContentPreviewRow[]; errors: string[] }> {
   if (items.length > 5000) return { ok: false, rows: [], errors: ["Bir seferde en fazla 5000 ürün."] };
   const cards = new Map((await listMscsByIdsOrSkus(t, items.map((i) => i.mscId), [])).map((m) => [m.id, m]));
@@ -48,11 +61,12 @@ async function buildPreview(t: string, items: ContentItem[], errors: string[]): 
     return {
       item,
       current: m ? {
-        name: m.name, metaTitle: m.metaTitle ?? null, metaDescription: m.metaDescription ?? null,
+        name: m.name, brand: m.brand ?? null, metaTitle: m.metaTitle ?? null, metaDescription: m.metaDescription ?? null,
         shortLen: (m.shortDescription ?? "").length, longLen: (m.longDescription ?? "").length, lockedFields: m.lockedFields ?? [],
         sefUrl: m.sefUrl ?? null, image: (m.images ?? [])[0] ?? null,
       } : null,
       changed: m ? changedFields(item, m) : [],
+      policy: namePolicy(item, m?.name, m?.brand),
       shortHtml: sanitizeHtml(item.shortDescription), longHtml: sanitizeHtml(item.longDescription),
     };
   });
@@ -94,6 +108,9 @@ export async function applyContentItem(item: ContentItem, pushToSites: boolean):
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
   const changed = changedFields(parsed, msc);
   if (!changed.length) return { ok: true, synced: 0, failed: 0, unchanged: true };
+  // Merchant Center yanlış beyan / muadil ürün kuralı: ihlalli ad karta YAZILMAZ (ürün reddi + hesap askısı riski).
+  const issues = changed.includes("name") ? namePolicy(parsed, msc.name, msc.brand) : [];
+  if (issues.length) return { ok: false, error: `Google Merchant kuralı: ${issues.map((i) => i.message).join(" ")}` };
   const has = (f: ContentField) => changed.includes(f);
   try {
     await updateMasterStockCard(t, parsed.mscId, {

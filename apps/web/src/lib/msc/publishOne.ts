@@ -18,7 +18,7 @@ import { contentPolicyFor, restrictForPivoseo, PIVOSEO_SKIP_META } from "../chan
 import { noteProductsChanged } from "../siteFeeds/notify";
 import { wooSeoMeta } from "./seoMeta";
 import { customFieldMeta } from "./customFieldMeta";
-import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage } from "./publishCore";
+import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage, saleFields, makerBrand } from "./publishCore";
 import { isMarketplace } from "../marketplace/registry";
 import type { PublishSettings } from "./publishTypes";
 
@@ -116,15 +116,8 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   if (want("shortDescription")) body.short_description = msc.shortDescription ?? "";
   if (want("price")) {
     body.regular_price = regular.toFixed(2);
-    // İndirim yüzdesi [0,100) DIŞINDA (yanlış giriş 100/150…) → sale_price 0/negatif olur: Woo ya bedavaya
-    // satar ya PUT'u 400'ler (fiyat+stok da bloke). Geçersiz yüzde → indirim uygulama.
-    const pctRaw = parseFloat(s.salePercent) || 0;
-    const pct = pctRaw > 0 && pctRaw < 100 ? pctRaw : 0;
-    if (s.saleEnabled && pct > 0) {
-      body.sale_price = (regular * (1 - pct / 100)).toFixed(2);
-      if (s.saleFrom) body.date_on_sale_from = new Date(s.saleFrom).toISOString();
-      if (s.saleTo) body.date_on_sale_to = new Date(s.saleTo).toISOString();
-    } else body.sale_price = "";
+    // İndirim + tarihleri (süresi bitmiş indirim gönderilmez — Merchant sahte indirim; bkz. publishCore.saleFields).
+    Object.assign(body, saleFields({ saleEnabled: !!s.saleEnabled, salePercent: s.salePercent != null ? String(s.salePercent) : null, saleFrom: s.saleFrom ? new Date(s.saleFrom) : null, saleTo: s.saleTo ? new Date(s.saleTo) : null }, regular));
   }
   // stock_status'u AÇIKÇA gönder: WC, qty=0'da durumu her zaman "outofstock"a çevirmez (backorder/ayar/
   // önceki manage_stock=false'a bağlı). Tema stok SAYISINI gizlediği için site "Stokta/Stokta yok"u
@@ -225,6 +218,8 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     if (orderInc > 1 || excel.managed || existingId) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
   }
   if (contentPolicy.skipFlag !== null) metaData.push({ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag });
+  // Üretici markası (_vst_brand): eklenti Merchant feed'i + JSON-LD'si bunu okur → muadil ürün OEM markasıyla gitmez.
+  if (!s.transientUpdateFields) metaData.push({ key: "_vst_brand", value: makerBrand(msc.brand) });
   if (metaData.length) body.meta_data = metaData;
 
   try {

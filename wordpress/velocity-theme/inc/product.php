@@ -29,10 +29,13 @@ function vt_product_delivery() {
 		return;
 	}
 	printf(
-		'<p class="vt-delivery"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>%s <strong>%d %s</strong></span></p>',
-		esc_html__( 'Tahmini teslimat', 'velocity-theme' ),
+		// _vt_delivery_days = hazırlık (tedarik) süresi → "kargoya verilir" denir; "teslimat" denirse müşteriye ulaşma süresi
+		// sanılır (Merchant: hazırlık süresini gizleyip hızlı teslimat izlenimi vermek yanlış beyan).
+		'<p class="vt-delivery"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>%s <strong>%d %s</strong> %s</span></p>',
+		esc_html__( 'En geç', 'velocity-theme' ),
 		$days,
-		esc_html__( 'gün', 'velocity-theme' )
+		esc_html__( 'iş günü', 'velocity-theme' ),
+		esc_html__( 'içinde kargoya verilir', 'velocity-theme' )
 	);
 }
 

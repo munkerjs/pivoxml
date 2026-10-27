@@ -121,7 +121,7 @@ export async function generateContentCore(cfg: ActiveAiConfig, topic: string, ti
     if (g.conversational) geo.push("Doğal, soru-cevap tonunda yaz; kullanıcının sorabileceği soruları başlık/paragraf olarak karşıla.");
     if (g.entityClarity) geo.push("Varlıkları/terimleri açıkça tanımla (ne olduğu, ne işe yaradığı) ki AI motorları bağlamı anlasın.");
     if (g.citeStats) geo.push("Mümkünse somut veri/istatistik/örnek ver ve iddiaları gerekçelendir (uydurma sayı verme).");
-    if (g.authorAuthority) geo.push("Uzman ve güven veren (E-E-A-T) bir dil kullan; deneyim ve yetkinlik hissettir.");
+    if (g.authorAuthority) geo.push("Uzman ve güven veren (E-E-A-T) bir dil kullan; ancak uydurma deneyim yılı, ödül, sertifika, müşteri sayısı, sağlık/mucize iddiası ya da muadil ürün için 'orijinal' ifadesi YAZMA (Google Merchant yanlış beyan).");
     if (g.targetQuestions?.trim()) geo.push(`Şu soruları içerikte mutlaka doğal biçimde yanıtla: ${g.targetQuestions.split("\n").map((q) => q.trim()).filter(Boolean).map((q) => `'${q}'`).join(", ")}.`);
     parts.push(geo.join(" "));
   }

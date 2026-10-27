@@ -201,8 +201,9 @@ class VST_Merchant {
 	/** Markasız ürünler için yedek marka adı. */
 	private function brand_fallback() {
 		$cfg = $this->config();
-		$val = trim( (string) $cfg['brand_fallback'] );
-		return '' !== $val ? $val : (string) get_bloginfo( 'name' );
+		// Mağaza adı OTOMATİK yedek marka DEĞİL: üçüncü taraf ürüne kendi adını marka yazmak Merchant'ta yanlış beyan.
+		// Yalnız satıcı panelde bilerek yazdıysa (kendi markalı ürünler) kullanılır; yoksa marka boş + identifier_exists=no.
+		return trim( (string) $cfg['brand_fallback'] );
 	}
 
 	/* ---------------------------------------------------------------------
@@ -726,11 +727,15 @@ class VST_Merchant {
 			$mpn = self::first_meta( $parent, array( '_vst_mpn', '_mpn', 'mpn', '_manufacturer_part_number' ) );
 		}
 
-		/* --- Marka --- */
-		$brand = self::brand( $parent ? $parent : $product );
-		if ( '' === $brand ) {
-			$brand = $self->brand_fallback();
-		}
+		/* --- Marka (+ Google Merchant muadil koruması) --- */
+		// _vst_brand = PivoXML'in yazdığı ÜRETİCİ markası (ör. PRINTPEN). Sitedeki marka OEM ise (muadil ürüne yanlış
+		// marka) ya da geçersizse ("HP;CANON") feed/JSON-LD'de üretici markası kullanılır; OEM ile başlayan muadil
+		// başlığı düzeltilir. Bkz. VST_Merchant_Policy (SaaS lib/merchantPolicy.ts ile aynı kural).
+		$src   = $parent ? $parent : $product;
+		$maker = self::first_meta( $src, array( '_vst_brand' ) );
+		$g     = VST_Merchant_Policy::guard( $title, self::brand( $src ), $maker );
+		$title = self::clamp( $g['title'], self::MAX_TITLE );
+		$brand = '' !== $g['brand'] ? $g['brand'] : $self->brand_fallback();
 
 		/* --- Kategori yolu --- */
 		$product_type = self::category_paths( $parent ? $parent->get_id() : $product->get_id() );

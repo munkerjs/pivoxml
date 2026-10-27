@@ -73,7 +73,7 @@ class VST_Widget_Infobox extends VST_Widget_Base {
 				'label'   => __( 'Metin', 'velocity-storefront' ),
 				'type'    => \Elementor\Controls_Manager::TEXTAREA,
 				'rows'    => 3,
-				'default' => __( 'Siparişleriniz aynı gün kargoda.', 'velocity-storefront' ),
+				'default' => __( 'Kargo süresi ve ücreti ürün sayfasında yazar.', 'velocity-storefront' ),
 			)
 		);
 
@@ -87,8 +87,8 @@ class VST_Widget_Infobox extends VST_Widget_Base {
 				'default'     => array(
 					array(
 						'icon'  => array( 'value' => 'fas fa-truck', 'library' => 'fa-solid' ),
-						'title' => __( 'Hızlı Kargo', 'velocity-storefront' ),
-						'text'  => __( 'Siparişleriniz aynı gün kargoda.', 'velocity-storefront' ),
+						'title' => __( 'Kargo', 'velocity-storefront' ),
+						'text'  => __( 'Kargo süresi ve ücreti ürün sayfasında yazar.', 'velocity-storefront' ),
 					),
 					array(
 						'icon'  => array( 'value' => 'fas fa-shield-alt', 'library' => 'fa-solid' ),
@@ -98,7 +98,7 @@ class VST_Widget_Infobox extends VST_Widget_Base {
 					array(
 						'icon'  => array( 'value' => 'fas fa-undo', 'library' => 'fa-solid' ),
 						'title' => __( 'Kolay İade', 'velocity-storefront' ),
-						'text'  => __( '14 gün içinde koşulsuz iade.', 'velocity-storefront' ),
+						'text'  => __( 'İade koşulları sayfamızda yazılıdır.', 'velocity-storefront' ),
 					),
 				),
 			)

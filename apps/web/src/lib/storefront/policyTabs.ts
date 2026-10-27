@@ -7,6 +7,7 @@
 // Satıcı bunları Velocity panelinden (Görünüm/İçerik sekmeleri) serbestçe düzenleyebilir.
 
 import type { StoreBlueprint } from "./types";
+import { deliveryText, returnShippingText, storeFacts } from "./merchantFacts";
 
 export interface ServiceCard {
   icon: "truck" | "box" | "refresh" | "shield" | "card" | "headset";
@@ -39,9 +40,11 @@ export function buildServiceCards(bp: StoreBlueprint): ServiceCard[] {
   } else if (flat) {
     cards.push({ icon: "truck", title: "Sabit Kargo", text: `Tüm siparişlerde kargo ${flat} ₺.` });
   }
-  cards.push({ icon: "box", title: "Stoktan Teslimat", text: "Ürünler kendi stoğumuzdan hızlıca hazırlanır." });
-  cards.push({ icon: "refresh", title: "Kolay İade", text: "Teslimattan itibaren 14 gün içinde cayma hakkı." });
-  cards.push({ icon: "shield", title: "Güvenli Ödeme", text: "3D Secure ile korumalı ödeme altyapısı." });
+  // Merchant "yanlış beyan": yalnız ayarlardaki gerçek hazırlık/iade süresi ("kendi stoğumuzdan" gibi doğrulanamayan YOK).
+  const f = storeFacts(bp);
+  cards.push({ icon: "box", title: "Hazırlık Süresi", text: f.handlingDays === 0 ? "Siparişler aynı iş günü kargoya verilir." : `Siparişler en geç ${f.handlingDays} iş günü içinde kargoya verilir.` });
+  cards.push({ icon: "refresh", title: "Kolay İade", text: `Teslimattan itibaren ${f.returnDays} gün içinde iade hakkı.` });
+  cards.push({ icon: "shield", title: "Güvenli Ödeme", text: "SSL ile şifrelenmiş ödeme sayfası." });
   return cards;
 }
 
@@ -53,28 +56,30 @@ export function buildPolicyTabs(bp: StoreBlueprint): PolicyTabs {
   const mail = bp.company.email;
   const phone = bp.company.phone;
   const contact = [mail && `e-posta: ${mail}`, phone && `telefon: ${phone}`].filter(Boolean).join(" · ");
+  const f = storeFacts(bp);
 
   const shippingLines = [
     `Siparişleriniz ${name} güvencesiyle özenle paketlenip kargoya teslim edilir.`,
     free ? `${free} ₺ ve üzeri siparişlerde kargo ücretsizdir.` : null,
     !free && flat ? `Kargo ücreti sipariş başına ${flat} ₺'dir.` : null,
-    "Kargo firmasına teslim edilen siparişler, teslimat adresine bağlı olarak genellikle 1-3 iş günü içinde ulaşır.",
+    deliveryText(f),
     "Kargonuz yola çıktığında takip numaranız e-posta ile iletilir; Sipariş Takip sayfasından da sorgulayabilirsiniz.",
     "Hafta sonu ve resmî tatillerde verilen siparişler ilk iş günü işleme alınır.",
   ].filter(Boolean);
 
   const returnLines = [
-    "Mesafeli Satış Sözleşmesi kapsamında, ürünü teslim aldığınız tarihten itibaren 14 gün içinde hiçbir gerekçe göstermeden cayma hakkınızı kullanabilirsiniz.",
-    "İade edilecek ürünün kullanılmamış, yeniden satılabilir durumda ve orijinal ambalajıyla birlikte gönderilmesi gerekir.",
-    "Cayma hakkının kullanıldığı durumlarda ödemeniz, ürün tarafımıza ulaştıktan sonra 14 gün içinde iade edilir.",
+    `Ürünü teslim aldığınız tarihten itibaren ${f.returnDays} gün içinde hiçbir gerekçe göstermeden cayma (iade) hakkınızı kullanabilirsiniz.`,
+    "İade için önce bizimle iletişime geçip iade talebinizi bildirin; ürünü kullanılmamış, yeniden satılabilir durumda ve ambalajıyla birlikte, faturasıyla gönderin.",
+    returnShippingText(f),
+    "Ürün tarafımıza ulaşıp kontrol edildikten sonra ödemeniz en geç 14 gün içinde, ödemeyi yaptığınız yönteme iade edilir. İade için ek bir ücret (stok/işlem ücreti vb.) alınmaz.",
     "Kişiye özel üretilen, hızlı bozulabilen veya ambalajı açıldığında iadesi sağlık/hijyen açısından uygun olmayan ürünler cayma hakkı kapsamı dışındadır.",
     contact ? `İade talebiniz için bizimle iletişime geçin (${contact}).` : null,
   ].filter(Boolean);
 
   const bulkLines = [
-    "Kurumsal ve toplu alımlarda adede göre özel fiyatlandırma uygularız.",
-    "Ürün sayfalarındaki adet paketi seçenekleri, çok alana daha uygun birim fiyat sunar.",
-    "Fatura, teklif ve sözleşmeli tedarik süreçleri için satış ekibimize yazabilirsiniz.",
+    "Kurumsal ve toplu alım talepleriniz için bize yazabilirsiniz; adede göre teklif hazırlarız.",
+    bp.wc?.autoBundle ? "Adet paketi bulunan ürünlerde, sayfadaki paket seçenekleri daha uygun birim fiyat sunar." : null,
+    "Fatura ve teklif süreçleri için iletişim kanallarımızdan bize ulaşabilirsiniz.",
     contact ? `Toplu alım teklifi için: ${contact}` : null,
   ].filter(Boolean);
 

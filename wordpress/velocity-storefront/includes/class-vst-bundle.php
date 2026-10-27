@@ -205,9 +205,15 @@ class VST_Bundle {
 		}
 		echo '<input type="hidden" name="vst_tier" id="vst_tier" value="0">';
 		echo '<div class="vst-tiers">';
+		// "Eski fiyat" = tek tek alma bedeli; CANLI birim fiyatla sınırlanır (indirim dönemi): kayıtlı karşılaştırma normal
+		// fiyattan çözüldüğü için indirimde şişerdi → Google Merchant "yanıltıcı fiyat". Canlı fiyat yoksa kayıtlı değer.
+		$live_unit = function_exists( 'wc_get_price_to_display' ) ? (float) wc_get_price_to_display( $product ) : 0.0;
 		foreach ( $bundle['tiers'] as $i => $t ) {
 			$per_line = $t['price'];
 			$compare  = $t['compare'];
+			if ( $live_unit > 0 && (int) $t['qty'] > 0 ) {
+				$compare = min( (float) $compare, round( $live_unit * (int) $t['qty'], 2 ) );
+			}
 			$save     = $compare > $per_line ? $compare - $per_line : 0;
 			$gift     = $t['gift'] ? wc_get_product( $t['gift'] ) : null;
 			// Birim fiyat + "1 adet"e göre yüzde indirim (müşteriye net özet).

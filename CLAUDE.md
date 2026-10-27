@@ -241,6 +241,20 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   içeriği sitelere gönder; SEF URL değişmez. Ayrıştırıcı `lib/contentImport/parse.ts`.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
+## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)
+
+Mağaza kurucu, eklenti, tema, AI içerik ve feed'ler Google Merchant kurallarına AYNEN uymak zorunda (ihlal = ürün reddi /
+hesap askısı). Yeni özellikte şunlara karşı kontrol et:
+- **Muadil ürün**: başlık OEM markasıyla (HP, Canon…) BAŞLAMAZ; üretici markası ya da "Muadil" ile başlar; "orijinal" yok;
+  marka = üretici (ör. PRINTPEN), OEM değil. Saf kural: `apps/web/src/lib/merchantPolicy.ts` (PHP eşi
+  `includes/class-vst-merchant-policy.php`). Feed (`siteFeeds/build.ts guardFeedItem`) + eklenti feed/JSON-LD bunu uygular;
+  PivoXML yayında kartın üretici markasını `_vst_brand` meta'sı olarak yazar (Woo marka taksonomisine dokunmadan).
+- **Mağaza kurucu**: sitede görünen kargo/hazırlık/iade vaatleri YALNIZ ayarlardan (`lib/storefront/merchantFacts.ts`);
+  AI USP/süre/indirim uyduramaz; kurulum gerçek işletme kimliği (ünvan/adres/telefon/e-posta) olmadan başlamaz; demo da.
+- **Fiyat**: Google/Meta feed'inde feed'e özel fiyat oynaması yok; süresi biten indirim gönderilmez (`saleFields`);
+  min adetli üründe g:multipack. Mağaza adı otomatik marka DEĞİL.
+- Hazır metin/widget varsayılanlarında sahte yorum, uydurma sayı, "aynı gün kargo / koşulsuz iade / 7-24 / en ucuz" YOK.
+
 ## WordPress eklentisi sürümleme
 
 Sürüm 3 yerde birlikte artırılır: `wordpress/velocity-storefront/velocity-storefront.php` (`Version:`), `readme.txt`

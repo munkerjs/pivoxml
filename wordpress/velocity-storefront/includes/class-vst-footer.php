@@ -37,7 +37,7 @@ class VST_Footer {
 				'address'   => get_option( 'woocommerce_store_address', '' ),
 				'phones'    => array(),
 				'email'     => get_option( 'admin_email' ),
-				'hours'     => __( 'Çalışma Saatlerimiz Pazartesi – Cuma 09:00 – 18:00, Cumartesi 09:00 – 14:00 arasındadır.', 'velocity-storefront' ),
+				'hours'     => '', // yalnız satıcı girdiyse gösterilir (uydurma saat yok)
 				'copyright' => sprintf( '© %s – %s. %s', gmdate( 'Y' ), get_bloginfo( 'name' ), __( 'Tüm Hakları Saklıdır.', 'velocity-storefront' ) ),
 				'social'    => array(),
 				'payments'  => array( 'paytr', 'mastercard', 'visa', 'amex', 'troy' ),

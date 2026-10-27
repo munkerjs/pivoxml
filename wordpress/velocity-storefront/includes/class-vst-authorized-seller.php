@@ -115,6 +115,14 @@ class VST_Authorized_Seller {
 		if ( ! $row ) {
 			return '';
 		}
+		// Google Merchant "yanlış beyan": yetkili satıcılık BELGESİZ beyan edilmez; muadil (üçüncü taraf) üründe OEM
+		// markasının yetkili satıcısı izlenimi verilmez (ör. muadil toner + "HP Yetkili Satıcı" = marka ilişkisi iması).
+		if ( '' === trim( (string) ( $row['doc_url'] ?? '' ) ) ) {
+			return '';
+		}
+		if ( class_exists( 'VST_Merchant_Policy' ) && VST_Merchant_Policy::is_compatible( $product->get_name() ) ) {
+			return '';
+		}
 
 		$brand = trim( (string) $row['brand'] );
 		$site  = (string) get_bloginfo( 'name' );
@@ -123,7 +131,7 @@ class VST_Authorized_Seller {
 		if ( '' === $text ) {
 			/* translators: 1: mağaza adı, 2: marka adı. */
 			$text = sprintf(
-				__( '%1$s, bir %2$s Yetkili Satıcısıdır. Sitemiz üzerinden vereceğiniz tüm %2$s siparişleri, orijinal ürün ve hızlı teslimat güvencesiyle gönderilmektedir.', 'velocity-storefront' ),
+				__( '%1$s, %2$s markasının yetkili satıcısıdır. Yetki belgesini aşağıdan görüntüleyebilirsiniz.', 'velocity-storefront' ),
 				$site,
 				$brand
 			);

@@ -146,6 +146,11 @@ export interface StoreWcSettings {
   productsPerPage?: number;
   /** Yayınlanan ürünlere otomatik "Çok Al Az Öde" adet paketi uygula (kâr-maksimum kademeler; eklenti ≥0.10). */
   autoBundle?: boolean;
+  /** Google Merchant "yanlış beyan" uyumu — sitedeki tüm kargo/iade vaatleri BU değerlerden üretilir (merchantFacts.ts). */
+  handlingDays?: number; // sipariş en geç kaç iş gününde kargoya verilir (0 = aynı iş günü)
+  transitDays?: string; // kargo taşıma süresi, ör. "1-3" (iş günü)
+  returnDays?: number; // iade/cayma süresi, teslimattan itibaren (TR: en az 14)
+  returnShippingPayer?: "seller" | "buyer"; // iade kargo bedelini kim öder
 }
 
 /** Kurulabilir site dilleri — WP locale kodları. */

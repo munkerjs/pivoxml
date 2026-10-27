@@ -59,7 +59,7 @@ class VST_Widget_Accordion extends VST_Widget_Base {
 			'title_field' => '{{{ title }}}',
 			'default'     => array(
 				array( 'title' => __( 'Kargo ne kadar sürede gelir?', 'velocity-storefront' ), 'content' => '<p>' . __( 'Siparişleriniz 1-3 iş günü içinde teslim edilir.', 'velocity-storefront' ) . '</p>' ),
-				array( 'title' => __( 'İade koşulları nelerdir?', 'velocity-storefront' ), 'content' => '<p>' . __( '14 gün içinde koşulsuz iade edebilirsiniz.', 'velocity-storefront' ) . '</p>' ),
+				array( 'title' => __( 'İade koşulları nelerdir?', 'velocity-storefront' ), 'content' => '<p>' . __( 'İade süresi ve koşulları İptal ve İade Koşulları sayfamızda yazılıdır.', 'velocity-storefront' ) . '</p>' ),
 			),
 		) );
 

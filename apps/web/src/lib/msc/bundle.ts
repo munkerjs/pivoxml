@@ -77,7 +77,9 @@ export function suggestBundleTiers(i: SuggestInput): SuggestedTier[] {
   const inc = i.orderIncrement && i.orderIncrement > 1 ? i.orderIncrement : 1;
   const levels = Math.max(1, i.levels ?? 3);
   const discounts = i.discounts ?? [0, 8, 15];
-  const badges = i.badges ?? ["", "En Popüler", "En İyi Fiyat"];
+  // Rozet varsayılan YOK: "En Popüler / En İyi Fiyat" satış verisine dayanmadan iddia olur (Merchant yanlış beyan).
+  // Kademe indirimini gösteren nötr etiket kullanıcı isterse eklenir.
+  const badges = i.badges ?? ["", "", ""];
   const minMargin = (i.minMarginPct ?? 5) / 100;
   const vatMult = i.unitSaleEx > 0 ? i.unitSaleInc / i.unitSaleEx : 1;
 

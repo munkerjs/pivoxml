@@ -39,6 +39,34 @@ class VST_Contracts {
         add_action('woocommerce_checkout_create_order',[$this,'freeze_checkout_order'],30,1);
         add_action('woocommerce_checkout_order_created',[$this,'capture_order'],1,1);
 		add_filter( 'woocommerce_email_attachments', array( $this, 'attach_contracts' ), 10, 3 );
+		add_filter( 'the_content', array( $this, 'public_view' ), 20 );
+	}
+
+	/**
+	 * Herkese açık sözleşme sayfalarında {{değişken}} çıplak görünmesin (Google Merchant: yer tutucu metin kalmamalı,
+	 * satıcı kimliği açıkça görünmeli). Satıcı bilgileri doldurulur; alıcı/sipariş alanları "sipariş sırasında
+	 * doldurulur" notuna döner. Checkout önizlemesi/ekler HAM içerikten render edilir → bu filtreden etkilenmez.
+	 */
+	public function public_view( $content ) {
+		if ( is_admin() || false === strpos( (string) $content, '{{' ) || ! is_singular() ) {
+			return $content;
+		}
+		$vars = $this->seller_vars();
+		$tr   = 0 === strpos( determine_locale(), 'tr' );
+		$note = $tr ? 'Sipariş sırasında doldurulur' : 'Filled in at checkout';
+		$vars['urun_tablosu'] = '<p><em>' . esc_html( $tr ? 'Sipariş verdiğiniz ürünler, KDV dahil fiyatları, kargo bedeli ve toplam tutar sipariş anında bu bölümde yer alır.' : 'The ordered products, VAT-inclusive prices, shipping fee and total appear here at checkout.' ) . '</em></p>';
+		foreach ( $vars as $k => $v ) {
+			if ( 'urun_tablosu' !== $k ) {
+				$vars[ $k ] = esc_html( '' !== trim( (string) $v ) ? (string) $v : '—' );
+			}
+		}
+		return (string) preg_replace_callback(
+			'/{{\s*([a-z][a-z0-9_]*)\s*}}/',
+			static function ( $m ) use ( $vars, $note ) {
+				return isset( $vars[ $m[1] ] ) ? $vars[ $m[1] ] : '<em>' . esc_html( $note ) . '</em>';
+			},
+			(string) $content
+		);
 	}
 
 	/**

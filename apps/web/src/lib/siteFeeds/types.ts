@@ -23,4 +23,4 @@ export interface SiteFeedConfig {
   currency: string;
 }
 /** pivoxml kartından tamamlama (site boşsa): woo id → marka/GTIN. */
-export type Enrichment = Map<number, { brand: string | null; gtin: string | null; orderStep?: number | null; weight?: number | null; freeShipping?: boolean }>;
+export type Enrichment = Map<number, { brand: string | null; gtin: string | null; orderStep?: number | null; weight?: number | null; freeShipping?: boolean; askPrice?: boolean }>;

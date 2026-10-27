@@ -202,7 +202,7 @@ export const FILTER_REASONS: Record<string, string> = {
   no_image: "Görseli yok", f_stock: "Stok filtresi", f_images: "Görsel sayısı filtresi", f_gtin: "Barkodu yok", f_brand: "Markası yok",
   f_sku: "SKU filtresi", f_description: "Açıklaması yok", f_sale: "İndirimde değil", f_price: "Fiyat aralığı dışında",
   f_category: "Kategori filtresi", f_brand_list: "Marka filtresi", f_source: "Kaynak filtresi", f_type: "Ürün tipi filtresi",
-  f_conditions: "Özel koşullar", rule_skip: "Kural ile atlandı", max_items: "Ürün sınırı aşıldı",
+  f_conditions: "Özel koşullar", rule_skip: "Kural ile atlandı", max_items: "Ürün sınırı aşıldı", ask_price: "Stokta yok + Fiyat Sorunuz (sayfada fiyat yok — Merchant)",
 };
 const anyIn = (values: string[], list: string[]) => { const l = list.map(norm).filter(Boolean); return values.some((v) => { const n = norm(v); return l.some((x) => n === x || n.startsWith(x + " >")); }); };
 /** Hızlı filtreler + özel koşullar. Geçerse null, geçmezse atlama nedeni. */

@@ -88,7 +88,7 @@ class VST_Widget_Pricing extends VST_Widget_Base {
 			'default'     => array(
 				array( 'title' => __( 'Başlangıç', 'velocity-storefront' ), 'price' => '₺99', 'period' => __( '/ ay', 'velocity-storefront' ), 'features' => __( "10 ürün\nE-posta destek", 'velocity-storefront' ), 'button_text' => __( 'Seç', 'velocity-storefront' ) ),
 				array( 'title' => __( 'Standart', 'velocity-storefront' ), 'price' => '₺199', 'period' => __( '/ ay', 'velocity-storefront' ), 'features' => __( "Sınırsız ürün\nÖncelikli destek\nÜcretsiz kargo", 'velocity-storefront' ), 'button_text' => __( 'Seç', 'velocity-storefront' ), 'featured' => 'yes' ),
-				array( 'title' => __( 'Kurumsal', 'velocity-storefront' ), 'price' => '₺399', 'period' => __( '/ ay', 'velocity-storefront' ), 'features' => __( "Her şey dahil\n7/24 destek\nÖzel hesap yöneticisi", 'velocity-storefront' ), 'button_text' => __( 'Seç', 'velocity-storefront' ) ),
+				array( 'title' => __( 'Kurumsal', 'velocity-storefront' ), 'price' => '₺399', 'period' => __( '/ ay', 'velocity-storefront' ), 'features' => __( "Her şey dahil\nÖncelikli destek\nÖzel hesap yöneticisi", 'velocity-storefront' ), 'button_text' => __( 'Seç', 'velocity-storefront' ) ),
 			),
 		) );
 

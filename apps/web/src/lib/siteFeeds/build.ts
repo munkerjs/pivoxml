@@ -4,6 +4,7 @@
 import { clamp, money, xmlText } from "./xml";
 import type { Enrichment, SiteFeedConfig, SiteProductRow } from "./types";
 import { validGtin } from "./mapWoo";
+import { guardFeedItem } from "../merchantPolicy";
 import type { Snapshot } from "./changes";
 import {
   filterReason, fillTemplate, matches, roundPrice,
@@ -15,11 +16,13 @@ export type SkipReason = "not_published" | "not_purchasable" | "hidden" | "no_pr
 /** Sitedeki ham ürün verisi (KDV dahil sayısal fiyatlar). Feed ayarları/kuralları bunun üzerine uygulanır. */
 export interface Payload {
   id: string; wooId: number; name: string; description: string; shortDescription: string; link: string; image: string; gallery: string[];
-  availability: string; regular: number; sale: number | null; brand: string; gtin: string; mpn: string; condition: string;
+  availability: string; regular: number; sale: number | null; brand: string; cardBrand: string; gtin: string; mpn: string; condition: string;
   itemGroupId: string; productType: string[]; category: string; quantity: number | null; deliveryDays: number | null;
   type: "simple" | "variation"; orderStep: number | null; weight: number | null;
   /** pivoxml kartında "Ücretsiz Kargo" açık → feedde kargo 0 (kural ezebilir). */
   freeShipping?: boolean;
+  /** Stok 0'da sitede fiyat yerine "Fiyat Sorunuz" (eklenti) → sayfada fiyat yok. */
+  askPrice?: boolean;
 }
 
 const taxed = (amount: number, row: SiteProductRow, parent: SiteProductRow | null, cfg: SiteFeedConfig) => {
@@ -49,12 +52,12 @@ export function payloadOf(row: SiteProductRow, parent: SiteProductRow | null, cf
     id: row.sku || String(row.wooId), wooId: row.wooId, name,
     description: row.description || parent?.description || "", shortDescription: row.shortDescription || parent?.shortDescription || "",
     link: row.link || parent?.link || "", image, gallery, availability, regular, sale,
-    brand: (parent ?? row).brand || row.brand || e?.brand || "", gtin, mpn: row.mpn || parent?.mpn || "",
+    brand: (parent ?? row).brand || row.brand || e?.brand || "", cardBrand: e?.brand ?? "", gtin, mpn: row.mpn || parent?.mpn || "",
     condition: ["new", "refurbished", "used"].includes(row.condition ?? "") ? row.condition! : "new",
     itemGroupId: parent ? String(parent.wooId) : "", productType: (parent ?? row).categoryPaths.slice(0, 5),
     category: (parent ?? row).firstCategory || "", quantity: row.stockQuantity, deliveryDays: row.deliveryDays,
     type: parent ? "variation" : "simple", orderStep: e?.orderStep ?? null, weight: e?.weight ?? null,
-    freeShipping: !!e?.freeShipping,
+    freeShipping: !!e?.freeShipping, askPrice: !!e?.askPrice,
   };
 }
 
@@ -64,6 +67,8 @@ export interface FeedItem {
   availability: string; price: number; salePrice: number | null; brand: string; gtin: string; mpn: string; condition: string;
   itemGroupId: string; productType: string[]; category: string; googleCategory: string; quantity: number; deliveryDays: number;
   shippingCost: number | null; customLabels: string[];
+  /** Satış adedi (min/adet katı) > 1 → fiyat paket toplamıdır (Google g:multipack). */
+  multipack?: number;
 }
 export interface PlatformFeedSpec { platform: FeedPlatform; settings: FeedSettings; filters: FeedFilters; rules: FeedRule[] }
 
@@ -87,7 +92,7 @@ function applyRule(it: FeedItem, r: FeedRule, ev: EvalItem, baseName: string): b
     case "replace_title": { const [from, to = ""] = v.split("=>"); if (from) it.title = it.title.split(from).join(to).replace(/\s+/g, " ").trim(); break; }
     case "price_percent": if (Number.isFinite(n)) { it.price *= 1 + n / 100; if (it.salePrice != null) it.salePrice *= 1 + n / 100; } break;
     case "price_amount": if (Number.isFinite(n)) { it.price = Math.max(0, it.price + n); if (it.salePrice != null) it.salePrice = Math.max(0, it.salePrice + n); } break;
-    case "price_times_step": { const k = Math.max(1, ev.orderStep ?? 1); it.price *= k; if (it.salePrice != null) it.salePrice *= k; break; }
+    case "price_times_step": { const k = Math.max(1, ev.orderStep ?? 1); it.price *= k; if (it.salePrice != null) it.salePrice *= k; if (k > 1) it.multipack = k; break; }
     case "set_stock": if (Number.isFinite(n)) { it.quantity = Math.max(0, Math.floor(n)); } break;
     case "cap_stock": if (Number.isFinite(n)) { it.quantity = Math.min(it.quantity, Math.max(0, Math.floor(n))); } break;
     case "set_field": {
@@ -126,20 +131,42 @@ export function decide(p: Payload, spec: PlatformFeedSpec, cfg: SiteFeedConfig, 
   const why = filterReason(ev, spec.filters);
   if (why) return why;
   if (s.titleTemplate) it.title = fillTemplate(s.titleTemplate, ev, p.name) || p.name;
-  const adj = s.priceAdjustPercent ?? 0;
+  // Google/Meta: feed fiyatı AÇILIŞ SAYFASIYLA AYNI olmalı (Merchant landing page + yanlış beyan) → feed'e özel fiyat
+  // oynamaları (yüzde/tutar/yuvarlama) bu platformlarda UYGULANMAZ. Stokta olmayan ürün kuralla "stokta" yapılamaz.
+  const strict = spec.platform === "google" || spec.platform === "meta";
+  // Google Merchant (yanlış beyan + muadil ürün kuralı) — KURALLARDAN ÖNCE: sitedeki OEM/geçersiz marka yerine kartın
+  // üretici markası; OEM ile başlayan muadil başlık düzeltilir (başlık yalnız Google/Meta). Kullanıcı kuralı markayı
+  // bilerek değiştirirse kural kazanır.
+  const g = guardFeedItem({ title: it.title, siteBrand: it.brand, cardBrand: p.cardBrand });
+  it.brand = g.brand;
+  if (strict) it.title = g.title;
+  // Stokta olmayan "Fiyat Sorunuz" ürünü: sayfada fiyat görünmez → feeddeki fiyatla çelişir (Merchant landing page).
+  if (strict && p.askPrice && p.availability === "out_of_stock") return "ask_price";
+  const adj = strict ? 0 : s.priceAdjustPercent ?? 0;
   if (adj) { it.price *= 1 + adj / 100; if (it.salePrice != null) it.salePrice *= 1 + adj / 100; }
+  const origAvailability = it.availability;
   for (const r of spec.rules) {
     if (!r.enabled) continue;
+    if (strict && (r.action.type === "price_percent" || r.action.type === "price_amount")) continue;
     const cur = evalItemOf(p, it, managed.has(p.wooId));
     if (!matches(cur, r.conditions, r.logic)) continue;
     if (!applyRule(it, r, cur, p.name)) return "rule_skip";
   }
-  if (!it.brand) it.brand = s.brandFallback || cfg.siteName;
+  if (origAvailability === "out_of_stock" && it.availability !== "out_of_stock") it.availability = "out_of_stock";
+  // Google toplu satış kuralı: sitede yalnız N'li (adet katı) satılan üründe feed fiyatı = N × birim fiyat + g:multipack N
+  // (sayfa birim fiyat + min adet gösterir). Kural zaten uyguladıysa tekrar çarpılmaz.
+  const step = Math.max(1, Math.floor(p.orderStep ?? 1));
+  if (spec.platform === "google" && step > 1 && !it.multipack) {
+    it.price *= step; if (it.salePrice != null) it.salePrice *= step; it.multipack = step;
+  }
+  // Kural marka yazmadıysa (boş) yalnız ayarda bilerek verilen yedek marka; mağaza adı OTOMATİK marka değil.
+  if (!it.brand) it.brand = s.brandFallback || "";
   if ((spec.platform === "google" || spec.platform === "meta") && !it.image) return "no_image"; // platform şartı
   it.title = clamp(it.title, spec.platform === "akakce" ? 200 : MAX_TITLE);
   it.description = clamp(it.description || it.title, 5000);
-  it.price = roundPrice(it.price, s.priceRounding);
-  if (it.salePrice != null) { it.salePrice = roundPrice(it.salePrice, s.priceRounding); if (it.salePrice >= it.price) it.salePrice = null; }
+  const rounding = strict ? undefined : s.priceRounding;
+  it.price = roundPrice(it.price, rounding);
+  if (it.salePrice != null) { it.salePrice = roundPrice(it.salePrice, rounding); if (it.salePrice >= it.price) it.salePrice = null; }
   return it;
 }
 
@@ -157,6 +184,7 @@ export function googleItem(d: FeedItem, s: FeedSettings, cfg: SiteFeedConfig): s
   x += tag("g:availability", d.availability) + tag("g:price", `${money(d.price)} ${cfg.currency}`);
   if (d.salePrice != null) x += tag("g:sale_price", `${money(d.salePrice)} ${cfg.currency}`);
   x += tag("g:condition", d.condition) + tag("g:brand", d.brand) + tag("g:gtin", d.gtin) + tag("g:mpn", d.mpn);
+  if (d.multipack && d.multipack > 1) x += tag("g:multipack", String(d.multipack));
   if (!d.gtin && (!d.mpn || !d.brand)) x += tag("g:identifier_exists", "no");
   x += tag("g:item_group_id", d.itemGroupId);
   for (const p of d.productType) x += tag("g:product_type", p);

@@ -20,6 +20,7 @@ vi.mock("./publishCore", () => ({
   toPrRules: () => [], channelExVatPrice: () => 100,
   channelStock: (msc: { stock: number }, extra: number) => msc.stock + extra,
   fieldGate: (fields: string[]) => (field: string) => fields.includes(field),
+  saleFields: () => ({ sale_price: "" }), makerBrand: () => "",
 }));
 import { publishMscToChannel } from "./publishOne";
 import type { PublishSettings } from "./publishTypes";

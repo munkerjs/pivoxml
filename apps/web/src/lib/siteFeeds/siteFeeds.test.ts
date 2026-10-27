@@ -63,18 +63,18 @@ describe("feed üretimi (eklentiyle aynı kurallar)", () => {
     const out = buildPlatformFeed([parent, v], cfg, G);
     expect(out.items).toBe(1);
     expect(out.xml).toContain("<g:id>TS-K</g:id>");
-    expect(out.xml).toContain("<g:title>HP 106A Muadil Toner - Kırmızı</g:title>");
+    expect(out.xml).toContain("<g:title>Printpen Muadil Toner HP 106A - Kırmızı</g:title>"); // Merchant: muadil başlık üretici markası + Muadil ile başlar
     expect(out.xml).toContain("<g:item_group_id>500</g:item_group_id>");
     expect(out.xml).toContain("<g:image_link>https://lider.test/a.jpg</g:image_link>");
     expect(out.xml).toContain("<g:availability>out_of_stock</g:availability>");
     expect(out.xml).not.toContain("<g:gtin>");
     expect(out.xml).toContain("<g:identifier_exists>no</g:identifier_exists>");
   });
-  it("marka yoksa pivoxml kartı, o da yoksa ayar, o da yoksa site adı", () => {
+  it("marka yoksa pivoxml kartı, o da yoksa ayar; site adı marka YAZILMAZ (Merchant)", () => {
     const r = { ...row, brand: null };
     expect(buildPlatformFeed([r], cfg, G, new Map([[61743, { brand: "PRINTPEN", gtin: null }]])).xml).toContain("<g:brand>PRINTPEN</g:brand>");
     expect(buildPlatformFeed([r], cfg, spec("google", { settings: { brandFallback: "Lider" } })).xml).toContain("<g:brand>Lider</g:brand>");
-    expect(buildPlatformFeed([r], cfg, G).xml).toContain("<g:brand>Lider Kırtasiye</g:brand>");
+    expect(buildPlatformFeed([r], cfg, G).xml).not.toContain("<g:brand>");
   });
   it("ücretsiz kargo (pivoxml kartı): eşik altında bile Akakçe shipPrice 0, Google kargo 0; kart kapalıysa eşik kuralı", () => {
     const row = wooToRow(simple, cats);
@@ -147,9 +147,13 @@ describe("platform feed kuralları + ayarlar", () => {
     expect(x).toContain("<g:title>Printpen HP 106A Muadil Toner - 11995</g:title>");
   });
   it("fiyat %/tutar, yuvarlama, genel % ayar", () => {
-    expect(run([{ action: { type: "price_percent", value: "10" } }]).xml).toContain("<g:price>429.57 TRY</g:price>");
-    expect(run([{ action: { type: "price_amount", value: "-50" } }]).xml).toContain("<g:sale_price>300.00 TRY</g:sale_price>");
-    expect(run([], { priceAdjustPercent: 10, priceRounding: "integer" }).xml).toContain("<g:price>430.00 TRY</g:price>");
+    // Google/Meta: feed fiyatı açılış sayfasıyla aynı kalır (Merchant) → fiyat kuralı/ayarı uygulanmaz.
+    expect(run([{ action: { type: "price_percent", value: "10" } }]).xml).toContain("<g:price>390.52 TRY</g:price>");
+    expect(run([], { priceAdjustPercent: 10, priceRounding: "integer" }).xml).toContain("<g:price>390.52 TRY</g:price>");
+    // Diğer platformlarda (Akakçe) uygulanır.
+    expect(run([{ action: { type: "price_percent", value: "10" } }], {}, "akakce").xml).toContain("<price>385.00</price>");
+    expect(run([{ action: { type: "price_amount", value: "-50" } }], {}, "akakce").xml).toContain("<price>300.00</price>");
+    expect(run([], { priceAdjustPercent: 10, priceRounding: "integer" }, "akakce").xml).toContain("<price>385.00</price>");
     expect(roundPrice(123.45, "x90")).toBe(123.9);
     expect(roundPrice(123.95, "x90")).toBe(124.9);
     expect(roundPrice(123.9, "x90")).toBe(123.9);
@@ -191,6 +195,14 @@ describe("pivoxml alanları: adet artışı + ağırlık + kural sayaçları", (
     const x = buildPlatformFeed(rows.slice(0, 1), cfg, spec("akakce", { rules: [{ conditions: [{ field: "order_step", operator: "gt", value: "1" }], action: { type: "price_times_step" } }, { action: { type: "suffix_title", value: "({adet} Adet)" } }] }), enrich).xml;
     expect(x).toContain("<price>3500.00</price>");
     expect(x).toContain("HP 106A Muadil Toner (10 Adet)</name>");
+  });
+  it("Google: 10'lu satılan üründe fiyat paket toplamı + g:multipack (kural varsa tekrar çarpılmaz)", () => {
+    const x = buildPlatformFeed(rows.slice(0, 1), cfg, spec("google"), enrich).xml;
+    expect(x).toContain("<g:price>3905.20 TRY</g:price>");
+    expect(x).toContain("<g:sale_price>3500.00 TRY</g:sale_price>");
+    expect(x).toContain("<g:multipack>10</g:multipack>");
+    const y = buildPlatformFeed(rows.slice(0, 1), cfg, spec("google", { rules: [{ action: { type: "price_times_step" } }] }), enrich).xml;
+    expect(y).toContain("<g:price>3905.20 TRY</g:price>");
   });
   it("kural sayaçları: filtrelerden geçenler içinde uyan sayısı", () => {
     const st = ruleStats(rows, cfg, spec("akakce", { rules: [skipStep, { id: "w", conditions: [{ field: "weight", operator: "gte", value: "0.5" }], action: { type: "skip" } }] }), enrich);

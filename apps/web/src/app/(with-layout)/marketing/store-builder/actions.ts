@@ -6,7 +6,7 @@ import { currentTenantId } from "@/lib/tenant";
 import { vstRequest, wooRequest, getVstStatus } from "@/lib/woo/client";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
 import { suggestCategoryTree } from "@/lib/ai/categoryTree";
-import type { CategoryTree } from "@/lib/storefront/types";
+import type { CategoryTree, StoreCompany } from "@/lib/storefront/types";
 import { buildHomepage, buildContactPage, buildCollectionPage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { generateLegalPages } from "@/lib/ai/legalContent";
@@ -16,6 +16,7 @@ import { withStoreDefaults } from "@/lib/storefront/design";
 import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
 import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
+import { factUsps, merchantChecklist, storeFacts } from "@/lib/storefront/merchantFacts";
 import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct, StoreSmtp } from "@/lib/storefront/types";
 import { DEFAULT_CARD } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
@@ -49,7 +50,9 @@ export async function planStore(input: StoreBuilderInput): Promise<{ ok: boolean
  * NOT export: "use server" dosyasında yalnız async fonksiyonlar export edilebilir; bu modül-içi yardımcı
  * yalnız runDemoBuildPhase tarafından kullanılır (dışarıdan import EDİLMEZ).
  */
-function demoBlueprint(): StoreBlueprint {
+function demoBlueprint(company: StoreCompany): StoreBlueprint {
+  // Merchant "yanlış beyan": demo da CANLI bir siteye kurulur → sahte kimlik/iddia YOK. Firma bilgisi kullanıcıdan
+  // gelir (zorunlu); güven şeridi kurulumda gerçek ayarlardan üretilir (usps boş → factUsps), metinler nötrdür.
   return {
     language: "tr_TR",
     design: {
@@ -62,50 +65,37 @@ function demoBlueprint(): StoreBlueprint {
       template: "modern",
       card: DEFAULT_CARD,
     },
-    company: {
-      legalName: "Velocity Demo Ticaret A.Ş.",
-      email: "demo@velocity.local",
-      phone: "+90 212 000 00 00",
-      whatsapp: "+90 555 000 00 00",
-      address: "Örnek Mah. Demo Cad. No:1, Şişli / İstanbul",
-      city: "İstanbul",
-      mapQuery: "Şişli, İstanbul",
-    },
+    company,
     plan: {
-      storeName: "Velocity Demo Mağaza",
-      tagline: "Kaliteli ürünler, hızlı ve güvenli teslimat",
-      niche: "genel e-ticaret (demo)",
+      storeName: company.legalName,
+      tagline: "",
+      niche: "genel e-ticaret",
       hero: {
-        heading: "Yeni Sezon Fırsatları",
-        sub: "Seçili ürünlerde %50’ye varan indirim — hızlı kargo, kolay iade, güvenli ödeme.",
+        heading: "Aradığınız ürünler tek adreste",
+        sub: "Kategorilere göz atın, ürün detaylarını inceleyin ve güvenle sipariş verin.",
         ctaText: "Alışverişe Başla",
         ctaUrl: "/magaza",
       },
-      usps: [
-        { icon: "fas fa-truck", title: "Hızlı Kargo", text: "Siparişleriniz aynı gün kargoda." },
-        { icon: "fas fa-shield-alt", title: "Güvenli Ödeme", text: "256-bit SSL ile korumalı ödeme." },
-        { icon: "fas fa-undo", title: "Kolay İade", text: "14 gün içinde koşulsuz iade." },
-        { icon: "fas fa-headset", title: "7/24 Destek", text: "Müşteri hizmetleri her zaman yanınızda." },
-      ],
+      usps: [],
       productBlocks: [
         { heading: "Çok Satanlar", shortcode: '[best_selling_products limit="8" columns="4"]' },
         { heading: "Yeni Ürünler", shortcode: '[recent_products limit="8" columns="4"]' },
-        { heading: "Fırsat Ürünleri", shortcode: '[featured_products limit="8" columns="4"]' },
+        { heading: "İndirimdekiler", shortcode: '[sale_products limit="8" columns="4"]' },
       ],
       about: {
         heading: "Hakkımızda",
-        body: "Velocity Demo Mağaza, kaliteli ürünleri uygun fiyatlarla ve hızlı teslimatla buluşturur. Müşteri memnuniyeti önceliğimizdir; güvenli ödeme ve kolay iade ile keyifli bir alışveriş deneyimi sunarız.",
+        body: `${company.legalName}${company.city ? `, ${company.city}` : ""} merkezli bir çevrim içi mağazadır. Ürünlerimizi ve satış koşullarımızı bu sitede açıkça paylaşırız; sorularınız için iletişim sayfamızdaki kanallardan bize ulaşabilirsiniz.`,
       },
       cta: {
-        heading: "Fırsatları Kaçırma",
-        text: "Yeni sezon ürünleri ve indirimler için hemen alışverişe başla.",
+        heading: "Ürünlerimizi Keşfedin",
+        text: "Kategorilere göz atın, aradığınız ürünü bulun.",
         ctaText: "Alışverişe Başla",
         ctaUrl: "/magaza",
       },
       faq: [
-        { q: "Kargo ne kadar sürede gelir?", a: "Siparişleriniz aynı gün kargoya verilir, 1-3 iş günü içinde teslim edilir." },
-        { q: "İade koşulları nelerdir?", a: "Ürünü teslim aldıktan sonra 14 gün içinde koşulsuz iade edebilirsiniz." },
-        { q: "Ödeme seçenekleri neler?", a: "Kredi kartı, banka kartı ve kapıda ödeme seçenekleri mevcuttur." },
+        { q: "Siparişimi nasıl takip ederim?", a: "Siparişiniz kargoya verildiğinde takip numarası e-posta ile iletilir; Sipariş Takip sayfasından da sorgulayabilirsiniz." },
+        { q: "İade koşulları nelerdir?", a: "İade süresi ve koşulları İptal ve İade Koşulları sayfamızda yazılıdır." },
+        { q: "Size nasıl ulaşabilirim?", a: "İletişim sayfamızdaki e-posta, telefon ve form üzerinden bize ulaşabilirsiniz." },
       ],
     },
     productSelection: { categories: [], brands: [], keywords: [], targetCount: 12 },
@@ -119,8 +109,11 @@ const DEMO_OPTS: BuildOptions = { provision: true, theme: "velocity", setupStore
  * Demo şablonunu seçili siteye faz faz kur — AI'ya hiç istek ATMADAN. UI her fazı ayrı çağırır
  * (nginx timeout'u önlemek için, tıpkı runBuildPhase gibi). Sabit demoBlueprint() + DEMO_OPTS kullanır.
  */
-export async function runDemoBuildPhase(channelId: string, phase: BuildPhase): Promise<{ ok: boolean; steps: BuildStep[]; error?: string }> {
-  return runBuildPhase(channelId, demoBlueprint(), DEMO_OPTS, phase);
+export async function runDemoBuildPhase(channelId: string, phase: BuildPhase, company: StoreCompany): Promise<{ ok: boolean; steps: BuildStep[]; error?: string }> {
+  const bp = demoBlueprint(company);
+  const blocking = merchantChecklist(bp).filter((c) => c.blocking && !c.ok);
+  if (blocking.length) return { ok: false, steps: [], error: `Gerçek firma bilgisi gerekli: ${blocking.map((c) => c.label).join(", ")}` };
+  return runBuildPhase(channelId, bp, DEMO_OPTS, phase);
 }
 
 /** Temiz kurulum: kurucunun sayfalarını ÇÖPE taşır (geri alınabilir) + menülerini siler. `removeProducts` yalnız
@@ -718,12 +711,12 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
       const aiLegalP: Promise<Awaited<ReturnType<typeof generateLegalPages>> | null> = opts.skipAiLegal
         ? Promise.resolve(null)
         : Promise.race([
-            generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, uiLang).catch(() => null),
+            generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company, facts: storeFacts(bp) }, uiLang).catch(() => null),
             new Promise<null>((r) => setTimeout(() => r(null), 75_000)),
           ]);
       const [, aiLegal] = await Promise.all([shopStep, aiLegalP]);
 
-      const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: uiLang, aiContent: aiLegal ?? undefined });
+      const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: uiLang, aiContent: aiLegal ?? undefined, facts: storeFacts(bp) });
       const nonContact = pages.filter((pg) => pg.slug !== "iletisim"); // iletişim Elementor sürümüyle basılır
       const contactData = buildContactPage(bp.company, { language: uiLang, design, social: bp.footer?.social, hours: bp.footer?.hours || undefined });
       const contactFallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
@@ -753,7 +746,8 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     }
 
     await runStep("Ana sayfa üretildi (Elementor)", async () => {
-      const homeData = buildHomepage(plan, design);
+      // Güven şeridi: kullanıcı kendi avantajlarını yazmadıysa GERÇEK ayarlardan (kargo/hazırlık/iade) üretilir.
+      const homeData = buildHomepage(plan.usps?.length ? plan : { ...plan, usps: factUsps(bp) }, design);
       const fallback = `<h1>${escapeHtml(plan.hero.heading)}</h1><p>${escapeHtml(plan.hero.sub)}</p>[best_selling_products limit="8" columns="4"]`;
       const hp = await vst("/page", { slug: "ana-sayfa", title: plan.storeName, content: fallback, template: "header_footer", elementor_data: homeData, is_front: true, hide_title: true });
       return typeof hp.url === "string" ? hp.url : undefined;
@@ -767,7 +761,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
       const cats = [
         { slug: "cok-satanlar", title: t.catBest, intro: t.collBestIntro, sc: '[best_selling_products limit="24" columns="4" paginate="true"]' },
         { slug: "yeni-urunler", title: t.catNew, intro: t.collNewIntro, sc: '[recent_products limit="24" columns="4" paginate="true"]' },
-        { slug: "firsat-urunleri", title: t.catDeals, intro: t.collDealsIntro, sc: '[featured_products limit="24" columns="4" paginate="true"]' },
+        { slug: "firsat-urunleri", title: t.catDeals, intro: t.collDealsIntro, sc: '[sale_products limit="24" columns="4" paginate="true"]' }, // "Fırsat" = GERÇEKTEN indirimdekiler (Merchant: sahte fırsat yok)
       ];
       for (const c of cats) {
         const data = buildCollectionPage(c.title, c.intro, c.sc, design);

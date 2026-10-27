@@ -132,12 +132,12 @@ export async function listSiteProducts(tenantId: string, channelId: string): Pro
   });
 }
 /** pivoxml kartından tamamlama: bu sitedeki Woo id → kart markası + barkod + adet artışı + ağırlık + ücretsiz kargo. */
-export async function listSiteFeedEnrichment(tenantId: string, channelId: string): Promise<{ wooId: number; brand: string | null; barcode: string | null; orderIncrement: number | null; weight: number | null; freeShipping: boolean }[]> {
+export async function listSiteFeedEnrichment(tenantId: string, channelId: string): Promise<{ wooId: number; brand: string | null; barcode: string | null; orderIncrement: number | null; weight: number | null; freeShipping: boolean; askPrice: boolean }[]> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.mscPublications, m = schema.masterStockCards;
-    const rows = await tx.select({ wooId: p.wooProductId, brand: m.brand, barcode: m.barcode, orderIncrement: m.orderIncrement, weight: m.weight, freeShipping: m.freeShipping }).from(p).innerJoin(m, eq(m.id, p.mscId))
+    const rows = await tx.select({ wooId: p.wooProductId, brand: m.brand, barcode: m.barcode, orderIncrement: m.orderIncrement, weight: m.weight, freeShipping: m.freeShipping, askPrice: m.askPriceWhenOutOfStock }).from(p).innerJoin(m, eq(m.id, p.mscId))
       .where(and(eq(p.channelId, channelId), sql`${p.wooProductId} is not null`, sql`${m.deletedAt} is null`));
-    return rows.filter((r) => r.wooId != null).map((r) => ({ wooId: Number(r.wooId), brand: r.brand, barcode: r.barcode, orderIncrement: r.orderIncrement ?? null, weight: r.weight == null ? null : Number(r.weight), freeShipping: !!r.freeShipping }));
+    return rows.filter((r) => r.wooId != null).map((r) => ({ wooId: Number(r.wooId), brand: r.brand, barcode: r.barcode, orderIncrement: r.orderIncrement ?? null, weight: r.weight == null ? null : Number(r.weight), freeShipping: !!r.freeShipping, askPrice: !!r.askPrice }));
   });
 }
 

@@ -11,6 +11,7 @@
 //    gizlilik-politikasi (KVKK), iade-ve-iptal-kosullari, cerez-politikasi.
 import { getActiveAiConfigForTenant, type ActiveAiConfig } from "@velocity/db";
 import { generateText, extractJson } from "./generate";
+import type { StoreFacts } from "@/lib/storefront/merchantFacts";
 
 export interface LegalContentCompany {
   legalName?: string;
@@ -26,6 +27,8 @@ export interface LegalContentInput {
   storeUrl: string;
   niche?: string;
   company: LegalContentCompany;
+  /** Gerçek kargo/iade ayarları — AI metinleri bunlarla çelişemez (Merchant yanlış beyan). */
+  facts?: StoreFacts;
 }
 
 /** WP locale → prompt'ta kullanılacak dil adı (Türkçe açıklamalı). Bilinmeyen locale → İngilizce. */
@@ -109,6 +112,12 @@ function companyFacts(input: LegalContentInput): string {
   if (c.phone) rows.push(`- Telefon: ${c.phone}`);
   if (c.address) rows.push(`- Adres: ${c.address}${c.city ? " / " + c.city : ""}`);
   if (c.mersis) rows.push(`- MERSİS No: ${c.mersis}`);
+  const f = input.facts;
+  if (f) {
+    rows.push(`- Kargoya verilme süresi: ${f.handlingDays === 0 ? "aynı iş günü" : `en geç ${f.handlingDays} iş günü`}; kargo taşıma süresi: genellikle ${f.transitDays} iş günü`);
+    rows.push(`- Kargo ücreti: ${f.flat ? `${f.flat} ₺` : "sepette gösterilir"}${f.free ? `; ${f.free} ₺ ve üzeri ücretsiz` : ""}`);
+    rows.push(`- İade/cayma süresi: teslimattan itibaren ${f.returnDays} gün; iade kargo bedeli: ${f.returnPayer === "seller" ? "anlaşmalı kargo ile satıcı öder" : "alıcı öder (ayıplı/hatalı üründe satıcı)"}; iade için ek ücret YOK; bedel iadesi en geç 14 gün`);
+  }
   return rows.join("\n");
 }
 
@@ -124,9 +133,9 @@ function promptGroupA(input: LegalContentInput, lang: string): string {
     companyFacts(input),
     "",
     `Aşağıdaki 3 sayfayı ${langName(lang)} DİLİNDE yaz — TÜM başlıklar ve metin bu dilde olacak:`,
-    `- "hakkimizda": Mağaza hikayesi ve kuruluş amacı, "${input.niche || "e-ticaret"}" alanındaki uzmanlık, misyon-vizyon, "neden biz", ürün/kalite yaklaşımı, müşteri vaadi ve güven unsurları.`,
+    `- "hakkimizda": "${input.niche || "e-ticaret"}" alanında ne sattığımız, nasıl çalıştığımız (sipariş, hazırlık, kargo, iade süreci), müşteriye yaklaşım ve iletişim. YALNIZ yukarıdaki gerçek bilgileri kullan: kuruluş yılı, deneyim yılı, müşteri sayısı, ödül, sertifika, depo/stok sahipliği, ekip büyüklüğü, "en ucuz", "orijinal", "%100", "garanti", "7/24" UYDURMA (Google Merchant yanlış beyan ihlali).`,
     `- "iletisim": Müşterilerin ulaşabileceği kanallar (e-posta/telefon/adres — gerçek bilgileri metne yerleştir), destek yaklaşımı ve yanıt süresi beklentisi, geri bildirim daveti.`,
-    `- "odeme-ve-teslimat": Kabul edilen ödeme yöntemleri, ödeme güvenliği (SSL/şifreleme), kargo ve teslimat süreci, tahmini teslim süresi, ücretsiz kargo mantığı, sipariş takibi. Somut oran/tutar UYDURMA.`,
+    `- "odeme-ve-teslimat": Kabul edilen ödeme yöntemleri ve ödeme güvenliği (SSL), sipariş takibi. Kargo süresi/ücreti için YALNIZ yukarıdaki gerçek değerleri kullan; başka süre, oran veya tutar UYDURMA.`,
     "",
     'Şu JSON şemasını doldur (değerler HTML string):',
     '{"hakkimizda":"<p>...</p>","iletisim":"<p>...</p>","odeme-ve-teslimat":"<p>...</p>"}',
@@ -141,7 +150,7 @@ function promptGroupB1(input: LegalContentInput): string {
     TR_LAW_PREAMBLE,
     "",
     "Aşağıdaki 3 sayfayı yaz:",
-    '- "mesafeli-satis-sozlesmesi": Taraflar (satıcı bilgileri gömülü), sözleşmenin konusu, ürün ve ödeme bilgileri, genel hükümler, cayma hakkı (14 gün), cayma hakkının kullanılamayacağı ürünler, uyuşmazlıkların çözümü (Tüketici Hakem Heyeti / Tüketici Mahkemesi).',
+    '- "mesafeli-satis-sozlesmesi": Taraflar (satıcı bilgileri gömülü), sözleşmenin konusu, ürün ve ödeme bilgileri, genel hükümler, cayma hakkı (yukarıdaki iade süresi ve iade kargo bedeli kuralıyla AYNEN), cayma hakkının kullanılamayacağı ürünler, uyuşmazlıkların çözümü (Tüketici Hakem Heyeti / Tüketici Mahkemesi).',
     '- "on-bilgilendirme": Satıcı bilgileri, ürünün temel nitelikleri ve tüm vergiler dahil fiyat, ödeme-teslimat, cayma hakkı ve kullanım şekli, şikâyet/itiraz başvuru yolları.',
     '- "gizlilik-politikasi": KVKK aydınlatma metni — veri sorumlusu (ünvan gömülü), işlenen kişisel veri kategorileri, işleme amaçları ve hukuki sebep çerçevesi, saklama ve aktarım ilkeleri, ilgili kişinin hakları (KVKK m.11), başvuru kanalı (e-posta), çerez kullanımına atıf.',
     "",
@@ -158,7 +167,7 @@ function promptGroupB2(input: LegalContentInput): string {
     TR_LAW_PREAMBLE,
     "",
     "Aşağıdaki 2 sayfayı yaz:",
-    '- "iade-ve-iptal-kosullari": Sipariş iptali, cayma/iade (14 gün), iade şartları (kullanılmamış + yeniden satılabilir + faturalı), iade süreci adımları, bedel iadesi süresi, iade alınamayan ürünler (hijyenik/kişiye özel/hızlı bozulan).',
+    '- "iade-ve-iptal-kosullari": (Bu sayfa kullanılmaz; kısa tut) Sipariş iptali, cayma/iade (yukarıdaki süre), iade şartları (kullanılmamış + yeniden satılabilir + faturalı), iade süreci adımları, bedel iadesi süresi, iade alınamayan ürünler (hijyenik/kişiye özel/hızlı bozulan).',
     '- "cerez-politikasi": Çerez nedir, kullanılan çerez türleri (zorunlu/performans/pazarlama) ve amaçları, çerez yönetimi ve tarayıcı ayarları, rıza yaklaşımı.',
     "",
     'Şu JSON şemasını doldur (değerler HTML string):',
