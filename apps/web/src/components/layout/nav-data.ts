@@ -49,7 +49,7 @@ export const appNav: NavGroup[] = [
       { label: "Yayınlanan Ürünler", href: "/msc/sold", icon: ShoppingCart },
       { label: "Manuel Ürünler", href: "/msc/manual", icon: PackagePlus },
       { label: "Excel Yönetimi", href: "/msc/excel", icon: FileSpreadsheet },
-      { label: "İçerik İçe Aktarma", href: "/msc/content-import", icon: FileInput },
+      { label: "İçerik İçe / Dışa Aktarma", href: "/msc/content-import", icon: FileInput },
       { label: "Toplu Yayınlama", href: "/publish", icon: Rocket },
       { label: "Banner Yönetimi", href: "/msc/banners", icon: GalleryHorizontalEnd },
       { label: "Rekabet Analizi", href: "/msc/competition", icon: Scale },

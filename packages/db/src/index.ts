@@ -241,6 +241,8 @@ export type { TrackedLink, SuggestionWrite, CompetitorSuggestionRow, SuggestionF
 export { getDailyTaskCounts } from "./daily-tasks";
 export { listProductWatchEvents } from "./product-watch";
 export { listRepricedOrders } from "./repriced-orders";
+export { listContentExportRows } from "./content-export";
+export type { ContentExportRow } from "./content-export";
 export type { RepricedOrderRow } from "./repriced-orders";
 export type { ProductWatchEvent, ProductWatchKind } from "./product-watch";
 export type { DailyTaskCounts } from "./daily-tasks";

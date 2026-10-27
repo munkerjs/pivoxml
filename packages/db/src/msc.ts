@@ -859,6 +859,8 @@ export interface MscFilters {
   lockedFields?: string[]; lockedMatch?: "any" | "all";
   /** Hazır filtreler: en az bir alanı kilitli / hiç kilidi olmayan kartlar. */
   anyLocked?: boolean; noLocks?: boolean;
+  /** Seçilen alanların HİÇBİRİ kilitli olmayan kartlar (ör. İçerik Dışa Aktar: adı henüz düzenlenmemiş ürünler). */
+  unlockedFields?: string[];
 }
 export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; feeds: { id: string; name: string; supplierId: string }[]; channels: { id: string; name: string; type: string }[]; priceBounds: { min: number; max: number } }
 
@@ -982,6 +984,7 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   }
   if (f.anyLocked) conds.push(sql`jsonb_array_length(${c.lockedFields}) > 0`);
   if (f.noLocks) conds.push(sql`jsonb_array_length(${c.lockedFields}) = 0`);
+  if (f.unlockedFields?.length) conds.push(sql`not (${c.lockedFields} ?| array[${sql.join(f.unlockedFields.map((x) => sql`${x}`), sql`, `)}]::text[])`);
   if (f.exhaustedManualStock) {
     const channel = f.channelId ? sql`and ep.channel_id = ${f.channelId}::uuid` : sql``;
     conds.push(sql`(((${c.feedId} is null or ${c.lockedFields} @> '["stock"]'::jsonb) and ${c.stock} <= 0)

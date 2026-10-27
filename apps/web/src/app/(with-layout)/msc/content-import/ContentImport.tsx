@@ -1,17 +1,19 @@
 "use client";
-// İçerik içe aktarma: JSON dosyasındaki yeni ad/meta/açıklamaları mevcut kartla yan yana önizle; onaylananları sırayla uygula
-// (alanlar kilitlenir, yalnız içerik siteye gönderilir, SEF URL değişmez).
+// İçerik içe/dışa aktarma. İçe: JSON / Excel / CSV dosyasındaki yeni ad/meta/açıklamaları mevcut kartla yan yana önizle; onaylananların
+// yalnız değişen alanlarını sırayla uygula (o alanlar kilitlenir, yalnız onlar siteye gönderilir, SEF URL değişmez).
+// Dışa: seçilen ürünleri aynı biçimde Excel/JSON indir → düzenle (elle ya da AI ile) → geri yükle.
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, ChevronDown, ExternalLink, FileJson, Loader2, Lock, Upload, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, ExternalLink, FileJson, FileSpreadsheet, Loader2, Lock, Upload, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { Thumb } from "../competition/Thumb";
-import { previewContentImport, applyContentItem, type ContentPreviewRow } from "./actions";
+import { previewContentImport, previewContentFile, applyContentItem, type ContentPreviewRow } from "./actions";
+import { ContentExport } from "./ContentExport";
 
 const CONF: Record<string, { label: string; cls: string }> = {
   high: { label: "Yüksek", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
@@ -19,8 +21,26 @@ const CONF: Record<string, { label: string; cls: string }> = {
   low: { label: "Düşük", cls: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
 };
 type RowState = { status: "idle" | "running" | "done" | "error"; msg?: string };
+const FIELD_LABEL: Record<string, string> = { name: "Ad", metaTitle: "Meta başlık", metaDescription: "Meta açıklama", metaKeywords: "Anahtar kelime", shortDescription: "Kısa açıklama", longDescription: "Uzun açıklama" };
 
 export function ContentImport() {
+  const [tab, setTab] = React.useState<"import" | "export">("import");
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-1 border-b" role="tablist">
+        {([["import", "İçe Aktar", Upload], ["export", "Dışa Aktar", Download]] as const).map(([k, label, Icon]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={cn("-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium", tab === k ? "border-[var(--link)] text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+            <Icon className="size-4" /> {label}
+          </button>
+        ))}
+      </div>
+      {tab === "import" ? <ImportPane /> : <ContentExport />}
+    </div>
+  );
+}
+
+function ImportPane() {
   const [text, setText] = React.useState("");
   const [rows, setRows] = React.useState<ContentPreviewRow[] | null>(null);
   const [errors, setErrors] = React.useState<string[]>([]);
@@ -35,23 +55,34 @@ export function ContentImport() {
     setBusy(true);
     const r = await previewContentImport(src).catch((e) => ({ ok: false, rows: [], errors: [(e as Error).message] }));
     setBusy(false);
-    setRows(r.rows); setErrors(r.errors); setState({});
-    // Varsayılan: kartı bulunan ve güveni yüksek/orta olanlar.
-    setSel(new Set(r.rows.filter((x) => x.current && x.item.confidence !== "low").map((x) => x.item.mscId)));
+    show(r);
   };
-  const onFile = async (f: File | undefined) => { if (!f) return; const t = await f.text(); setText(t); preview(t); };
+  const show = (r: { rows: ContentPreviewRow[]; errors: string[] }) => {
+    setRows(r.rows); setErrors(r.errors); setState({});
+    // Varsayılan: kartı bulunan, değişikliği olan ve güveni düşük olmayanlar.
+    setSel(new Set(r.rows.filter((x) => x.current && x.changed.length && x.item.confidence !== "low").map((x) => x.item.mscId)));
+  };
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { toast.error("Dosya 10 MB'tan büyük olamaz."); return; }
+    setBusy(true);
+    const fd = new FormData(); fd.set("file", f);
+    const r = await previewContentFile(fd).catch((e) => ({ ok: false, rows: [], errors: [(e as Error).message] }));
+    setBusy(false);
+    show(r);
+  };
 
   const apply = async () => {
-    const todo = (rows ?? []).filter((r) => r.current && sel.has(r.item.mscId) && state[r.item.mscId]?.status !== "done");
+    const todo = (rows ?? []).filter((r) => r.current && r.changed.length && sel.has(r.item.mscId) && state[r.item.mscId]?.status !== "done");
     if (!todo.length) return;
-    if (!(await confirmDialog({ title: `${todo.length} ürünün içeriği güncellensin mi?`, text: `Ad, meta ve açıklamalar karta yazılır ve bu alanlar kilitlenir (feed/AI ezmez).${push ? " İçerik yayındaki sitelere de gönderilir." : ""} SEF URL değişmez.`, confirmText: "Uygula" }))) return;
+    if (!(await confirmDialog({ title: `${todo.length} ürünün içeriği güncellensin mi?`, text: `Yalnız değişen alanlar (ad, meta, açıklama) karta yazılır ve bu alanlar kilitlenir (feed/AI ezmez).${push ? " İçerik yayındaki sitelere de gönderilir." : ""} SEF URL değişmez.`, confirmText: "Uygula" }))) return;
     setBusy(true);
     let ok = 0, fail = 0;
     for (const r of todo) {
       setState((s) => ({ ...s, [r.item.mscId]: { status: "running" } }));
       const res = await applyContentItem(r.item, push).catch((e) => ({ ok: false, error: (e as Error).message }));
       if (res.ok) ok++; else fail++;
-      setState((s) => ({ ...s, [r.item.mscId]: { status: res.ok ? "done" : "error", msg: res.ok ? (push ? `${("synced" in res ? res.synced : 0) ?? 0} sitede güncellendi` : "Karta yazıldı") : res.error } }));
+      setState((s) => ({ ...s, [r.item.mscId]: { status: res.ok ? "done" : "error", msg: res.ok ? ("unchanged" in res && res.unchanged ? "Değişiklik yok" : push ? `${("synced" in res ? res.synced : 0) ?? 0} sitede güncellendi` : "Karta yazıldı") : res.error } }));
     }
     setBusy(false);
     if (fail) toast.warning(`${ok} ürün güncellendi, ${fail} üründe hata — satırlardaki mesaja bakın.`); else toast.success(`${ok} ürün güncellendi.`);
@@ -59,26 +90,34 @@ export function ContentImport() {
 
   const list = rows ?? [];
   const found = list.filter((r) => r.current);
+  const changedRows = found.filter((r) => r.changed.length);
   const count = (c: string) => found.filter((r) => (r.item.confidence ?? "") === c).length;
   const done = Object.values(state).filter((s) => s.status === "done").length;
   const running = Object.values(state).some((s) => s.status === "running");
-  const allOn = found.length > 0 && found.every((r) => sel.has(r.item.mscId));
+  const allOn = changedRows.length > 0 && changedRows.every((r) => sel.has(r.item.mscId));
 
   return (
     <div className="space-y-4">
       <p className="max-w-3xl text-sm text-muted-foreground">
-        Hazırlanan içerik dosyasını (ör. içerik pilotu çıktısı <code>output.json</code>) yükleyin. Her ürünün mevcut adı ile yenisi yan yana görünür;
-        onayladıklarınız karta yazılır, ad/açıklama/meta alanları <strong>kilitlenir</strong> (feed ve AI ezmez) ve yayındaki sitelere gönderilir. <strong>SEF URL değişmez</strong> — Google&apos;daki adresler korunur.
+        İçerik dosyasını (Dışa Aktar&apos;dan alıp düzenlediğiniz Excel, ya da içerik çalışmasının <code>output.json</code> çıktısı) yükleyin. Her ürünün mevcut adı ile yenisi yan yana görünür;
+        onayladıklarınızın <strong>yalnız değişen alanları</strong> karta yazılır, o alanlar <strong>kilitlenir</strong> (feed ve AI ezmez) ve yayındaki sitelere gönderilir. <strong>SEF URL değişmez</strong> — Google&apos;daki adresler korunur.
       </p>
 
       {!rows && (
         <div className="space-y-3 rounded-xl border bg-card p-4">
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed p-8 text-center hover:bg-muted/30">
-            <Upload className="size-6 text-muted-foreground" />
-            <span className="text-sm font-medium">JSON dosyası seç</span>
-            <span className="text-xs text-muted-foreground">[{"{"} mscId, name, metaTitle, metaDescription, metaKeywords, shortDescription, longDescription, compatiblePrinters, sources, confidence, notes {"}"}]</span>
-            <input type="file" accept=".json,application/json" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+          <label className={cn("flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed p-8 text-center hover:bg-muted/30", busy && "pointer-events-none opacity-60")}>
+            {busy ? <Loader2 className="size-6 animate-spin text-muted-foreground" /> : <Upload className="size-6 text-muted-foreground" />}
+            <span className="text-sm font-medium">Excel (.xlsx), CSV ya da JSON dosyası seç</span>
+            <span className="text-xs text-muted-foreground">Kolonlar Dışa Aktar dosyasıyla aynıdır · boş hücre = değişmez · en fazla 5.000 ürün, 10 MB</span>
+            <input type="file" accept=".json,.xlsx,.csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
           </label>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Örnek dosya:</span>
+            <a href="/api/content-export?sample=1&format=xlsx" className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 hover:bg-muted"><FileSpreadsheet className="size-4 text-emerald-600" /> Excel şablonu</a>
+            <a href="/api/content-export?sample=1&format=json" className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 hover:bg-muted"><FileJson className="size-4 text-sky-600" /> JSON şablonu</a>
+            <span className="text-xs text-muted-foreground">(ilk 3 satıştaki ürününüzle doldurulur)</span>
+          </div>
+          <FormatHelp />
           <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">ya da JSON yapıştır</summary>
             <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} className="mt-2 w-full rounded-md border bg-transparent p-2 font-mono text-xs" placeholder="[ { &quot;mscId&quot;: &quot;…&quot;, &quot;name&quot;: &quot;…&quot; } ]" />
             <Button size="sm" className="mt-2" disabled={busy} onClick={() => preview(text)}>{busy ? <Loader2 className="size-4 animate-spin" /> : <FileJson className="size-4" />} Önizle</Button>
@@ -96,7 +135,7 @@ export function ContentImport() {
       {rows && (
         <>
           <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 text-sm">
-            <span><b className="tabular-nums">{found.length}</b> ürün</span>
+            <span><b className="tabular-nums">{found.length}</b> ürün · <b className="tabular-nums">{changedRows.length}</b> değişiklikli</span>
             {(["high", "medium", "low"] as const).map((c) => <span key={c} className={cn("rounded px-1.5 py-0.5 text-xs font-medium", CONF[c].cls)}>{CONF[c].label}: {count(c)}</span>)}
             {done > 0 && <span className="text-[var(--sev-success)]">· {done} uygulandı</span>}
             <div className="ml-auto flex flex-wrap items-center gap-3">
@@ -110,7 +149,7 @@ export function ContentImport() {
             <table className="w-full min-w-[980px] text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="w-8 px-2 py-2"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(found.map((r) => r.item.mscId)))} aria-label="Tümünü seç" /></th>
+                  <th className="w-8 px-2 py-2"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(changedRows.map((r) => r.item.mscId)))} aria-label="Tümünü seç" /></th>
                   <th className="px-2 py-2">Ürün adı (mevcut → yeni)</th><th className="w-24 px-2 py-2">Güven</th>
                   <th className="w-64 px-2 py-2">Uyumlu yazıcılar</th><th className="w-40 px-2 py-2">Durum</th><th className="w-10 px-2 py-2" />
                 </tr>
@@ -120,15 +159,16 @@ export function ContentImport() {
                   const id = r.item.mscId, on = sel.has(id), st = state[id], c = r.item.confidence ? CONF[r.item.confidence] : null;
                   return (
                     <React.Fragment key={id}>
-                      <tr className={cn(on && "bg-primary/5", !r.current && "opacity-50")}>
-                        <td className="px-2 py-2 align-top"><input type="checkbox" disabled={!r.current} checked={on} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })} aria-label="Seç" /></td>
+                      <tr className={cn(on && "bg-primary/5", (!r.current || !r.changed.length) && "opacity-50")}>
+                        <td className="px-2 py-2 align-top"><input type="checkbox" disabled={!r.current || !r.changed.length} checked={on} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })} aria-label="Seç" /></td>
                         <td className="px-2 py-2">
                           <div className="flex items-start gap-2">
-                            <Thumb src={r.current?.image ?? null} title={r.item.name} className="size-10" />
+                            <Thumb src={r.current?.image ?? null} title={r.item.name ?? r.current?.name ?? ""} className="size-10" />
                             <div className="min-w-0">
-                              <div className="text-xs text-muted-foreground line-through decoration-muted-foreground/50">{r.current?.name ?? "Kart bulunamadı"}</div>
-                              <div className="font-medium leading-snug">{r.item.name}</div>
-                              <div className="text-[11px] text-muted-foreground">{r.item.name.length} karakter{r.current && <> · <Link href={`/msc/${id}?from=sold`} className="text-[var(--link)] hover:underline" target="_blank">kartı aç</Link></>}{r.current?.lockedFields.includes("name") && <> · <Lock className="inline size-3" /> ad zaten kilitli</>}</div>
+                              {r.changed.includes("name") && <div className="text-xs text-muted-foreground line-through decoration-muted-foreground/50">{r.current?.name}</div>}
+                              <div className="font-medium leading-snug">{r.changed.includes("name") ? r.item.name : r.current?.name ?? r.item.name ?? "Kart bulunamadı"}</div>
+                              {r.current && <div className="mt-0.5 flex flex-wrap gap-1">{r.changed.length ? r.changed.map((f) => <span key={f} className="rounded bg-[var(--link)]/10 px-1.5 text-[10px] font-medium text-[var(--link)]">{FIELD_LABEL[f]}</span>) : <span className="text-[10px] text-muted-foreground">Değişiklik yok</span>}</div>}
+                              <div className="text-[11px] text-muted-foreground">{(r.item.name ?? r.current?.name ?? "").length} karakter{r.current && <> · <Link href={`/msc/${id}?from=sold`} className="text-[var(--link)] hover:underline" target="_blank">kartı aç</Link></>}{r.current?.lockedFields.includes("name") && <> · <Lock className="inline size-3" /> ad zaten kilitli</>}</div>
                             </div>
                           </div>
                         </td>
@@ -138,7 +178,7 @@ export function ContentImport() {
                           {r.item.sources.length > 0 && <div className="mt-1 text-[11px] text-muted-foreground">{r.item.sources.length} kaynak</div>}
                         </td>
                         <td className="px-2 py-2 align-top text-xs">
-                          {!st ? <span className="text-muted-foreground">{r.current ? "Bekliyor" : "Atlanır"}</span>
+                          {!st ? <span className="text-muted-foreground">{!r.current ? "Atlanır" : r.changed.length ? "Bekliyor" : "Değişiklik yok"}</span>
                             : st.status === "running" ? <span className="inline-flex items-center gap-1"><Loader2 className="size-3.5 animate-spin" /> Uygulanıyor</span>
                             : st.status === "done" ? <span className="inline-flex items-center gap-1 text-[var(--sev-success)]"><CheckCircle2 className="size-3.5" /> {st.msg}</span>
                             : <span className="inline-flex items-start gap-1 text-destructive"><XCircle className="mt-px size-3.5 shrink-0" /> {st.msg}</span>}
@@ -185,5 +225,37 @@ function Meta({ label, now, next, max }: { label: string; now: string | null | u
       {now && <div className="text-muted-foreground line-through decoration-muted-foreground/50">{now}</div>}
       <div>{next ?? <span className="text-muted-foreground">değişmez</span>}</div>
     </div>
+  );
+}
+
+function FormatHelp() {
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-muted-foreground">Dosya biçimi</summary>
+      <div className="mt-2 grid gap-3 text-xs md:grid-cols-2">
+        <div className="space-y-1 rounded-lg border p-3">
+          <div className="font-medium">Excel / CSV kolonları</div>
+          <p><b>Kart ID</b> (zorunlu, değiştirmeyin) · <b>Ürün Adı</b> · <b>Meta Başlık</b> (≤70) · <b>Meta Açıklama</b> (≤170) · <b>Anahtar Kelimeler</b> (virgül ya da ; ile) · <b>Kısa Açıklama (HTML)</b> · <b>Uzun Açıklama (HTML)</b></p>
+          <p>İsteğe bağlı: <b>Uyumlu Yazıcılar</b> ve <b>Kaynaklar</b> (; ile ayrılmış) · <b>Güven</b> (Yüksek / Orta / Düşük) · <b>Not</b></p>
+          <p className="text-muted-foreground">Mevcut Ad, SKU, Barkod, Marka, Kategori, Tedarikçi, Site Linki gibi kolonlar yalnız bilgi içindir, yok sayılır. Boş hücre = o alan değişmez. Formül kabul edilmez.</p>
+        </div>
+        <div className="space-y-1 rounded-lg border p-3">
+          <div className="font-medium">JSON</div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] leading-relaxed">{`[
+  {
+    "mscId": "…",
+    "name": "HP 85A Muadil Toner CE285A …",
+    "metaTitle": "…",
+    "metaDescription": "…",
+    "metaKeywords": ["…"],
+    "shortDescription": "<p>…</p>",
+    "longDescription": "<h2>…</h2>…",
+    "confidence": "high"
+  }
+]`}</pre>
+          <p className="text-muted-foreground">Eksik alan = değişmez. Dışa Aktar&apos;daki <code>current</code> bloğu bilgi içindir.</p>
+        </div>
+      </div>
+    </details>
   );
 }

@@ -9,8 +9,10 @@ describe("içerik içe aktarma doğrulaması", () => {
       { mscId: id, name: "tekrar" },
       { mscId: "bozuk", name: "x" },
       { mscId: "1d9df6b8-82a4-48b5-b9ef-66ab481b8e92", name: "" },
+      { mscId: "2d9df6b8-82a4-48b5-b9ef-66ab481b8e92", metaTitle: "yalnız meta" },
     ]));
-    expect(r.items).toHaveLength(1);
+    expect(r.items).toHaveLength(2);
+    expect(r.items[1]).toMatchObject({ name: null, metaTitle: "yalnız meta" });
     expect(r.items[0]).toMatchObject({ name: "HP 106A Muadil Toner", metaKeywords: ["a", "b"], sources: ["https://hp.com/x"], confidence: "high" });
     expect(r.items[0].metaTitle).toHaveLength(70);
     expect(r.errors).toHaveLength(3);

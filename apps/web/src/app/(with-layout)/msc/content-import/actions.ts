@@ -1,24 +1,47 @@
 "use server";
-// İçerik içe aktarma: dosyadaki ad/meta/açıklamaları ürün kartlarıyla yan yana önizle, onaylananları karta yaz, alanları kilitle
-// (feed/AI ezmesin) ve siteye yalnız içerik alanlarını gönder. SEF URL'e DOKUNULMAZ (dizinli adresler değişmesin).
-import { listMscsByIdsOrSkus, getMasterStockCard, updateMasterStockCard } from "@velocity/db";
+// İçerik içe/dışa aktarma: dosyadaki (JSON / Excel / CSV) ad/meta/açıklamaları ürün kartlarıyla yan yana önizle, onaylananların
+// YALNIZ DEĞİŞEN alanlarını karta yaz, o alanları kilitle (feed/AI ezmesin) ve siteye yalnız onları gönder.
+// SEF URL'e DOKUNULMAZ (dizinli adresler değişmesin).
+import { listMscsByIdsOrSkus, getMasterStockCard, updateMasterStockCard, countAllMscIds, getMscFacets, getBrandCategoryFacets } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
-import { parseContentImport, type ContentItem } from "@/lib/contentImport/parse";
+import { CONTENT_LIMITS, parseContentImport, parseContentList, type ContentItem } from "@/lib/contentImport/parse";
+import { tableToContentList } from "@/lib/contentImport/table";
+import { exportQueryToFilters, type ContentExportQuery } from "@/lib/contentImport/exportQuery";
+import { parseExcelFile } from "@/lib/excelManagement/parse";
 import { resyncPublishedFull } from "../[id]/publishActions";
+
+/** Karta yazılabilen içerik alanları (kilit adlarıyla aynı). */
+type ContentField = "name" | "metaTitle" | "metaDescription" | "metaKeywords" | "shortDescription" | "longDescription";
+const SITE_FIELDS: ContentField[] = ["name", "shortDescription", "longDescription", "metaTitle", "metaDescription"];
 
 export interface ContentPreviewRow {
   item: ContentItem;
   current: { name: string; metaTitle: string | null; metaDescription: string | null; shortLen: number; longLen: number; lockedFields: string[]; sefUrl: string | null; image: string | null } | null;
+  /** Dosyada dolu VE karttakinden farklı alanlar — yalnız bunlar yazılır. Boş = değişiklik yok. */
+  changed: ContentField[];
   /** Önizleme için temizlenmiş HTML (sitede ne görüneceği). */
   shortHtml: string; longHtml: string;
 }
 
-export async function previewContentImport(text: string): Promise<{ ok: boolean; rows: ContentPreviewRow[]; errors: string[] }> {
-  const t = await currentTenantId();
-  if (!t) return { ok: false, rows: [], errors: ["Oturum yok."] };
-  const { items, errors } = parseContentImport(text);
-  if (items.length > 2000) return { ok: false, rows: [], errors: ["Bir seferde en fazla 2000 ürün."] };
+const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim() === (b ?? "").trim();
+/** Dosyadaki değer sınıra kırpıldıysa ve kartın değeri onunla başlıyorsa DEĞİŞMEMİŞ say (dışa aktar → aynen geri yükle uzun alanı kesmesin). */
+const sameOrClipped = (a: string, b: string | null | undefined, max: number) => same(a, b) || (a.length === max && (b ?? "").trim().startsWith(a));
+
+function changedFields(item: ContentItem, m: { name: string; metaTitle?: string | null; metaDescription?: string | null; metaKeywords?: string[] | null; shortDescription?: string | null; longDescription?: string | null }): ContentField[] {
+  const out: ContentField[] = [];
+  if (item.name && !sameOrClipped(item.name, m.name, CONTENT_LIMITS.name)) out.push("name");
+  if (item.metaTitle && !sameOrClipped(item.metaTitle, m.metaTitle, CONTENT_LIMITS.metaTitle)) out.push("metaTitle");
+  if (item.metaDescription && !sameOrClipped(item.metaDescription, m.metaDescription, CONTENT_LIMITS.metaDescription)) out.push("metaDescription");
+  if (item.metaKeywords.length && item.metaKeywords.join("|") !== (m.metaKeywords ?? []).map((k) => k.trim().slice(0, CONTENT_LIMITS.keyword)).filter(Boolean).slice(0, CONTENT_LIMITS.keywords).join("|")) out.push("metaKeywords");
+  // Açıklamalar iki taraf da temizlenerek kıyaslanır: feed'den gelen ham HTML, dışa aktar → aynen geri yükle'de "değişti" sayılmasın.
+  if (item.shortDescription && !same(sanitizeHtml(item.shortDescription), sanitizeHtml(m.shortDescription ?? null))) out.push("shortDescription");
+  if (item.longDescription && !same(sanitizeHtml(item.longDescription), sanitizeHtml(m.longDescription ?? null))) out.push("longDescription");
+  return out;
+}
+
+async function buildPreview(t: string, items: ContentItem[], errors: string[]): Promise<{ ok: boolean; rows: ContentPreviewRow[]; errors: string[] }> {
+  if (items.length > 5000) return { ok: false, rows: [], errors: ["Bir seferde en fazla 5000 ürün."] };
   const cards = new Map((await listMscsByIdsOrSkus(t, items.map((i) => i.mscId), [])).map((m) => [m.id, m]));
   const rows = items.map((item): ContentPreviewRow => {
     const m = cards.get(item.mscId);
@@ -29,6 +52,7 @@ export async function previewContentImport(text: string): Promise<{ ok: boolean;
         shortLen: (m.shortDescription ?? "").length, longLen: (m.longDescription ?? "").length, lockedFields: m.lockedFields ?? [],
         sefUrl: m.sefUrl ?? null, image: (m.images ?? [])[0] ?? null,
       } : null,
+      changed: m ? changedFields(item, m) : [],
       shortHtml: sanitizeHtml(item.shortDescription), longHtml: sanitizeHtml(item.longDescription),
     };
   });
@@ -36,29 +60,69 @@ export async function previewContentImport(text: string): Promise<{ ok: boolean;
   return { ok: true, rows, errors: missing ? [...errors, `${missing} ürün bu hesapta bulunamadı (silinmiş ya da başka hesaba ait) — atlanır.`] : errors };
 }
 
-const CONTENT_FIELDS = ["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "metaKeywords"];
+export async function previewContentImport(text: string): Promise<{ ok: boolean; rows: ContentPreviewRow[]; errors: string[] }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, rows: [], errors: ["Oturum yok."] };
+  const { items, errors } = parseContentImport(text);
+  return buildPreview(t, items, errors);
+}
 
-/** Tek ürünü uygula (istemci sırayla çağırır — uzun listede zaman aşımı olmasın). */
-export async function applyContentItem(item: ContentItem, pushToSites: boolean): Promise<{ ok: boolean; synced?: number; failed?: number; error?: string }> {
+/** Excel (.xlsx) / CSV / JSON dosyası. Excel/CSV kolonları Dışa Aktar dosyasıyla aynı (bkz. lib/contentImport/table.ts). */
+export async function previewContentFile(fd: FormData): Promise<{ ok: boolean; rows: ContentPreviewRow[]; errors: string[] }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, rows: [], errors: ["Oturum yok."] };
+  const file = fd.get("file");
+  if (!(file instanceof File)) return { ok: false, rows: [], errors: ["Dosya seçilmedi."] };
+  if (/\.json$/i.test(file.name)) return previewContentImport(await file.text());
+  try {
+    const parsed = await parseExcelFile(new Uint8Array(await file.arrayBuffer()), file.name);
+    const { list, error } = tableToContentList(parsed.headers, parsed.rows);
+    if (error) return { ok: false, rows: [], errors: [error] };
+    const { items, errors } = parseContentList(list);
+    return buildPreview(t, items, errors.map((e) => e.replace(/^(\d+)\. kayıt/, (_, n) => `${Number(n) + 1}. satır`)));
+  } catch (e) { return { ok: false, rows: [], errors: [(e as Error).message] }; }
+}
+
+/** Tek ürünü uygula (istemci sırayla çağırır — uzun listede zaman aşımı olmasın). Yalnız değişen alanlar yazılır ve kilitlenir. */
+export async function applyContentItem(item: ContentItem, pushToSites: boolean): Promise<{ ok: boolean; synced?: number; failed?: number; error?: string; unchanged?: boolean }> {
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum yok." };
   // İstemciden gelen veriyi tekrar doğrula (aynı kurallar).
-  const parsed = parseContentImport(JSON.stringify([item])).items[0];
+  const parsed = parseContentList([item]).items[0];
   if (!parsed) return { ok: false, error: "Geçersiz kayıt." };
   const msc = await getMasterStockCard(t, parsed.mscId);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+  const changed = changedFields(parsed, msc);
+  if (!changed.length) return { ok: true, synced: 0, failed: 0, unchanged: true };
+  const has = (f: ContentField) => changed.includes(f);
   try {
     await updateMasterStockCard(t, parsed.mscId, {
-      name: parsed.name,
-      ...(parsed.metaTitle ? { metaTitle: parsed.metaTitle } : {}),
-      ...(parsed.metaDescription ? { metaDescription: parsed.metaDescription } : {}),
-      ...(parsed.metaKeywords.length ? { metaKeywords: parsed.metaKeywords } : {}),
-      ...(parsed.shortDescription ? { shortDescription: sanitizeHtml(parsed.shortDescription) } : {}),
-      ...(parsed.longDescription ? { longDescription: sanitizeHtml(parsed.longDescription) } : {}),
-      lockedFields: [...new Set([...(msc.lockedFields ?? []), ...CONTENT_FIELDS])],
+      ...(has("name") ? { name: parsed.name! } : {}),
+      ...(has("metaTitle") ? { metaTitle: parsed.metaTitle } : {}),
+      ...(has("metaDescription") ? { metaDescription: parsed.metaDescription } : {}),
+      ...(has("metaKeywords") ? { metaKeywords: parsed.metaKeywords } : {}),
+      ...(has("shortDescription") ? { shortDescription: sanitizeHtml(parsed.shortDescription) } : {}),
+      ...(has("longDescription") ? { longDescription: sanitizeHtml(parsed.longDescription) } : {}),
+      lockedFields: [...new Set([...(msc.lockedFields ?? []), ...changed])],
     });
-    if (!pushToSites) return { ok: true, synced: 0, failed: 0 };
-    const s = await resyncPublishedFull(parsed.mscId, true, ["name", "shortDescription", "longDescription", "metaTitle", "metaDescription"]);
+    const siteFields = SITE_FIELDS.filter(has);
+    if (!pushToSites || !siteFields.length) return { ok: true, synced: 0, failed: 0 };
+    const s = await resyncPublishedFull(parsed.mscId, true, siteFields);
     return { ok: s.failed === 0, synced: s.updated, failed: s.failed, error: s.failed ? `${s.failed} sitede gönderim başarısız` : undefined };
   } catch (e) { return { ok: false, error: (e as Error).message.slice(0, 200) }; }
+}
+
+/** Dışa Aktar seçenekleri: siteler, markalar, kategoriler. */
+export async function getContentExportFacets(): Promise<{ channels: { id: string; name: string }[]; brands: string[]; categories: string[] }> {
+  const t = await currentTenantId();
+  if (!t) return { channels: [], brands: [], categories: [] };
+  const [f, bc] = await Promise.all([getMscFacets(t), getBrandCategoryFacets(t)]);
+  return { channels: f.channels.map((c) => ({ id: c.id, name: c.name })), brands: bc.brands, categories: bc.categories };
+}
+
+/** Seçime uyan ürün sayısı (indirmeden önce gösterilir). */
+export async function countContentExport(q: ContentExportQuery): Promise<number> {
+  const t = await currentTenantId();
+  if (!t) return 0;
+  return countAllMscIds(t, exportQueryToFilters(q), q.q || undefined);
 }
