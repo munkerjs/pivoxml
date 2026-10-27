@@ -75,7 +75,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     const savedPublication = s.transientUpdateFields ? prevPublication : null;
     await upsertPublication(tid, {
       mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
-      categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, expectedManualStock: s.expectedManualStock, featured: s.featured,
+      categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, expectedManualStock: s.expectedManualStock, auditUserId: s.actorUserId ?? null, featured: s.featured,
       externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
       updateFields: s.transientUpdateFields ? (savedPublication?.updateFields ?? null) : (s.updateFields ?? null),
       saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,

@@ -4,8 +4,12 @@ const state = vi.hoisted(() => ({ row: {} as Record<string, any>, locked: false,
 vi.mock("./client", () => ({
   getDb: vi.fn(),
   withTenant: async (_tenant: string, callback: (tx: unknown) => unknown) => callback({
-    insert: () => ({ values: () => ({ onConflictDoUpdate: (options: unknown) => { state.conflict = options; return { returning: async () => state.insertRows }; } }) }),
-    select: () => ({ from: () => ({ where: () => ({ for: async () => { state.locked = true; return [state.row]; } }) }) }),
+    // values(): yayın upsert'i (onConflictDoUpdate) ya da düz await (manuel stok değişikliği audit kaydı).
+    insert: () => ({ values: () => ({ onConflictDoUpdate: (options: unknown) => { state.conflict = options; return { returning: async () => state.insertRows }; }, then: (r: (v: unknown) => unknown) => r(undefined) }) }),
+    select: () => {
+      const w = { where: () => ({ for: async () => { state.locked = true; return [state.row]; }, limit: async () => [state.row] }) };
+      return { from: () => ({ ...w, innerJoin: () => w }) };
+    },
     update: () => ({ set: (patch: object) => ({ where: async () => { expect(state.locked).toBe(true); Object.assign(state.row, patch); } }) }),
   }),
 }));

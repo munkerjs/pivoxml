@@ -500,6 +500,8 @@ export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "locked
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
   supplierName?: string | null; // tedarikçi adı (liste sorgusu doldurur)
   exhaustedManualStock?: { shared: boolean; channels: { id: string; name: string }[] };
+  /** Sitelere atanmış manuel (ek) stok — sitede görünen stok = kart stoğu + bu miktar (liste sorgusu doldurur). */
+  manualStocks?: { id: string; name: string; qty: number }[];
   prevListPrice?: string | null; // kaynak feed ürününün bir önceki okunan fiyatı (fiyat düştü/arttı göstergesi için)
   priceStrategy: "cheapest" | "primary" | "manual"; stockStrategy: "sum" | "price_source" | "max"; // çoklu tedarikçi kaynak stratejisi
   repricePrice: string | null; // scraper motorunun hesapladığı repriced KDV-hariç satış fiyatı (min marj ile taban sınırlı)
@@ -874,6 +876,8 @@ export interface MscFilters {
   noBrand?: boolean; noUnit?: boolean; noSku?: boolean; noPrice?: boolean; noStock?: boolean;
   /** Ortak manuel stoğu veya daha önce tüketilmiş site ek stoğu biten kartlar. */
   exhaustedManualStock?: boolean;
+  /** En az bir sitede (ya da channelId verilmişse o sitede) manuel ek stok atanmış (manual_stock > 0) kartlar. */
+  hasManualStock?: boolean;
   /** Yalnız son okumada tedarikçi fiyatı DÜŞEN ürünler (feed geçmişine göre). @deprecated priceChange kullan */
   priceDrop?: boolean;
   /** Tedarikçi fiyat değişim yönü (feed geçmişine göre): drop=düşen, rise=artan, any=değişen. */
@@ -1039,6 +1043,10 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
       or exists (select 1 from msc_publications ep where ep.msc_id = ${c.id}
         and ep.manual_stock <= 0 and ep.manual_stock_exhausted_at is not null ${channel}))`);
   }
+  if (f.hasManualStock) {
+    const channel = f.channelId ? sql`and mp2.channel_id = ${f.channelId}::uuid` : sql``;
+    conds.push(sql`exists (select 1 from msc_publications mp2 where mp2.msc_id = ${c.id} and mp2.manual_stock > 0 ${channel})`);
+  }
   if (f.priceDrop) conds.push(sql`${c.listPrice} < ${prevPrice}`);
   if (f.priceChange === "drop") conds.push(sql`${c.listPrice} < ${prevPrice}`);
   if (f.priceChange === "rise") conds.push(sql`${c.listPrice} > ${prevPrice}`);
@@ -1188,6 +1196,18 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
         shared: (row.feedId == null || row.lockedFields.includes("stock")) && row.stock <= 0,
         channels: channelsByMsc.get(row.id) ?? [],
       };
+    }
+    if (result.length) {
+      // Site ek stokları (yalnız görünen sayfa, tek sorgu): grid Stok hücresinde "+N" rozeti — sitedeki stok neden
+      // kart stoğundan farklı, buradan görülür.
+      const p = schema.mscPublications, ch = schema.channels;
+      const extra = await tx.select({ mscId: p.mscId, id: ch.id, name: ch.name, qty: p.manualStock })
+        .from(p).innerJoin(ch, eq(ch.id, p.channelId))
+        .where(and(inArray(p.mscId, result.map((row) => row.id)), sql`${p.manualStock} > 0`))
+        .orderBy(asc(ch.name), asc(ch.id));
+      const byMsc = new Map<string, { id: string; name: string; qty: number }[]>();
+      for (const e of extra) byMsc.set(e.mscId, [...(byMsc.get(e.mscId) ?? []), { id: e.id, name: e.name, qty: e.qty }]);
+      for (const row of result) row.manualStocks = byMsc.get(row.id) ?? [];
     }
     return { rows: result, total };
   });

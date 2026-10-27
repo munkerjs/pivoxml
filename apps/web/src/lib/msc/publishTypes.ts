@@ -7,6 +7,8 @@ export interface PublishAttribute { id: number; name: string; options: string[];
 export interface PublishSettings {
   taxClass: string; brandId: number | null; brandName: string | null;
   categoryId: number | null; categoryName: string | null; manualStock?: number; expectedManualStock?: number; featured: boolean;
+  /** Manuel stok değişikliğini Değişiklik Geçmişi'ne yazarken kullanıcı (sunucu eylemi doldurur). */
+  actorUserId?: string | null;
   saleEnabled: boolean; salePercent: string; saleFrom: string; saleTo: string;
   // Basit ürün nitelikleri (global nitelik + seçili terimler). Boş/undefined = dokunma.
   attributes?: PublishAttribute[] | null;

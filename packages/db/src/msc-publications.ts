@@ -568,10 +568,23 @@ export interface PublicationInput {
   mpAttributes?: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[] | null;
   mpBatchId?: string | null; cargoCompanyId?: number | null; mpShipmentTemplate?: string | null; mpMaxStock?: number | null; mpMarkupPct?: string | null;
   manualStock?: number; expectedManualStock?: number; featured?: boolean;
+  /** Manuel stok değişikliği Değişiklik Geçmişi'ne bu kullanıcı adına yazılır (yoksa "sistem"). */
+  auditUserId?: string | null;
   saleEnabled?: boolean; salePercent?: string | null; saleFrom?: Date | null; saleTo?: Date | null;
 }
 
 const SETTINGS = ["taxClass", "brandId", "brandName", "categoryId", "categoryName", "externalSku", "quantityUnitId", "taxCategoryId", "updateFields", "mpAttributes", "mpBatchId", "cargoCompanyId", "mpShipmentTemplate", "mpMaxStock", "mpMarkupPct", "manualStock", "featured", "saleEnabled", "salePercent", "saleFrom", "saleTo"] as const;
+
+/** Manuel (ek) stok değişikliğini ürünün Değişiklik Geçmişi'ne yazar (audit_logs; entity=msc). Çağıranın işleminde. */
+export async function logManualStockChange(tx: Parameters<Parameters<typeof withTenant>[1]>[0], tenantId: string,
+  e: { mscId: string; channelId: string; from: number; to: number; userId: string | null; action: string; note?: string }): Promise<void> {
+  const [info] = await tx.select({ name: schema.masterStockCards.name, channel: schema.channels.name })
+    .from(schema.masterStockCards).innerJoin(schema.channels, eq(schema.channels.id, e.channelId))
+    .where(eq(schema.masterStockCards.id, e.mscId)).limit(1);
+  await tx.insert(schema.auditLogs).values({ tenantId, userId: e.userId, action: e.action, entity: "msc", entityId: e.mscId,
+    meta: { name: info?.name ?? null, note: e.note ?? null,
+      changes: [{ field: `manualStock:${e.channelId}`, label: `Manuel ek stok (${info?.channel ?? "site"})`, from: String(e.from), to: String(e.to) }] } });
+}
 
 /** (mscId, channelId) yayın ayarlarını oluşturur/günceller. */
 export async function upsertPublication(tenantId: string, input: PublicationInput): Promise<{ id: string }> {
@@ -582,6 +595,9 @@ export async function upsertPublication(tenantId: string, input: PublicationInpu
     const p = schema.mscPublications;
     const set: Record<string, unknown> = {};
     for (const k of SETTINGS) if (input[k] !== undefined) set[k] = input[k];
+    // Manuel (ek) stok sitede görünen stoğu doğrudan değiştirir → önceki değer okunup değişiklik geçmişe yazılır.
+    const [prevManual] = input.manualStock === undefined ? [] : await tx.select({ manualStock: p.manualStock })
+      .from(p).where(and(eq(p.mscId, input.mscId), eq(p.channelId, input.channelId))).limit(1);
     const [row] = await tx.insert(p)
       .values({ tenantId, mscId: input.mscId, channelId: input.channelId, ...set } as typeof p.$inferInsert)
       .onConflictDoUpdate({
@@ -591,6 +607,11 @@ export async function upsertPublication(tenantId: string, input: PublicationInpu
       })
       .returning({ id: p.id });
     if (!row) throw new Error("Manuel stok bu sırada değişti. Sayfayı yenileyip tekrar deneyin.");
+    const before = prevManual?.manualStock ?? 0;
+    if (input.manualStock !== undefined && input.manualStock !== before) {
+      await logManualStockChange(tx, tenantId, { mscId: input.mscId, channelId: input.channelId, from: before, to: input.manualStock,
+        userId: input.auditUserId ?? null, action: "msc.manual-stock" });
+    }
     return { id: row.id };
   });
 }

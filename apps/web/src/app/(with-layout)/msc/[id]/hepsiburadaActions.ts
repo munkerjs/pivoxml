@@ -5,7 +5,7 @@ import {
   getChannelCredentials, getMasterStockCard, upsertPublication, getPublication, setPublicationResult, insertSyncLogs, findCommissionRate,
   findPublicationByExternalSku, completePublicationSync, type PublicationRow,
 } from "@velocity/db";
-import { currentTenantId } from "@/lib/tenant";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { getMarketplaceAdapter } from "@/lib/marketplace/registry";
 import { hbCategoryAttributes, hbImportProduct, hbFastListing, type HbAttribute } from "@/lib/marketplace/hepsiburada/publish";
 import { marketplaceExVatPrice, marketplaceSalePrice, marketplaceQuantity, mscPricingOf } from "@/lib/msc/publishCore";
@@ -95,6 +95,7 @@ export async function publishToHepsiburada(mscId: string, channelId: string, s: 
     await upsertPublication(m.tid, {
       mscId, channelId, externalSku: merchantSku, categoryId: s.categoryId, categoryName: s.categoryName,
       brandName: s.brand.trim(), manualStock: s.manualStock, expectedManualStock: s.expectedManualStock,
+      auditUserId: s.manualStock !== undefined ? await currentUserId().catch(() => null) : null,
       mpMaxStock: s.maxStock ?? null, mpMarkupPct: s.markupPct != null ? String(s.markupPct) : null,
     });
   } catch (error) {

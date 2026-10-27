@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ tenant: vi.fn(), credentials: vi.fn(), card: vi.fn(), upsert: vi.fn(), publication: vi.fn(), complete: vi.fn(), publish: vi.fn(), fast: vi.fn(), logs: vi.fn() }));
-vi.mock('@/lib/tenant', () => ({ currentTenantId: mocks.tenant }));
+vi.mock('@/lib/tenant', () => ({ currentTenantId: mocks.tenant, currentUserId: async () => null }));
 vi.mock('@velocity/db', () => ({ getChannelCredentials: mocks.credentials, getMasterStockCard: mocks.card, upsertPublication: mocks.upsert, getPublication: mocks.publication, completePublicationSync: mocks.complete, insertSyncLogs: mocks.logs }));
 vi.mock('@/lib/marketplace/registry', () => ({ getMarketplaceAdapter: vi.fn() }));
 vi.mock('@/lib/marketplace/hepsiburada/publish', () => ({ hbImportProduct: mocks.publish, hbFastListing: mocks.fast }));

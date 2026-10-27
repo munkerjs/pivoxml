@@ -27,6 +27,8 @@ export interface Draft {
   hasDiscount: boolean;
   noSupplierSource: boolean;
   freeShipping: boolean;
+  /** En az bir siteye manuel (ek) stok atanmış kartlar. */
+  hasManualStock: boolean;
   // Hazır Filtreler (eksik/boş veri) — offcanvas "Hazır Filtreler" sekmesindeki tek-tık toggle'lar.
   noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
   /** Kilitli alanlar: seçilenlerden biri (lockedAll=false) ya da hepsi kilitli; hazır: herhangi biri kilitli / hiç kilit yok. */
@@ -35,7 +37,7 @@ export interface Draft {
 export const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "", categoryPath: "",
   priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
-  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false, freeShipping: false,
+  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false, freeShipping: false, hasManualStock: false,
   noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
   lockedFields: [], lockedAll: false, anyLocked: false, noLocks: false,
 };
@@ -54,6 +56,7 @@ export function toFilters(d: Draft): MscFilters {
     hasDiscount: d.hasDiscount || undefined,
     noSupplierSource: d.noSupplierSource || undefined,
     freeShipping: d.freeShipping || undefined,
+    hasManualStock: d.hasManualStock || undefined,
     noBrand: d.noBrand || undefined, noUnit: d.noUnit || undefined, noVat: d.noVat || undefined,
     noCategory: d.noCategory || undefined, noBarcode: d.noBarcode || undefined, noSku: d.noSku || undefined,
     noPrice: d.noPrice || undefined, noStock: d.noStock || undefined,
@@ -116,6 +119,7 @@ export function MscFilterPanel({ draft, setDraft, applyDraft, facets, eff, pendi
       </Field>
       <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-free-shipping-filter" className="cursor-pointer text-sm">Ücretsiz Kargo</Label><Switch id="msc-free-shipping-filter" checked={draft.freeShipping} onCheckedChange={(checked) => set("freeShipping", checked)} /></div>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-manual-stock-filter" className="cursor-pointer text-sm" title="Sitede görünen stok = kart stoğu + siteye atanan manuel ek stok">Manuel stok atanmış</Label><Switch id="msc-manual-stock-filter" checked={!!draft.hasManualStock} onCheckedChange={(checked) => set("hasManualStock", checked)} /></div>
       {(pending || sold) && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier-source" className="cursor-pointer text-sm">Tedarikçi kaynağı olmayanlar</Label><Switch id="msc-no-supplier-source" checked={draft.noSupplierSource} onCheckedChange={(checked) => set("noSupplierSource", checked)} /></div>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Stok Kodu"><Input value={draft.sku} onChange={(e) => set("sku", e.target.value)} /></Field>

@@ -4,6 +4,7 @@ import { withTenant, type Database } from "./client";
 import * as s from "./schema";
 import type { OrderUpsertInput } from "./order-pool";
 import { planManualStockDebit, shouldDebitOrderStock } from "./manual-stock-plan";
+import { logManualStockChange } from "./msc-publications";
 
 type StockCard = typeof s.masterStockCards.$inferSelect;
 type StockPublication = typeof s.mscPublications.$inferSelect;
@@ -81,6 +82,8 @@ export async function debitOrderManualStocks(tx: Database, tenantId: string, ord
     if (plan.extraDebit) {
       await tx.update(s.mscPublications).set({ manualStock: pub.manualStock - plan.extraDebit,
         manualStockExhaustedAt: pub.manualStock === plan.extraDebit ? new Date() : null, updatedAt: new Date() }).where(eq(s.mscPublications.id, pub.id));
+      await logManualStockChange(tx, tenantId, { mscId, channelId: pub.channelId, from: pub.manualStock, to: pub.manualStock - plan.extraDebit,
+        userId: null, action: "msc.manual-stock.order", note: `Sipariş ile ${plan.extraDebit} adet düşüldü` });
       pub.manualStock -= plan.extraDebit;
     }
     await tx.execute(sql`select set_config('app.manual_stock_order_update', 'off', true)`);

@@ -356,7 +356,16 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       const inc = exVat * (1 + num(r.vatRate) / 100);
       return <span className="whitespace-nowrap font-semibold" title="Kâr + fiyat kuralları + KDV sonrası, sitedeki satış fiyatı">{fmtTRY(inc)}</span>;
     } },
-    { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? 0 },
+    { accessorKey: "stock", header: "Stok", cell: ({ row }) => {
+      const ms = row.original.manualStocks ?? [];
+      const extra = ms.reduce((a, m) => a + m.qty, 0);
+      return (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          {row.original.stock ?? 0}
+          {extra > 0 && <Badge variant="outline" title={`Manuel ek stok (sitede görünen = kart stoğu + ek stok):\n${ms.map((m) => `${m.name}: +${m.qty.toLocaleString("tr-TR")}`).join("\n")}`}>+{extra.toLocaleString("tr-TR")} manuel</Badge>}
+        </span>
+      );
+    } },
     ...(exhaustedManual ? [{ id: "exhaustedManualStock", header: "Tükenen Stok", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => (
       <div className="flex max-w-xs flex-wrap gap-1">
         {row.original.exhaustedManualStock?.shared && <Badge variant="destructive">Ortak manuel stok</Badge>}

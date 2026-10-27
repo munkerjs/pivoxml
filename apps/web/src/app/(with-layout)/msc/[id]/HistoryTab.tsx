@@ -17,6 +17,8 @@ const ACTION_LABEL: Record<string, { label: string; variant: "default" | "second
   "msc.delete": { label: "Silme", variant: "destructive" },
   "msc.restore": { label: "Geri Alma", variant: "outline" },
   "msc.margin-bulk": { label: "Toplu Marj", variant: "secondary" },
+  "msc.manual-stock": { label: "Manuel Stok", variant: "secondary" },
+  "msc.manual-stock.order": { label: "Siparişle Stok Düşümü", variant: "outline" },
 };
 
 const PAGE_SIZE = 20;

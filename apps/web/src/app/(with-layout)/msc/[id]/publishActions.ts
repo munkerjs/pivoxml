@@ -5,7 +5,7 @@ import {
   insertSyncLogs, completePublicationSync, markPublicationsPendingSync,
   type PublicationRow, type ChannelCredentials, type MscRow,
 } from "@velocity/db";
-import { currentTenantId } from "@/lib/tenant";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { wooRequest, wpV2Request, wooSideloadImages } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
@@ -343,6 +343,7 @@ export async function getPublications(mscId: string): Promise<PublicationRow[]> 
 export async function publishToChannel(mscId: string, channelId: string, s: PublishSettings): Promise<{ ok: boolean; error?: string; wooProductId?: number }> {
   try {
   const tid = await currentTenantId();
+  if (s.manualStock !== undefined) s = { ...s, actorUserId: await currentUserId().catch(() => null) };
   if (!tid) return { ok: false, error: "Oturum yok." };
   const c = await getChannelCredentials(tid, channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
@@ -355,7 +356,7 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     const savedPublication = s.transientUpdateFields ? await getPublication(tid, mscId, channelId) : null;
     await upsertPublication(tid, {
       mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
-      categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, expectedManualStock: s.expectedManualStock, featured: s.featured,
+      categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, expectedManualStock: s.expectedManualStock, auditUserId: s.actorUserId ?? null, featured: s.featured,
       externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
       updateFields: s.transientUpdateFields ? (savedPublication?.updateFields ?? null) : (s.updateFields ?? null),
       saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,
@@ -692,6 +693,7 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
     mpAttributes: s.attributes,
     manualStock: s.manualStock,
     expectedManualStock: s.expectedManualStock,
+    auditUserId: s.manualStock !== undefined ? await currentUserId().catch(() => null) : null,
     mpMaxStock: s.maxStock ?? null,
     mpMarkupPct: s.markupPct != null ? String(s.markupPct) : null,
     updateFields: s.updateFields ?? null,
