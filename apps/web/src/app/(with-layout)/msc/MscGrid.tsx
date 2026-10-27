@@ -362,7 +362,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       return (
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           {row.original.stock ?? 0}
-          {extra > 0 && <Badge variant="outline" title={`Manuel ek stok (sitede görünen = kart stoğu + ek stok):\n${ms.map((m) => `${m.name}: +${m.qty.toLocaleString("tr-TR")}`).join("\n")}`}>+{extra.toLocaleString("tr-TR")} manuel</Badge>}
+          {extra > 0 && <small className="font-medium text-amber-700 dark:text-amber-400" title={`Manuel ek stok (sitede görünen = kart stoğu + ek stok):\n${ms.map((m) => `${m.name}: +${m.qty.toLocaleString("tr-TR")}`).join("\n")}`}>+{extra.toLocaleString("tr-TR")}</small>}
         </span>
       );
     } },
