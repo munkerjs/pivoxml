@@ -252,31 +252,7 @@ Tüm kayıtlar `edit_theme_options` yetkisi ve nonce ister. CLI: `wp pivomart pr
   - **Hızlı filtre etiketleri** (İndirimde, Çok Satan, Yeni) ve aktif filtre çipleri ("Temizle").
   - **Sayfalama:** numaralı ya da "Daha fazla yükle".
   - **Kategori başlığı:** ad, alt kategori çipleri, açıklama (Lider'de listenin altında).
-- `product-body`: ürün sayfası.
-  - **Galeri** (varyantlar `thumbs-bottom` — Lider, `thumbs-left`, `grid`): kaydırma, kendi hafif
-    yakınlaştırmamız, tam ekran görüntüleyici, video desteği.
-  - **Özet:**
-    - başlık, marka (logolu), puan, SKU
-    - fiyat ve indirim; satış bitiş geri sayımı (opsiyonel)
-    - stok durumu; stok çubuğu (opsiyonel)
-    - kısa açıklama, adet + sepete ekle
-    - favori / karşılaştır / paylaş
-    - PivoXML tahmini teslimat ve min. adet
-    - güven kutuları (kargo, iade, güvenli ödeme)
-  - **Sekmeler/akordeon:** Açıklama, Ek bilgiler, Yorumlar (puan özeti).
-  - **Yapışkan sepete ekle çubuğu** (masaüstü + mobil).
-  - **"Bu Ürünün Alternatifleri"** (`alternatives` bileşeni):
-    - kaynak: ürünün **Yukarı satışlar** listesi
-    - boşsa aynı marka **ve** aynı alt kategoriden stokta olan ürünlerle otomatik doldurulur (en
-      fazla 6); o da yetmezse yalnız aynı alt kategoriden
-    - satır görünümü: görsel, kategori, başlık, puan, fiyat, tek tıkla "Ekle"
-    - kullanıcının seçtikleri her zaman önce gelir
-  - **"Sıkça Birlikte Alınanlar"** (`bought-together`):
-    - kaynak: **Çapraz satışlar**
-    - onay kutularıyla seçim, toplam fiyat, "Hepsini sepete ekle"
-    - boşsa bölüm görünmez
-  - **Benzer ürünler** (ilgili ürünler, kaydırmalı) ve **son gezilenler** (localStorage, sunucu
-    yükü yok).
+- `product-body`: ürün detay sayfası. Satış odaklı tasarımı ve kanca haritası **Bölüm 5A**'da.
 - `cart-drawer`: sağdan açılan mini sepet.
   - adet artır/azalt, sil
   - ücretsiz kargo ilerleme çubuğu (eşik WooCommerce/PivoXML ayarından)
@@ -314,6 +290,199 @@ Tüm kayıtlar `edit_theme_options` yetkisi ve nonce ister. CLI: `wp pivomart pr
 - **Favoriler:** misafirde localStorage. Girişli kullanıcıda kullanıcı metasına REST ile
   senkronlanır (nonce + yetki). Favoriler sayfası mevcut "Favoriler" (ID 175) sayfasına bağlanır.
   Woodmart'taki eski favori listelerinin taşınması Parça 4'tedir.
+
+## 5A. Ürün detay sayfası — satışı artıran tasarım
+
+### 5A.1 İlkeler
+
+1. **Karar için gereken her şey ilk ekranda.** Ne olduğu (başlık, marka, görsel), ne kadar
+   tuttuğu (fiyat, indirim, taksit/havale), ne zaman geleceği (teslimat), güvenip
+   güvenemeyeceği (puan, iade, güvenli ödeme) ve nasıl alınacağı (adet + Sepete Ekle / Hemen Al)
+   kaydırmadan görülür.
+2. **Yalnız gerçek veri.** Sahte aciliyet ve sahte sosyal kanıt yok:
+   - "Son 3 ürün" yalnız gerçek stok ≤ eşik olduğunda gösterilir.
+   - "Son 30 günde N adet satıldı" gerçek sipariş verisinden gelir ve eşiğin altındaysa gizlenir.
+   - Geri sayım yalnız gerçek indirim bitiş tarihine göre çalışır.
+
+   Bu yaklaşım hem güven verir hem de mevzuata (yanıltıcı ticari uygulama yasağı) uyar.
+3. **Satışı kaybetme anlarını kurtar.**
+   - Ürün tükendiyse "Gelince haber ver" ve alternatifler, butonun hemen yanında gösterilir.
+   - Varyasyon seçilmediyse açık bir uyarı çıkar.
+   - Sepete ekledikten sonra çekmecede "bununla birlikte alınanlar" önerilir.
+4. **Mobil öncelikli.** Galeri parmakla kaydırılır, aşağı kayınca sabit alt çubukta fiyat ve
+   "Sepete Ekle" görünür, bilgiler akordeonla açılır.
+5. **Hız.** Ağır hesaplar (alternatif geri düşmesi, 30 günlük satış, 30 günlük en düşük fiyat,
+   ilgili ürünler) ürün başına nesne önbelleğinde tutulur. Ürün kaydında temizlenir. Son
+   gezilenler istemci tarafındadır. Yorumlar ekranın altında kalır.
+
+### 5A.2 Sayfa düzeni (masaüstü, yukarıdan aşağı)
+
+1. **Ekmek kırıntısı** ve kategoriye geri dön bağlantısı.
+2. **Sol: galeri** (`thumbs-bottom` varsayılan; `thumbs-left`, `grid` varyantları)
+   - indirim / yeni / tükendi rozetleri görselin üstünde
+   - masaüstünde üzerine gelince yakınlaştırma; tıklayınca tam ekran görüntüleyici
+   - video ve görsel karışık galeri; varyasyon seçilince ilgili görsele geçer
+   - ilk görsel LCP için öncelikli yüklenir
+3. **Sağ: özet** (sıra ve kancalar 5A.4'te). Masaüstünde galeri kayarken özet sütunu yapışkan
+   kalır.
+4. **Sıkça birlikte alınanlar.** Kaynak: Çapraz satışlar. Bu ürün + seçilenler onay kutularıyla
+   gösterilir; toplam fiyat anında güncellenir, "Seçilenleri sepete ekle" tek istekte ekler.
+   Liste boşsa bölüm hiç görünmez.
+5. **Bu ürünün alternatifleri.** Unimart'taki satır görünümü: görsel, kategori, başlık, puan,
+   fiyat, tek tıkla "Ekle".
+   - **Kaynak sırası:** Yukarı satışlar → aynı marka **ve** aynı alt kategoriden stokta olanlar
+     → aynı alt kategoriden stokta olanlar. En fazla 6 ürün; bu ürün ve tükenenler hariç.
+   - **Ürün tükendiyse** bu bölüm özetin içine, butonun hemen altına taşınır: "Bu ürün tükendi —
+     benzerleri hemen gönderilebilir".
+6. **Ürün bilgileri.** Masaüstünde sekmeler, mobilde akordeon. WooCommerce'in
+   `woocommerce_product_tabs` filtresi korunur, yani eklentilerin eklediği sekmeler de görünür.
+   - **Açıklama:** uzun metin "Devamını oku" ile katlanır.
+   - **Ürün özellikleri:** marka, SKU/GTIN, kategori, öznitelikler, ağırlık/ölçü; temiz bir
+     tablo.
+   - **Uyumlu modeller:** yalnız veri varsa görünür (bkz. 5A.3).
+   - **Teslimat ve iade:** metni ayarlardan gelir, tüm ürünlerde ortaktır.
+   - **Yorumlar:** puan özeti (5 → 1 yıldız çubukları), "Doğrulanmış alıcı" rozeti
+     (WooCommerce'in kendi bilgisi), yorum formu.
+7. **Benzer ürünler.** `wc_get_related_products()` ile kaydırmalı kartlar; filtreler korunur.
+8. **Son gezdiğin ürünler.** localStorage + REST, sunucu yükü yok.
+9. **Yapışkan satın alma çubuğu.**
+   - **Masaüstü:** ana buton ekrandan çıkınca üstte görünür (küçük görsel, ad, fiyat, Sepete
+     Ekle).
+   - **Mobil:** altta görünür (fiyat + Sepete Ekle).
+   - **İkinci bir form değildir.** Asıl formu tetikleyen bir vekildir; böylece eklenti alanları,
+     varyasyon seçimi ve izleme betikleri tek ve doğru formda kalır. Varyasyon seçilmemişse
+     sayfayı forma kaydırır ve uyarır.
+
+### 5A.3 Özet alanındaki satış artırıcılar (hepsi ayarlardan açılıp kapanır)
+
+- **Marka satırı:** marka logosu/adı (markanın tüm ürünlerine bağlantı), SKU, puan + yorum
+  sayısı (yorumlara kaydırır).
+- **Fiyat kutusu:**
+  - Eski fiyat, yeni fiyat, **indirim %** ve **"₺X kazancınız"**; "KDV dahil" ibaresi.
+  - **Son 30 günün en düşük fiyatı:** İndirimli üründe indirim öncesi fiyat olarak son 30 günün
+    en düşük fiyatını göstermek için tema hafif bir fiyat geçmişi tutar. Tablo
+    `{prefix}pm_price_history`; kayıt yalnız fiyat değiştiğinde yazılır (ürün kaydı kancası).
+    Bu bilgi indirimi daha inandırıcı kılar ve Türkiye'deki indirim duyurusu kuralıyla uyumlu
+    gösterim sağlar. Hukuki teyit kullanıcıdadır.
+  - **İndirim bitiş geri sayımı:** yalnız gerçek `date_on_sale_to` varsa.
+- **Ödeme bilgisi:** "Havale/EFT ile öde", taksit bilgisi.
+  - Yalnız ayarlarda girilen gerçek oranlarla gösterilir; Tosla eklentisi taksit bilgisi
+    sağlıyorsa ondan okunur.
+  - Veri yoksa gösterilmez; uydurma taksit yok.
+- **Kampanya kutusu:** ayarlardan gelen metin + isteğe bağlı kupon kodu ("Kopyala" düğmesi).
+  Kupon WooCommerce'te gerçekten geçerliyse gösterilir.
+- **Sosyal kanıt:** "Son 30 günde N adet satıldı".
+  - Kaynak: `wc_order_product_lookup`, ürün başına 6 saat önbellek.
+  - Eşiğin (varsayılan 5) altındaysa gizlenir.
+- **Teslimat:**
+  - PivoXML'in tahmini teslimatı (öncelik 25) olduğu gibi kullanılır.
+  - Ayarlarda kesim saati girilirse "Saat 15:00'e kadar verilen siparişler bugün kargoda — 2 sa
+    14 dk kaldı" sayacı eklenir; yalnız iş günü ve stokta olan üründe gösterilir.
+  - PivoXML'in ücretsiz kargo rozeti (öncelik 11) korunur.
+- **Stok:** "Stokta" / "Son N ürün" (gerçek stok ≤ eşik) / "Tükendi"; isteğe bağlı stok çubuğu.
+- **Uyumlu modeller (Lider için güçlü):** kartuş/toner için "Hangi yazıcıya uyar?" sorusunu
+  yanıtlar.
+  - Yazıcı modelleri, aramaya bağlanan etiketler olarak gösterilir; ürün düzenleme ekranındaki
+    "Uyumlu modeller" kutusundan (her satır bir model) ya da seçilen bir öznitelikten gelir.
+  - Veri yoksa görünmez.
+  - Pivosearch'ün ürün araması bu alanı zaten indeksliyorsa ek iş gerekmez; gerekirse sonradan
+    bağlanır.
+- **Varyasyon seçimi:**
+  - Renk/görsel öznitelikleri için kutucuklar; diğerleri için düğme grubu. Açılır listeler
+    gizlenir ama WooCommerce'in varyasyon formu aynen çalışır.
+  - Tükenen seçenek üstü çizili görünür; seçince fiyat, stok ve görsel güncellenir.
+- **Adet:** artır/azalt kutusu. PivoXML'in minimum adet ve adım değerlerine uyar (`woocommerce_quantity_input_args`).
+- **Butonlar:**
+  - **Sepete Ekle:** sayfa yenilenmeden; sonra sağ çekmece açılır ve "Bununla birlikte
+    alınanlar" önerilir.
+  - **Hemen Al:** sepete ekleyip doğrudan ödeme sayfasına götürür.
+- **Toplu alım / teklif:** "Kurumsal veya toplu alım için teklif al" bağlantısı. WhatsApp veya
+  iletişim sayfası; PivoXML WhatsApp kartı varsa o kullanılır, tekrar basılmaz.
+- **Eylemler:** favori, karşılaştır, paylaş (bağlantıyı kopyala, WhatsApp).
+- **Güven kutuları:** güvenli ödeme, 14 gün iade, faturalı/orijinal ürün, hızlı kargo. Metinler
+  ayarlardan gelir. Altında ödeme logoları.
+- **Tükendi kurtarma:**
+  - "Gelince haber ver" formu: e-posta + KVKK açık rıza kutusu; nonce ve hız sınırı var.
+  - Kayıtlar `{prefix}pm_stock_alerts` tablosunda tutulur. Ürün stoğa girince
+    (`woocommerce_product_set_stock_status` → instock) kuyruğa alınır ve WP-Cron ile e-posta
+    gönderilir. Gönderilen kayıtlar silinir; 180 günden eski kayıtlar otomatik temizlenir.
+  - Alternatifler butonun altına taşınır.
+
+### 5A.4 Kanca haritası (tek ürün sayfası)
+
+Kanca sözleşmesi (bkz. 6A) gereği şablon, WooCommerce'in **tüm** standart kancalarını varsayılan
+sırasıyla çağırır. Kendi parçalarımız bu kancalara aşağıdaki önceliklerle eklenir. Bir eklenti
+hangi kancaya yazarsa ürün sayfasında beklenen yerde görünür.
+
+| Kanca | Öncelik | Ne basılır | Kaynak |
+| --- | --- | --- | --- |
+| `woocommerce_before_main_content` | 20 | ekmek kırıntısı (SEOPress varsa onun) | Woo / tema |
+| `woocommerce_before_single_product` | 10 | bildirimler | Woo |
+| `woocommerce_before_single_product_summary` | 10 | (Woo indirim rozeti kaldırılır, rozet galeride) | — |
+| `woocommerce_before_single_product_summary` | 20 | **galeri** (Woo'nun galerisi yerine, aynı öncelikte) | tema |
+| `woocommerce_single_product_summary` | 5 | başlık | Woo |
+| | 7 | marka satırı (marka, SKU) | tema |
+| | 10 | puan, fiyat | Woo (fiyat HTML filtresi korunur; PivoXML "fiyat sor" çalışır) |
+| | 11 | ücretsiz kargo rozeti | PivoXML |
+| | 12 | fiyat ekleri: kazanç, 30 gün en düşük, KDV dahil, geri sayım | tema |
+| | 14 | ödeme bilgisi, kampanya kutusu | tema |
+| | 16 | sosyal kanıt | tema |
+| | 20 | kısa açıklama | Woo |
+| | 22 | uyumlu modeller (kısa liste) | tema |
+| | 25 | tahmini teslimat | PivoXML |
+| | 26 | kesim saati sayacı (PivoXML teslimatı yoksa veya ayar açıksa) | tema |
+| | 28 | stok durumu / stok çubuğu | tema |
+| | 30 | **sepete ekle formu** (içinde `before_add_to_cart_form`, `before_add_to_cart_button` ← PivoXML paket/kademeli fiyat, adet, buton, `after_add_to_cart_button` ← GTM4WP ve SEOPress izleme, `after_add_to_cart_form` ← LiteSpeed) | Woo |
+| `woocommerce_after_add_to_cart_button` | 5 | **Hemen Al** butonu | tema |
+| `woocommerce_single_product_summary` | 31 | tükendi kurtarma: haber ver + alternatifler (yalnız tükendiyse) | tema |
+| | 32 | eylemler (favori, karşılaştır, paylaş) | tema |
+| | 34 | toplu alım / teklif bağlantısı | tema |
+| | 35 / 36 / 38 | AI'ya sor / yetkili satıcı / WhatsApp kartı | PivoXML |
+| | 40 | ürün meta (SKU, kategori, etiket) — sade | Woo |
+| | 45 | güven kutuları + ödeme logoları | tema |
+| | 50 | paylaşım kancası (boş bırakılır; eklentiler kullanabilir) | Woo |
+| `woocommerce_after_single_product_summary` | 6 | sıkça birlikte alınanlar | tema |
+| | 8 | bu ürünün alternatifleri (stokta olan üründe) | tema |
+| | 10 | ürün bilgileri (sekmeler/akordeon, `woocommerce_product_tabs`) | Woo + tema |
+| | 15 | (Woo'nun yukarı satış bloğu kaldırılır, alternatiflere taşındı) | — |
+| | 20 | benzer ürünler (Woo'nun yerine, aynı öncelikte, aynı filtrelerle) | tema |
+| | 25 | son gezdiğin ürünler | tema |
+| `woocommerce_after_single_product` | — | yapışkan satın alma çubuğu, varsayılan Woo kancası | tema |
+
+- Her tema parçası ayarlardan kapatılabilir. Ayrıca kendi kancasıyla
+  (`pm_product_part_<ad>` eylemi + `pm_product_part_<ad>_enabled` filtresi) değiştirilebilir ya
+  da taşınabilir.
+- Yorumlar `comments_template` ve WooCommerce'in `woocommerce_review_*` kancalarıyla basılır.
+- Yapılandırılmış veri (schema) temadan basılmaz: PivoXML WooCommerce'in ürün şemasını kapatıp
+  kendisininkini basıyor, SEOPress de kendi şemasını yönetiyor. Tema yalnız görünür veriyi
+  doğru tutar.
+- **Sayfa yenilenmeden sepete ekleme (tüm eklentilerle uyumlu):** Ürün formu olduğu gibi
+  `FormData` ile `?wc-ajax=pm_add_to_cart` adresine gönderilir.
+  - WooCommerce'in kendi form işleyicisi (`wp_loaded`) ürünü normal yoldan ekler. Böylece
+    doğrulamalar, PivoXML min. adet ve paket kuralları, ürün ek alanları ve
+    `woocommerce_add_to_cart` kancaları (Pivosearch raporu dahil) aynen çalışır.
+  - Uç, WooCommerce bildirimlerini ve mini sepet verisini döner.
+  - JS yoksa form normal şekilde gönderilir.
+
+## 6A. Kanca sözleşmesi (tüm WooCommerce sayfaları)
+
+- Tema, WooCommerce şablonlarındaki standart kancaların **hiçbirini atlamaz**: tek ürün, döngü
+  (`woocommerce_before_shop_loop_item` … `woocommerce_after_shop_loop_item_title` …
+  `woocommerce_after_shop_loop_item`), arşiv (`woocommerce_before_shop_loop`,
+  `woocommerce_after_shop_loop`, `woocommerce_archive_description`), sepet, ödeme, hesap ve
+  e-posta kancaları.
+- Bir WooCommerce varsayılan parçası yalnız **eşdeğeri aynı kancaya ve aynı önceliğe**
+  konarak kaldırılır. Kaldırılan her parça `inc/woo/hooks.php` içinde tek yerde, gerekçesiyle
+  listelenir.
+- Kendi ürün listelerimiz (alternatifler, birlikte alınanlar, vitrinler, son gezilenler) her
+  ürün için döngü kancalarını çağırır ve `wc_set_loop_prop( 'name', '<liste-adı>' )` ayarlar.
+  Böylece GTM4WP ve SEOPress liste izlemesi her listede çalışır.
+- `body_class`, `post_class`, `wp_body_open`, `wp_head`, `wp_footer` her şablonda çağrılır
+  (GTM noscript, Pivosearch, Tosla ve LiteSpeed bunlara bağlı).
+- Tema yeni kancalar da sunar (`pm_before_header`, `pm_after_header`, `pm_before_footer`,
+  `pm_product_part_*`, `pm_card_*`, `pm_archive_*`). Belgesi `docs/hooks.md`'dedir.
+- Uçtan uca testte bir "kanca denetimi" eklentisi (yalnız yerelde) her kancaya işaret basar.
+  Test, tüm işaretlerin sayfada beklenen sırada bulunduğunu doğrular.
 
 ## 6. WooCommerce entegrasyonu
 
@@ -396,6 +565,12 @@ Tüm kayıtlar `edit_theme_options` yetkisi ve nonce ister. CLI: `wp pivomart pr
   karşı temizlenmiş alanlar.
 - Önbellek dosyaları yalnız hash adlı CSS/JS/JSON'dur; kullanıcı girdisinden dosya adı
   üretilmez.
+- Tema tabloları (`pm_price_history`, `pm_stock_alerts`) `dbDelta` ile oluşturulur ve yalnız
+  `$wpdb->prepare` ile sorgulanır. "Haber ver" kayıtları kişisel veridir:
+  - açık rıza metni ve rıza zamanı saklanır
+  - e-postada "aboneliği iptal et" bağlantısı (imzalı belirteç) bulunur
+  - gönderimden sonra veya 180 günde silinir
+  - yerel geliştirme ortamına asla taşınmaz
 
 ## 10. Performans bütçesi (kabul ölçütleri)
 
@@ -423,6 +598,9 @@ Sunucu ölçümleri Parça 4'teki test sitesinde yapılır.
   - menü ağacı → JSON
   - `product_source` → sorgu argümanları
   - alternatif ürün geri düşme sırası
+  - 30 günlük en düşük fiyat hesabı (fiyat geçmişinden)
+  - kesim saati sayacı (iş günü, saat dilimi `Europe/Istanbul`)
+  - sosyal kanıt eşiği
 - **Uçtan uca (Playwright, yerel Docker):**
   - tüm sayfa türleri 200 dönmeli, HTML'de PHP uyarısı/hatası olmamalı
   - kategori filtreleme (AJAX + adres)
@@ -430,6 +608,10 @@ Sunucu ölçümleri Parça 4'teki test sitesinde yapılır.
   - favori ve karşılaştırma
   - mobil alt çubuk ve menü
   - hızlı görünüm
+  - ürün sayfası: varyasyon seçimi, Hemen Al, birlikte alınanları toplu ekleme, yapışkan çubuk,
+    tükendi → haber ver
+  - kanca denetimi (6A): ürün, kategori, sepet, ödeme sayfalarında tüm standart kanca işaretleri
+    beklenen sırada
 - **Performans betiği** (`dev/perf.sh` + Playwright): 5 URL için önbelleksiz TTFB ortalaması
   (10 tekrar), Woodmart ve Pivomart aynı veride. Ayrıca istek sayısı, bayt ve DOM ölçülür;
   bütçe aşılırsa başarısız olur.
