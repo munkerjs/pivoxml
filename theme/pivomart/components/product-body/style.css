@@ -8,8 +8,8 @@
 .pm-gal__stage { position: relative; border: 1px solid var(--pm-border); border-radius: var(--pm-radius-lg); overflow: hidden; background: #fff; }
 .pm-gal__track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; scroll-behavior: smooth; }
 .pm-gal__track::-webkit-scrollbar { display: none; }
-.pm-gal__slide { flex: 0 0 100%; margin: 0; aspect-ratio: 1; scroll-snap-align: center; display: grid; place-items: center; overflow: hidden; cursor: zoom-in; }
-.pm-gal__img { width: 100%; height: 100%; object-fit: contain; transition: transform .2s ease-out; }
+.pm-gal__slide { position: relative; flex: 0 0 100%; margin: 0; aspect-ratio: 1; scroll-snap-align: center; overflow: hidden; cursor: zoom-in; }
+.pm-gal__slide > img, .pm-gal__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: transform .2s ease-out; }
 .pm-gal__slide.is-zoom .pm-gal__img { transform: scale(2); }
 .pm-gal__badges { position: absolute; top: 14px; left: 14px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
 .pm-gal__nav { position: absolute; top: 50%; z-index: 2; display: grid; place-items: center; width: 42px; height: 42px; margin-top: -21px; border-radius: 50%; background: rgb(255 255 255 / 92%); box-shadow: var(--pm-shadow-sm); color: var(--pm-text); opacity: 0; transition: opacity .2s; }
