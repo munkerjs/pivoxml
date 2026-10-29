@@ -82,3 +82,14 @@ function pm_same_origin(): bool {
 	$host = wp_parse_url( (string) $src, PHP_URL_HOST );
 	return is_string( $host ) && '' !== $host && strtolower( $host ) === strtolower( (string) $site );
 }
+
+// Favoriler sayfası kart varlıklarını kullanır.
+add_filter(
+	'pm_request_components',
+	static function ( array $ids ) {
+		if ( is_page( 'wishlist' ) ) {
+			$ids[] = 'product-card';
+		}
+		return $ids;
+	}
+);

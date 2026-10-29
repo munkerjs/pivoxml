@@ -38,5 +38,38 @@ add_action(
 				},
 			)
 		);
+		register_rest_route(
+			'pivomart/v1',
+			'/quick-view/(?P<id>\\d+)',
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => '__return_true',
+				'callback'            => static function ( WP_REST_Request $r ) {
+					$p = wc_get_product( (int) $r['id'] );
+					if ( ! $p || 'publish' !== $p->get_status() || ! $p->is_visible() ) {
+						return new WP_Error( 'pm_404', 'Ürün bulunamadı.', array( 'status' => 404 ) );
+					}
+					$img   = wp_get_attachment_image_src( (int) $p->get_image_id(), 'woocommerce_single' );
+					$brand = pm_display_brand( $p );
+					$res   = rest_ensure_response(
+						array(
+							'id'        => $p->get_id(),
+							'name'      => wp_strip_all_tags( $p->get_name() ),
+							'url'       => $p->get_permalink(),
+							'img'       => $img ? $img[0] : wc_placeholder_img_src( 'woocommerce_single' ),
+							'brand'     => $brand ? $brand['name'] : '',
+							'sku'       => (string) $p->get_sku(),
+							'price'     => wp_strip_all_tags( html_entity_decode( $p->get_price_html() ) ),
+							'excerpt'   => wp_trim_words( wp_strip_all_tags( $p->get_short_description() ? $p->get_short_description() : $p->get_description() ), 40 ),
+							'in_stock'  => $p->is_in_stock(),
+							'ajax'      => $p->is_type( 'simple' ) && $p->is_purchasable() && $p->is_in_stock(),
+							'badges'    => pm_card_data( $p )['badges'],
+						)
+					);
+					$res->header( 'Cache-Control', 'public, max-age=300' );
+					return $res;
+				},
+			)
+		);
 	}
 );

@@ -73,3 +73,20 @@
 	.pm-card__meta .price { font-size: 15px; }
 	.pm-card__buy .button { min-height: 38px; font-size: 13px; padding: 0 8px; }
 }
+
+/* Hızlı bakış + favoriler */
+.pm-qv { width: min(880px, 94vw); max-width: none; padding: 0; border: 0; border-radius: var(--pm-radius-lg); box-shadow: var(--pm-shadow-lg); }
+.pm-qv[open] { display: grid; grid-template-columns: 1fr; }
+@media (min-width: 768px) { .pm-qv[open] { grid-template-columns: 1fr 1fr; } }
+.pm-qv::backdrop { background: rgb(16 24 40 / 55%); }
+.pm-qv__loading { padding: 40px; text-align: center; color: var(--pm-muted); }
+.pm-qv__x { position: absolute; top: 10px; right: 10px; z-index: 2; background: var(--pm-surface2); }
+.pm-qv__media { display: grid; place-items: center; padding: 24px; background: #fff; }
+.pm-qv__media img { max-height: 420px; object-fit: contain; }
+.pm-qv__info { display: grid; align-content: start; gap: 10px; padding: 28px 24px; }
+.pm-qv__t { margin: 0; font-size: 22px; }
+.pm-qv__badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.pm-qv__price { font-size: 24px; margin: 0; }
+.pm-qv__ex, .pm-qv__sku { margin: 0; color: #4a4f57; font-size: 14px; }
+.pm-qv__acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pm-wishpage__empty { padding: 32px; border-radius: var(--pm-radius-lg); background: var(--pm-surface2); text-align: center; color: var(--pm-muted); }
