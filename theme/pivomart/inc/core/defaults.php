@@ -77,6 +77,10 @@ return array(
 		'pagination' => 'load_more',
 		'desc_pos'   => 'after',
 	),
+	'cookie-notice' => array(
+		'variant' => 'bar',
+		'props'   => array( 'enabled' => true ),
+	),
 	'product'      => array(
 		'variant'      => 'thumbs-bottom',
 		'sticky_bar'   => true,

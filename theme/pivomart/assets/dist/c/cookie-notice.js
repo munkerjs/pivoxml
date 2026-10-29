@@ -1,0 +1,1 @@
+(()=>{(function(){"use strict";window.PM=window.PM||{},PM.c=PM.c||{},PM.c["cookie-notice"]=function(e){var o=!1;try{o=localStorage.getItem("pm_cookie_ok")==="1"}catch{o=!1}o||(e.hidden=!1,e.querySelector("[data-pm-cookie-ok]").addEventListener("click",function(){try{localStorage.setItem("pm_cookie_ok","1")}catch{}e.hidden=!0}))}})();})();

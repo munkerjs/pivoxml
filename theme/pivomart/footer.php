@@ -17,6 +17,7 @@ if ( ! pm_is_partial() ) {
 	if ( function_exists( 'WC' ) ) {
 		echo Render::structural( 'cart-drawer' ); // phpcs:ignore WordPress.Security.EscapeOutput
 	}
+	echo Render::structural( 'cookie-notice' ); // phpcs:ignore WordPress.Security.EscapeOutput
 	do_action( 'pm_after_footer' );
 }
 wp_footer();

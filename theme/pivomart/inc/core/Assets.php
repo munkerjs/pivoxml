@@ -41,7 +41,11 @@ final class Assets {
 
 	/** Bu istekte kullanılacak bileşenler (yapısal + şablona göre + yuva düzenleri). */
 	public static function for_request(): array {
-		$ids = array( 'announcement-bar', 'header', 'mobile-chrome', 'footer', 'cart-drawer' );
+		$ids = array( 'announcement-bar', 'header', 'mobile-chrome', 'footer', 'cart-drawer', 'cookie-notice' );
+		if ( is_404() ) {
+			$ids[] = 'product-showcase';
+			$ids[] = 'product-card';
+		}
 		if ( function_exists( 'is_product' ) && is_product() ) {
 			$ids[] = 'product-body';
 			$ids[] = 'product-card';

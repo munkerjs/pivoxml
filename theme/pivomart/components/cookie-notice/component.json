@@ -1,0 +1,14 @@
+{
+	"id": "cookie-notice",
+	"title": "Çerez bildirimi",
+	"category": "layout",
+	"description": "İçeriği örtmeyen alt şerit (Merchant: içerik kapatan açılır pencere yok). Onay Consent Mode değildir; bilgi amaçlıdır.",
+	"variants": [ { "id": "bar", "title": "Alt şerit" } ],
+	"fields": [
+		{ "key": "enabled", "type": "toggle", "label": "Göster", "default": true },
+		{ "key": "text", "type": "text", "label": "Metin", "default": "Sitemizde deneyiminizi iyileştirmek için çerezler kullanıyoruz." },
+		{ "key": "link", "type": "link", "label": "Politika bağlantısı", "default": { "url": "", "label": "Çerez politikası", "new_tab": false } }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true, "js": true }
+}

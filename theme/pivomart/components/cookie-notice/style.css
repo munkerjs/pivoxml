@@ -1,0 +1,4 @@
+.pm-cookie { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 80; display: flex; align-items: center; gap: 16px; max-width: 760px; margin-inline: auto; padding: 12px 16px; border-radius: var(--pm-radius-lg); background: #1d2433; color: #e6e9ee; box-shadow: var(--pm-shadow-lg); font-size: 14px; }
+.pm-cookie p { margin: 0; flex: 1; }
+.pm-cookie a { color: #fff; text-decoration: underline; }
+@media (max-width: 1023.98px) { .pm-cookie { bottom: calc(68px + env(safe-area-inset-bottom)); } }

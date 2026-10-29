@@ -90,3 +90,27 @@
 		render(PM.cart && PM.cart.data);
 	};
 })();
+
+/* Geri dönen ziyaretçi: oturumun ilk sayfasında sepette ürün varsa "Sepetinde N ürün seni bekliyor" hatırlatması (spec 5B). */
+(function () {
+	'use strict';
+	var first = true;
+	try { first = !sessionStorage.getItem('pm_visit'); sessionStorage.setItem('pm_visit', '1'); } catch (e) { first = false; }
+	if (!first) return;
+	var shown = false;
+	document.addEventListener('pm:cart', function (e) {
+		var d = e.detail && e.detail.data;
+		if (shown || !d || !d.count || document.body.classList.contains('woocommerce-cart') || document.body.classList.contains('woocommerce-checkout')) return;
+		shown = true;
+		var box = PM.el('div', { class: 'pm-remind', role: 'status' });
+		box.appendChild(PM.icon('shopping-bag'));
+		box.appendChild(PM.el('span', null, 'Sepetinde ' + d.count + ' ürün seni bekliyor'));
+		var go = PM.el('button', { type: 'button', class: 'pm-btn pm-btn--sm pm-btn--primary' }, 'Sepeti gör');
+		go.addEventListener('click', function () { box.remove(); PM.open('cart'); });
+		var x = PM.el('button', { type: 'button', class: 'pm-remind__x', 'aria-label': 'Kapat' }); x.appendChild(PM.icon('x'));
+		x.addEventListener('click', function () { box.remove(); });
+		box.appendChild(go); box.appendChild(x);
+		document.body.appendChild(box);
+		setTimeout(function () { box.remove(); }, 12000);
+	});
+})();
