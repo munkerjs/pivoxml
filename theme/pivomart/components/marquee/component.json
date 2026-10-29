@@ -1,0 +1,16 @@
+{
+	"id": "marquee",
+	"title": "Kayan şerit",
+	"category": "content",
+	"description": "Kayan duyuru şeridi. Metinlerde {ucretsiz_kargo_esigi} gibi mağaza bilgileri kullanılabilir; değeri olmayan öğe gösterilmez.",
+	"variants": [ { "id": "default", "title": "Renkli" }, { "id": "light", "title": "Açık" } ],
+	"fields": [
+		{ "key": "items", "type": "repeater", "label": "Öğeler", "max": 10, "default": [], "fields": [
+			{ "key": "icon", "type": "icon", "label": "İkon", "default": "check" },
+			{ "key": "text", "type": "text", "label": "Metin" }
+		] },
+		{ "key": "speed", "type": "number", "label": "Hız (sn)", "min": 10, "max": 120, "default": 40 }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true }
+}

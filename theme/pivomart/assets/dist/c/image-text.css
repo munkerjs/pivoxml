@@ -1,0 +1,1 @@
+.pm-it{display:grid;gap:24px;align-items:center}@media(min-width:768px){.pm-it{grid-template-columns:1fr 1fr;gap:48px}.pm-it--right .pm-it__img{order:2}}.pm-it__img img{width:100%;border-radius:var(--pm-radius-lg)}.pm-it__txt{display:grid;gap:12px;justify-items:start}.pm-rt--boxed{padding:24px;border-radius:var(--pm-radius-lg);background:var(--pm-surface2)}

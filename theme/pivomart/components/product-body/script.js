@@ -162,21 +162,6 @@
 			}).catch(function () { /* sessiz */ });
 	};
 
-	/* Kaydırıcı */
-	PM.c.rail = function (rail) {
-		var track = rail.querySelector('.pm-rail__track');
-		var prev = rail.querySelector('.pm-rail__prev'), next = rail.querySelector('.pm-rail__next');
-		if (!track || !prev || !next) return;
-		var upd = function () {
-			prev.disabled = track.scrollLeft < 4;
-			next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
-		};
-		prev.addEventListener('click', function () { track.scrollBy({ left: -track.clientWidth * .9, behavior: 'smooth' }); });
-		next.addEventListener('click', function () { track.scrollBy({ left: track.clientWidth * .9, behavior: 'smooth' }); });
-		track.addEventListener('scroll', upd, { passive: true });
-		upd();
-	};
-
 	/* Ürün formu: adet düğmeleri, sayfa yenilenmeden sepete ekleme, Hemen Al, yapışkan çubuk */
 	var initForm = function () {
 		var form = document.querySelector('.pm-pd form.cart');

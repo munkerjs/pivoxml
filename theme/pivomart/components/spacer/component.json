@@ -1,0 +1,3 @@
+{ "id": "spacer", "title": "Boşluk", "category": "layout", "variants": [ { "id": "default", "title": "Standart" } ],
+  "fields": [ { "key": "size", "type": "select", "label": "Yükseklik", "options": ["16", "32", "48", "80"], "default": "32" }, { "key": "line", "type": "toggle", "label": "Çizgi", "default": false } ],
+  "cache": { "ttl": 0 }, "assets": { "css": false } }

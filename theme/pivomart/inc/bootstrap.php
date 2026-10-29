@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 'Facts', 'Icons', 'Menu', 'Assets', 'Render', 'Badges', 'Pricing', 'Alternatives', 'Cutoff' ) as $pm_class ) {
+foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 'Facts', 'Icons', 'Menu', 'Assets', 'Render', 'Badges', 'Pricing', 'Alternatives', 'Cutoff', 'Slots' ) as $pm_class ) {
 	require_once PM_DIR . '/inc/core/' . $pm_class . '.php';
 }
 require_once PM_DIR . '/inc/core/template-tags.php';
@@ -16,6 +16,7 @@ require_once PM_DIR . '/inc/setup.php';
 if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/setup.php';
 	require_once PM_DIR . '/inc/woo/loop.php';
+	require_once PM_DIR . '/inc/woo/sources.php';
 	require_once PM_DIR . '/inc/woo/filters.php';
 	require_once PM_DIR . '/inc/woo/ajax.php';
 	require_once PM_DIR . '/inc/woo/insights.php';
@@ -30,3 +31,10 @@ foreach ( glob( PM_DIR . '/inc/compat/*.php' ) as $pm_compat ) {
 
 \Pivomart\Cache::hooks();
 \Pivomart\Facts::hooks();
+\Pivomart\Slots::hooks();
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once PM_DIR . '/inc/cli.php';
+}
+if ( is_admin() ) {
+	require_once PM_DIR . '/inc/admin/settings.php';
+}

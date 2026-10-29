@@ -1,0 +1,9 @@
+.pm-marq { overflow: hidden; border-radius: var(--pm-radius-lg); background: var(--pm-secondary); color: #fff; }
+.pm-marq--light { background: var(--pm-surface2); color: var(--pm-text); }
+.pm-marq__track { display: flex; width: max-content; animation: pm-marq var(--pm-marq-speed, 40s) linear infinite; }
+.pm-marq:hover .pm-marq__track { animation-play-state: paused; }
+.pm-marq__list { display: flex; list-style: none; }
+.pm-marq__list li { display: inline-flex; align-items: center; gap: 10px; padding: 14px 28px; font-weight: 600; white-space: nowrap; }
+.pm-marq__list .pm-ic { width: 20px; height: 20px; opacity: .9; }
+@keyframes pm-marq { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .pm-marq__track { animation: none; } }

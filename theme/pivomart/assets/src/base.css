@@ -209,3 +209,15 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 
 /* WordPress/WooCommerce ekran okuyucu sınıfı */
 .screen-reader-text { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Kaydırıcı (vitrinler, benzer ürünler, son gezilenler) */
+.pm-rail { position: relative; }
+.pm-rail__track.products { display: grid !important; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 16px) / 4); grid-template-columns: none !important; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
+.pm-rail__track::-webkit-scrollbar { display: none; }
+.pm-rail__track > li { scroll-snap-align: start; }
+@media (min-width: 1280px) { .pm-rail__track.products { grid-auto-columns: calc((100% - 4 * 16px) / 5); } }
+@media (max-width: 1023.98px) { .pm-rail__track.products { grid-auto-columns: 44%; gap: 12px; } }
+.pm-rail__nav { position: absolute; top: 38%; z-index: 2; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #fff; box-shadow: var(--pm-shadow); }
+.pm-rail__prev { left: -14px; } .pm-rail__next { right: -14px; }
+.pm-rail__nav[disabled] { opacity: 0; pointer-events: none; }
+@media (max-width: 1023.98px) { .pm-rail__nav { display: none; } }

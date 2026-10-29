@@ -9,9 +9,11 @@ defined( 'ABSPATH' ) || exit;
 get_header();
 $pm_elementor = class_exists( '\Elementor\Plugin' ) && \Elementor\Plugin::$instance->documents->get( get_the_ID() ) && \Elementor\Plugin::$instance->documents->get( get_the_ID() )->is_built_with_elementor();
 $pm_wc_page   = function_exists( 'is_cart' ) && ( is_cart() || is_checkout() || is_account_page() );
+$pm_slot      = \Pivomart\Slots::render( 'page:' . get_queried_object_id() );
 while ( have_posts() ) :
 	the_post();
-	if ( $pm_elementor ) {
+	// Elementor sayfası: yuva düzeni yoksa Elementor içeriği aynen. Yuva varsa (taşınmış sayfa) düzen esas alınır.
+	if ( $pm_elementor && '' === $pm_slot ) {
 		the_content();
 		continue;
 	}
@@ -20,8 +22,11 @@ while ( have_posts() ) :
 		<?php if ( ! is_front_page() ) : ?>
 			<header class="pm-page__head"><h1 class="pm-page__title"><?php the_title(); ?></h1></header>
 		<?php endif; ?>
-		<div class="pm-content"><?php the_content(); ?></div>
+		<?php if ( '' !== trim( get_the_content() ) ) : ?>
+			<div class="pm-content"><?php the_content(); ?></div>
+		<?php endif; ?>
 	</div>
+	<?php echo $pm_slot; // phpcs:ignore WordPress.Security.EscapeOutput -- bileşenler kendi kaçışını yapar. ?>
 	<?php
 endwhile;
 get_footer();

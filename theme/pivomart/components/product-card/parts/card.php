@@ -8,8 +8,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+$pm_card_product = $product; // Yerel değişken (Render::variant) — "global" bildirimi onu ezmeden önce sakla.
 global $product;
-$GLOBALS['product'] = $product; // Döngü kancaları global $product bekler.
+$product = $pm_card_product; // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- döngü kancaları global $product bekler.
 $pm_sizes = 'list' === $mod ? '160px' : '(min-width:1280px) 300px, (min-width:768px) 30vw, 46vw';
 ?>
 <li <?php wc_product_class( 'pm-card pm-card--' . $mod . ( $d['in_stock'] ? '' : ' is-oos' ), $product ); ?> data-pm-c="product-card">

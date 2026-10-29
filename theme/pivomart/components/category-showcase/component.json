@@ -1,0 +1,14 @@
+{
+	"id": "category-showcase",
+	"title": "Kategori vitrini",
+	"category": "content",
+	"variants": [ { "id": "circle", "title": "Yuvarlak" }, { "id": "box", "title": "Kutu" }, { "id": "chips", "title": "Etiket" } ],
+	"fields": [
+		{ "key": "title", "type": "text", "label": "Başlık", "default": "Popüler kategoriler" },
+		{ "key": "parent", "type": "term", "taxonomy": "product_cat", "label": "Üst kategori (boş = ana kategoriler)", "default": 0 },
+		{ "key": "limit", "type": "number", "label": "En fazla", "min": 3, "max": 24, "default": 12 },
+		{ "key": "show_count", "type": "toggle", "label": "Ürün sayısı", "default": true }
+	],
+	"cache": { "ttl": 3600, "vary": ["terms"] },
+	"assets": { "css": true }
+}

@@ -1,0 +1,1 @@
+{"schema":1,"sections":[{"id":"list","settings":{"container":"boxed"},"items":[{"id":"l","c":"product-showcase","v":"grid","p":{"title":"","more":"","source":{"type":"on_sale","limit":24},"columns":5}}]}]}
