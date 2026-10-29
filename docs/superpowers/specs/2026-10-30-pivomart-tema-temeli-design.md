@@ -253,12 +253,9 @@ Tüm kayıtlar `edit_theme_options` yetkisi ve nonce ister. CLI: `wp pivomart pr
   - **Sayfalama:** numaralı ya da "Daha fazla yükle".
   - **Kategori başlığı:** ad, alt kategori çipleri, açıklama (Lider'de listenin altında).
 - `product-body`: ürün detay sayfası. Satış odaklı tasarımı ve kanca haritası **Bölüm 5A**'da.
-- `cart-drawer`: sağdan açılan mini sepet.
-  - adet artır/azalt, sil
-  - ücretsiz kargo ilerleme çubuğu (eşik WooCommerce/PivoXML ayarından)
-  - "Sepete git" / "Ödeme"
-  - veri kaynağı: hafif `?wc-ajax=pm_mini_cart` JSON ucu; istemcide `textContent` ile
-    güvenli şekilde basılır
+- `cart-drawer`: sağdan açılan sepet (offcanvas). Neden kullanıldığı ve içeriği **5D**'de.
+  Veri kaynağı: hafif `?wc-ajax=pm_mini_cart` JSON ucu; istemcide `textContent` ile güvenli
+  şekilde basılır.
 - `cart-page`, `checkout-page`, `account-pages`: WooCommerce klasik şablonları korunur, görünüm
   temadan gelir; adım göstergesi Sepet → Ödeme → Tamamlandı. Ödeme formunun yapısı değişmez
   (Havale + Tosla ve PivoXML ödeme alanı kuralları olduğu gibi çalışır). Sepet sayfasında
@@ -399,8 +396,9 @@ Tüm kayıtlar `edit_theme_options` yetkisi ve nonce ister. CLI: `wp pivomart pr
 - **Toplu alım / teklif:** "Kurumsal veya toplu alım için teklif al" bağlantısı. WhatsApp veya
   iletişim sayfası; PivoXML WhatsApp kartı varsa o kullanılır, tekrar basılmaz.
 - **Eylemler:** favori, karşılaştır, paylaş (bağlantıyı kopyala, WhatsApp).
-- **Güven kutuları:** güvenli ödeme, 14 gün iade, faturalı/orijinal ürün, hızlı kargo. Metinler
-  ayarlardan gelir. Altında ödeme logoları.
+- **Güven kutuları:** güvenli ödeme, iade süresi, faturalı ürün, kargo. Sayılar ve süreler
+  **mağaza bilgilerinden** gelir (5C). "Orijinal ürün" ifadesi varsayılan olarak yoktur, çünkü
+  Lider muadil ürün de satıyor (7A). Altında ödeme logoları.
 - **Tükendi kurtarma:**
   - "Gelince haber ver" formu: e-posta + KVKK açık rıza kutusu; nonce ve hız sınırı var.
   - Kayıtlar `{prefix}pm_stock_alerts` tablosunda tutulur. Ürün stoğa girince
@@ -408,7 +406,11 @@ Tüm kayıtlar `edit_theme_options` yetkisi ve nonce ister. CLI: `wp pivomart pr
     gönderilir. Gönderilen kayıtlar silinir; 180 günden eski kayıtlar otomatik temizlenir.
   - Alternatifler butonun altına taşınır.
 
-### 5A.4 Kanca haritası (tek ürün sayfası)
+### 5A.4 Teknik kanca haritası (WooCommerce hook'ları — tek ürün sayfası)
+
+> Not: Bu bölüm ve 6A, eklentilerin bağlandığı **teknik** WordPress/WooCommerce kancalarıdır.
+> Kullanıcının kastettiği **pazarlama kancaları** (satın almaya iten tetikleyiciler) 5A.3, 5B
+> ve 5D'dedir.
 
 Kanca sözleşmesi (bkz. 6A) gereği şablon, WooCommerce'in **tüm** standart kancalarını varsayılan
 sırasıyla çağırır. Kendi parçalarımız bu kancalara aşağıdaki önceliklerle eklenir. Bir eklenti
@@ -464,7 +466,91 @@ hangi kancaya yazarsa ürün sayfasında beklenen yerde görünür.
   - Uç, WooCommerce bildirimlerini ve mini sepet verisini döner.
   - JS yoksa form normal şekilde gönderilir.
 
-## 6A. Kanca sözleşmesi (tüm WooCommerce sayfaları)
+## 5B. Pazarlama kancaları — site geneli
+
+Ürün sayfasındakilere (5A.3) ek olarak, ziyaretçiyi her adımda bir sonraki adıma iten
+tetikleyiciler aşağıda. Hepsi ayarlardan açılıp kapanır, **yalnız gerçek veriyle** çalışır (7A)
+ve kişisel olanlar istemci tarafında doldurulur, böylece önbellek bozulmaz.
+
+| Yer | Kanca (tetikleyici) | Veri kaynağı |
+| --- | --- | --- |
+| Üst duyuru şeridi (tüm sayfalar) | "{eşik} ve üzeri siparişlerde kargo bedava"; sepette ürün varsa kişiselleşir: "Ücretsiz kargoya {kalan} kaldı" / "Kargonuz bedava!" | 5C + sepet |
+| Header sepet ikonu | adet rozeti; ücretsiz kargo kazanıldıysa küçük kamyon işareti | sepet |
+| Ürün kartı rozetleri | İndirim %, **Fiyatı düştü** (son 30 günde gerçekten düştüyse), **Çok satan** (kategorisinde gerçek ilk 10), Yeni (N gün), **Kargo bedava** (ürün fiyatı ≥ eşik ya da PivoXML ürün bazlı ücretsiz kargo), Son N ürün | fiyat geçmişi, satış verisi, 5C, stok |
+| Ürün kartı | hızlı sepete ekle; paket/kademeli fiyat varsa "Adet fiyatı …'den başlayan" | PivoXML |
+| Kategori sayfası | hızlı filtre çipleri (İndirimde, Çok satan, Kargo bedava, Stokta); kategori içi kampanya bannerı | 5C, sorgu |
+| Ürün sayfası | 5A.3'teki tüm kancalar + "Bu ürünle ücretsiz kargoya {kalan} kaldı" / "Bu ürün kargo bedava" | 5C + sepet |
+| Sepete ekleme anı | çekmece açılır: ücretsiz kargo çubuğu, "Bununla birlikte alınanlar" (çapraz satış → yoksa alternatif/ilgili), kupon ipucu | 5C, çapraz satış |
+| Sepet sayfası | ücretsiz kargo çubuğu + "Ücretsiz kargo için şunları da ekleyebilirsin" (kalan tutara en yakın, stokta olan, fiyatı ≥ kalan tutar olan 4 ürün; sepetteki kategorilerden) | 5C, sorgu |
+| Ödeme sayfası | ücretsiz kargo durumu, güven kutuları, iade/teslimat özeti (sürprizsiz) | 5C |
+| Geri dönen ziyaretçi | "Sepetinde {n} ürün seni bekliyor" şeridi; ana sayfada "Son gezdiklerin" | çerez / localStorage |
+| Favoriler | favorideki ürünün fiyatı düştüyse favoriler sayfasında ve ikon rozetinde "Fiyatı düştü" | fiyat geçmişi |
+| 404 / boş arama | çok satanlar + popüler kategoriler (ölü sayfayı satışa çevirir) | satış verisi |
+
+## 5C. Tek doğruluk kaynağı: mağaza bilgileri ("facts")
+
+**Kural:** Kargo ücreti, ücretsiz kargo eşiği, kargo firması, kesim saati, hazırlık süresi, iade
+süresi gibi sayılar **hiçbir metne elle yazılmaz.** Hepsi tek bir merkezden okunur. WooCommerce'te
+kargo fiyatı ya da eşik değişince sitedeki her metin, çubuk, rozet ve sayfa kendiliğinden
+güncellenir.
+
+- `pm_facts()` tek fonksiyondur. Değerleri **canlı kaynaktan** okur:
+  - **Ücretsiz kargo eşiği:** WooCommerce kargo bölgesindeki "Ücretsiz Kargo" yönteminin
+    `min_amount` değeri (Lider: Tüm Türkiye → 2.500 ₺). Birden fazla bölge varsa varsayılan
+    bölge (ayarlardan seçilir) esas alınır. "İndirimler sonrası" ayarı da okunur ve çubuk
+    WooCommerce'in kendi hesabıyla birebir aynı tutarı kullanır.
+  - **Kargo ücreti ve firması:** aynı bölgedeki sabit ücret (flat rate) yönteminin ücreti ve
+    başlığı (Lider: Hepsijet Kargo, 115 ₺). Sınıf bazlı ücretler varsa "… başlayan" ifadesi
+    kullanılır.
+  - **Ürün bazlı ücretsiz kargo:** PivoXML'in `_vst_free_shipping` işareti. Sepette böyle bir
+    ürün varsa çubuk "kazanıldı" gösterir; tema PivoXML'in mevcut
+    `vt_cart_free_shipping_unlocked` filtresini de uygular, eklentiye dokunmadan uyumlu olur.
+  - **Tema ayarlarındaki bilgiler:** kesim saati, hazırlık süresi (iş günü), iade süresi (gün),
+    iade kargosunu kimin ödediği, işletme kimliği (ünvan, adres, telefon, e-posta, MERSİS/vergi
+    no). İşletme kimliği PivoXML sözleşme şablonlarındaki bilgilerle aynı olmalıdır; Parça 4'te
+    eşleştirilir.
+- **Metinlerde yer tutucu:** Duyuru şeridi, güven kutuları, banner metinleri, ürün sayfası
+  "Teslimat ve iade" sekmesi gibi tüm tema metinleri `{ucretsiz_kargo_esigi}`, `{kargo_ucreti}`,
+  `{kargo_firmasi}`, `{kalan_tutar}`, `{kesim_saati}`, `{iade_suresi}` gibi yer tutucularla
+  yazılır. Görüntülenirken `wc_price()` ile para birimi biçiminde doldurulur.
+- **Sayfa ve yazılarda kısa kod:** `[pm_bilgi anahtar="ucretsiz_kargo_esigi"]`. Teslimat ve
+  Kargo, Yardım, İade sayfaları gibi düz metinlerde de aynı değer kullanılır. Parça 4'te bu
+  sayfalardaki elle yazılmış rakamlar kısa kodla değiştirilir.
+- **Önbellek tutarlılığı:** Aşağıdaki değişikliklerde `settings` içerik sürümü artar
+  (parça önbelleği yenilenir) ve LiteSpeed'e "tümünü temizle" sinyali gönderilir:
+  - kargo bölgesi/yöntemi değişikliği (`woocommerce_shipping_zone_method_*`, ilgili seçenek
+    güncellemeleri)
+  - vergi ayarı değişikliği
+  - tema "mağaza bilgileri" kaydı
+
+  Böylece eski eşik hiçbir sayfada önbellekten görünmez.
+- Değer bulunamazsa (ör. ücretsiz kargo yöntemi kapalı) o değeri kullanan metin ve çubuk **hiç
+  gösterilmez.** Yanlış rakam göstermek yerine susmak tercih edilir.
+
+## 5D. Offcanvas (sağdan açılan) sepet — karar: **evet**
+
+Gerekçe: Kırtasiye ve sarf malzemesinde sepet genelde çok kalemli. Ziyaretçiyi sepet sayfasına
+atmak alışverişi böler; sadece "Sepete eklendi" bildirimi ise sepeti büyütme fırsatını kaçırır.
+Çekmece, sayfadan çıkmadan sepeti büyütmenin en güçlü yeri ve Lider'de zaten alışılmış bir
+davranış.
+
+- **Ne zaman açılır:** sepete eklenince ve header sepet ikonuna tıklanınca. Ayarlardan "yalnız
+  bildirim göster" seçeneğine çevrilebilir.
+- **İçerik (yukarıdan aşağı):**
+  - **Ücretsiz kargo çubuğu:** "{kalan_tutar} daha ekle, kargo bedava" → "Kargonuz bedava!"
+    (5C).
+  - **Ürünler:** görsel, ad, varyasyon, adet artır/azalt (PivoXML min. adet/adım kuralına uyar),
+    sil (geri al bağlantısıyla).
+  - **Öneri şeridi:** "Bununla birlikte alınanlar" (son eklenen ürünün çapraz satışları → yoksa
+    alternatifleri); ücretsiz kargoya az kaldıysa tutarı tamamlayacak ürünler öne alınır.
+  - **Kupon:** "Kuponun var mı?" (katlanır).
+  - **Toplam:** ara toplam ve kargo bilgisi ("Kargo: {kargo_ucreti}" / "Bedava"). Kargo
+    sürprizi olmaz (7A).
+  - **Butonlar:** "Sepete git" ve "Ödemeye geç".
+- **Erişilebilirlik ve hız:** odak tuzağı, Esc ile kapanma, `aria` etiketleri. Kapalıyken hiçbir
+  istek atmaz; WooCommerce'in ağır `cart-fragments` betiği kullanılmaz.
+
+## 6A. Kanca sözleşmesi (teknik WooCommerce hook'ları — tüm sayfalar)
 
 - Tema, WooCommerce şablonlarındaki standart kancaların **hiçbirini atlamaz**: tek ürün, döngü
   (`woocommerce_before_shop_loop_item` … `woocommerce_after_shop_loop_item_title` …
@@ -521,6 +607,59 @@ hangi kancaya yazarsa ürün sayfasında beklenen yerde görünür.
   birleştirme ayarlarına ihtiyaç kalmaz.
 - **Elementor:** Elementor ile düzenlenmiş sayfalar `page.php` içinde tam genişlik çalışır;
   Elementor varlıkları yalnız o sayfalarda yüklenir.
+
+## 7A. Google Merchant uyumu ("Yanlış beyan" politikası ve ilgili kurallar)
+
+Kaynak: Google Alışveriş reklamları politikaları → Yanlış beyan
+(support.google.com/merchants/answer/6150127). Velocity/PivoXML'deki mevcut "Yanlış Beyan"
+kuralları (muadil ürün, gerçek işletme kimliği, uydurma vaat yok) tema için de aynen geçerlidir.
+İhlal; ürün reddi veya Merchant hesabının askıya alınması demektir. Tema şunları **tasarım
+gereği** sağlar:
+
+- **İşletme kimliği ve iletişim:**
+  - Footer'da ve İletişim sayfasında gerçek ticari ünvan, açık adres, telefon ve e-posta (5C)
+    bulunur. Header'da telefon/iletişim bağlantısı yer alır.
+  - Bilgiler eksikse yönetim panelinde uyarı çıkar; tema bunları uydurmaz ve örnek değer
+    göstermez.
+- **Fiyat şeffaflığı:**
+  - Gösterilen fiyat, WooCommerce'in KDV dahil fiyatıdır ve ürün sayfasında "KDV dahil" yazar.
+    Tema fiyatı **değiştirmez veya yuvarlamaz**. Böylece sayfa fiyatı, feed'deki ve şemadaki
+    fiyatla birebir aynıdır.
+  - Üstü çizili eski fiyat yalnız WooCommerce'te indirim gerçekten aktifken görünür. İndirim
+    öncesi fiyat referansı olarak son 30 günün en düşük fiyatı kullanılır (5A.3).
+  - Kargo ücreti ve ücretsiz kargo koşulu ürün sayfasında, çekmecede ve sepette ödemeden önce
+    görünür (5C). Gizli ücret yoktur.
+- **Stok doğruluğu:** "Stokta" yalnız WooCommerce stok durumu stoktaysa yazar. Tükenen ürün açıkça
+  "Tükendi" olarak gösterilir ve sepete eklenemez. Ön siparişli (backorder) ürün "Ön sipariş —
+  tedarik süresi …" olarak gösterilir, stokta gibi sunulmaz.
+- **Teslimat ve iade görünürlüğü:**
+  - Hazırlık ve teslimat süresi fiyatın yakınında, ana metinde gösterilir (dipnotta değil).
+  - İade süresi ve iade kargosunu kimin ödediği ürün sayfasındaki "Teslimat ve iade"
+    bölümünde, footer'da ve İade Koşulları sayfasında aynıdır (5C kaynağı).
+- **Muadil (uyumlu) ürünler:**
+  - Ürün sayfasındaki marka satırı PivoXML'in yazdığı üretici markasını (`_vst_brand`), yoksa
+    WooCommerce marka terimini gösterir.
+  - Muadil üründe (PivoXML `VST_Merchant_Policy::is_compatible` ya da aynı mantığın PHP eşi)
+    OEM markası (HP, Canon…) **marka olarak ve logo olarak gösterilmez**. "Uyumlu modeller"
+    alanı "… ile uyumludur" şeklinde sunulur.
+  - Tema hiçbir yerde varsayılan olarak "orijinal" rozeti veya ifadesi kullanmaz.
+- **Uydurma vaat ve sosyal kanıt yok:**
+  - Varsayılan metinlerde "aynı gün kargo", "7/24", "en ucuz", "koşulsuz iade", "%100 orijinal"
+    gibi ifadeler yoktur. Teslimat ve iade vaatleri yalnız mağaza bilgilerinden gelir.
+  - Puan ve yorumlar yalnız gerçek WooCommerce yorumlarıdır; yorum yoksa yıldız gösterilmez.
+  - Satış sayısı, stok uyarısı ve geri sayım yalnız gerçek veriden gelir (5A.1).
+- **Görseller:** Rozetler ürün görselinin **üstüne CSS katmanı olarak** basılır; görsel dosyası
+  değiştirilmez. Paylaşım ve şema görselleri temiz orijinal görseldir.
+- **Açılış sayfası kalitesi:**
+  - Ürün sayfası, içeriği kapatan açılır pencere göstermez; çerez bildirimi içeriği örtmeyen
+    alt şerittir.
+  - Sayfa hızlı açılır ve mobil uyumludur.
+  - Ödeme adımlarında toplam tutar, kargo ve sözleşmeler (PivoXML) ödemeden önce görünür.
+- **Yapılandırılmış veri tutarlılığı:** Şemayı PivoXML/SEOPress basar; tema görünür fiyat, para
+  birimi, stok ve markanın şemayla aynı veriden gelmesini sağlar. Uçtan uca test ürün sayfasında
+  görünür fiyat = JSON-LD fiyatı ve görünür stok = JSON-LD `availability` kontrolü yapar.
+- **Kontrol listesi:** Her yeni bileşen için Merchant kontrol listesi `docs/merchant-checklist.md`
+  belgesinde tutulur ve kod incelemesinde kontrol edilir.
 
 ## 8. Yerel geliştirme ortamı (Docker)
 
@@ -601,6 +740,9 @@ Sunucu ölçümleri Parça 4'teki test sitesinde yapılır.
   - 30 günlük en düşük fiyat hesabı (fiyat geçmişinden)
   - kesim saati sayacı (iş günü, saat dilimi `Europe/Istanbul`)
   - sosyal kanıt eşiği
+  - yer tutucu doldurma (`{ucretsiz_kargo_esigi}` vb.); eksik değerde metnin gizlenmesi
+  - ücretsiz kargo kalan tutar hesabı (indirim öncesi/sonrası ayarı, ürün bazlı ücretsiz kargo)
+  - muadil ürün → OEM markası gösterilmez kuralı
 - **Uçtan uca (Playwright, yerel Docker):**
   - tüm sayfa türleri 200 dönmeli, HTML'de PHP uyarısı/hatası olmamalı
   - kategori filtreleme (AJAX + adres)
@@ -612,6 +754,10 @@ Sunucu ölçümleri Parça 4'teki test sitesinde yapılır.
     tükendi → haber ver
   - kanca denetimi (6A): ürün, kategori, sepet, ödeme sayfalarında tüm standart kanca işaretleri
     beklenen sırada
+  - **mağaza bilgisi yayılımı (5C):** WP-CLI ile ücretsiz kargo eşiği ve kargo ücreti
+    değiştirilir. Ardından duyuru şeridi, ürün sayfası, çekmece, sepet, güven kutuları ve
+    `[pm_bilgi]` kullanan sayfa yeni değeri gösterir; eski değer hiçbir yerde kalmaz.
+  - Merchant tutarlılığı (7A): görünür fiyat ve stok = JSON-LD; tükenen ürün sepete eklenemez
 - **Performans betiği** (`dev/perf.sh` + Playwright): 5 URL için önbelleksiz TTFB ortalaması
   (10 tekrar), Woodmart ve Pivomart aynı veride. Ayrıca istek sayısı, bayt ve DOM ölçülür;
   bütçe aşılırsa başarısız olur.
