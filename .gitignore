@@ -1,0 +1,7 @@
+node_modules/
+dev/data/
+dev/wp/
+*.sql
+*.sql.gz
+.DS_Store
+theme/pivomart/assets/dist/
