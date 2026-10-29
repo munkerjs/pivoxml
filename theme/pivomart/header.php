@@ -1,0 +1,31 @@
+<?php
+/**
+ * Üst kısım.
+ *
+ * @package Pivomart
+ */
+
+use Pivomart\Render;
+
+defined( 'ABSPATH' ) || exit;
+?><!doctype html>
+<html <?php language_attributes(); ?>>
+<head>
+<meta charset="<?php bloginfo( 'charset' ); ?>">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<?php wp_head(); ?>
+</head>
+<body <?php body_class(); ?>>
+<?php wp_body_open(); ?>
+<a class="pm-skip pm-sr" href="#pm-main">İçeriğe geç</a>
+<div class="pm-header-sentinel" aria-hidden="true"></div>
+<?php
+if ( ! pm_is_partial() ) {
+	do_action( 'pm_before_header' );
+	echo Render::structural( 'announcement-bar' ); // phpcs:ignore WordPress.Security.EscapeOutput -- bileşen kendi kaçışını yapar.
+	echo Render::structural( 'header' ); // phpcs:ignore WordPress.Security.EscapeOutput
+	echo Render::structural( 'mobile-chrome' ); // phpcs:ignore WordPress.Security.EscapeOutput
+	do_action( 'pm_after_header' );
+}
+?>
+<main id="pm-main" class="pm-main">

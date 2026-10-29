@@ -1,0 +1,14 @@
+{
+	"id": "archive-body",
+	"title": "Kategori / mağaza sayfası",
+	"category": "shop",
+	"description": "Filtreler, araç çubuğu, hızlı filtre çipleri, ürün listesi, daha fazla yükle. Tüm Woo arşiv kancalarını çağırır.",
+	"variants": [
+		{ "id": "sidebar-left", "title": "Solda filtreler" },
+		{ "id": "offcanvas", "title": "Açılır filtre paneli" },
+		{ "id": "top", "title": "Üstte filtreler" }
+	],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}
