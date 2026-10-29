@@ -11,6 +11,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
 	margin: 0;
@@ -205,3 +206,6 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 .pm-region[aria-busy="true"] { opacity: .5; pointer-events: none; transition: opacity .15s; }
 .pm-spin { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pm-spin .7s linear infinite; }
 @keyframes pm-spin { to { transform: rotate(360deg); } }
+
+/* WordPress/WooCommerce ekran okuyucu sınıfı */
+.screen-reader-text { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

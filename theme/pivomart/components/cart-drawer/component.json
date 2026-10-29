@@ -1,0 +1,10 @@
+{
+	"id": "cart-drawer",
+	"title": "Sağdan açılan sepet",
+	"category": "shop",
+	"description": "Ücretsiz kargo çubuğu, adet artır/azalt, öneriler, kupon ipucu, toplam ve kargo bilgisi (spec 5D).",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

@@ -41,7 +41,11 @@ final class Assets {
 
 	/** Bu istekte kullanılacak bileşenler (yapısal + şablona göre + yuva düzenleri). */
 	public static function for_request(): array {
-		$ids = array( 'announcement-bar', 'header', 'mobile-chrome', 'footer' );
+		$ids = array( 'announcement-bar', 'header', 'mobile-chrome', 'footer', 'cart-drawer' );
+		if ( function_exists( 'is_product' ) && is_product() ) {
+			$ids[] = 'product-body';
+			$ids[] = 'product-card';
+		}
 		if ( function_exists( 'is_woocommerce' ) && ( is_shop() || is_product_taxonomy() || ( is_search() && 'product' === get_query_var( 'post_type' ) ) ) ) {
 			$ids[] = 'archive-body';
 			$ids[] = 'product-card';

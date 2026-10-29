@@ -1,0 +1,1 @@
+(()=>{(function(){"use strict";var t;document.addEventListener("change",function(c){c.target.matches(".woocommerce-cart-form .qty")&&(clearTimeout(t),t=setTimeout(function(){var e=document.querySelector('.woocommerce-cart-form [name="update_cart"]');e&&(e.disabled=!1,e.click())},500))})})();})();

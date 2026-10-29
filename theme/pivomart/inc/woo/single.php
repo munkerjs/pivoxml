@@ -1,0 +1,586 @@
+<?php
+/**
+ * Ürün detay sayfası — satış odaklı parçalar (spec 5A). Teknik kanca haritası spec 5A.4 ile birebir:
+ * WooCommerce'in tüm tek ürün kancaları korunur; tema parçaları tanımlı önceliklerle eklenir.
+ * Her parça `pm_product_part_<ad>_enabled` filtresiyle kapatılabilir.
+ *
+ * @package Pivomart
+ */
+
+use Pivomart\Alternatives;
+use Pivomart\Cache;
+use Pivomart\Facts;
+use Pivomart\Render;
+use Pivomart\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+function pm_part_on( string $name ): bool {
+	return (bool) apply_filters( 'pm_product_part_' . $name . '_enabled', true );
+}
+
+add_action(
+	'init',
+	static function () {
+		// Galeri: Woo'nun galerisi (20) yerine aynı öncelikte bizimki. İndirim rozeti (10) galeri içinde.
+		remove_action( 'woocommerce_before_single_product_summary', 'woocommerce_show_product_sale_flash', 10 );
+		remove_action( 'woocommerce_before_single_product_summary', 'woocommerce_show_product_images', 20 );
+		add_action( 'woocommerce_before_single_product_summary', 'pm_product_gallery', 20 );
+
+		$parts = array(
+			'brand'     => 7,
+			'price_ext' => 12,
+			'payment'   => 14,
+			'social'    => 16,
+			'compat'    => 22,
+			'cutoff'    => 26,
+			'stock'     => 28,
+			'oos'       => 31,
+			'actions'   => 32,
+			'bulk'      => 34,
+			'trust'     => 45,
+		);
+		foreach ( $parts as $name => $prio ) {
+			add_action(
+				'woocommerce_single_product_summary',
+				static function () use ( $name ) {
+					if ( pm_part_on( $name ) ) {
+						call_user_func( 'pm_part_' . str_replace( '-', '_', $name ) );
+					}
+				},
+				$prio
+			);
+		}
+		add_action( 'woocommerce_after_add_to_cart_button', 'pm_part_buy_now', 5 );
+
+		// Alt bölümler: Woo'nun yukarı satış (15) bloğu → alternatifler (8); ilgili ürünler (20) → aynı yerde bizimki;
+		// sekmeler (10) → aynı yerde sekme/akordeon görünümümüz (woocommerce_product_tabs filtresi korunur).
+		remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_upsell_display', 15 );
+		remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_output_related_products', 20 );
+		remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_output_product_data_tabs', 10 );
+		add_action( 'woocommerce_after_single_product_summary', static fn() => pm_part_on( 'together' ) && pm_part_together(), 6 );
+		add_action( 'woocommerce_after_single_product_summary', static fn() => pm_part_on( 'alternatives' ) && pm_part_alternatives(), 8 );
+		add_action( 'woocommerce_after_single_product_summary', 'pm_part_tabs', 10 );
+		add_action( 'woocommerce_after_single_product_summary', static fn() => pm_part_on( 'related' ) && pm_part_related(), 20 );
+		add_action( 'woocommerce_after_single_product_summary', static fn() => pm_part_on( 'recent' ) && pm_part_recent(), 25 );
+		add_action( 'woocommerce_after_single_product', static fn() => pm_part_on( 'sticky' ) && pm_part_sticky() );
+
+		add_filter( 'woocommerce_product_tabs', 'pm_product_tabs_filter', 20 );
+		// Woo'nun form içi stok satırı ("3 adet stokta"): stok parçamız (28) aynı bilgiyi çubukla gösteriyor → çift olmasın.
+		// Tükendi/ön sipariş metinleri de parçamızda. Liste/hızlı görünüm gibi diğer yerlerde Woo'nunki kalır.
+		add_filter( 'woocommerce_get_stock_html', static fn( $html ) => ( is_product() && did_action( 'woocommerce_before_single_product_summary' ) && ! did_action( 'woocommerce_after_single_product_summary' ) ) ? '' : $html );
+	}
+);
+
+/* ───────────── Galeri ───────────── */
+
+function pm_product_gallery(): void {
+	global $product;
+	$ids = array_values( array_filter( array_merge( array( (int) $product->get_image_id() ), array_map( 'intval', $product->get_gallery_image_ids() ) ) ) );
+	$d   = pm_card_data( $product );
+	Render::variant(
+		Pivomart\Registry::get( 'product-body' ),
+		(string) Settings::get( 'product.variant', 'thumbs-bottom' ),
+		array( 'ids' => $ids, 'badges' => $d['badges'], 'title' => $product->get_name() )
+	);
+}
+
+/* ───────────── Özet parçaları ───────────── */
+
+function pm_part_brand(): void {
+	global $product;
+	$b   = pm_display_brand( $product );
+	$sku = $product->get_sku();
+	if ( ! $b && ! $sku ) {
+		return;
+	}
+	echo '<div class="pm-pd__brandline">';
+	if ( $b ) {
+		$logo = $b['logo'] ? wp_get_attachment_image( $b['logo'], 'thumbnail', false, array( 'class' => 'pm-pd__brandlogo', 'alt' => $b['name'], 'loading' => 'lazy' ) ) : '';
+		$in   = $logo ? $logo : esc_html( $b['name'] );
+		echo $b['url'] ? '<a class="pm-pd__brand" href="' . esc_url( $b['url'] ) . '">' . $in . '<span class="pm-pd__brandall">Tüm ' . esc_html( $b['name'] ) . ' ürünleri</span></a>' : '<span class="pm-pd__brand">' . $in . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput -- $logo wp_get_attachment_image.
+	}
+	if ( $sku ) {
+		echo '<span class="pm-pd__sku">Ürün kodu: <strong>' . esc_html( $sku ) . '</strong></span>';
+	}
+	echo '</div>';
+}
+
+/** Fiyat ekleri: kazanç, son 30 günün en düşük fiyatı, KDV dahil, indirim bitiş sayacı, ücretsiz kargo durumu. */
+function pm_part_price_ext(): void {
+	global $product;
+	$out = array();
+	if ( $product->is_on_sale() && ! $product->is_type( 'variable' ) ) {
+		$reg   = (float) wc_get_price_to_display( $product, array( 'price' => (float) $product->get_regular_price() ) );
+		$price = pm_display_price( $product );
+		if ( $reg > $price ) {
+			$out[] = '<span class="pm-pd__save">' . esc_html( sprintf( '%s kazancınız', Facts::money( $reg - $price ) ) ) . '</span>';
+		}
+		$low = pm_price_lowest_30d( $product );
+		if ( null !== $low ) {
+			$out[] = '<span class="pm-pd__low30">' . esc_html( sprintf( 'Son 30 günün en düşük fiyatı: %s', Facts::money( $low ) ) ) . '</span>';
+		}
+		$to = $product->get_date_on_sale_to();
+		if ( $to && $to->getTimestamp() > time() && $to->getTimestamp() - time() < 14 * DAY_IN_SECONDS ) {
+			$out[] = '<span class="pm-pd__ends" data-pm-countdown="' . esc_attr( (string) $to->getTimestamp() ) . '">' . pm_icon( 'clock' ) . '<span>İndirimin bitmesine <b></b></span></span>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+	}
+	if ( wc_tax_enabled() && 'incl' === get_option( 'woocommerce_tax_display_shop' ) ) {
+		$out[] = '<span class="pm-pd__tax">KDV dahil</span>';
+	}
+	if ( $out ) {
+		echo '<div class="pm-pd__priceext">' . implode( '', $out ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	// Ücretsiz kargo: ürün tek başına eşiği geçiyorsa ya da PivoXML ürün bazlı bayrağı varsa. Sepete göre kalan tutar istemcide.
+	$min = Facts::get( 'ucretsiz_kargo_esigi' );
+	if ( null === $min ) {
+		return;
+	}
+	$free = 'yes' === $product->get_meta( '_vst_free_shipping' ) || pm_display_price( $product ) >= (float) $min;
+	if ( class_exists( 'VST_Free_Shipping' ) && VST_Free_Shipping::badged( $product->get_id() ) ) {
+		return; // PivoXML rozeti (öncelik 11) zaten bastı — çift gösterme.
+	}
+	echo '<div class="pm-pd__ship" data-pm-ship="' . esc_attr( $free ? 'free' : (string) $min ) . '" data-pm-price="' . esc_attr( (string) pm_display_price( $product ) ) . '">';
+	echo pm_icon( 'truck' ); // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<span>' . esc_html( $free ? 'Bu ürün kargo bedava' : (string) Facts::text( '{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo bedava' ) ) . '</span></div>';
+}
+
+/** Ödeme seçenekleri (etkin ödeme yöntemlerinden — gerçek veri) + kampanya kutusu (ayar + geçerli kupon). */
+function pm_part_payment(): void {
+	$titles = array();
+	if ( function_exists( 'WC' ) && WC()->payment_gateways() ) {
+		foreach ( WC()->payment_gateways()->get_available_payment_gateways() as $g ) {
+			$titles[] = wp_strip_all_tags( $g->get_title() );
+		}
+	}
+	if ( $titles ) {
+		echo '<div class="pm-pd__pay">' . pm_icon( 'credit-card' ) . '<span>Ödeme seçenekleri: <b>' . esc_html( implode( ', ', array_unique( $titles ) ) ) . '</b></span></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	$c    = (array) Settings::get( 'product.campaign', array() );
+	$text = isset( $c['text'] ) ? Facts::text( (string) $c['text'] ) : null;
+	if ( ! $text ) {
+		return;
+	}
+	$code = strtoupper( trim( (string) ( $c['coupon'] ?? '' ) ) );
+	$ok   = false;
+	if ( '' !== $code && function_exists( 'wc_get_coupon_id_by_code' ) && wc_get_coupon_id_by_code( $code ) ) {
+		$coupon = new WC_Coupon( $code );
+		$exp    = $coupon->get_date_expires();
+		$ok     = ( ! $exp || $exp->getTimestamp() > time() ) && ( ! $coupon->get_usage_limit() || $coupon->get_usage_count() < $coupon->get_usage_limit() );
+	}
+	echo '<div class="pm-pd__camp">' . pm_icon( 'discount' ) . '<span>' . esc_html( $text ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	if ( $ok ) {
+		echo '<button type="button" class="pm-pd__coupon" data-pm-copy="' . esc_attr( $code ) . '">' . esc_html( $code ) . pm_icon( 'copy' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</div>';
+}
+
+function pm_part_social(): void {
+	global $product;
+	$n = pm_sales_30d( $product->get_id() );
+	if ( $n < (int) Settings::get( 'product.social_min', 5 ) ) {
+		return;
+	}
+	echo '<div class="pm-pd__social">' . pm_icon( 'flame' ) . '<span>' . esc_html( sprintf( 'Son 30 günde %s adet satıldı', number_format_i18n( $n ) ) ) . '</span></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+}
+
+/** Uyumlu modeller: ürün meta (_pm_compat_models, her satır bir model) ya da ayarda seçilen öznitelik. */
+function pm_compat_models( WC_Product $p ): array {
+	$raw    = (string) get_post_meta( $p->get_id(), '_pm_compat_models', true );
+	$models = array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\n|,/', $raw ) ) ) );
+	$attr   = (string) Settings::get( 'product.compat_attr', '' );
+	if ( ! $models && '' !== $attr ) {
+		$models = array_map( 'trim', explode( ',', (string) $p->get_attribute( $attr ) ) );
+	}
+	return array_slice( array_values( array_unique( array_filter( $models ) ) ), 0, 60 );
+}
+
+function pm_part_compat(): void {
+	global $product;
+	$m = pm_compat_models( $product );
+	if ( ! $m ) {
+		return;
+	}
+	echo '<div class="pm-pd__compat"><span class="pm-pd__compat-t">' . pm_icon( 'printer' ) . 'Uyumlu modeller</span><ul class="pm-pd__compat-l">'; // phpcs:ignore WordPress.Security.EscapeOutput
+	foreach ( array_slice( $m, 0, 8 ) as $model ) {
+		echo '<li><a href="' . esc_url( add_query_arg( array( 's' => $model, 'post_type' => 'product' ), home_url( '/' ) ) ) . '">' . esc_html( $model ) . '</a></li>';
+	}
+	if ( count( $m ) > 8 ) {
+		echo '<li><a href="#pm-tab-pm_compat" data-pm-tab-open="pm_compat">+' . (int) ( count( $m ) - 8 ) . ' model</a></li>';
+	}
+	echo '</ul></div>';
+}
+
+function pm_part_cutoff(): void {
+	global $product;
+	$cut = (string) Facts::get( 'kesim_saati' );
+	if ( '' === $cut || ! $product->is_in_stock() || ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $cut ) ) {
+		return;
+	}
+	// Önbellekli sayfada doğru kalsın diye hesap istemcide (Türkiye UTC+3, yaz saati yok).
+	echo '<div class="pm-pd__cutoff" data-pm-cutoff="' . esc_attr( $cut ) . '" hidden>' . pm_icon( 'truck-delivery' ) . '<span>' . esc_html( sprintf( 'Saat %s\'e kadar verilen siparişler bugün kargoda', $cut ) ) . ' — <b></b> kaldı</span></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+}
+
+function pm_part_stock(): void {
+	global $product;
+	if ( $product->is_type( 'variable' ) ) {
+		return;
+	}
+	if ( ! $product->is_in_stock() ) {
+		echo '<div class="pm-pd__stock is-out">' . pm_icon( 'alert-circle' ) . '<span>Tükendi</span></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		return;
+	}
+	if ( $product->is_on_backorder() ) {
+		echo '<div class="pm-pd__stock is-back">' . pm_icon( 'clock' ) . '<span>Ön sipariş — tedarik süresi gerektirir</span></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		return;
+	}
+	$qty = $product->managing_stock() ? (int) $product->get_stock_quantity() : null;
+	$low = (int) Settings::get( 'product.low_stock', 5 );
+	$max = (int) Settings::get( 'product.stock_bar_max', 20 );
+	$txt = ( null !== $qty && $qty > 0 && $qty <= $low ) ? sprintf( 'Son %d ürün', $qty ) : 'Stokta';
+	echo '<div class="pm-pd__stock' . ( null !== $qty && $qty <= $low ? ' is-low' : '' ) . '">' . pm_icon( 'circle-check' ) . '<span>' . esc_html( $txt ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	if ( null !== $qty && $qty > 0 && $qty <= $max ) {
+		echo '<span class="pm-pd__stockbar" aria-hidden="true"><i style="width:' . (int) max( 6, round( $qty / $max * 100 ) ) . '%"></i></span>';
+	}
+	echo '</div>';
+}
+
+function pm_part_buy_now(): void {
+	global $product;
+	if ( ! Settings::get( 'product.buy_now', true ) || ! $product || ! $product->is_purchasable() || ! $product->is_in_stock() || $product->is_type( 'external' ) || $product->is_type( 'grouped' ) ) {
+		return;
+	}
+	echo '<button type="submit" name="pm_buy_now" value="1" class="pm-btn pm-btn--dark pm-pd__buynow">Hemen Al</button>';
+}
+
+/** "Hemen Al" (JS'siz yol): sepete ekledikten sonra ödeme sayfasına. */
+add_filter(
+	'woocommerce_add_to_cart_redirect',
+	static function ( $url ) {
+		return ! empty( $_REQUEST['pm_buy_now'] ) ? wc_get_checkout_url() : $url; // phpcs:ignore WordPress.Security.NonceVerification
+	},
+	99
+);
+
+/** Tükendi kurtarma: haber ver formu + benzerleri. */
+function pm_part_oos(): void {
+	global $product;
+	if ( $product->is_in_stock() || $product->is_type( 'variable' ) ) {
+		return;
+	}
+	?>
+	<div class="pm-pd__oos">
+		<p class="pm-pd__oos-t"><?php echo pm_icon( 'bell' ); // phpcs:ignore ?>Stoğa girince haber verelim</p>
+		<form class="pm-alert" data-pm-alert="<?php echo esc_attr( rest_url( 'pivomart/v1/stock-alert' ) ); ?>" novalidate>
+			<input type="hidden" name="product" value="<?php echo (int) $product->get_id(); ?>">
+			<label class="pm-sr" for="pm-alert-email">E-posta adresiniz</label>
+			<div class="pm-alert__row">
+				<input id="pm-alert-email" type="email" name="email" required placeholder="E-posta adresiniz" autocomplete="email">
+				<button class="pm-btn pm-btn--primary" type="submit">Haber ver</button>
+			</div>
+			<label class="pm-alert__hp" aria-hidden="true">Web sitesi<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+			<label class="pm-alert__consent"><input type="checkbox" name="consent" value="1" required> <span><?php echo esc_html( PM_ALERT_CONSENT ); ?></span></label>
+			<p class="pm-alert__msg" role="status" aria-live="polite"></p>
+		</form>
+		<a class="pm-pd__oos-alt" href="#pm-alternatives"><?php echo pm_icon( 'arrow-right' ); // phpcs:ignore ?>Stokta olan benzerlerine göz at</a>
+	</div>
+	<?php
+}
+
+function pm_part_actions(): void {
+	global $product;
+	?>
+	<div class="pm-pd__acts">
+		<button type="button" class="pm-pd__act" data-pm-wish="<?php echo (int) $product->get_id(); ?>" aria-pressed="false"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?><span>Favorilere ekle</span></button>
+		<button type="button" class="pm-pd__act" data-pm-share data-title="<?php echo esc_attr( $product->get_name() ); ?>" data-url="<?php echo esc_url( $product->get_permalink() ); ?>"><?php echo pm_icon( 'share' ); // phpcs:ignore ?><span>Paylaş</span></button>
+		<a class="pm-pd__act" href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( $product->get_name() . ' ' . $product->get_permalink() ) ); ?>" target="_blank" rel="noopener"><?php echo pm_icon( 'brand-whatsapp' ); // phpcs:ignore ?><span>WhatsApp'ta gönder</span></a>
+	</div>
+	<?php
+}
+
+function pm_part_bulk(): void {
+	$b   = (array) Settings::get( 'product.bulk', array() );
+	$url = \Pivomart\Schema::url( $b['url'] ?? '' );
+	if ( '' === $url ) {
+		$wa = preg_replace( '/\D/', '', (string) Facts::get( 'whatsapp' ) );
+		if ( '' === $wa ) {
+			return;
+		}
+		global $product;
+		$url = 'https://wa.me/' . $wa . '?text=' . rawurlencode( 'Toplu alım teklifi: ' . $product->get_name() . ' (' . $product->get_sku() . ')' );
+	}
+	echo '<a class="pm-pd__bulk" href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . pm_icon( 'package' ) . '<span>' . esc_html( (string) ( $b['label'] ?? 'Toplu alım için teklif alın' ) ) . '</span>' . pm_icon( 'chevron-right' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+}
+
+function pm_part_trust(): void {
+	$items = array();
+	foreach ( (array) Settings::get( 'product.trust', array() ) as $t ) {
+		$title = Facts::text( (string) ( $t['title'] ?? '' ) );
+		if ( ! $title ) {
+			continue; // Mağaza bilgisi eksikse kutu gösterilmez (uydurma yok).
+		}
+		$items[] = array( 'icon' => (string) ( $t['icon'] ?? 'check' ), 'title' => $title, 'text' => (string) Facts::text( (string) ( $t['text'] ?? '' ) ) );
+	}
+	if ( ! $items ) {
+		return;
+	}
+	echo '<ul class="pm-trust">';
+	foreach ( $items as $it ) {
+		echo '<li>' . pm_icon( $it['icon'] ) . '<div><b>' . esc_html( $it['title'] ) . '</b>' . ( $it['text'] ? '<small>' . esc_html( $it['text'] ) . '</small>' : '' ) . '</div></li>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</ul>';
+}
+
+/* ───────────── Alt bölümler ───────────── */
+
+/** Listelerde ürün satırı/kartı basarken döngü kancalarını çağıran yardımcı (GTM4WP/SEOPress liste izleme). */
+function pm_loop_begin( string $name ): void {
+	wc_set_loop_prop( 'name', $name );
+	wc_set_loop_prop( 'is_shortcode', false );
+}
+
+function pm_part_together(): bool {
+	global $product;
+	$ids = array_slice( array_map( 'intval', $product->get_cross_sell_ids() ), 0, 4 );
+	$items = array();
+	foreach ( $ids as $id ) {
+		$p = wc_get_product( $id );
+		if ( $p && 'publish' === $p->get_status() && $p->is_visible() && $p->is_purchasable() && $p->is_in_stock() && $p->is_type( 'simple' ) ) {
+			$items[] = $p;
+		}
+	}
+	if ( ! $items || ! $product->is_in_stock() || ! $product->is_type( 'simple' ) ) {
+		return false;
+	}
+	array_unshift( $items, $product );
+	include PM_DIR . '/components/product-body/parts/together.php';
+	return true;
+}
+
+/** @return int[] */
+function pm_alternative_ids( WC_Product $p, int $limit = 6 ): array {
+	return Cache::remember(
+		'alt-' . $p->get_id() . '-' . Cache::version( 'products' ),
+		12 * HOUR_IN_SECONDS,
+		static function () use ( $p, $limit ) {
+			$manual = array_map( 'intval', $p->get_upsell_ids() );
+			$cats   = $p->get_category_ids();
+			$deep   = 0;
+			$depth  = -1;
+			foreach ( $cats as $c ) {
+				$d = count( get_ancestors( $c, 'product_cat' ) );
+				if ( $d > $depth ) {
+					$depth = $d;
+					$deep  = (int) $c;
+				}
+			}
+			$q = static function ( array $tax ) use ( $p, $limit ) {
+				if ( ! $tax ) {
+					return array();
+				}
+				return get_posts(
+					array(
+						'post_type'      => 'product',
+						'post_status'    => 'publish',
+						'fields'         => 'ids',
+						'posts_per_page' => $limit + 2,
+						'no_found_rows'  => true,
+						'post__not_in'   => array( $p->get_id() ),
+						'tax_query'      => array_merge( array( 'relation' => 'AND' ), $tax, array( array( 'taxonomy' => 'product_visibility', 'field' => 'name', 'terms' => array( 'exclude-from-catalog', 'outofstock' ), 'operator' => 'NOT IN' ) ) ), // phpcs:ignore WordPress.DB.SlowDBQuery
+						'meta_key'       => 'total_sales', // phpcs:ignore WordPress.DB.SlowDBQuery
+						'orderby'        => array( 'meta_value_num' => 'DESC', 'ID' => 'DESC' ),
+					)
+				);
+			};
+			$brand_cat = array();
+			$cat_only  = array();
+			if ( $deep ) {
+				$cat_only = $q( array( array( 'taxonomy' => 'product_cat', 'terms' => array( $deep ), 'include_children' => false ) ) );
+				$brands   = wp_get_post_terms( $p->get_id(), 'product_brand', array( 'fields' => 'ids' ) );
+				if ( $brands && ! is_wp_error( $brands ) ) {
+					$brand_cat = $q( array( array( 'taxonomy' => 'product_cat', 'terms' => array( $deep ), 'include_children' => false ), array( 'taxonomy' => 'product_brand', 'terms' => $brands ) ) );
+				}
+			}
+			// Elle seçilenlerden stokta/yayımda olmayanlar atılır.
+			$manual = array_values( array_filter( $manual, static fn( $id ) => ( $m = wc_get_product( $id ) ) && 'publish' === $m->get_status() && $m->is_visible() ) );
+			return Alternatives::merge( $manual, $brand_cat, $cat_only, $p->get_id(), $limit );
+		}
+	);
+}
+
+function pm_part_alternatives(): bool {
+	global $product;
+	$ids = pm_alternative_ids( $product );
+	if ( ! $ids ) {
+		return false;
+	}
+	$main = $product;
+	include PM_DIR . '/components/product-body/parts/alternatives.php';
+	$GLOBALS['product'] = $main;
+	return true;
+}
+
+/** Sekmeler: "Ürün özellikleri" (öznitelikler + marka/SKU/GTIN/ağırlık), "Uyumlu modeller", "Teslimat ve iade". */
+function pm_product_tabs_filter( array $tabs ): array {
+	global $product;
+	if ( ! $product ) {
+		return $tabs;
+	}
+	unset( $tabs['additional_information'] ); // İçeriği "Ürün özellikleri" sekmesine taşındı (öznitelik tablosu dahil).
+	$desc_empty = '' === trim( wp_strip_all_tags( $product->get_description() ) );
+	if ( $desc_empty ) {
+		unset( $tabs['description'] );
+	}
+	$tabs['pm_specs'] = array( 'title' => 'Ürün özellikleri', 'priority' => $desc_empty ? 5 : 15, 'callback' => 'pm_tab_specs' );
+	if ( pm_compat_models( $product ) ) {
+		$tabs['pm_compat'] = array( 'title' => 'Uyumlu modeller', 'priority' => 18, 'callback' => 'pm_tab_compat' );
+	}
+	if ( pm_delivery_lines() ) {
+		$tabs['pm_delivery'] = array( 'title' => 'Teslimat ve iade', 'priority' => 40, 'callback' => 'pm_tab_delivery' );
+	}
+	return $tabs;
+}
+
+function pm_tab_specs(): void {
+	global $product;
+	$rows = array();
+	$b    = pm_display_brand( $product );
+	if ( $b ) {
+		$rows['Marka'] = $b['url'] ? '<a href="' . esc_url( $b['url'] ) . '">' . esc_html( $b['name'] ) . '</a>' : esc_html( $b['name'] );
+	}
+	if ( $product->get_sku() ) {
+		$rows['Ürün kodu'] = esc_html( $product->get_sku() );
+	}
+	$gtin = method_exists( $product, 'get_global_unique_id' ) ? (string) $product->get_global_unique_id() : '';
+	if ( '' !== $gtin ) {
+		$rows['Barkod (GTIN)'] = esc_html( $gtin );
+	}
+	$cats = wc_get_product_category_list( $product->get_id(), ', ' );
+	if ( $cats ) {
+		$rows['Kategori'] = wp_kses_post( $cats );
+	}
+	if ( $product->has_weight() ) {
+		$rows['Ağırlık'] = esc_html( wc_format_weight( $product->get_weight() ) );
+	}
+	if ( $product->has_dimensions() ) {
+		$rows['Ölçüler'] = esc_html( wc_format_dimensions( $product->get_dimensions( false ) ) );
+	}
+	foreach ( $product->get_attributes() as $attr ) {
+		if ( ! $attr->get_visible() ) {
+			continue;
+		}
+		$label          = wc_attribute_label( $attr->get_name() );
+		$rows[ $label ] = esc_html( $product->get_attribute( $attr->get_name() ) );
+	}
+	echo '<table class="pm-specs"><tbody>';
+	foreach ( $rows as $k => $v ) {
+		echo '<tr><th scope="row">' . esc_html( $k ) . '</th><td>' . $v . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput -- değerler yukarıda kaçışlı.
+	}
+	echo '</tbody></table>';
+}
+
+function pm_tab_compat(): void {
+	global $product;
+	echo '<ul class="pm-pd__compat-l pm-pd__compat-l--all">';
+	foreach ( pm_compat_models( $product ) as $model ) {
+		echo '<li><a href="' . esc_url( add_query_arg( array( 's' => $model, 'post_type' => 'product' ), home_url( '/' ) ) ) . '">' . esc_html( $model ) . '</a></li>';
+	}
+	echo '</ul>';
+}
+
+/** Teslimat/iade metni satır satır; mağaza bilgisi eksik satır atlanır. */
+function pm_delivery_lines(): array {
+	$out = array();
+	foreach ( preg_split( '/\n/', (string) Settings::get( 'product.delivery_tab', '' ) ) as $line ) {
+		$t = Facts::text( trim( $line ) );
+		if ( $t ) {
+			$out[] = $t;
+		}
+	}
+	return $out;
+}
+
+function pm_tab_delivery(): void {
+	echo '<ul class="pm-deliv">';
+	foreach ( pm_delivery_lines() as $l ) {
+		echo '<li>' . pm_icon( 'check' ) . '<span>' . esc_html( $l ) . '</span></li>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</ul>';
+}
+
+function pm_part_tabs(): void {
+	$tabs = apply_filters( 'woocommerce_product_tabs', array() );
+	if ( ! $tabs ) {
+		return;
+	}
+	include PM_DIR . '/components/product-body/parts/tabs.php';
+}
+
+function pm_part_related(): bool {
+	global $product;
+	$ids = wc_get_related_products( $product->get_id(), 10, $product->get_upsell_ids() );
+	$ids = array_values( array_diff( $ids, pm_alternative_ids( $product ) ) );
+	if ( ! $ids ) {
+		return false;
+	}
+	$main = $product;
+	pm_loop_begin( 'related' );
+	echo '<section class="pm-pd__sec pm-pd__related"><div class="pm-sec-head"><h2 class="pm-sec-head__t">Benzer ürünler</h2></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track">';
+	foreach ( array_slice( $ids, 0, 10 ) as $id ) {
+		$p = wc_get_product( $id );
+		if ( $p && $p->is_visible() ) {
+			echo Render::structural( 'product-card', array( 'product' => $p ) ); // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+	}
+	echo '</ul><button type="button" class="pm-rail__nav pm-rail__prev" aria-label="Önceki">' . pm_icon( 'chevron-left' ) . '</button><button type="button" class="pm-rail__nav pm-rail__next" aria-label="Sonraki">' . pm_icon( 'chevron-right' ) . '</button></div></section>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	$GLOBALS['product'] = $main;
+	return true;
+}
+
+function pm_part_recent(): bool {
+	global $product;
+	echo '<section class="pm-pd__sec pm-pd__recent" data-pm-c="recent" data-current="' . (int) $product->get_id() . '" data-url="' . esc_url( rest_url( 'pivomart/v1/products' ) ) . '" hidden><div class="pm-sec-head"><h2 class="pm-sec-head__t">Son gezdiğin ürünler</h2></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track"></ul></div></section>';
+	return true;
+}
+
+function pm_part_sticky(): bool {
+	global $product;
+	if ( ! Settings::get( 'product.sticky_bar', true ) || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
+		return false;
+	}
+	?>
+	<div class="pm-sbar" data-pm-sbar hidden>
+		<div class="pm-container pm-sbar__in">
+			<?php echo wp_get_attachment_image( (int) $product->get_image_id(), 'woocommerce_gallery_thumbnail', false, array( 'class' => 'pm-sbar__img', 'loading' => 'lazy', 'alt' => '' ) ); ?>
+			<div class="pm-sbar__t"><span><?php echo esc_html( $product->get_name() ); ?></span><span class="price"><?php echo wp_kses_post( $product->get_price_html() ); ?></span></div>
+			<button type="button" class="pm-btn pm-btn--primary pm-sbar__btn" data-pm-sbar-buy><?php echo pm_icon( 'shopping-bag' ); // phpcs:ignore ?><?php echo esc_html( $product->is_type( 'variable' ) ? 'Seçenekleri gör' : $product->single_add_to_cart_text() ); ?></button>
+		</div>
+	</div>
+	<?php
+	return true;
+}
+
+/* ───────────── Ürün düzenleme: Uyumlu modeller kutusu ───────────── */
+
+add_action(
+	'woocommerce_product_options_general_product_data',
+	static function () {
+		woocommerce_wp_textarea_input(
+			array(
+				'id'          => '_pm_compat_models',
+				'label'       => 'Uyumlu modeller',
+				'description' => 'Her satıra bir model (ör. HP LaserJet P1102). Ürün sayfasında "Uyumlu modeller" olarak görünür ve aramaya bağlanır.',
+				'desc_tip'    => true,
+				'rows'        => 4,
+			)
+		);
+	}
+);
+add_action(
+	'woocommerce_admin_process_product_object',
+	static function ( WC_Product $p ) {
+		if ( isset( $_POST['_pm_compat_models'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- Woo ürün kaydı kendi nonce'unu doğrular.
+			$p->update_meta_data( '_pm_compat_models', sanitize_textarea_field( wp_unslash( $_POST['_pm_compat_models'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		}
+	}
+);

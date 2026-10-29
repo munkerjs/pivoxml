@@ -74,3 +74,11 @@ add_filter(
 function pm_is_partial(): bool {
 	return isset( $_GET['pm_partial'] ) && '1' === $_GET['pm_partial']; // phpcs:ignore WordPress.Security.NonceVerification
 }
+
+/** İstek bu siteden mi geldi? (Origin, yoksa Referer host'u site host'una eşit olmalı.) */
+function pm_same_origin(): bool {
+	$site = wp_parse_url( home_url(), PHP_URL_HOST );
+	$src  = $_SERVER['HTTP_ORIGIN'] ?? ( $_SERVER['HTTP_REFERER'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	$host = wp_parse_url( (string) $src, PHP_URL_HOST );
+	return is_string( $host ) && '' !== $host && strtolower( $host ) === strtolower( (string) $site );
+}
