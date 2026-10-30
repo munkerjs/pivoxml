@@ -263,6 +263,8 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Uyumlu Ürünler (Ürünler > `/msc/compatibility`, 0178): saf motor `lib/compat/engine.ts` (yazıcı↔toner model kodu, etiket
   makinesi↔etiket ailesi, laminasyon↔film boyu, tahta kalemi↔mürekkep) → `compat_groups/_items` (öneri yenileme KARARLARI KORUR)
   → onaylı gruplar `lib/compat/push.ts` ile Woo meta `_pm_related` (Pivomart; `source:"manual"` gruplar korunur, ids+skus, yaz-doğrula).
+  Ürün detayı sekmesi (`msc/[id]/CompatTab.tsx`) kartın <form>'u İÇİNDE → her düğme `type="button"` (yoksa kartı kaydedip senkron başlatır).
+  "Başka ürünlere de ekle" = `copyCardCompat` (anchor rolü: grubun ürünleri hedef kartlara; target rolü: hedef kartlar bu kartın cihazlarına).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

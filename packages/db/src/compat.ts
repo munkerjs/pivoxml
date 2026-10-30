@@ -288,3 +288,16 @@ export async function listCompatForCard(tenantId: string, mscId: string): Promis
     return r as unknown as Awaited<ReturnType<typeof listCompatForCard>>;
   });
 }
+
+/** Verilen anchor'ların (tür bazında) grupları + kararı "ret" olmayan kalemleri — kopyalama ("şu ürünlere de ekle") için. */
+export async function listCompatGroupsByAnchors(tenantId: string, anchorIds: string[], kind: string): Promise<{ id: string; anchorMscId: string; label: string; reverseLabel: string; status: CompatStatus; targetIds: string[] }[]> {
+  if (!anchorIds.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const g = schema.compatGroups, it = schema.compatGroupItems;
+    const groups = await tx.select({ id: g.id, anchorMscId: g.anchorMscId, label: g.label, reverseLabel: g.reverseLabel, status: g.status })
+      .from(g).where(and(eq(g.tenantId, tenantId), inArray(g.anchorMscId, anchorIds), eq(g.kind, kind)));
+    const items = groups.length ? await tx.select({ groupId: it.groupId, target: it.targetMscId }).from(it)
+      .where(and(inArray(it.groupId, groups.map((x) => x.id)), sql`${it.status} <> 'rejected'`)) : [];
+    return groups.map((x) => ({ ...x, status: x.status as CompatStatus, targetIds: items.filter((i) => i.groupId === x.id).map((i) => i.target) }));
+  });
+}

@@ -5,7 +5,7 @@ import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Check, CloudUpload, Loader2, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { Check, CloudUpload, Copy, Loader2, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import type { CompatGroupDetail, CompatGroupRow, CompatStatus } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ import { Modal } from "@/components/ui/Modal";
 import { confirmDialog } from "@/lib/confirm";
 import { KIND_META, type CompatKind } from "@/lib/compat/engine";
 import { MscPickerModal, type PickedMsc } from "../MscPickerModal";
+import { CompatCopyModal, type CompatCopyGroup } from "../[id]/CompatTab";
 import { createManualCompat, fetchCompatGroup, fetchCompatGroups, pushAllCompat, refreshCompatSuggestions, saveCompatDecision } from "./actions";
 
 type Tab = "pending" | "approved" | "rejected" | "all";
@@ -47,6 +48,7 @@ function GroupModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
   const [rev, setRev] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [picker, setPicker] = React.useState(false);
+  const [copy, setCopy] = React.useState<CompatCopyGroup | null>(null);
   const load = React.useCallback(async () => {
     const r = await fetchCompatGroup(id);
     setD(r);
@@ -104,7 +106,12 @@ function GroupModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
             <span className="text-sm font-medium">Uyumlu ürünler ({d.items.length})</span>
             <Button size="sm" variant="ghost" onClick={() => setAll("approved")}><Check className="size-4" /> Önerilerin hepsi uygun</Button>
             <Button size="sm" variant="ghost" onClick={() => setAll("rejected")}><X className="size-4" /> Hiçbiri uygun değil</Button>
-            <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => setPicker(true)}><Plus className="size-4" /> Ürün ekle</Button>
+            <Button size="sm" variant="outline" className="ml-auto" disabled={busy || !d.items.some((i) => items[i.targetMscId] !== "rejected")} title="Bu gruptaki uyumlu ürünleri başka ürünlere de ekle"
+              onClick={() => setCopy({
+                key: d.group.id, kind: d.group.kind as CompatKind, label: d.group.label, role: "anchor", status: d.group.status,
+                items: d.items.filter((i) => items[i.targetMscId] !== "rejected").map((i) => ({ groupId: d.group.id, role: "anchor", kind: d.group.kind, label: d.group.label, status: d.group.status, otherId: i.targetMscId, otherName: i.name, otherSku: i.sku, itemStatus: i.status })),
+              })}><Copy className="size-4" /> Başka ürünlere de ekle</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setPicker(true)}><Plus className="size-4" /> Ürün ekle</Button>
           </div>
           <div className="max-h-[45vh] divide-y overflow-y-auto rounded-lg border">
             {d.items.map((i) => {
@@ -133,6 +140,7 @@ function GroupModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
             <Button disabled={busy || !approvedCount} onClick={() => save("approved")}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Onayla ve sitelere gönder</Button>
           </div>
           <MscPickerModal open={picker} onClose={() => setPicker(false)} initial={[]} max={60} title="Uyumlu ürün ekle" onApply={(ps) => { setPicker(false); void addItems(ps); }} />
+          {copy && <CompatCopyModal mscId={d.group.anchorMscId} productName={d.group.anchorName} group={copy} onClose={() => setCopy(null)} onDone={onChanged} />}
         </div>
       )}
     </Modal>

@@ -378,6 +378,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="fiyat">Fiyatlandırma</TabsTrigger>
             <TabsTrigger className={vTab} value="iskonto">Kademeli İskonto</TabsTrigger>
             <TabsTrigger className={vTab} value="paket">Adet Paketi</TabsTrigger>
+            <TabsTrigger className={vTab} value="uyumlu">Uyumlu Ürünler</TabsTrigger>
             <TabsTrigger className={vTab} value="stok">Stok &amp; Sipariş</TabsTrigger>
             <TabsTrigger className={vTab} value="nakliye">Nakliye</TabsTrigger>
             <TabsTrigger className={vTab} value="seo">SEO <CountBadge tone={seo.score >= 75 ? "success" : seo.score >= 50 ? "warning" : "critical"}>%{seo.score}</CountBadge></TabsTrigger>
@@ -386,7 +387,6 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="analiz">Ürün Analizi</TabsTrigger>
             <TabsTrigger className={vTab} value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
             <TabsTrigger className={vTab} value="rakip">Rakip Fiyatları</TabsTrigger>
-            <TabsTrigger className={vTab} value="uyumlu">Uyumlu Ürünler</TabsTrigger>
             <TabsTrigger className={vTab} value="sites">Aktif Siteler {publishedSiteCount > 0 && <CountBadge tone="success">{publishedSiteCount}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {publishedMpCount > 0 && <CountBadge tone="success">{publishedMpCount}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="siparis">Siparişler</TabsTrigger>
@@ -615,7 +615,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           </div>
         </Tabs>
 
-        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && tab !== "gecmis" && !(tab === "iskonto" && !discountsEnabled) && (
+        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && tab !== "gecmis" && tab !== "uyumlu" && !(tab === "iskonto" && !discountsEnabled) && (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
             <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
           </div>
