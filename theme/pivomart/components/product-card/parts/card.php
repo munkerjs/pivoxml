@@ -40,6 +40,7 @@ $pm_sizes = 'list' === $mod ? '160px' : '(min-width:1280px) 300px, (min-width:76
 		<?php endif; ?>
 		<div class="pm-card__acts">
 			<button type="button" class="pm-card__act" data-pm-wish="<?php echo esc_attr( $d['id'] ); ?>" aria-label="Favorilere ekle" aria-pressed="false"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?></button>
+			<?php echo function_exists( 'pm_compare_button' ) ? pm_compare_button( (int) $d['id'], 'pm-card__act', false ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
 			<?php if ( \Pivomart\Settings::get( 'card.quick_view', false ) ) : ?>
 				<button type="button" class="pm-card__act" data-pm-qv="<?php echo esc_attr( $d['id'] ); ?>" aria-label="Hızlı bak"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button>
 			<?php endif; ?>

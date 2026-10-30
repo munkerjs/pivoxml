@@ -40,6 +40,11 @@ defined( 'ABSPATH' ) || exit;
 			<?php echo pm_icon( 'heart' ); // phpcs:ignore ?><span class="pm-count" data-pm-count="wishlist" data-n="0"></span>
 		</a>
 	<?php endif; ?>
+	<?php if ( function_exists( 'pm_compare_on' ) && pm_compare_on() ) : ?>
+		<a class="pm-icon-btn" href="<?php echo esc_url( pm_compare_url() ); ?>" data-pm-open="compare" aria-label="<?php echo esc_attr( pm_txt( 'cmp_title' ) ); ?>">
+			<?php echo pm_icon( 'git-compare' ); // phpcs:ignore ?><span class="pm-count" data-pm-count="compare" data-n="0"></span>
+		</a>
+	<?php endif; ?>
 	<a class="pm-hdr__cart" href="<?php echo esc_url( function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : '#' ); ?>" data-pm-open="cart" aria-label="<?php echo esc_attr( pm_txt( 'hdr_cart_aria' ) ); ?>">
 		<span class="pm-hdr__cart-ic"><?php echo pm_icon( 'shopping-bag' ); // phpcs:ignore ?><span class="pm-count" data-pm-count="cart" data-n="0"></span></span>
 		<span class="pm-hdr__act-l"><small><?php echo esc_html( pm_txt( 'hdr_cart' ) ); ?></small><span data-pm-cart-total></span></span>

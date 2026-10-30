@@ -311,6 +311,7 @@ function pm_part_actions(): void {
 	?>
 	<div class="pm-pd__acts">
 		<button type="button" class="pm-pd__act" data-pm-wish="<?php echo (int) $product->get_id(); ?>" aria-pressed="false"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_wish' ) ); ?></span></button>
+		<?php echo function_exists( 'pm_compare_button' ) ? pm_compare_button( (int) $product->get_id(), 'pm-pd__act', true ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
 		<button type="button" class="pm-pd__act" data-pm-share data-title="<?php echo esc_attr( $product->get_name() ); ?>" data-url="<?php echo esc_url( $product->get_permalink() ); ?>"><?php echo pm_icon( 'share' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_share' ) ); ?></span></button>
 		<a class="pm-pd__act" href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( $product->get_name() . ' ' . $product->get_permalink() ) ); ?>" target="_blank" rel="noopener"><?php echo pm_icon( 'brand-whatsapp' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_whatsapp' ) ); ?></span></a>
 	</div>
