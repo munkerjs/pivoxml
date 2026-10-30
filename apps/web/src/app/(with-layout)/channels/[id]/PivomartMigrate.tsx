@@ -18,8 +18,11 @@ const STATUS: Record<MigrateRow["status"], { text: string; variant: "outline" | 
   skipped: { text: "Atlandı", variant: "outline" },
 };
 
-/** afterActivate = tema az önce etkinleştirildi (sihirbaz kendiliğinden açıldı); onDone = taşıma bitti (kart durumu tazelenir). */
-export function PivomartMigrateModal({ channelId, afterActivate, onClose, onDone }: { channelId: string; afterActivate?: boolean; onClose: () => void; onDone?: () => void }) {
+/**
+ * afterActivate = tema az önce etkinleştirildi (sihirbaz kendiliğinden açıldı); onDone = taşıma bitti (kart durumu tazelenir).
+ * autoRun = geçiş penceresinde "Taşı" seçilmiş sayfalar: onay sorulmadan hemen taşınır, sonuç (kontrol listesi) gösterilir.
+ */
+export function PivomartMigrateModal({ channelId, afterActivate, autoRun, onClose, onDone }: { channelId: string; afterActivate?: boolean; autoRun?: number[]; onClose: () => void; onDone?: () => void }) {
   const [rep, setRep] = React.useState<MigrateReport | null>(null);
   const [busy, setBusy] = React.useState<string | null>("dry");
   const [picked, setPicked] = React.useState<Set<number>>(new Set());
@@ -34,7 +37,17 @@ export function PivomartMigrateModal({ channelId, afterActivate, onClose, onDone
       if (r.ok) setPicked(new Set((r.rows ?? []).filter((x) => x.status === "would").map((x) => x.id)));
     } finally { setBusy(null); }
   }, [channelId]);
-  React.useEffect(() => { void dry(); }, [dry]);
+  // autoRun varsa: seçim geçiş penceresinde yapıldı → önce raporu al (eksik bilgi uyarısı için), ardından seçilenleri taşı.
+  const auto = React.useRef(autoRun?.length ? autoRun : null);
+  React.useEffect(() => {
+    void (async () => {
+      await dry();
+      const ids = auto.current;
+      auto.current = null;
+      if (ids) await exec(ids);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dry]);
 
   const show = async (row: MigrateRow) => {
     setBusy(`show:${row.id}`);
@@ -53,6 +66,10 @@ export function PivomartMigrateModal({ channelId, afterActivate, onClose, onDone
       text: "Seçili sayfaların içeriği sade metne çevrilip temaya taşınır. Eski içerik sayfada saklanır, Elementor verisi silinmez (geri dönülebilir). Sözleşme sayfalarına dokunulmaz.",
       confirmText: "Taşı",
     }))) return;
+    await exec(ids);
+  };
+
+  const exec = async (ids: number[]) => {
     setBusy("run");
     try {
       const r = await migratePivomartPages(channelId, { dry: false, ids });
@@ -70,6 +87,7 @@ export function PivomartMigrateModal({ channelId, afterActivate, onClose, onDone
   return (
     <Modal open onClose={() => !busy?.startsWith("run") && onClose()} title="İç sayfaları Pivomart'a taşı" className="max-w-4xl">
       <div className="space-y-4 text-sm">
+        {busy === "run" && <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Seçili sayfalar taşınıyor…</div>}
         {afterActivate && (
           <p className="flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300"><AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <span><b>Pivomart etkin. Son adım:</b> Elementor ile yapılmış iç sayfalar yeni temada bozuk görünür — aşağıdaki sayfaları şimdi taşıyın.</span></p>

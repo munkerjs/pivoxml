@@ -19,7 +19,7 @@ export const VELOCITY_PLUGIN_VERSION = "0.68.0";
 /** Pivomart teması (Woodmart + Elementor yerine hafif tema; ayrı repo ~/Projects/pivomart). ZIP: `bash scripts/build-pivomart.sh`
  *  → apps/web/public/wp/pivomart-<sürüm>.zip. Sürüm theme/pivomart/style.css ile AYNI olmalı (betik denetler). */
 export const PIVOMART_THEME_SLUG = "pivomart";
-export const PIVOMART_THEME_VERSION = "0.1.0";
+export const PIVOMART_THEME_VERSION = "0.2.0";
 
 /** Sihirbazdaki tema seçimi. */
 export type StoreThemeChoice = "velocity" | "astra";

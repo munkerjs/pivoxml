@@ -92,6 +92,14 @@ class VST_Pivomart {
 				array( 'methods' => 'POST', 'callback' => array( $this, 'manage_plugin' ), 'permission_callback' => $p ),
 			)
 		);
+		register_rest_route(
+			VST_REST_NS,
+			'/pivomart/pages',
+			array(
+				array( 'methods' => 'GET', 'callback' => array( $this, 'list_pages' ), 'permission_callback' => $p ),
+				array( 'methods' => 'POST', 'callback' => array( $this, 'plan_pages' ), 'permission_callback' => $p ),
+			)
+		);
 		register_rest_route( VST_REST_NS, '/pivomart/migrate-pages', array( 'methods' => 'POST', 'callback' => array( $this, 'migrate_pages' ), 'permission_callback' => $p ) );
 		register_rest_route(
 			VST_REST_NS,
@@ -176,7 +184,8 @@ class VST_Pivomart {
 		if ( ! function_exists( 'pm_migrate_layout_widget' ) || ! function_exists( 'pm_migrate_pivoxml_owned' ) ) {
 			return null;
 		}
-		$skip   = array_filter( array_map( 'intval', array( get_option( 'page_on_front' ), get_option( 'woocommerce_shop_page_id' ), get_option( 'woocommerce_cart_page_id' ), get_option( 'woocommerce_checkout_page_id' ), get_option( 'woocommerce_myaccount_page_id' ) ) ) );
+		// "Dokunma" seçilen sayfalar da sayılmaz (kullanıcı kararı; Elementor kapanınca bozuk görünecekleri eklenti listesinde yazar).
+		$skip   = array_merge( array_keys( self::store_pages() ), array_map( 'intval', (array) get_option( self::KEEP_OPTION, array() ) ) );
 		$text   = 0;
 		$layout = 0;
 		$ids    = get_posts( array( 'post_type' => 'page', 'post_status' => 'publish', 'posts_per_page' => 500, 'fields' => 'ids', 'meta_key' => '_elementor_edit_mode', 'meta_value' => 'builder' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
@@ -387,6 +396,197 @@ class VST_Pivomart {
 		);
 	}
 
+	/* ------------------------------------------------------------- sayfa planı (Pivomart'a geçiş, etkinleştirmeden ÖNCE) */
+
+	/** Kullanıcının "dokunma" dediği Elementor sayfaları: bekleyen sayısına girmez, uyarı/kilit üretmez. */
+	const KEEP_OPTION = 'vst_pm_keep_pages';
+
+	/** Temanın taşıma aracıyla aynı vitrin parçacığı kuralı (tema aktif değilken de sınıflandırabilmek için kopya). */
+	const LAYOUT_WIDGETS = '/product|slider|carousel|posts|portfolio|banner|brands|categor|instagram|google_maps|map|countdown|menu|search|wd_images|gallery|video/i';
+
+	/** Tema listeleriyle (/cok-satanlar/ …) ya da Pivomart'ta olmayan özellikle aynı adresli eski sayfalar → taslağa alma önerisi. */
+	const ROUTE_PAGES = array(
+		'cok-satanlar'    => 'Pivomart\'ın kendi "Çok satanlar" listesi bu adreste çalışır; eski sayfa taslağa alınabilir.',
+		'yeni-urunler'    => 'Pivomart\'ın kendi "Yeni ürünler" listesi bu adreste çalışır; eski sayfa taslağa alınabilir.',
+		'firsat-urunleri' => 'Pivomart\'ın kendi "Fırsat ürünleri" listesi bu adreste çalışır; eski sayfa taslağa alınabilir.',
+		'karsilastir'     => 'Pivomart\'ta karşılaştırma yok; taslağa alıp adresi ana sayfaya/mağazaya yönlendirin (301).',
+		'compare'         => 'Pivomart\'ta karşılaştırma yok; taslağa alıp adresi ana sayfaya/mağazaya yönlendirin (301).',
+	);
+
+	/** Ana sayfa + WooCommerce sayfaları: tema/WooCommerce çizer, plana girmez. */
+	private static function store_pages() {
+		$out = array();
+		foreach ( array( 'page_on_front' => 'Ana sayfa', 'woocommerce_shop_page_id' => 'Mağaza', 'woocommerce_cart_page_id' => 'Sepet', 'woocommerce_checkout_page_id' => 'Ödeme', 'woocommerce_myaccount_page_id' => 'Hesabım' ) as $opt => $label ) {
+			$id = (int) get_option( $opt );
+			if ( $id ) {
+				$out[ $id ] = $label;
+			}
+		}
+		return $out;
+	}
+
+	/** Pivomart sayfa düzeni (pm_layout yazısı, _pm_slot = page:<id>) olan sayfalar — tema aktif olmasa da DB'den okunur. */
+	private static function slot_pages() {
+		$out = array();
+		foreach ( get_posts( array( 'post_type' => 'pm_layout', 'post_status' => 'publish', 'posts_per_page' => 300, 'fields' => 'ids', 'no_found_rows' => true ) ) as $lid ) {
+			if ( preg_match( '/^page:(\d+)$/', (string) get_post_meta( $lid, '_pm_slot', true ), $m ) ) {
+				$out[ (int) $m[1] ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/** PivoXML sözleşme sayfası mı (temanın pm_migrate_pivoxml_owned kuralının eşi: {{değişken}} ya da sözleşme slug'ı). */
+	private static function contract_page( $id ) {
+		if ( preg_match( '/{{\s*[a-z][a-z0-9_]*\s*}}/', (string) get_post_field( 'post_content', $id ) ) ) {
+			return true;
+		}
+		if ( class_exists( 'VST_Contracts' ) && method_exists( 'VST_Contracts', 'docs' ) ) {
+			return in_array( (string) get_post_field( 'post_name', $id ), array_column( ( new VST_Contracts() )->docs(), 'slug' ), true );
+		}
+		return false;
+	}
+
+	private static function layout_widget( array $els ) {
+		foreach ( $els as $el ) {
+			$w = (string) ( $el['widgetType'] ?? '' );
+			if ( '' !== $w && preg_match( self::LAYOUT_WIDGETS, $w ) ) {
+				return $w;
+			}
+			$in = self::layout_widget( (array) ( $el['elements'] ?? array() ) );
+			if ( '' !== $in ) {
+				return $in;
+			}
+		}
+		return '';
+	}
+
+	/** Elementor verisindeki metin uzunluğu (kabaca; tema 80 karakter altını "metin yok" sayıp atlar). */
+	private static function text_len( $v ) {
+		if ( is_string( $v ) ) {
+			return preg_match( '/\s/u', $v ) ? mb_strlen( trim( wp_strip_all_tags( $v ) ) ) : 0; // tek kelimelik ayar değerleri (renk, id…) sayılmaz
+		}
+		if ( ! is_array( $v ) ) {
+			return 0; // sayı/bool/null
+		}
+		$n = 0;
+		foreach ( $v as $k => $x ) {
+			if ( ! in_array( $k, array( 'id', 'elType', 'widgetType', '_css_classes', 'html_tag' ), true ) ) {
+				$n += self::text_len( $x );
+			}
+		}
+		return $n;
+	}
+
+	/** Satıcı bilgilerinde (vst_settings['seller']) eksik olanlar — taşımada bu bilgiler [pm_bilgi] kısa koduna çevrilir. */
+	private static function missing_seller() {
+		$s       = get_option( 'vst_settings', array() );
+		$s       = ( is_array( $s ) && isset( $s['seller'] ) && is_array( $s['seller'] ) ) ? $s['seller'] : array();
+		$missing = array();
+		foreach ( array( 'unvan' => 'Ticari ünvan', 'adres' => 'Adres', 'telefon' => 'Telefon', 'eposta' => 'E-posta', 'mersis' => 'MERSİS no', 'vergi_no' => 'Vergi no', 'vergi_dairesi' => 'Vergi dairesi' ) as $k => $label ) {
+			if ( '' === trim( (string) ( $s[ $k ] ?? '' ) ) ) {
+				$missing[] = $label;
+			}
+		}
+		return $missing;
+	}
+
+	/**
+	 * GET /pivomart/pages — yayındaki sayfalar + geçişte ne olacağı (tema aktif olmasa da çalışır).
+	 * kind: store | contract | migrated | layout | text | empty | plain; choices: seçilebilir işlemler (migrate | keep | draft);
+	 * suggest: önerilen işlem. Taşıma tema etkinleşince temanın aracıyla (migrate-pages) seçili sayfalara yapılır.
+	 */
+	public function list_pages() {
+		$store = self::store_pages();
+		$slots = self::slot_pages();
+		$keep  = array_map( 'intval', (array) get_option( self::KEEP_OPTION, array() ) );
+		$ids   = get_posts( array( 'post_type' => 'page', 'post_status' => 'publish', 'posts_per_page' => 500, 'fields' => 'ids', 'orderby' => 'title', 'order' => 'ASC' ) );
+		$out   = array();
+		foreach ( $ids as $id ) {
+			$id        = (int) $id;
+			$slug      = (string) get_post_field( 'post_name', $id );
+			$elementor = 'builder' === get_post_meta( $id, '_elementor_edit_mode', true );
+			$data      = $elementor ? json_decode( (string) get_post_meta( $id, '_elementor_data', true ), true ) : null;
+			$row       = array( 'id' => $id, 'title' => html_entity_decode( get_the_title( $id ), ENT_QUOTES, 'UTF-8' ), 'slug' => $slug, 'link' => (string) get_permalink( $id ), 'elementor' => $elementor, 'chars' => 0, 'kind' => 'plain', 'note' => '', 'choices' => array( 'keep', 'draft' ), 'suggest' => 'keep' );
+			if ( isset( $store[ $id ] ) ) {
+				$row['kind']    = 'store';
+				$row['note']    = $store[ $id ] . ' — WooCommerce / tema çizer' . ( 'Ana sayfa' === $store[ $id ] ? ' (Pivomart > Anasayfa düzeni)' : '' ) . '; dokunulmaz.';
+				$row['choices'] = array();
+			} elseif ( self::contract_page( $id ) ) {
+				$row['kind']    = 'contract';
+				$row['note']    = 'PivoXML sözleşmesi — metni Velocity > Sözleşmeler\'den gelir; tema dokunmaz.';
+				$row['choices'] = array();
+			} elseif ( isset( $slots[ $id ] ) ) {
+				$row['kind'] = 'slot';
+				$row['note'] = 'Pivomart sayfa düzeni kurulu — tema bu düzeni çizer; içeriğe dokunulmaz.';
+			} elseif ( ! $elementor && '' !== (string) get_post_meta( $id, '_pm_from_elementor', true ) ) {
+				$row['kind'] = 'migrated';
+				$row['note'] = 'Pivomart içeriğine taşınmış.';
+			} elseif ( $elementor && is_array( $data ) && '' !== ( $w = self::layout_widget( $data ) ) ) {
+				$row['kind'] = 'layout';
+				$row['note'] = sprintf( 'Ürün/vitrin parçacığı var (%s) — metin olarak taşınamaz; Pivomart\'ta Sayfa düzenleriyle kurulur. Elementor kapanınca bozuk görünür.', $w );
+			} elseif ( $elementor ) {
+				$row['chars']   = is_array( $data ) ? self::text_len( $data ) : 0;
+				$row['kind']    = $row['chars'] >= 80 ? 'text' : 'empty';
+				$row['note']    = 'text' === $row['kind'] ? 'Elementor bilgi sayfası — sade içeriğe taşınabilir (eski içerik saklanır).' : 'Elementor sayfası ama metni yok denecek kadar az — taşınacak bir şey yok.';
+				$row['choices'] = 'text' === $row['kind'] ? array( 'migrate', 'keep', 'draft' ) : array( 'keep', 'draft' );
+				$row['suggest'] = 'text' === $row['kind'] && ! in_array( $id, $keep, true ) ? 'migrate' : 'keep';
+			} else {
+				$row['note'] = 'Elementor\'suz — Pivomart\'ta olduğu gibi görünür.';
+			}
+			if ( isset( self::ROUTE_PAGES[ $slug ] ) && $row['choices'] && 'slot' !== $row['kind'] ) {
+				$row['note']    = self::ROUTE_PAGES[ $slug ];
+				$row['suggest'] = 'draft';
+			}
+			$out[] = $row;
+		}
+		$res = rest_ensure_response(
+			array(
+				'pages'           => $out,
+				'missing_seller'  => self::missing_seller(),
+				'pivomart_active' => self::SLUG === get_option( 'template' ),
+			)
+		);
+		$res->header( 'Cache-Control', 'no-store' );
+		return $res;
+	}
+
+	/**
+	 * POST /pivomart/pages { keep: int[], draft: int[] } — etkinleştirmeden önce planı uygular: "dokunma" listesi kaydedilir,
+	 * seçilenler taslağa alınır (silinmez; WordPress > Sayfalar'dan geri yayınlanır). Ana sayfa / Woo / sözleşme taslağa alınamaz.
+	 */
+	public function plan_pages( WP_REST_Request $r ) {
+		$keep  = array_values( array_unique( array_filter( array_map( 'intval', (array) ( $r->get_param( 'keep' ) ?: array() ) ) ) ) );
+		$draft = array_values( array_unique( array_filter( array_map( 'intval', (array) ( $r->get_param( 'draft' ) ?: array() ) ) ) ) );
+		$store = self::store_pages();
+		foreach ( array_merge( $keep, $draft ) as $id ) {
+			if ( 'page' !== get_post_type( $id ) ) {
+				return new WP_Error( 'vst_pm_pages', sprintf( 'Sayfa bulunamadı (#%d).', $id ), array( 'status' => 400 ) );
+			}
+		}
+		foreach ( $draft as $id ) {
+			if ( isset( $store[ $id ] ) || self::contract_page( $id ) ) {
+				return new WP_Error( 'vst_pm_pages', sprintf( '"%s" taslağa alınamaz (mağaza / sözleşme sayfası).', get_the_title( $id ) ), array( 'status' => 400 ) );
+			}
+		}
+		update_option( self::KEEP_OPTION, $keep, false );
+		$done = 0;
+		foreach ( $draft as $id ) {
+			if ( 'publish' !== get_post_status( $id ) ) {
+				continue;
+			}
+			$res = wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ), true );
+			if ( is_wp_error( $res ) ) {
+				return new WP_Error( 'vst_pm_pages', sprintf( '"%s" taslağa alınamadı: %s', get_the_title( $id ), $res->get_error_message() ), array( 'status' => 500 ) );
+			}
+			update_post_meta( $id, '_vst_pm_drafted', gmdate( 'c' ) );
+			++$done;
+		}
+		delete_transient( 'vst_pm_pages_pending' );
+		do_action( 'litespeed_purge_all' );
+		return rest_ensure_response( array( 'ok' => true, 'kept' => count( $keep ), 'drafted' => $done ) );
+	}
+
 	/* ------------------------------------------------------------- eklentiler (Pivomart'a geçiş) */
 
 	/** Asla kapatılamaz/silinemez: mağazanın kendisi. */
@@ -399,8 +599,10 @@ class VST_Pivomart {
 	 *  measure   = ölçüm: Pivomart GA4/Ads'i kendisi kurar, ikisi birlikte açıkken çift sayım olur
 	 */
 	private static function plugin_role( $dir ) {
-		if ( preg_match( '/elementor|^woodmart|^js_composer$|^revslider$|^kirki$/', $dir ) ) {
-			return array( 'builder', 'Sayfa kurucu / eski tema eklentisi. Pivomart etkinleşip iç sayfalar taşındıktan (ve vitrin sayfaları Pivomart düzenleriyle kurulduktan) sonra kapatılabilir.' );
+		if ( preg_match( '/elementor|^pro-elements$|^woodmart|^js_composer$|^revslider$|^kirki$/', $dir ) ) {
+			$keep = count( (array) get_option( self::KEEP_OPTION, array() ) );
+			return array( 'builder', 'Sayfa kurucu / eski tema eklentisi. Pivomart etkinleşip iç sayfalar taşındıktan (ve vitrin sayfaları Pivomart düzenleriyle kurulduktan) sonra kapatılabilir.'
+				. ( $keep ? sprintf( ' "Dokunma" seçilen %d sayfa Elementor kapanınca düzensiz görünür.', $keep ) : '' ) );
 		}
 		if ( preg_match( '/^yith-woocommerce-(wishlist|compare)|^ti-woocommerce-wishlist|^woo-smart-(wishlist|compare)/', $dir ) ) {
 			return array( 'duplicate', 'Pivomart\'ın kendi favori / karşılaştırma listesi var; sitede kontrol edip kapatabilirsiniz.' );

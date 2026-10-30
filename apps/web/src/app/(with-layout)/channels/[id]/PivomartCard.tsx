@@ -125,6 +125,8 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
   const [migrate, setMigrate] = React.useState<null | "manual" | "after">(null);
   // Eklenti listesi: "activate" = Pivomart'a geçiş (seçimler → tema etkinleşir → taşıma sihirbazı), "manage" = her zaman.
   const [plugins, setPlugins] = React.useState<null | "manage" | "activate">(null);
+  // Geçiş penceresinde "Taşı" seçilen sayfalar: tema etkinleşince sihirbaz bunları onaysız taşır (seçim orada yapıldı).
+  const [autoIds, setAutoIds] = React.useState<number[]>([]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -137,7 +139,7 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
   React.useEffect(() => { void load(); }, [load]);
 
   /** skipConfirm: onay eklenti/geçiş penceresinde zaten alındı. */
-  const install = async (activate: boolean, skipConfirm = false) => {
+  const install = async (activate: boolean, skipConfirm = false, migrateIds: number[] = []) => {
     const live = skipConfirm ? true : activate
       ? await confirmDialog({
           title: "Pivomart aktif tema olsun mu?",
@@ -152,7 +154,7 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
       if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
       toast.success(r.switched ? `Pivomart v${r.version} aktif tema oldu — şimdi iç sayfaları taşıyın.` : `Pivomart v${r.version} siteye kuruldu.`);
       await load();
-      if (r.switched) setMigrate("after");
+      if (r.switched) { setAutoIds(migrateIds); setMigrate("after"); }
     } finally { setBusy(null); }
   };
 
@@ -267,8 +269,9 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
         {st.active && st.manageable && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CheckCircle2 className="size-3.5 text-emerald-600" /> Ayarlar doğrudan sitedeki temaya yazılır (temanın kendi kurallarıyla doğrulanır); panelde ayrıca saklanmaz.</p>}
       </CardContent>
       {plugins && <PivomartPluginsModal channelId={channelId} activate={plugins === "activate"} onClose={() => { setPlugins(null); void load(); }}
-        onActivate={() => install(true, true)} />}
-      {migrate && <PivomartMigrateModal channelId={channelId} afterActivate={migrate === "after"} onClose={() => { setMigrate(null); void load(); }} />}
+        onActivate={(ids) => install(true, true, ids)} />}
+      {migrate && <PivomartMigrateModal channelId={channelId} afterActivate={migrate === "after"} autoRun={migrate === "after" ? autoIds : undefined}
+        onClose={() => { setMigrate(null); setAutoIds([]); void load(); }} />}
     </Card>
   );
 }

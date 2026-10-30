@@ -169,3 +169,39 @@ export async function manageSitePlugin(channelId: string, file: string, action: 
     return { ok: false, error: "Siteye bağlanılamadı." };
   }
 }
+
+export type PageChoice = "migrate" | "keep" | "draft";
+export interface SitePage {
+  id: number; title: string; slug: string; link: string; elementor: boolean; chars: number;
+  kind: "store" | "contract" | "slot" | "migrated" | "layout" | "text" | "empty" | "plain";
+  note: string; choices: PageChoice[]; suggest: PageChoice;
+}
+
+/** Sitedeki yayındaki sayfalar + Pivomart'a geçişte ne olacağı (tema aktif olmasa da; eklenti ≥0.68.0). */
+export async function listSitePages(channelId: string): Promise<{ ok: boolean; error?: string; pages: SitePage[]; missingSeller: string[] }> {
+  const c = await credFor(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı.", pages: [], missingSeller: [] };
+  try {
+    const r = await vstRequest(c, "/pivomart/pages");
+    if (r.status === 404) return { ok: false, error: "Bu sitedeki eklenti sayfa planını desteklemiyor — eklentiyi güncelleyin (≥0.68.0).", pages: [], missingSeller: [] };
+    const j = (await r.json().catch(() => ({}))) as { message?: string; pages?: SitePage[]; missing_seller?: string[] };
+    if (!r.ok) return { ok: false, error: j.message ?? `Site yanıtı HTTP ${r.status}`, pages: [], missingSeller: [] };
+    return { ok: true, pages: Array.isArray(j.pages) ? j.pages : [], missingSeller: j.missing_seller ?? [] };
+  } catch {
+    return { ok: false, error: "Siteye bağlanılamadı.", pages: [], missingSeller: [] };
+  }
+}
+
+/** Etkinleştirmeden önce sayfa planı: keep = "dokunma" denen Elementor sayfaları (uyarı üretmez), draft = taslağa alınacaklar. */
+export async function planSitePages(channelId: string, keep: number[], draft: number[]): Promise<{ ok: boolean; error?: string; drafted?: number }> {
+  const c = await credFor(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  const ints = (a: number[]) => a.filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
+  try {
+    const r = await vstRequest(c, "/pivomart/pages", { method: "POST", body: JSON.stringify({ keep: ints(keep), draft: ints(draft) }) });
+    const j = (await r.json().catch(() => ({}))) as { message?: string; drafted?: number };
+    return r.ok ? { ok: true, drafted: j.drafted ?? 0 } : { ok: false, error: j.message ?? `Site yanıtı HTTP ${r.status}` };
+  } catch {
+    return { ok: false, error: "Siteye bağlanılamadı." };
+  }
+}

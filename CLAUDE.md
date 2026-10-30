@@ -252,6 +252,8 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `_pm_related` (uyumlu ürünler JSON; manual grupları KORU), `_pm_compat_models`, `_vst_brand`, `_vst_bundle`, `_vst_free_shipping`.
   İç sayfa taşıma (eklenti ≥0.68.0 `POST /pivomart/migrate-pages`, temanın `pm_migrate_pages`; kartta "İç sayfaları taşı"): deneme →
   seçili taşı; sözleşmeleri tema atlar (`VST_Contracts::docs()` slug'ları + `{{…}}` sayfalar — slug değişirse tema da etkilenir).
+  Geçiş penceresi (Tasarım > Etkinleştir): eklenti `GET/POST /pivomart/pages` sayfa planı (Taşı/Dokunma/Taslağa al; tema aktif
+  OLMADAN sınıflandırır — vitrin regex'i temanınkinin kopyası) → eklenti işlemleri → tema etkinleşir → "Taşı" seçilenler onaysız taşınır.
   Tema `VST_Plugin::instance()->delivery` / `->authorized_seller` (36→15) özelliklerine güvenir; adlarını değiştirme. ZIP'i tema
   repo'su ilerledikçe YENİDEN üret (sürüm aynı kalsa bile içerik değişir).
 - Sözleşme PDF (eklenti ≥0.68.0, dompdf `includes/lib/dompdf`): sipariş anında onaylanan metin `uploads/velocity-contracts` altında
