@@ -29,7 +29,7 @@ add_action(
 
 /**
  * Yetkili Satıcı kartı (PivoXML, marka bazlı): eklentinin 36. sıradaki konumu yerine WhatsApp kartının (38) hemen
- * altında (39), onunla aynı görünümde (pastel sarı) gösterilir; kartın tamamı belgeyi açar, ayrı düğme gizlenir.
+ * altında (39), onunla aynı görünümde (pastel sarı), yalnız bilgi kartı olarak gösterilir (yetki belgesi gösterilmez).
  * Kart yine eklentinin kendi kuralıyla üretilir (belgesi olmayan markada ve muadil üründe gösterilmez — Merchant).
  */
 add_action(
@@ -43,13 +43,17 @@ add_action(
 			return;
 		}
 		remove_action( 'woocommerce_single_product_summary', array( $seller, 'auto_render' ), 36 );
-		// auto_render eklentinin "otomatik göster" ayarına da uyar. "aşağıdan" ifadesi düğme kalktığı için güncellenir.
+		// auto_render eklentinin "otomatik göster" ayarına da uyar. Belge gösterilmez: bağlantı, belge penceresi ve
+		// "aşağıdan görüntüleyebilirsiniz" cümlesi çıktıdan çıkarılır (eşleşmezse CSS de gizler).
 		add_action(
 			'woocommerce_single_product_summary',
 			static function () use ( $seller ) {
 				ob_start();
 				$seller->auto_render();
-				echo str_replace( 'Yetki belgesini aşağıdan görüntüleyebilirsiniz.', esc_html( pm_txt( 'pd_auth_hint' ) ), (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput -- eklentinin kendi çıktısı.
+				$html = (string) ob_get_clean();
+				$html = (string) preg_replace( '#<a class="vst-auth-doc".*?</a>#s', '', $html );
+				$html = (string) preg_replace( '#<div class="vst-auth-modal".*?</iframe></div></div></div>#s', '', $html );
+				echo str_replace( ' Yetki belgesini aşağıdan görüntüleyebilirsiniz.', '', $html ); // phpcs:ignore WordPress.Security.EscapeOutput -- eklentinin kendi çıktısı.
 			},
 			39
 		);
