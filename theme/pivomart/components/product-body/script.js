@@ -139,29 +139,6 @@
 		sum();
 	};
 
-	/* Son gezilenler */
-	var RV = 'pm_recent';
-	PM.c.recent = function (sec) {
-		var curId = Number(sec.getAttribute('data-current'));
-		var ids = [];
-		try { ids = JSON.parse(localStorage.getItem(RV) || '[]'); } catch (e) { ids = []; }
-		var show = ids.filter(function (i) { return i !== curId; }).slice(0, 10);
-		try { localStorage.setItem(RV, JSON.stringify([curId].concat(ids.filter(function (i) { return i !== curId; })).slice(0, 20))); } catch (e) { /* yok */ }
-		if (!show.length) return;
-		fetch(PM.withParam(sec.getAttribute('data-url'), 'ids', show.join(',')) + '&list=recent', { credentials: 'same-origin' })
-			.then(function (r) { return r.json(); })
-			.then(function (d) {
-				if (!d || !d.html) return;
-				// Sunucu, kendi kaçışlı kart şablonlarımızdan HTML üretir (bkz. inc/rest.php).
-				var doc = new DOMParser().parseFromString('<ul>' + d.html + '</ul>', 'text/html');
-				var track = sec.querySelector('.pm-rail__track');
-				[].slice.call(doc.body.firstChild.children).forEach(function (li) { track.appendChild(document.importNode(li, true)); });
-				sec.hidden = false;
-				PM.scan(sec);
-				PM.emit('pm:region', { root: sec });
-			}).catch(function () { /* sessiz */ });
-	};
-
 	/* Ürün formu: adet düğmeleri, sayfa yenilenmeden sepete ekleme, Hemen Al, yapışkan çubuk */
 	var initForm = function () {
 		var form = document.querySelector('.pm-pd form.cart');

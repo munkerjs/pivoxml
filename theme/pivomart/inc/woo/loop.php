@@ -24,7 +24,7 @@ function pm_card_data( WC_Product $p ): array {
 	$price   = (float) wc_get_price_to_display( $p );
 	$badges  = Badges::for(
 		array(
-			'on_sale'            => $p->is_on_sale(),
+			'on_sale'            => false, // İndirim oranı fiyatın başındaki etikette (yasal referansla); görselde tekrar gösterilmez.
 			'regular'            => $regular,
 			'price'              => $price,
 			'created_ts'         => $created ? $created->getTimestamp() : 0,

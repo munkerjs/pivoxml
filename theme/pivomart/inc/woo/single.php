@@ -544,7 +544,7 @@ function pm_part_related(): bool {
 
 function pm_part_recent(): bool {
 	global $product;
-	echo '<section class="pm-pd__sec pm-pd__recent" data-pm-c="recent" data-current="' . (int) $product->get_id() . '" data-url="' . esc_url( rest_url( 'pivomart/v1/products' ) ) . '" hidden><div class="pm-sec-head"><h2 class="pm-sec-head__t">Son gezdiğin ürünler</h2></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track"></ul></div></section>';
+	echo '<section class="pm-pd__sec pm-pd__recent" data-pm-c="recent" data-pm-eager data-current="' . (int) $product->get_id() . '" data-url="' . esc_url( rest_url( 'pivomart/v1/products' ) ) . '" hidden><div class="pm-sec-head"><h2 class="pm-sec-head__t">Son gezdiğin ürünler</h2></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track"></ul></div></section>';
 	return true;
 }
 

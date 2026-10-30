@@ -319,3 +319,40 @@
 .pm-co > .woocommerce-NoticeGroup, .pm-co > .woocommerce-notices-wrapper { grid-column: 1 / -1; }
 
 .pm-gift-q { font-size: 13px; font-weight: 700; color: var(--pm-success); }
+/* Hesabım → Pano */
+.pm-dash { display: grid; gap: 24px; }
+.pm-dash__hi { margin: 0; font-size: 18px; }
+.pm-dash__stats { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) { .pm-dash__stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pm-dash__stat { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: var(--pm-radius-lg); background: var(--pm-surface2); color: var(--pm-text) !important; transition: background-color .15s, box-shadow .15s; }
+.pm-dash__stat:hover { background: #fff; box-shadow: var(--pm-card-shadow-hover); }
+.pm-dash__stat > span:last-child { display: grid; line-height: 1.2; }
+.pm-dash__stat b { font-size: 20px; }
+.pm-dash__stat small { font-size: 13px; color: var(--pm-muted); }
+.pm-dash__ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; }
+.pm-dash__ic .pm-ic { width: 22px; height: 22px; }
+.pm-dash__ic.is-amber { background: #fff3df; color: #a35a00; }
+.pm-dash__ic.is-sky { background: #e7f1fd; color: #1f5fae; }
+.pm-dash__ic.is-rose { background: #fdecef; color: #b4234a; }
+.pm-dash__ic.is-mint { background: #e6f6ee; color: #17784a; }
+.pm-dash__h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.pm-dash__h h2 { margin: 0; font-size: 18px; }
+.pm-dash__h a { font-size: 14px; font-weight: 600; }
+.pm-dash__orders { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.pm-dash__orders a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 12px; border-radius: var(--pm-radius); background: var(--pm-surface2); color: var(--pm-text) !important; }
+.pm-dash__orders a:hover { background: #fff; box-shadow: var(--pm-card-shadow); }
+.pm-dash__oimg { display: flex; }
+.pm-dash__oimg img { width: 44px; height: 44px; object-fit: contain; border-radius: 10px; background: #fff; box-shadow: 0 0 0 2px var(--pm-surface2); }
+.pm-dash__oimg img + img { margin-left: -14px; }
+.pm-dash__oinfo { display: grid; }
+.pm-dash__oinfo small { font-size: 13px; color: var(--pm-muted); }
+.pm-dash__orders .woocommerce-orders-table__cell-order-status { font-size: 13px; }
+.pm-dash__camps { display: grid; gap: 12px; }
+@media (min-width: 700px) { .pm-dash__camps { grid-template-columns: 1fr 1fr; } }
+.pm-dash__camp { display: grid; gap: 4px; padding: 18px; border-radius: var(--pm-radius-lg); color: #fff !important; background: linear-gradient(135deg, var(--pm-secondary), color-mix(in srgb, var(--pm-secondary) 55%, #000)); }
+.pm-dash__camp--amber { background: linear-gradient(135deg, #ff9f1c, #e8590c); }
+.pm-dash__camp--sky { background: linear-gradient(135deg, #2f7de1, #1d4ea8); }
+.pm-dash__camp small { opacity: .85; }
+.pm-dash__empty { display: grid; justify-items: start; gap: 10px; padding: 18px; border-radius: var(--pm-radius-lg); background: var(--pm-surface2); }
+.pm-dash__empty p { margin: 0; }
+.pm-dash__stat:last-child b { font-size: 15px; }
