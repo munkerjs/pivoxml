@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.17** (31.10.2026) — paket: `pivomart-0.2.17.zip`. Lider'de çalışan kod + ürün galerisi
+> **Güncel sürüm: Pivomart 0.2.18** (31.10.2026) — paket: `pivomart-0.2.18.zip`. Lider'de çalışan kod + ürün galerisi
 > düzeltmesi + başka siteye taşınabilir ayar yedeği. Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde,
 > **Lider yapısını birebir aktarma 13. bölümde** (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`).
 
@@ -208,6 +208,37 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.18 (31.10.2026) — tema ayarları paketi, header oluşturucu, karşılaştırma, bakım modu
+
+Yeni panel bölümleri (Pivomart): **Header oluşturucu**, **Blog**, **Mağaza modu**, **Çerez yönetimi**, **Bakım modu**,
+**Özel kod (CSS/JS)**. Mevcut sitelerin görünümü değişmez (hepsi varsayılan kapalı ya da eski davranışla aynı).
+
+**PivoXML'i ilgilendirenler:**
+- **İletişim formu alıcısı**: Mağaza bilgileri → "İletişim formu mesajlarının gideceği e-posta" doluysa tema
+  `option_vst_settings` süzgeciyle `contact_email`'i o adres yapar (`VST_Contact::recipient`). Boşsa PivoXML ayarı.
+- **Mağaza modu** (katalog / üye girişi olmadan fiyat yok): `woocommerce_get_price_html` (öncelik 200, "Fiyat Sorunuz"
+  100'den sonra) ve `woocommerce_is_purchasable` = false. **JSON-LD/besleme fiyat göndermeye devam eder** — bu modlar
+  açıkken PivoXML Merchant beslemesi durdurulmalı (ya da `vst_merchant_payload` ile ürünler çıkarılmalı); haber verin.
+- **Müşteri puanı**: WooCommerce'in `woocommerce_template_single_rating` (10) ve `woocommerce_template_loop_rating` (5)
+  kancaları kaldırıldı; yerine `pm_part_rating` (6) ve `pm_card_rating` (5) — panel ayarına göre (gösterme / yalnız
+  değerlendirmesi olanda / her üründe). `aggregateRating` yine yalnız gerçek değerlendirmede (PivoXML).
+- **Bakım modu**: ziyaretçiye 503 + Retry-After; REST, admin-ajax, `wc-api` ve sipariş tamamlandı sayfası etkilenmez
+  (besleme ve ödeme bildirimleri çalışır).
+- **Çerez izni** değerleri: `pm_consent` = `all` | `necessary` | `analytics` | `marketing` (önceden yalnız
+  all/necessary). İzin Modu: analiz → `analytics_storage`, reklam → `ad_*`. `pm:consent` olayı
+  `{ all, analytics, marketing, value }` taşır. PivoXML canlı alışveriş izni (`vst_live_consent`) ayrı kalır.
+
+**Diğer:**
+- Header oluşturucu: Settings `hb` = `{ active, headers[] }`, doğrulama `inc/core/HeaderBuilder.php`; etkin header
+  masaüstünde `.pm-hdr`, mobilde `.pm-mhdr` içinde çizilir (aynı sınıflar → mega menü, hesap menüsü, sayaçlar çalışır).
+  Yönetici önizlemesi `?pm_hb=<kimlik>`.
+- Karşılaştırma: `localStorage pm_cmp`, `/karsilastir/?ids=…` (noindex), tablo öznitelikleri WooCommerce'ten.
+- Düzen düzenleyicide **Görünüm sekmesi** artık içerik gösteriyor (CSS `hidden` hatası); düzenleyici CSS'i kendi dosya
+  tarihiyle sürümlenir.
+- Footer: telif satırı (`{yil}`, `{unvan}`, `{site}`), imza bağlantısı, ödeme görseli. Sepet: "Sepeti boşalt" aç/kapa,
+  boş sepet metni, çekmece kargo çubuğu aç/kapa. Panelde eksik kalan eski ayarlar (duyuru bağlantısı, stok çubuğu)
+  eklendi. Yeni alan türü `code` (yalnız `unfiltered_html` ham kaydeder).
 
 ### 0.2.17 (31.10.2026) — Google Merchant uyumu, güvenlik, arşiv filtreleri, CSS denetimi
 
@@ -570,7 +601,7 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
 
 1. Yedek (veritabanı + `wp-content`).
 2. PivoXML'i **0.68.0**'a yükselt; satıcı bilgileri (`vst_settings['seller']`) dolu olsun.
-3. `pivomart-0.2.17.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
+3. `pivomart-0.2.18.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
    raporu gözden geçir (kontrol listesi: eski telefon/e-posta/IBAN) → `wp pivomart migrate_pages`.
 4. Pivomart'ı etkinleştir → **13. bölümdeki ayar dosyasını içe aktar** (Lider yapısı birebir). Sonra yalnız logo,
    banner görselleri ve istenirse renkler; menü konumları (WordPress menüleri kalır, yalnız yerlerine atanır),
@@ -631,7 +662,7 @@ değişebilir. Bunun için Lider'in canlı ayarlarından hazırlanmış dosya:
 1. Temayı etkinleştirmeden önce faksfotokopi'de **"Yardım" sayfası oluştur** (adres `yardim`, içerik boş olabilir)
    — Lider'in SSS düzeni bu sayfaya gelir ve footer'daki Yardım bağlantısı 404 vermez. (İstenmezse atlanır: rapor
    "bu sitede olmayan sayfa" der, footer'dan bağlantı kaldırılır.)
-2. Pivomart 0.2.17'yi etkinleştir.
+2. Pivomart 0.2.18'i etkinleştir.
 3. **Pivomart → Yedekle / taşı → Yedekten geri yükle**: dosyayı seç, "sayfa düzenlerini de al" işaretli → İçe aktar.
 4. Rapor şunu göstermeli: "Başka siteden alındı", 10 sayfa düzeni, ~1 görsel boş bırakıldı. "Bu sitede bulunamayanlar"
    listesinde yalnız **`#1600`** olabilir (Lider'de de silinmiş bir kategori; o vitrin gizli kalır — Anasayfa

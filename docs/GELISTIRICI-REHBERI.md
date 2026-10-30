@@ -4,7 +4,7 @@ Bu belge, Pivomart temasını geliştirmeye devam edecek kişi ya da ajan içind
 oturumu). Depoyu ilk açan birinin mimariyi, komutları, kuralları, canlıya alma yolunu ve tuzakları tek yerden
 öğrenmesi amaçlanır. PivoXML ile veri alışverişinin ayrıntısı ayrı belgede: **`docs/pivoxml-entegrasyon.md`**.
 
-Durum: **0.2.17** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
+Durum: **0.2.18** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
 aşamasında.
 
 ---
@@ -113,6 +113,19 @@ theme/pivomart/
 | `compat/pivoxml.php` | PivoXML uyumu (kanca öncelikleri, satıcı bilgisi, sözleşme sayfaları) |
 | `compat/woodmart-child.php` | Eski alt tema kısa kodları: `[site_adi]`, `[site_url]`, `[tarih]`, `[magaza_detay]`, `[magaza_banka_hesaplari]` |
 | `perf.php` | Engelleyici kaynakları erteleme (`pm_async_styles`), LCP görsel ön yüklemesi (`pm_lcp_preload_tags`), sayfa geçişi speculation rules (Pivomart → Hız) |
+
+### 0.2.18 ile gelen dosyalar
+
+| Dosya | Görev |
+|---|---|
+| `inc/core/HeaderBuilder.php` | Header oluşturucu veri modeli + doğrulama (birim testli, `tests/unit/HeaderBuilderTest.php`) |
+| `inc/header-builder.php`, `inc/admin/header-builder.php`, `assets/admin/header-builder.{js,css}`, `components/header-builder/` | Çizim, panel ekranı (sürükle-bırak), kayıt ucu `pm_hb_save`, stil |
+| `inc/woo/compare.php`, `compare.php`, `components/compare/` | Ürün karşılaştırma (çekmece, `/karsilastir/` tablo) |
+| `inc/woo/shopmode.php` | Katalog modu, üye girişi olmadan fiyat yok |
+| `inc/maintenance.php` | Bakım modu (503 sayfası, geri sayım) |
+| `inc/custom-code.php` | Özel CSS/JS (cihaz başına, panel) — alan türü `code` (`Schema`) |
+| `components/cookie-notice/` | Çerez yöneticisi (şerit/kutu, tercihler) — ayarlar `cookie` sekmesi |
+| `inc/blog.php`, `index.php`, `single.php`, `components/blog/script.js` | Blog ayarları (`blog.*`), içindekiler, ilerleme çubuğu |
 
 ## 3. Bileşen sistemi
 
@@ -283,10 +296,10 @@ Diğer siteler (faksfotokopi.com): paylaşımlı hosting, SSH yok. Kurulum panel
 |---|---|
 | faksfotokopi.com geçişi | Kullanıcı zip + `pivomart-ayarlar-lider-yapisi-faksfotokopi.json` ile kuruyor (`pivoxml-entegrasyon.md` §12–13) |
 | Panelden "İç sayfaları taşı" düğmesi | Önerildi. `pm_migrate_pages()` şu an yalnız WP-CLI'dan; paylaşımlı hostingde Elementor'u kapatabilmek için gerekli |
-| Karşılaştır sayfası | Pivomart'ta yok; faksfotokopi'de sayfa taslağa + 301 |
+| Karşılaştır | 0.2.18'de tema özelliği (Mağaza modu → Ürün karşılaştırma, varsayılan kapalı; adres /karsilastir/) |
 | Woodmart favori listelerinin taşınması | Araç yok (Lider + faksfotokopi) |
 | woo-custom-product-addons uyumu | faksfotokopi'de var, temayla denenmedi |
-| Sürükle-bırak düzenleyici (Parça 2) | Form tabanlı düzenleyici var; sürükle-bırak backlog |
+| Sürükle-bırak düzenleyici | v2 TAMAM (bölüm kartları, döşemeler); Header oluşturucu TAMAM (0.2.18) |
 | Kartlarda "KDV dahil" notu için panel ayarı | Önerildi, bekliyor |
 | 19 boş kopya kategori temizliği (Lider) | Önerildi, bekliyor |
 | Fırsat ürünleri kuralı | Şu an Woo indirimli fiyatı; PivoXML kampanyası / fiyatı düşenler seçeneği önerildi |
