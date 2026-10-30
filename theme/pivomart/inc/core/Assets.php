@@ -84,7 +84,7 @@ final class Assets {
 		foreach ( $files as $f ) {
 			$mt = max( $mt, (int) @filemtime( $f ) );
 		}
-		$name = self::key( $ids, PM_VERSION . '-' . $mt ) . '.' . $ext;
+		$name = self::key( $files, PM_VERSION . '-' . $mt ) . '.' . $ext; // Ad, pakete giren dosyalardan: bileşen geçerliliği değişse de bayat paket kullanılmaz.
 		$dir  = $up['basedir'] . '/pivomart/cache';
 		$path = $dir . '/' . $name;
 		if ( ! is_file( $path ) ) {

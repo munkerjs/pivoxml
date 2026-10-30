@@ -14,6 +14,7 @@ require_once PM_DIR . '/inc/core/template-tags.php';
 require_once PM_DIR . '/inc/setup.php';
 require_once PM_DIR . '/inc/migrate.php';
 require_once PM_DIR . '/inc/push.php';
+require_once PM_DIR . '/inc/blog.php';
 require_once PM_DIR . '/inc/perf.php';
 
 if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {

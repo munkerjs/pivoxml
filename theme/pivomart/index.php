@@ -1,36 +1,52 @@
 <?php
 /**
- * Genel liste şablonu (blog, arşiv).
+ * Blog listesi ve yazı arşivleri (kategori, etiket, yazar, tarih). Ürün araması search.php'de.
  *
  * @package Pivomart
  */
 
 defined( 'ABSPATH' ) || exit;
 get_header();
+$pm_blog  = (int) get_option( 'page_for_posts' );
+$pm_title = is_home() ? ( $pm_blog ? get_the_title( $pm_blog ) : 'Blog' ) : wp_strip_all_tags( get_the_archive_title() );
+$pm_desc  = is_home() ? ( $pm_blog ? get_post_field( 'post_excerpt', $pm_blog ) : '' ) : wp_strip_all_tags( get_the_archive_description() );
+$pm_cats  = get_categories( array( 'hide_empty' => true, 'number' => 12, 'orderby' => 'count', 'order' => 'DESC' ) );
+$pm_cur   = is_category() ? get_queried_object_id() : 0;
+$pm_first = is_home() && ! is_paged();
 ?>
-<div class="pm-container pm-page">
-	<?php if ( is_home() || is_archive() || is_search() ) : ?>
-		<header class="pm-page__head"><h1 class="pm-page__title"><?php echo esc_html( is_search() ? sprintf( '“%s” için sonuçlar', get_search_query() ) : wp_strip_all_tags( get_the_archive_title() ?: single_post_title( '', false ) ) ); ?></h1></header>
-	<?php endif; ?>
-	<?php if ( have_posts() ) : ?>
-		<div class="pm-posts">
-			<?php
-			while ( have_posts() ) :
-				the_post();
-				?>
-				<article <?php post_class( 'pm-post-card' ); ?>>
-					<?php if ( has_post_thumbnail() ) : ?>
-						<a class="pm-post-card__img" href="<?php the_permalink(); ?>"><?php the_post_thumbnail( 'medium_large', array( 'loading' => 'lazy' ) ); ?></a>
-					<?php endif; ?>
-					<h2 class="pm-post-card__t"><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h2>
-					<div class="pm-post-card__ex"><?php the_excerpt(); ?></div>
-				</article>
-			<?php endwhile; ?>
+<div class="pm-page pm-blog">
+	<header class="pm-hero">
+		<div class="pm-container">
+			<nav class="pm-hero__bc" aria-label="Sayfa yolu"><a href="<?php echo esc_url( home_url( '/' ) ); ?>">Anasayfa</a><span aria-hidden="true">/</span><?php if ( ! is_home() && $pm_blog ) : ?><a href="<?php echo esc_url( get_permalink( $pm_blog ) ); ?>"><?php echo esc_html( get_the_title( $pm_blog ) ); ?></a><span aria-hidden="true">/</span><?php endif; ?><span aria-current="page"><?php echo esc_html( $pm_title ); ?></span></nav>
+			<h1 class="pm-hero__t"><?php echo esc_html( $pm_title ); ?></h1>
+			<?php if ( $pm_desc ) : ?><p class="pm-hero__s"><?php echo esc_html( $pm_desc ); ?></p><?php endif; ?>
 		</div>
-		<?php the_posts_pagination( array( 'class' => 'pm-pagination' ) ); ?>
-	<?php else : ?>
-		<p class="pm-empty">Burada henüz bir şey yok.</p>
-	<?php endif; ?>
+	</header>
+	<div class="pm-container">
+		<?php if ( count( $pm_cats ) > 1 ) : ?>
+			<nav class="pm-blog__cats" aria-label="Blog kategorileri">
+				<?php if ( $pm_blog ) : ?><a href="<?php echo esc_url( get_permalink( $pm_blog ) ); ?>"<?php echo is_home() ? ' aria-current="page"' : ''; ?>>Tümü</a><?php endif; ?>
+				<?php foreach ( $pm_cats as $pm_c ) : ?>
+					<a href="<?php echo esc_url( get_category_link( $pm_c ) ); ?>"<?php echo $pm_cur === $pm_c->term_id ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $pm_c->name ); ?></a>
+				<?php endforeach; ?>
+			</nav>
+		<?php endif; ?>
+		<?php if ( have_posts() ) : ?>
+			<div class="pm-blog__grid">
+				<?php
+				$pm_i = 0;
+				while ( have_posts() ) :
+					the_post();
+					pm_post_card( get_the_ID(), $pm_first && 0 === $pm_i );
+					++$pm_i;
+				endwhile;
+				?>
+			</div>
+			<?php the_posts_pagination( array( 'class' => 'pm-pagination', 'mid_size' => 1, 'prev_text' => 'Önceki', 'next_text' => 'Sonraki' ) ); ?>
+		<?php else : ?>
+			<p class="pm-empty">Henüz yazı yok.</p>
+		<?php endif; ?>
+	</div>
 </div>
 <?php
 get_footer();

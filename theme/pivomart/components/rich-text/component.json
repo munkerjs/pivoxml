@@ -1,4 +1,4 @@
 { "id": "rich-text", "title": "Metin", "category": "content",
   "variants": [ { "id": "default", "title": "Standart" }, { "id": "boxed", "title": "Kutulu" } ],
   "fields": [ { "key": "title", "type": "text", "label": "Başlık" }, { "key": "content", "type": "richtext", "label": "İçerik" } ],
-  "cache": { "ttl": 3600 }, "assets": { "css": false } }
+  "cache": { "ttl": 3600 }, "assets": { "css": true } }

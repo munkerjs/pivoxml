@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Registry {
 
-	const CATEGORIES = array( 'layout', 'header', 'footer', 'shop', 'product', 'content' );
+	const CATEGORIES = array( 'layout', 'header', 'footer', 'shop', 'product', 'content', 'system' ); // system: düzene konmaz (yalnız varlık taşır).
 
 	/** @var array<string,array>|null */
 	private static $components = null;

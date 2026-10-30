@@ -22,6 +22,7 @@ return array(
 		'radius'    => 10,
 		'radius_lg' => 16,
 		'container' => 1600,
+		'content'   => 1220,
 		'font'      => 'Inter',
 	),
 	'brand'        => array(

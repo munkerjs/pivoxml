@@ -1,0 +1,6 @@
+/* Metin bölümü: okuma genişliğinde ortalı; başlık ve metin aynı hizada. */
+.pm-rt { max-width: var(--pm-content-w, 1220px); margin: 0 auto; }
+.pm-rt .pm-sec-head__t { margin-bottom: 14px; font-size: clamp(22px, 2.6vw, 30px); text-wrap: balance; }
+.pm-rt .pm-content { max-width: none; margin: 0; }
+.pm-rt--boxed { padding: clamp(22px, 4vw, 44px); border-radius: var(--pm-radius-lg); background: var(--pm-surface); box-shadow: var(--pm-card-shadow); }
+.pm-rt--boxed .pm-content { font-size: 17px; }

@@ -12,7 +12,7 @@ const watch = process.argv.includes('--watch');
 
 // Temada kullanılan Tabler (MIT) ikonları — sprite yalnız bunları içerir.
 const ICONS = [
-	'search', 'user', 'heart', 'shopping-bag', 'shopping-cart', 'menu-2', 'x', 'chevron-down', 'chevron-right',
+	'search', 'notebook', 'user', 'heart', 'shopping-bag', 'shopping-cart', 'menu-2', 'x', 'chevron-down', 'chevron-right',
 	'chevron-left', 'chevron-up', 'arrow-right', 'arrow-left', 'phone', 'mail', 'map-pin', 'truck', 'truck-delivery',
 	'shield-check', 'refresh', 'receipt', 'credit-card', 'building-bank', 'clock', 'star', 'star-filled', 'eye',
 	'git-compare', 'share', 'copy', 'brand-whatsapp', 'brand-instagram', 'brand-facebook', 'brand-youtube',

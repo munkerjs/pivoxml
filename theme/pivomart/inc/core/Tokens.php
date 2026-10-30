@@ -27,6 +27,7 @@ final class Tokens {
 		$v['pm-radius']    = self::px( $t['radius'] ?? null, $defaults['radius'], 0, 32 );
 		$v['pm-radius-lg'] = self::px( $t['radius_lg'] ?? null, $defaults['radius_lg'], 0, 48 );
 		$v['pm-container'] = self::px( $t['container'] ?? null, $defaults['container'], 960, 2400 );
+		$v['pm-content-w'] = self::px( $t['content'] ?? null, $defaults['content'] ?? 1220, 600, 2400 );
 		$font              = in_array( $t['font'] ?? null, self::FONTS, true ) ? $t['font'] : $defaults['font'];
 		$stack             = 'system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif';
 		$v['pm-font']      = 'system' === $font ? $stack : '"' . $font . '",' . $stack;

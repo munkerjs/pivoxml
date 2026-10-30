@@ -62,6 +62,7 @@ function pm_admin_schema(): array {
 				$f( 'tokens.text', 'color', 'Metin rengi' ),
 				$f( 'tokens.radius', 'number', 'Köşe yuvarlaklığı (px)', array( 'min' => 0, 'max' => 32 ) ),
 				$f( 'tokens.container', 'number', 'Sayfa genişliği (px)', array( 'min' => 960, 'max' => 2400 ) ),
+				$f( 'tokens.content', 'number', 'Metin sayfaları okuma genişliği (px) — Hakkımızda, sözleşmeler, blog yazısı, ürün açıklaması', array( 'min' => 600, 'max' => 2400 ) ),
 				$f( 'tokens.font', 'select', 'Yazı tipi', array( 'options' => array( array( 'value' => 'Inter', 'label' => 'Inter (kendi sunucumuzdan)' ), array( 'value' => 'system', 'label' => 'Sistem yazı tipi (en hızlı)' ) ) ) ),
 			),
 		),
@@ -398,7 +399,7 @@ function pm_admin_layouts(): void {
 		$s = (string) get_post_meta( $p->ID, '_pm_slot', true );
 		echo '<a class="button' . ( $s === $slot ? ' button-primary' : '' ) . '" href="' . esc_url( add_query_arg( array( 'page' => 'pivomart', 'tab' => 'layouts', 'slot' => $s ), admin_url( 'admin.php' ) ) ) . '">' . esc_html( $s ) . '</a> ';
 	}
-	echo '</p><p class="description">Bileşenler: ' . esc_html( implode( ', ', array_keys( Registry::all() ) ) ) . '</p>';
+	echo '</p><p class="description">Bileşenler: ' . esc_html( implode( ', ', array_keys( array_filter( Registry::all(), static fn( $c ) => 'system' !== $c['category'] ) ) ) ) . '</p>';
 	$json = wp_json_encode( Slots::get( $slot ) ?? array( 'schema' => 1, 'sections' => array() ), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 	?>
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">

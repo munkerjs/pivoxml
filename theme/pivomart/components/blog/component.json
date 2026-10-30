@@ -1,0 +1,10 @@
+{
+	"id": "blog",
+	"title": "Blog",
+	"category": "system",
+	"description": "Blog listesi, kategori/etiket arşivi ve yazı sayfası görünümü (index.php, single.php).",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true }
+}
