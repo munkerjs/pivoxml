@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.11** (31.10.2026) — paket: `pivomart-0.2.11.zip`. Lider'de çalışan kod + ürün galerisi
+> **Güncel sürüm: Pivomart 0.2.12** (31.10.2026) — paket: `pivomart-0.2.12.zip`. Lider'de çalışan kod + ürün galerisi
 > düzeltmesi + başka siteye taşınabilir ayar yedeği. Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde,
 > **Lider yapısını birebir aktarma 13. bölümde** (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`).
 
@@ -208,6 +208,14 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.12 (31.10.2026)
+
+- Sayfa düzenleri: zengin metin alanları **WordPress editörüyle** (Görsel/Kod, H2–H4, liste, bağlantı, medya);
+  tekrarlanan satırlarda tıklayınca hafif editör. Bölümler ve bileşenler **sürükle-bırak** ile sıralanır (bileşen
+  başka bölüme de taşınır).
+- SSS bileşeni: başlık (H2/H3), **schema.org FAQPage** JSON-LD (açılıp kapanır), "Sade akordeon" görünümü,
+  yanıtlarda biçimlendirme.
 
 ### 0.2.11 (31.10.2026)
 
@@ -472,7 +480,7 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
 
 1. Yedek (veritabanı + `wp-content`).
 2. PivoXML'i **0.68.0**'a yükselt; satıcı bilgileri (`vst_settings['seller']`) dolu olsun.
-3. `pivomart-0.2.11.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
+3. `pivomart-0.2.12.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
    raporu gözden geçir (kontrol listesi: eski telefon/e-posta/IBAN) → `wp pivomart migrate_pages`.
 4. Pivomart'ı etkinleştir → **13. bölümdeki ayar dosyasını içe aktar** (Lider yapısı birebir). Sonra yalnız logo,
    banner görselleri ve istenirse renkler; menü konumları (WordPress menüleri kalır, yalnız yerlerine atanır),
@@ -533,7 +541,7 @@ değişebilir. Bunun için Lider'in canlı ayarlarından hazırlanmış dosya:
 1. Temayı etkinleştirmeden önce faksfotokopi'de **"Yardım" sayfası oluştur** (adres `yardim`, içerik boş olabilir)
    — Lider'in SSS düzeni bu sayfaya gelir ve footer'daki Yardım bağlantısı 404 vermez. (İstenmezse atlanır: rapor
    "bu sitede olmayan sayfa" der, footer'dan bağlantı kaldırılır.)
-2. Pivomart 0.2.11'i etkinleştir.
+2. Pivomart 0.2.12'yi etkinleştir.
 3. **Pivomart → Yedekle / taşı → Yedekten geri yükle**: dosyayı seç, "sayfa düzenlerini de al" işaretli → İçe aktar.
 4. Rapor şunu göstermeli: "Başka siteden alındı", 10 sayfa düzeni, ~1 görsel boş bırakıldı. "Bu sitede bulunamayanlar"
    listesinde yalnız **`#1600`** olabilir (Lider'de de silinmiş bir kategori; o vitrin gizli kalır — Anasayfa

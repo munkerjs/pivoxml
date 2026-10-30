@@ -30,3 +30,8 @@
 .pm-faq__help-b .pm-btn:hover { background: rgb(255 255 255 / 20%); color: #fff; }
 .pm-faq__help-b .pm-btn--primary { justify-content: center; background: #fff; color: var(--pm-secondary); }
 .pm-faq__help-b .pm-btn--primary:hover { background: #fff; color: var(--pm-primary); }
+.pm-faq__title { margin: 0 0 4px; font-size: clamp(20px, 2.4vw, 26px); line-height: 1.25; }
+.pm-faq--simple { gap: 14px; }
+.pm-faq__a ul, .pm-faq__a ol { margin: 0 0 8px; padding-left: 20px; }
+.pm-faq__a a { color: var(--pm-primary); text-decoration: underline; }
+

@@ -591,6 +591,7 @@ function pm_admin_layouts(): void {
 		'sources' => array( 'latest' => 'En yeniler', 'best_selling' => 'Çok satanlar', 'most_viewed' => 'Çok ziyaret edilenler (son 30 gün)', 'low_stock' => 'Son fırsatlar (az stok)', 'on_sale' => 'İndirimdekiler', 'featured' => 'Öne çıkanlar', 'category' => 'Bir kategoriden', 'brand' => 'Bir markadan', 'tag' => 'Bir etiketten', 'ids' => 'Elle seçilen ürünler', 'related' => 'Benzer ürünler', 'upsells' => 'Yukarı satış', 'cross_sells' => 'Çapraz satış' ),
 	);
 	wp_enqueue_media();
+	wp_enqueue_editor(); // Zengin metin alanları WordPress editörüyle (TinyMCE + Metin sekmesi).
 	$ver = PM_VERSION . '.' . (int) @filemtime( PM_DIR . '/assets/admin/layout-editor.js' );
 	wp_enqueue_script( 'pm-layout-editor', PM_URI . '/assets/admin/layout-editor.js', array(), $ver, true );
 	wp_enqueue_style( 'pm-layout-editor', PM_URI . '/assets/admin/layout-editor.css', array(), $ver );

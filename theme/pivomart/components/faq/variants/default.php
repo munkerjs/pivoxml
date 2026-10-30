@@ -8,6 +8,10 @@ $pm_help = $p['help'] && ( $tel || $wa || $mail );
 ?>
 <div class="pm-faq<?php echo $pm_help ? ' has-help' : ''; ?>" data-pm-c="faq">
 	<div class="pm-faq__main">
+		<?php if ( '' !== $p['title'] ) : ?>
+			<?php $pm_tag = 'h3' === $p['title_tag'] ? 'h3' : 'h2'; ?>
+			<<?php echo $pm_tag; // phpcs:ignore ?> class="pm-faq__title"><?php echo esc_html( $p['title'] ); ?></<?php echo $pm_tag; // phpcs:ignore ?>>
+		<?php endif; ?>
 		<?php if ( $p['search'] ) : ?>
 			<label class="pm-faq__search">
 				<?php echo pm_icon( 'search' ); // phpcs:ignore ?>
@@ -27,7 +31,7 @@ $pm_help = $p['help'] && ( $tel || $wa || $mail );
 			<?php foreach ( $items as $i => $it ) : ?>
 				<details class="pm-faq__item" data-cat="<?php echo esc_attr( $it['cat'] ); ?>"<?php echo 0 === $i ? ' open' : ''; ?>>
 					<summary><span><?php echo esc_html( $it['q'] ); ?></span><?php echo pm_icon( 'chevron-down' ); // phpcs:ignore ?></summary>
-					<div class="pm-faq__a"><?php echo wp_kses_post( wpautop( esc_html( $it['a'] ) ) ); ?></div>
+					<div class="pm-faq__a"><?php echo wp_kses_post( wpautop( $it['a'] ) ); // Kayıtta wp_kses_post'tan geçti (zengin metin). ?></div>
 				</details>
 			<?php endforeach; ?>
 		</div>

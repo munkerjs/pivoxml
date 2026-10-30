@@ -28,6 +28,23 @@ foreach ( (array) $props['items'] as $it ) {
 if ( ! $items ) {
 	return;
 }
+// schema.org FAQPage (Google, Bing ve yapay zekâ aramaları): yanıtta Google'ın izin verdiği etiketler kalır; </script> kaçışlı.
+if ( $props['schema'] ) {
+	$allowed = array( 'p' => array(), 'br' => array(), 'ul' => array(), 'ol' => array(), 'li' => array(), 'a' => array( 'href' => true ), 'strong' => array(), 'b' => array(), 'em' => array(), 'i' => array(), 'h3' => array(), 'h4' => array() );
+	$ld      = array(
+		'@context'   => 'https://schema.org',
+		'@type'      => 'FAQPage',
+		'mainEntity' => array_map(
+			static fn( $it ) => array(
+				'@type'          => 'Question',
+				'name'           => wp_strip_all_tags( $it['q'] ),
+				'acceptedAnswer' => array( '@type' => 'Answer', 'text' => trim( wp_kses( wpautop( $it['a'] ), $allowed ) ) ),
+			),
+			$items
+		),
+	);
+	echo '<script type="application/ld+json">' . wp_json_encode( $ld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG ) . '</script>'; // phpcs:ignore WordPress.Security.EscapeOutput -- JSON_HEX_TAG ile kaçışlı.
+}
 Render::variant(
 	$component,
 	$variant,

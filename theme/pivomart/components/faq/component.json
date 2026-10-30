@@ -2,22 +2,108 @@
 	"id": "faq",
 	"title": "Sıkça sorulan sorular",
 	"category": "content",
-	"description": "Kategori sekmeli, aramalı SSS akordeonu + yardım kutusu. Yanıtlarda {ucretsiz_kargo_esigi}, {hazirlik_gunu}, {iade_suresi}, {telefon}… kullanılabilir; bilgisi eksik yanıt gösterilmez.",
-	"variants": [ { "id": "default", "title": "Sekmeli + yardım kutusu" } ],
-	"fields": [
-		{ "key": "search", "type": "toggle", "label": "Soru arama kutusu", "default": true },
-		{ "key": "help", "type": "toggle", "label": "Yardım kutusu (iletişim bilgileri)", "default": true },
-		{ "key": "contact", "type": "link", "label": "İletişim sayfası bağlantısı" },
-		{ "key": "items", "type": "repeater", "label": "Sorular", "max": 60, "default": [
-			{ "cat": "Kargo ve teslimat", "q": "Kargo ücreti ne kadar?", "a": "{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo ücretsizdir. Altındaki siparişlerde kargo ücreti {kargo_ucreti} olup ödeme adımında toplam tutara dahil edilir." },
-			{ "cat": "Kargo ve teslimat", "q": "Siparişim ne zaman kargoya verilir?", "a": "Siparişleriniz ödeme onayından sonra {hazirlik_gunu} iş günü içinde kargoya verilir." },
-			{ "cat": "İade ve iptal", "q": "Ürünü iade edebilir miyim?", "a": "Ürünü teslim aldığınız tarihten itibaren {iade_suresi} gün içinde iade edebilirsiniz." }
-		], "fields": [
-			{ "key": "cat", "type": "text", "label": "Kategori" },
-			{ "key": "q", "type": "text", "label": "Soru" },
-			{ "key": "a", "type": "textarea", "label": "Yanıt" }
-		] }
+	"description": "SSS: sade akordeon (başlık + sorular; kategori/ürün sayfası altına SEO metni olarak) ya da sekmeli, aramalı yardım merkezi. schema.org FAQPage yapılandırılmış verisi basar. Yanıtlarda biçimlendirme (kalın, bağlantı, liste) ve {ucretsiz_kargo_esigi}, {hazirlik_gunu}, {iade_suresi}, {telefon}… kullanılabilir; bilgisi eksik yanıt gösterilmez.",
+	"variants": [
+		{
+			"id": "default",
+			"title": "Sekmeli + yardım kutusu (yardım merkezi)"
+		},
+		{
+			"id": "simple",
+			"title": "Sade akordeon (başlık + sorular)"
+		}
 	],
-	"cache": { "ttl": 3600 },
-	"assets": { "css": true, "js": true }
+	"fields": [
+		{
+			"key": "title",
+			"type": "text",
+			"label": "Başlık (ör. Sıkça Sorulan Sorular; boş = başlıksız)"
+		},
+		{
+			"key": "title_tag",
+			"type": "select",
+			"label": "Başlık seviyesi (SEO)",
+			"options": [
+				{
+					"value": "h2",
+					"label": "H2 (önerilen)"
+				},
+				{
+					"value": "h3",
+					"label": "H3"
+				}
+			],
+			"default": "h2"
+		},
+		{
+			"key": "schema",
+			"type": "toggle",
+			"label": "Google için SSS yapılandırılmış verisi (schema.org FAQPage) — sayfada yalnız bir SSS'de açık olsun",
+			"default": true
+		},
+		{
+			"key": "search",
+			"type": "toggle",
+			"label": "Soru arama kutusu (sekmeli görünüm)",
+			"default": true
+		},
+		{
+			"key": "help",
+			"type": "toggle",
+			"label": "Yardım kutusu (iletişim bilgileri) (sekmeli görünüm)",
+			"default": true
+		},
+		{
+			"key": "contact",
+			"type": "link",
+			"label": "İletişim sayfası bağlantısı (sekmeli görünüm)"
+		},
+		{
+			"key": "items",
+			"type": "repeater",
+			"label": "Sorular",
+			"max": 60,
+			"default": [
+				{
+					"cat": "Kargo ve teslimat",
+					"q": "Kargo ücreti ne kadar?",
+					"a": "{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo ücretsizdir. Altındaki siparişlerde kargo ücreti {kargo_ucreti} olup ödeme adımında toplam tutara dahil edilir."
+				},
+				{
+					"cat": "Kargo ve teslimat",
+					"q": "Siparişim ne zaman kargoya verilir?",
+					"a": "Siparişleriniz ödeme onayından sonra {hazirlik_gunu} iş günü içinde kargoya verilir."
+				},
+				{
+					"cat": "İade ve iptal",
+					"q": "Ürünü iade edebilir miyim?",
+					"a": "Ürünü teslim aldığınız tarihten itibaren {iade_suresi} gün içinde iade edebilirsiniz."
+				}
+			],
+			"fields": [
+				{
+					"key": "cat",
+					"type": "text",
+					"label": "Kategori (yalnız sekmeli görünümde; boş bırakılabilir)"
+				},
+				{
+					"key": "q",
+					"type": "text",
+					"label": "Soru"
+				},
+				{
+					"key": "a",
+					"type": "richtext",
+					"label": "Yanıt"
+				}
+			]
+		}
+	],
+	"cache": {
+		"ttl": 3600
+	},
+	"assets": {
+		"css": true,
+		"js": true
+	}
 }
