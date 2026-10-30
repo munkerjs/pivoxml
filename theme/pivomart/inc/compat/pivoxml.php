@@ -98,3 +98,33 @@ add_filter(
 	},
 	15
 );
+
+/**
+ * En az adet stoktan büyükse (ör. kural 24, stok 12) mağazada stok kadar sayılır: PivoXML'in adet kutusu, sepete ekleme
+ * ve sepet doğrulaması, yuvarlama (snap) hepsi `_vst_min_qty` metasını okur → tek noktadan tutarlı olur; müşteri kalan
+ * 12'yi sepete ekleyebilir, hata görmez. Stok yenilenince kural kendiliğinden geri gelir. Yönetim ekranında ve PivoXML'in
+ * kendi REST uçlarında gerçek değer okunur (yanlışlıkla 12 kaydedilmesin). Kalıcı çözüm PivoXML'de: entegrasyon §11.
+ */
+add_filter(
+	'get_post_metadata',
+	static function ( $value, $object_id, $meta_key, $single ) {
+		static $busy = false;
+		if ( '_vst_min_qty' !== $meta_key || $busy || ( is_admin() && ! wp_doing_ajax() ) ) {
+			return $value;
+		}
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST && false === strpos( (string) ( $_SERVER['REQUEST_URI'] ?? '' ), '/wc/store/' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+			return $value; // Eklentinin yönetim uçları (ör. /vst/…) gerçek kuralı görsün.
+		}
+		$busy = true;
+		$min  = (int) get_post_meta( (int) $object_id, '_vst_min_qty', true );
+		$p    = $min > 1 && function_exists( 'wc_get_product' ) ? wc_get_product( (int) $object_id ) : null;
+		$busy = false;
+		if ( ! $p || ! $p->managing_stock() ) {
+			return $value;
+		}
+		$cap = \Pivomart\Qty::cap_min( $min, null === $p->get_stock_quantity() ? null : (int) $p->get_stock_quantity(), $p->backorders_allowed() );
+		return $cap === $min ? $value : array( (string) $cap ); // get_metadata tekilde [0] alır.
+	},
+	10,
+	4
+);

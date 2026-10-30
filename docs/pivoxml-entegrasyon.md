@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.3** (31.10.2026) — paket: `pivomart-0.2.3.zip`. Lider'de çalışan kod + ürün galerisi
+> **Güncel sürüm: Pivomart 0.2.4** (31.10.2026) — paket: `pivomart-0.2.4.zip`. Lider'de çalışan kod + ürün galerisi
 > düzeltmesi + başka siteye taşınabilir ayar yedeği. Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde,
 > **Lider yapısını birebir aktarma 13. bölümde** (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`).
 
@@ -209,6 +209,13 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.4 (31.10.2026)
+
+- En az adet stoktan büyükse (kural 24, stok 12) mağazada **stok kadar** sayılır: tema `_vst_min_qty` okumasını
+  (`get_post_metadata`) ön yüzde süzer → PivoXML'in adet kutusu, `min_qty_validate`, `min_qty_validate_update`,
+  `snap_min_qty`, liste düğmesi hepsi aynı değeri görür; müşteri kalan stoğu hatasız ekler. Yönetimde ve PivoXML'in
+  kendi REST uçlarında gerçek değer okunur. Saf kural: `Pivomart\Qty::cap_min()` (testli). Kalıcı çözüm §11 madde 4.
+
 ### 0.2.3 (31.10.2026)
 
 - Sepet çekmecesi önerileri en az / paket adedini (PivoXML `_vst_min_qty`, `_vst_bundle` → `woocommerce_quantity_input_args`)
@@ -379,6 +386,11 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
    (`woocommerce_billing_fields` / `woocommerce_shipping_fields`, uç nokta `edit-address`) formunda da ilçe, ile
    bağlı açılır liste olmalı ve `checkout.js` orada da yüklenmeli. (Tema, tek ülkeye satışta ülke alanını her
    formda zaten gizler.)
+4. **En az adet > stok** (`VST_Bundle::get_min_qty`): stok takipli, ön siparişe kapalı üründe stok en az adetten azsa
+   en az adet = stok olmalı (ör. kural 24, stok 12 → 12 satılabilsin). Bugün `min_qty_validate` "en az 24" diye
+   reddediyor, `snap_min_qty` sepeti 24'e yuvarlayıp stok hatasına düşürüyor. Tema bunu geçici olarak meta okumasını
+   süzerek çözüyor (0.2.4); eklentide `get_min_qty()` içinde `min( $min, $stock )` yapılınca tema süzgeci etkisiz
+   kalır (aynı sonucu verir). Mağaza geneli `global_min_qty()` ayarı da aynı kurala uymalı (tema onu süzemiyor).
 
 ## 12. Yeni site geçişi: faksfotokopi.com (Woodmart → Pivomart)
 
@@ -413,7 +425,7 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
 
 1. Yedek (veritabanı + `wp-content`).
 2. PivoXML'i **0.68.0**'a yükselt; satıcı bilgileri (`vst_settings['seller']`) dolu olsun.
-3. `pivomart-0.2.3.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
+3. `pivomart-0.2.4.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
    raporu gözden geçir (kontrol listesi: eski telefon/e-posta/IBAN) → `wp pivomart migrate_pages`.
 4. Pivomart'ı etkinleştir → **13. bölümdeki ayar dosyasını içe aktar** (Lider yapısı birebir). Sonra yalnız logo,
    banner görselleri ve istenirse renkler; menü konumları (WordPress menüleri kalır, yalnız yerlerine atanır),
@@ -474,7 +486,7 @@ değişebilir. Bunun için Lider'in canlı ayarlarından hazırlanmış dosya:
 1. Temayı etkinleştirmeden önce faksfotokopi'de **"Yardım" sayfası oluştur** (adres `yardim`, içerik boş olabilir)
    — Lider'in SSS düzeni bu sayfaya gelir ve footer'daki Yardım bağlantısı 404 vermez. (İstenmezse atlanır: rapor
    "bu sitede olmayan sayfa" der, footer'dan bağlantı kaldırılır.)
-2. Pivomart 0.2.3'ü etkinleştir.
+2. Pivomart 0.2.4'ü etkinleştir.
 3. **Pivomart → Yedekle / taşı → Yedekten geri yükle**: dosyayı seç, "sayfa düzenlerini de al" işaretli → İçe aktar.
 4. Rapor şunu göstermeli: "Başka siteden alındı", 10 sayfa düzeni, ~1 görsel boş bırakıldı. "Bu sitede bulunamayanlar"
    listesinde yalnız **`#1600`** olabilir (Lider'de de silinmiş bir kategori; o vitrin gizli kalır — Anasayfa

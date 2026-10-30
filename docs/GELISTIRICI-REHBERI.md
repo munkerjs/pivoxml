@@ -4,7 +4,7 @@ Bu belge, Pivomart temasını geliştirmeye devam edecek kişi ya da ajan içind
 oturumu). Depoyu ilk açan birinin mimariyi, komutları, kuralları, canlıya alma yolunu ve tuzakları tek yerden
 öğrenmesi amaçlanır. PivoXML ile veri alışverişinin ayrıntısı ayrı belgede: **`docs/pivoxml-entegrasyon.md`**.
 
-Durum: **0.2.3** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
+Durum: **0.2.4** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
 aşamasında.
 
 ---
@@ -91,6 +91,7 @@ theme/pivomart/
 | `core/WebPush.php`, `push.php` | PWA + kendi Web Push'umuz (RFC 8291; dış servis yok) |
 | `core/ContentClean.php`, `migrate.php` | Elementor/Woodmart sayfalarını sade HTML'e taşıma (`wp pivomart migrate_pages`) |
 | `core/Cutoff.php` | Kargo kesim saati sayacı |
+| `core/Qty.php` | Adet kuralları: en az adet stoğu aşarsa stok kadar (`cap_min`); PivoXML `_vst_min_qty` süzgeci `compat/pivoxml.php`'de |
 | `woo/setup.php`, `woo/loop.php` | Woo kurulumu, ürün kartı verisi |
 | `woo/single.php` | Ürün sayfası parçaları (fiyat notu, stok, Hemen Al, güven, kanca haritası) |
 | `woo/filters.php` | Kategori filtreleri: önbellekli SQL facet sayıları, hızlı filtreler, kapsam (`pm_scope_ids`) |
