@@ -1,0 +1,36 @@
+/* Pivomart → Sayfa düzenleri (yönetim) */
+.pm-le-slots .button { margin: 0 4px 6px 0; }
+.pm-le { max-width: 1100px; display: grid; gap: 10px; margin-top: 10px; }
+.pm-le-sec { background: #fff; border: 1px solid #c3c4c7; border-radius: 8px; }
+.pm-le-sec > summary { cursor: pointer; padding: 12px 14px; font-size: 14px; }
+.pm-le-sec[open] > summary { border-bottom: 1px solid #e0e0e0; }
+.pm-le-sub { color: #646970; font-weight: 400; }
+.pm-le-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; background: #f6f7f7; font-size: 13px; }
+.pm-le-tools select { min-height: 28px; font-size: 13px; }
+.pm-le-push { flex: 1; }
+.pm-le-hide label { margin-right: 4px; }
+.pm-le-items { display: grid; gap: 8px; padding: 10px 14px; }
+.pm-le-item { border: 1px solid #dcdcde; border-radius: 6px; background: #fff; }
+.pm-le-item > summary { cursor: pointer; padding: 10px 12px; }
+.pm-le-item[open] > summary { background: #f0f6fc; }
+.pm-le-fields { display: grid; gap: 12px; padding: 12px; }
+.pm-le-f { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 6px 14px; align-items: start; }
+.pm-le-f__l { font-weight: 600; font-size: 13px; padding-top: 5px; }
+.pm-le-f > .description { grid-column: 2; margin: 0; }
+.pm-le-f--repeater { grid-template-columns: 1fr; }
+.pm-le-row, .pm-le-src { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pm-le-term { max-width: 420px; }
+.pm-le-img { display: flex; align-items: center; gap: 8px; }
+.pm-le-img img { width: 72px; height: 72px; object-fit: cover; border-radius: 4px; border: 1px solid #dcdcde; }
+.pm-le-img__id { color: #646970; }
+.pm-le-rep { display: grid; gap: 8px; }
+.pm-le-rep__row { border: 1px dashed #c3c4c7; border-radius: 6px; padding: 8px 10px; background: #fcfcfc; }
+.pm-le-rep__h { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.pm-le-rep__b { display: grid; gap: 10px; }
+.pm-le-rep__b .pm-le-f { grid-template-columns: 200px minmax(0, 1fr); }
+.pm-le-add { display: flex; gap: 8px; padding: 0 14px 14px; }
+.pm-le-newsec { justify-self: start; }
+.pm-le-bar { position: sticky; bottom: 0; z-index: 5; margin: 12px 0 0; padding: 12px 0; background: #f0f0f1; }
+.pm-le-raw { margin-top: 16px; max-width: 1100px; }
+.pm-le-raw summary { cursor: pointer; color: #646970; }
+@media (max-width: 960px) { .pm-le-f, .pm-le-rep__b .pm-le-f { grid-template-columns: 1fr; } .pm-le-f > .description { grid-column: 1; } }

@@ -8,6 +8,7 @@
  */
 
 use Pivomart\Cache;
+use Pivomart\Icons;
 use Pivomart\Registry;
 use Pivomart\Schema;
 use Pivomart\Settings;
@@ -390,27 +391,115 @@ add_action(
 	}
 );
 
-/** Düzen JSON düzenleyici (geçici; Parça 2'de sürükle-bırak). */
+/**
+ * Sayfa düzenleri: form tabanlı düzenleyici (bölümler, bileşenler, alanlar; görsel seçici, kategori seçimi, ürün kaynağı).
+ * Kaydetme pm_save_layout ile (Layout::validate + çizimde Schema temizliği). Ham JSON "Gelişmiş" altında durur.
+ */
 function pm_admin_layouts(): void {
 	$slot = isset( $_GET['slot'] ) ? sanitize_text_field( wp_unslash( $_GET['slot'] ) ) : 'home'; // phpcs:ignore WordPress.Security.NonceVerification
 	if ( ! Slots::valid_slot( $slot ) ) {
 		$slot = 'home';
 	}
-	$posts = get_posts( array( 'post_type' => Slots::TYPE, 'post_status' => 'publish', 'posts_per_page' => 50 ) );
-	echo '<p>Düzenler: ';
-	foreach ( $posts as $p ) {
+	$name  = static function ( string $s ): string {
+		if ( 'home' === $s ) {
+			return 'Anasayfa';
+		}
+		if ( 'footer' === $s ) {
+			return 'Footer';
+		}
+		return preg_match( '/^page:(\d+)$/', $s, $m ) ? 'Sayfa: ' . get_the_title( (int) $m[1] ) : $s;
+	};
+	$slots = array();
+	foreach ( get_posts( array( 'post_type' => Slots::TYPE, 'post_status' => 'publish', 'posts_per_page' => 50 ) ) as $p ) {
 		$s = (string) get_post_meta( $p->ID, '_pm_slot', true );
-		echo '<a class="button' . ( $s === $slot ? ' button-primary' : '' ) . '" href="' . esc_url( add_query_arg( array( 'page' => 'pivomart', 'tab' => 'layouts', 'slot' => $s ), admin_url( 'admin.php' ) ) ) . '">' . esc_html( $s ) . '</a> ';
+		if ( Slots::valid_slot( $s ) ) {
+			$slots[ $s ] = $name( $s );
+		}
 	}
-	echo '</p><p class="description">Bileşenler: ' . esc_html( implode( ', ', array_keys( array_filter( Registry::all(), static fn( $c ) => 'system' !== $c['category'] ) ) ) ) . '</p>';
-	$json = wp_json_encode( Slots::get( $slot ) ?? array( 'schema' => 1, 'sections' => array() ), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+	$slots += array( 'home' => 'Anasayfa', 'footer' => 'Footer' );
+	echo '<p class="pm-le-slots">';
+	foreach ( $slots as $s => $label ) {
+		echo '<a class="button' . ( $s === $slot ? ' button-primary' : '' ) . '" href="' . esc_url( add_query_arg( array( 'page' => 'pivomart', 'tab' => 'layouts', 'slot' => $s ), admin_url( 'admin.php' ) ) ) . '">' . esc_html( $label ) . '</a> ';
+	}
+	echo '</p>';
+	$layout = Slots::get( $slot ) ?? array( 'schema' => 1, 'sections' => array() );
+	$lists  = Registry::lists();
+	$comps  = array();
+	foreach ( Registry::all() as $id => $c ) {
+		if ( 'system' === $c['category'] ) {
+			continue;
+		}
+		$fields = array_map(
+			static function ( $f ) use ( $lists ) {
+				if ( isset( $f['options'] ) && is_string( $f['options'] ) && str_starts_with( $f['options'], '@' ) ) {
+					$f['options'] = $lists[ substr( $f['options'], 1 ) ] ?? array();
+				}
+				return $f;
+			},
+			(array) $c['fields']
+		);
+		$comps[ $id ] = array( 'title' => $c['title'], 'category' => $c['category'], 'variants' => $c['variants'], 'fields' => $fields );
+	}
+	$terms = static function ( string $tax ): array {
+		if ( ! taxonomy_exists( $tax ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( get_terms( array( 'taxonomy' => $tax, 'hide_empty' => false, 'orderby' => 'name' ) ) as $t ) {
+			$path = $t->name;
+			$par  = $t->parent;
+			for ( $i = 0; $par && $i < 4; $i++ ) {
+				$pt = get_term( $par, $tax );
+				if ( ! $pt instanceof WP_Term ) {
+					break;
+				}
+				$path = $pt->name . ' › ' . $path;
+				$par  = $pt->parent;
+			}
+			$out[] = array( (int) $t->term_id, $path );
+		}
+		usort( $out, static fn( $a, $b ) => strcmp( $a[1], $b[1] ) );
+		return $out;
+	};
+	// Düzende kullanılan görsellerin önizlemeleri.
+	$imgs = array();
+	array_walk_recursive(
+		$layout,
+		static function ( $v, $k ) use ( &$imgs ) {
+			if ( in_array( $k, array( 'image', 'image_mobile', 'logo' ), true ) && is_numeric( $v ) && (int) $v > 0 ) {
+				$u = wp_get_attachment_image_url( (int) $v, 'thumbnail' );
+				if ( $u ) {
+					$imgs[ (int) $v ] = $u;
+				}
+			}
+		}
+	);
+	$data = array(
+		'layout'  => $layout,
+		'comps'   => $comps,
+		'terms'   => array( 'product_cat' => $terms( 'product_cat' ), 'product_brand' => $terms( 'product_brand' ) ),
+		'menus'   => array_map( static fn( $m ) => array( (int) $m->term_id, $m->name ), wp_get_nav_menus() ),
+		'icons'   => Icons::names(),
+		'imgs'    => $imgs,
+		'sources' => array( 'latest' => 'En yeniler', 'best_selling' => 'Çok satanlar', 'on_sale' => 'İndirimdekiler', 'featured' => 'Öne çıkanlar', 'category' => 'Bir kategoriden', 'brand' => 'Bir markadan', 'tag' => 'Bir etiketten', 'ids' => 'Elle seçilen ürünler (kimlik)', 'related' => 'Benzer ürünler', 'upsells' => 'Yukarı satış', 'cross_sells' => 'Çapraz satış' ),
+	);
+	wp_enqueue_media();
+	$ver = PM_VERSION . '.' . (int) @filemtime( PM_DIR . '/assets/admin/layout-editor.js' );
+	wp_enqueue_script( 'pm-layout-editor', PM_URI . '/assets/admin/layout-editor.js', array(), $ver, true );
+	wp_enqueue_style( 'pm-layout-editor', PM_URI . '/assets/admin/layout-editor.css', array(), $ver );
+	wp_add_inline_script( 'pm-layout-editor', 'window.PMLE=' . wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG ) . ';', 'before' );
+	$json = wp_json_encode( $layout, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 	?>
-	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="pm-le-form">
 		<input type="hidden" name="action" value="pm_save_layout">
 		<input type="hidden" name="slot" value="<?php echo esc_attr( $slot ); ?>">
 		<?php wp_nonce_field( 'pm_save_layout' ); ?>
-		<textarea name="layout" rows="30" class="large-text code" spellcheck="false"><?php echo esc_textarea( (string) $json ); ?></textarea>
-		<?php submit_button( 'Düzeni kaydet' ); ?>
+		<p class="description" style="max-width:860px">Sayfa bölümlerden, bölümler bileşenlerden (banner, kategori vitrini, ürün vitrini…) oluşur. Bölümleri ↑ ↓ ile sıralayın, bileşen ekleyin ya da kaldırın. Görseller medya kütüphanesinden seçilir. Kaydettiğinizde site hemen güncellenir.</p>
+		<div id="pm-le" class="pm-le"><p>Düzenleyici yükleniyor…</p></div>
+		<p class="pm-le-bar"><button class="button button-primary button-large">Düzeni kaydet</button> <a class="button" target="_blank" rel="noopener" href="<?php echo esc_url( 'home' === $slot || 'footer' === $slot ? home_url( '/' ) : (string) get_permalink( (int) substr( $slot, 5 ) ) ); ?>">Sitede gör</a></p>
+		<details class="pm-le-raw"><summary>Gelişmiş: ham düzen verisi (JSON)</summary>
+			<textarea name="layout" id="pm-le-json" rows="20" class="large-text code" spellcheck="false"><?php echo esc_textarea( (string) $json ); ?></textarea>
+		</details>
 	</form>
 	<?php
 }
