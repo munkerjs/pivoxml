@@ -202,8 +202,12 @@ add_action(
 		add_menu_page( 'Pivomart', 'Pivomart', 'edit_theme_options', 'pivomart', 'pm_admin_page', 'dashicons-store', 59 );
 		// Sekmeler sol menüde de görünsün (Pivomart → Mağaza bilgileri, Marka ve renkler…).
 		global $submenu;
-		$tabs = array_map( static fn( $t ) => $t['title'], pm_admin_schema() ) + array( 'layouts' => 'Sayfa düzenleri' );
-		$submenu['pivomart'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- kendi menümüz.
+		$tabs = array_map( static fn( $t ) => $t['title'], pm_admin_schema() ) + array( 'layouts' => 'Diğer sayfa düzenleri' );
+		$submenu['pivomart'] = array( // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- kendi menümüz.
+			// En çok kullanılanlar en üstte: anasayfa (bannerlar, kategoriler, vitrinler) ve footer.
+			array( 'Anasayfa düzeni', 'edit_theme_options', 'admin.php?page=pivomart&tab=layouts&slot=home' ),
+			array( 'Footer düzeni', 'edit_theme_options', 'admin.php?page=pivomart&tab=layouts&slot=footer' ),
+		);
 		foreach ( $tabs as $k => $title ) {
 			$submenu['pivomart'][] = array( $title, 'edit_theme_options', 'admin.php?page=pivomart&tab=' . $k ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
 		}
@@ -215,7 +219,12 @@ add_filter(
 	'submenu_file',
 	static function ( $file, $parent ) {
 		if ( 'pivomart' === $parent && isset( $_GET['page'] ) && 'pivomart' === $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification
-			return 'admin.php?page=pivomart&tab=' . ( isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'facts' ); // phpcs:ignore WordPress.Security.NonceVerification
+			$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'facts'; // phpcs:ignore WordPress.Security.NonceVerification
+			$slot = isset( $_GET['slot'] ) ? sanitize_text_field( wp_unslash( $_GET['slot'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+			if ( 'layouts' === $tab && in_array( $slot, array( '', 'home', 'footer' ), true ) ) {
+				return 'admin.php?page=pivomart&tab=layouts&slot=' . ( '' === $slot ? 'home' : $slot );
+			}
+			return 'admin.php?page=pivomart&tab=' . $tab;
 		}
 		return $file;
 	},
@@ -494,7 +503,8 @@ function pm_admin_layouts(): void {
 		<input type="hidden" name="action" value="pm_save_layout">
 		<input type="hidden" name="slot" value="<?php echo esc_attr( $slot ); ?>">
 		<?php wp_nonce_field( 'pm_save_layout' ); ?>
-		<p class="description" style="max-width:860px">Sayfa bölümlerden, bölümler bileşenlerden (banner, kategori vitrini, ürün vitrini…) oluşur. Bölümleri ↑ ↓ ile sıralayın, bileşen ekleyin ya da kaldırın. Görseller medya kütüphanesinden seçilir. Kaydettiğinizde site hemen güncellenir.</p>
+		<p class="pm-le-top"><button type="button" class="button" data-pm-le-all="1">Tümünü aç</button> <button type="button" class="button" data-pm-le-all="0">Tümünü kapat</button></p>
+		<p class="description" style="max-width:860px"><b>Bannerlar</b> anasayfanın 1. bölümünde, <b>kategoriler</b> "Kategori vitrini" bölümünde. Bölümün adına tıklayınca açılır. Sayfa bölümlerden, bölümler bileşenlerden (banner, kategori vitrini, ürün vitrini…) oluşur. Bölümleri ↑ ↓ ile sıralayın, bileşen ekleyin ya da kaldırın. Görseller medya kütüphanesinden seçilir. Kaydettiğinizde site hemen güncellenir.</p>
 		<div id="pm-le" class="pm-le"><p>Düzenleyici yükleniyor…</p></div>
 		<p class="pm-le-bar"><button class="button button-primary button-large">Düzeni kaydet</button> <a class="button" target="_blank" rel="noopener" href="<?php echo esc_url( 'home' === $slot || 'footer' === $slot ? home_url( '/' ) : (string) get_permalink( (int) substr( $slot, 5 ) ) ); ?>">Sitede gör</a></p>
 		<details class="pm-le-raw"><summary>Gelişmiş: ham düzen verisi (JSON)</summary>

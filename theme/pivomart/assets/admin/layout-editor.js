@@ -268,4 +268,10 @@
 		if (!rawDirty) raw.value = JSON.stringify(state, null, 2);
 	}
 	render();
+	document.addEventListener('click', function (e) {
+		var b = e.target.closest('[data-pm-le-all]');
+		if (!b) return;
+		var on = b.getAttribute('data-pm-le-all') === '1';
+		root.querySelectorAll('details').forEach(function (d) { d.open = on; });
+	});
 })();

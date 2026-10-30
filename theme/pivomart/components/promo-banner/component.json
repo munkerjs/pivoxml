@@ -1,6 +1,6 @@
 {
 	"id": "promo-banner",
-	"title": "Kampanya bannerı (görselsiz yönetim)",
+	"title": "Banner",
 	"category": "content",
 	"description": "İki kullanım: (1) görsel yüklenirse doğrudan banner görseli (masaüstü + telefon ayrı); (2) görsel yoksa tasarım gerektirmez: metin + renk panelden, ürün fotoğrafları seçilen kategoriden (stoktaki, görselli ürünler) otomatik gelir. Metinlerde {ucretsiz_kargo_esigi} vb. kullanılabilir.",
 	"variants": [
