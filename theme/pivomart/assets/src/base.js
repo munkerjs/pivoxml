@@ -269,6 +269,15 @@
 		});
 	};
 
+	/* Sunucuda basılmış −/+ düğmeleri (data-dir): sayfa açılır açılmaz çalışır, bileşen başlatmayı beklemez. */
+	PM.on('click', '.pm-qbtn[data-dir]', function (e, b) {
+		var input = b.parentNode.querySelector('.qty');
+		if (!input) return;
+		var step = Number(input.step) || 1, min = input.min !== '' ? Number(input.min) : 1, max = input.max !== '' && Number(input.max) > 0 ? Number(input.max) : Infinity;
+		input.value = String(Math.min(max, Math.max(min, (Number(input.value) || min) + Number(b.getAttribute('data-dir')) * step)));
+		input.dispatchEvent(new Event('change', { bubbles: true }));
+	});
+
 	/* Kaydırıcı */
 	PM.c.rail = function (rail) {
 		var track = rail.querySelector('.pm-rail__track');

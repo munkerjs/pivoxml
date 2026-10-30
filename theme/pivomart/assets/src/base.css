@@ -246,3 +246,13 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 .pm-rail__prev { left: -14px; } .pm-rail__next { right: -14px; }
 .pm-rail__nav[disabled] { opacity: 0; pointer-events: none; }
 @media (max-width: 1023.98px) { .pm-rail__nav { display: none; } }
+
+/* Neon kampanya düğmesi (header + mobil): pembe neon tabela; hareket azaltma tercihinde sabit */
+.pm-neon { --neon: #ff2d87; position: relative; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px 0 6px; border-radius: 999px; background: #1a0b16; color: #fff; font-weight: 800; font-size: 14px; letter-spacing: .03em; text-transform: uppercase; box-shadow: 0 0 0 2px var(--neon), 0 0 12px rgb(255 45 135 / 55%), inset 0 0 10px rgb(255 45 135 / 35%); text-shadow: 0 0 4px #fff, 0 0 10px var(--neon), 0 0 20px var(--neon); animation: pm-neon 3.2s infinite; white-space: nowrap; }
+.pm-neon:hover { color: #fff; box-shadow: 0 0 0 2px var(--neon), 0 0 22px rgb(255 45 135 / 75%), inset 0 0 14px rgb(255 45 135 / 45%); }
+.pm-neon__ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--neon); color: #fff; font-size: 16px; text-shadow: none; box-shadow: 0 0 10px var(--neon); }
+.pm-neon--icon { width: 40px; height: 40px; padding: 0; justify-content: center; margin-right: 2px; }
+.pm-neon--icon .pm-neon__ic { width: 28px; height: 28px; }
+@keyframes pm-neon { 0%, 18%, 22%, 60%, 64%, 100% { opacity: 1; } 20%, 62% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .pm-neon { animation: none; } }
+@media (max-width: 1279.98px) { .pm-hdr__acts .pm-neon .pm-neon__t { display: none; } .pm-hdr__acts .pm-neon { padding: 0 6px; } }

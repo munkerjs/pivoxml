@@ -282,3 +282,38 @@
 	.pm .woocommerce-orders-table td, .pm .woocommerce-orders-table th { padding: 0; border: 0; }
 	.pm .woocommerce-orders-table__cell-order-actions { grid-column: 1 / -1; }
 }
+/* Havale: ödeme adımında banka seçimi */
+.pm-bacs-pick { display: grid; gap: 8px; margin-top: 8px; }
+.pm-bacs-pick__t { margin: 0; font-weight: 600; color: var(--pm-text); }
+.pm-bacs-pick__l { display: grid; gap: 6px; }
+.pm-bacs-pick__o { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: var(--pm-radius); background: var(--pm-surface2); cursor: pointer; }
+.pm-bacs-pick__o:has(input:checked) { background: #fff; box-shadow: 0 0 0 2px var(--pm-secondary); }
+.pm-bacs-pick__o input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--pm-secondary); }
+.pm-bacs-pick__o span { display: grid; }
+.pm-bacs-pick__o small { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--pm-muted); }
+.pm-bacs-pick__n { margin: 0; font-size: 12px; color: #4a4f57; }
+/* Havale: sipariş sonrası talimat */
+.pm-bacs { display: grid; gap: 14px; margin: 0 0 20px; padding: 20px; border-radius: var(--pm-radius-lg); background: #f4f7fe; }
+.pm-bacs__t { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; color: var(--pm-secondary); }
+.pm-bacs__t .pm-ic { width: 24px; height: 24px; }
+.pm-bacs__steps { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: 15px; }
+.pm-bacs__no { padding: 1px 8px; border-radius: 6px; background: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pm-bacs__dl { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: var(--pm-radius); background: #fff8e8; color: #7a4b00; font-size: 14px; }
+.pm-bacs__dl .pm-ic { flex: none; width: 20px; height: 20px; }
+.pm-bacs__acc { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.pm-bacs__card { display: grid; gap: 6px; padding: 14px; border-radius: var(--pm-radius); background: #fff; box-shadow: var(--pm-card-shadow); }
+.pm-bacs__card small { color: var(--pm-muted); font-size: 12px; }
+.pm-bacs__card code { font: 700 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.pm-bacs__card .pm-btn { justify-self: start; }
+.pm-bacs__form { display: grid; gap: 10px; padding: 16px; border-radius: var(--pm-radius); background: #fff; box-shadow: var(--pm-card-shadow); }
+@media (min-width: 768px) { .pm-bacs__form { grid-template-columns: 1fr 1fr 1fr; align-items: end; } .pm-bacs__ft, .pm-bacs__form button { grid-column: 1 / -1; } .pm-bacs__form button { justify-self: start; } }
+.pm-bacs__form label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+.pm-bacs__ft { margin: 0; font-weight: 700; }
+.pm-bacs__ok { display: flex; gap: 10px; align-items: center; margin: 0; padding: 12px; border-radius: var(--pm-radius); background: #ecf8f1; color: #11683a; font-weight: 500; }
+.pm-bacs__ok .pm-ic { flex: none; width: 22px; height: 22px; }
+/* Sipariş ayrıntısı: ürün görseli */
+.pm .woocommerce-table--order-details td.product-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.pm-oi__img img { display: block; width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #fff; box-shadow: var(--pm-card-shadow); }
+.pm-oi__n { flex: 1; min-width: 0; }
+.pm .woocommerce-table--order-details td.product-name .wc-item-meta { flex-basis: 100%; }
+.pm-co > .woocommerce-NoticeGroup, .pm-co > .woocommerce-notices-wrapper { grid-column: 1 / -1; }

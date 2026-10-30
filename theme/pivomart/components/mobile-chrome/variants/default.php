@@ -11,7 +11,12 @@ defined( 'ABSPATH' ) || exit;
 	<div class="pm-mhdr__bar">
 		<button type="button" class="pm-icon-btn" data-pm-open="menu" aria-label="Menüyü aç"><?php echo pm_icon( 'menu-2' ); // phpcs:ignore ?></button>
 		<?php echo pm_logo( 'pm-logo' ); // phpcs:ignore ?>
+		<span class="pm-mhdr__r">
+		<?php if ( ! empty( $promo['url'] ) ) : ?>
+			<a class="pm-neon pm-neon--icon" href="<?php echo esc_url( $promo['url'] ); ?>" aria-label="<?php echo esc_attr( $promo['label'] ? $promo['label'] : 'Kampanyalar' ); ?>"><span class="pm-neon__ic" aria-hidden="true">%</span></a>
+		<?php endif; ?>
 		<a class="pm-icon-btn" href="<?php echo esc_url( $cart_url ); ?>" data-pm-open="cart" aria-label="Sepetim"><?php echo pm_icon( 'shopping-bag' ); // phpcs:ignore ?><span class="pm-count" data-pm-count="cart" data-n="0"></span></a>
+		</span>
 	</div>
 	<form role="search" method="get" class="pm-msearch" action="<?php echo esc_url( home_url( '/' ) ); ?>">
 		<?php echo pm_icon( 'search' ); // phpcs:ignore ?>

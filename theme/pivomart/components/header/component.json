@@ -13,7 +13,8 @@
 		{ "key": "search_cats", "type": "toggle", "label": "Aramada kategori seçici", "default": false },
 		{ "key": "search_ph", "type": "text", "label": "Arama ipucu", "default": "Ürün, marka veya kategori ara…" },
 		{ "key": "show_phone", "type": "toggle", "label": "Üst şeritte telefon", "default": true },
-		{ "key": "cats_label", "type": "text", "label": "Kategori düğmesi", "default": "Tüm Kategoriler" }
+		{ "key": "cats_label", "type": "text", "label": "Kategori düğmesi", "default": "Tüm Kategoriler" },
+		{ "key": "promo", "type": "link", "label": "Neon kampanya düğmesi (ör. Kampanyalar → /kampanyalar/; boş = gizli)" }
 	],
 	"cache": { "ttl": 0 },
 	"assets": { "css": true, "js": true }

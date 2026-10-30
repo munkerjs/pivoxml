@@ -16,7 +16,12 @@
 			"search_cats": false,
 			"show_phone": true,
 			"cats_label": "Tüm Kategoriler",
-			"search_ph": "Ürün, marka, model veya kod ara…"
+			"search_ph": "Ürün, marka, model veya kod ara…",
+			"promo": {
+				"url": "/kampanyalar/",
+				"label": "Kampanyalar",
+				"new_tab": false
+			}
 		}
 	},
 	"card": {
@@ -31,7 +36,33 @@
 		"per_page": 24,
 		"columns": 4,
 		"pagination": "numbers",
-		"desc_pos": "after"
+		"desc_pos": "after",
+		"lists": [
+			{
+				"slug": "cok-satanlar",
+				"title": "Çok Satanlar",
+				"type": "best",
+				"text": "Müşterilerimizin en çok tercih ettiği ürünler."
+			},
+			{
+				"slug": "yeni-urunler",
+				"title": "Yeni Ürünler",
+				"type": "new",
+				"text": "Mağazamıza en son eklenen ürünler."
+			},
+			{
+				"slug": "firsat-urunleri",
+				"title": "Fırsat Ürünleri",
+				"type": "sale",
+				"text": "İndirimdeki ürünler."
+			},
+			{
+				"slug": "kampanyalar",
+				"title": "Kampanyalar",
+				"type": "campaign",
+				"text": "Çok Al Az Öde paketleri ve ücretsiz kargolu ürünler."
+			}
+		]
 	},
 	"product": {
 		"variant": "thumbs-bottom",
@@ -56,5 +87,8 @@
 	"account": {
 		"terms_page": 16089,
 		"kvkk_page": 16087
+	},
+	"cart": {
+		"bacs_cancel_days": 3
 	}
 }

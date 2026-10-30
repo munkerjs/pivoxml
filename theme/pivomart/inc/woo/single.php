@@ -16,7 +16,9 @@ use Pivomart\Settings;
 defined( 'ABSPATH' ) || exit;
 
 function pm_part_on( string $name ): bool {
-	return (bool) apply_filters( 'pm_product_part_' . $name . '_enabled', true );
+	// Panelden açılıp kapatılabilen bölümler (Pivomart → Ürün sayfası).
+	$from_settings = in_array( $name, array( 'related', 'alternatives', 'together', 'recent', 'relations' ), true ) ? (bool) Settings::get( 'product.show_' . $name, true ) : true;
+	return (bool) apply_filters( 'pm_product_part_' . $name . '_enabled', $from_settings );
 }
 
 add_action(
@@ -98,7 +100,8 @@ function pm_part_brand(): void {
 	if ( $b ) {
 		$logo = $b['logo'] ? wp_get_attachment_image( $b['logo'], 'thumbnail', false, array( 'class' => 'pm-pd__brandlogo', 'alt' => $b['name'], 'loading' => 'lazy' ) ) : '';
 		$in   = $logo ? $logo : esc_html( $b['name'] );
-		echo $b['url'] ? '<a class="pm-pd__brand" href="' . esc_url( $b['url'] ) . '">' . $in . '<span class="pm-pd__brandall">Tüm ' . esc_html( $b['name'] ) . ' ürünleri</span></a>' : '<span class="pm-pd__brand">' . $in . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput -- $logo wp_get_attachment_image.
+		// Görünen bağlantı metni yalnız gezinme içindir; yapısal veride (JSON-LD) marka yalnız adıyla geçer (Merchant).
+		echo $b['url'] ? '<a class="pm-pd__brand" href="' . esc_url( $b['url'] ) . '">' . $in . '<span class="pm-pd__brandall">' . esc_html( $b['name'] ) . ' ürünlerini inceleyin' . pm_icon( 'chevron-right' ) . '</span></a>' : '<span class="pm-pd__brand">' . $in . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput -- $logo wp_get_attachment_image.
 	}
 	if ( $sku ) {
 		echo '<span class="pm-pd__sku">Ürün kodu: <strong>' . esc_html( $sku ) . '</strong></span>';
@@ -118,7 +121,7 @@ function pm_part_price_ext(): void {
 		}
 		$low = pm_price_lowest_30d( $product );
 		if ( null !== $low ) {
-			$out[] = '<span class="pm-pd__low30">' . esc_html( sprintf( 'Son 30 günün en düşük fiyatı: %s', Facts::money( $low ) ) ) . '</span>';
+			$out[] = '<span class="pm-pd__low30">' . esc_html( sprintf( 'İndirim öncesi son 30 günün en düşük fiyatı: %s', Facts::money( $low ) ) ) . '</span>';
 		}
 		$to = $product->get_date_on_sale_to();
 		if ( $to && $to->getTimestamp() > time() && $to->getTimestamp() - time() < 14 * DAY_IN_SECONDS ) {
@@ -515,15 +518,17 @@ function pm_part_tabs(): void {
 
 function pm_part_related(): bool {
 	global $product;
-	$ids = wc_get_related_products( $product->get_id(), 10, $product->get_upsell_ids() );
+	$n   = max( 2, min( 24, (int) Settings::get( 'product.related_count', 10 ) ) );
+	$ids = wc_get_related_products( $product->get_id(), $n * 3, $product->get_upsell_ids() );
 	$ids = array_values( array_diff( $ids, pm_alternative_ids( $product ) ) );
 	if ( ! $ids ) {
 		return false;
 	}
+	$ids = array_slice( pm_sort_ids( $ids, (string) Settings::get( 'product.related_order', 'best' ) ), 0, $n );
 	$main = $product;
 	pm_loop_begin( 'related' );
 	echo '<section class="pm-pd__sec pm-pd__related"><div class="pm-sec-head"><h2 class="pm-sec-head__t">Benzer ürünler</h2></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track">';
-	foreach ( array_slice( $ids, 0, 10 ) as $id ) {
+	foreach ( $ids as $id ) {
 		$p = wc_get_product( $id );
 		if ( $p && $p->is_visible() ) {
 			echo Render::structural( 'product-card', array( 'product' => $p ) ); // phpcs:ignore WordPress.Security.EscapeOutput
@@ -597,3 +602,29 @@ add_filter(
 	20,
 	2
 );
+
+/**
+ * Ürün kimliklerini sırala (Woo ürün arama tablosundan): best = çok satan, new = en yeni, price / price-desc,
+ * random = WooCommerce'in karışık sırası. Stoktakiler her zaman önde.
+ *
+ * @param int[] $ids
+ * @return int[]
+ */
+function pm_sort_ids( array $ids, string $order ): array {
+	if ( ! $ids ) {
+		return $ids;
+	}
+	global $wpdb;
+	$in  = implode( ',', array_map( 'intval', $ids ) );
+	$by  = array(
+		'best'       => 'l.total_sales DESC',
+		'new'        => 'p.post_date DESC',
+		'price'      => 'l.min_price ASC',
+		'price-desc' => 'l.max_price DESC',
+	)[ $order ] ?? '';
+	if ( '' === $by ) {
+		return $ids;
+	}
+	$sorted = $wpdb->get_col( "SELECT l.product_id FROM {$wpdb->wc_product_meta_lookup} l JOIN {$wpdb->posts} p ON p.ID = l.product_id WHERE l.product_id IN ({$in}) ORDER BY ( l.stock_status = 'outofstock' ) ASC, {$by}" ); // phpcs:ignore WordPress.DB -- tamsayı listesi + sabit ifade.
+	return array_map( 'intval', $sorted );
+}

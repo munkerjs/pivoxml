@@ -19,6 +19,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/loop.php';
 	require_once PM_DIR . '/inc/woo/sources.php';
 	require_once PM_DIR . '/inc/woo/filters.php';
+	require_once PM_DIR . '/inc/woo/lists.php';
 	require_once PM_DIR . '/inc/woo/ajax.php';
 	require_once PM_DIR . '/inc/woo/store-api.php';
 	require_once PM_DIR . '/inc/woo/insights.php';
@@ -27,6 +28,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/relations.php';
 	require_once PM_DIR . '/inc/woo/cart.php';
 	require_once PM_DIR . '/inc/woo/auth.php';
+	require_once PM_DIR . '/inc/woo/bacs.php';
 	require_once PM_DIR . '/inc/rest.php';
 }
 foreach ( glob( PM_DIR . '/inc/compat/*.php' ) as $pm_compat ) {

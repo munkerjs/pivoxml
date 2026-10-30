@@ -3,22 +3,17 @@
 	'use strict';
 	window.PM = window.PM || {};
 	PM.c = PM.c || {};
-	// Kart adet kutusu: −/+ düğmeleri (adım = ürünün artış adedi); seçilen adet "Sepete ekle" düğmesine yazılır.
-	PM.c['product-card'] = function (card) {
-		var q = card.querySelector('.pm-card__qty');
-		if (!q) return;
-		PM.stepper(card);
-		var input = q.querySelector('.qty');
-		var btn = card.querySelector('.ajax_add_to_cart');
-		var sync = function () {
-			var step = Number(input.step) || 1, min = Number(input.min) || 1;
-			var v = Math.max(min, Math.round((Number(input.value) || min) / step) * step);
-			if (String(v) !== input.value) input.value = String(v);
-			if (btn) btn.setAttribute('data-quantity', String(v));
-		};
-		input.addEventListener('change', sync);
-		sync();
-	};
+	PM.c['product-card'] = function () { /* adet kutusu olay delegasyonuyla çalışır (base.js + aşağısı) */ };
+	// Kart adet kutusu: seçilen adet (ürünün artış adımına yuvarlanmış) "Sepete ekle" düğmesine yazılır.
+	document.addEventListener('change', function (e) {
+		var input = e.target.closest && e.target.closest('.pm-card__qty .qty');
+		if (!input) return;
+		var step = Number(input.step) || 1, min = Number(input.min) || 1;
+		var v = Math.max(min, Math.round((Number(input.value) || min) / step) * step);
+		if (String(v) !== input.value) input.value = String(v);
+		var btn = input.closest('.pm-card').querySelector('.ajax_add_to_cart');
+		if (btn) btn.setAttribute('data-quantity', String(v));
+	});
 })();
 
 /* Favoriler sayfası + hızlı bakış penceresi. Sunucu HTML'i yalnız kendi kaçışlı kart şablonlarımızdan gelir;

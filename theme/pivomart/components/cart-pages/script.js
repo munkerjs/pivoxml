@@ -44,3 +44,10 @@
 		});
 	}
 })();
+
+/* Havale talimatı: IBAN kopyala. */
+document.addEventListener('click', function (e) {
+	var b = e.target.closest && e.target.closest('[data-pm-copy-iban]');
+	if (!b || !navigator.clipboard) return;
+	navigator.clipboard.writeText(b.getAttribute('data-pm-copy-iban')).then(function () { if (window.PM && PM.toast) PM.toast('IBAN kopyalandı'); });
+});

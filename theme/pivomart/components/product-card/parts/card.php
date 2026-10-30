@@ -62,9 +62,11 @@ $pm_sizes = 'list' === $mod ? '160px' : '(min-width:1280px) 300px, (min-width:76
 			$pm_qty = pm_card_qty_args( $product );
 			if ( $pm_qty ) :
 				?>
-				<div class="quantity pm-card__qty">
+				<div class="quantity pm-qty pm-card__qty">
 					<label class="pm-sr" for="pm-q-<?php echo (int) $d['id']; ?>">Adet</label>
+					<button type="button" class="pm-qbtn" data-dir="-1" aria-label="Azalt"><?php echo pm_icon( 'minus' ); // phpcs:ignore ?></button>
 					<input type="number" id="pm-q-<?php echo (int) $d['id']; ?>" class="qty" inputmode="numeric" min="<?php echo (int) $pm_qty['min']; ?>" step="<?php echo (int) $pm_qty['step']; ?>"<?php echo $pm_qty['max'] > 0 ? ' max="' . (int) $pm_qty['max'] . '"' : ''; ?> value="<?php echo (int) $pm_qty['min']; ?>" />
+					<button type="button" class="pm-qbtn" data-dir="1" aria-label="Artır"><?php echo pm_icon( 'plus' ); // phpcs:ignore ?></button>
 				</div>
 			<?php endif; ?>
 			<?php woocommerce_template_loop_add_to_cart( array( 'class' => implode( ' ', array_filter( array( 'button', 'pm-btn', 'pm-btn--sm', 'pm-card__cart', 'product_type_' . $product->get_type(), $product->is_purchasable() && $product->is_in_stock() ? 'add_to_cart_button' : '', $product->supports( 'ajax_add_to_cart' ) && $product->is_purchasable() && $product->is_in_stock() ? 'ajax_add_to_cart' : '' ) ) ) ) ); ?>

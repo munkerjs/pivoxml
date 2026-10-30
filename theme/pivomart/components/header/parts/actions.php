@@ -8,6 +8,9 @@
 defined( 'ABSPATH' ) || exit;
 ?>
 <nav class="pm-hdr__acts" aria-label="Hesap ve sepet">
+	<?php if ( ! empty( $p['promo']['url'] ) ) : ?>
+		<a class="pm-neon" href="<?php echo esc_url( $p['promo']['url'] ); ?>"><span class="pm-neon__ic" aria-hidden="true">%</span><span class="pm-neon__t"><?php echo esc_html( $p['promo']['label'] ? $p['promo']['label'] : 'Kampanyalar' ); ?></span></a>
+	<?php endif; ?>
 	<a class="pm-hdr__act" href="<?php echo esc_url( $account_url ); ?>"<?php echo $logged_in ? '' : ' data-pm-open="account"'; ?>>
 		<?php echo pm_icon( 'user' ); // phpcs:ignore ?>
 		<span class="pm-hdr__act-l"><small><?php echo $logged_in ? 'Hesabım' : 'Giriş yap'; ?></small><?php echo $logged_in ? 'Siparişlerim' : 'Üye ol'; ?></span>

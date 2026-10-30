@@ -27,6 +27,31 @@ final class Pricing {
 		return $lowest;
 	}
 
+	/**
+	 * İndirimden önceki 30 günün en düşük fiyatı (AB Omnibus / "önceki fiyat" kuralı): şimdiki fiyatın geçerli
+	 * olmaya başladığı andan önceki 30 günde geçerli olmuş en düşük fiyat. Öncesi bilinmiyorsa null (gösterilmez).
+	 */
+	public static function prior_lowest_30d( array $history, float $current, int $now ): ?float {
+		$n     = count( $history );
+		$start = $now;
+		for ( $i = $n - 1; $i >= 0; $i-- ) {
+			if ( abs( (float) $history[ $i ]['price'] - $current ) >= 0.005 ) {
+				break;
+			}
+			$start = (int) $history[ $i ]['ts'];
+		}
+		$from   = $start - self::WINDOW;
+		$lowest = null;
+		for ( $i = 0; $i < $n; $i++ ) {
+			$beg = (int) $history[ $i ]['ts'];
+			$end = $history[ $i + 1 ]['ts'] ?? $now;
+			if ( $beg < $start && $end > $from ) {
+				$lowest = null === $lowest ? (float) $history[ $i ]['price'] : min( $lowest, (float) $history[ $i ]['price'] );
+			}
+		}
+		return $lowest;
+	}
+
 	/** Son 30 günde, şimdikinden en az %1 yüksek bir fiyattan düşüş oldu mu? */
 	public static function dropped( array $history, float $current, int $now ): bool {
 		$from = $now - self::WINDOW;

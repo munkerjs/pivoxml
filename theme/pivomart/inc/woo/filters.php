@@ -31,10 +31,19 @@ function pm_archive_cat(): int {
 	return ( $o instanceof WP_Term && 'product_cat' === $o->taxonomy ) ? (int) $o->term_id : 0;
 }
 
+/** Önbellek anahtarına liste kapsamı (aynı kategori/mağaza, farklı liste → farklı sayılar). */
+function pm_scope_key(): string {
+	$scope = apply_filters( 'pm_scope_ids', null );
+	return is_array( $scope ) ? substr( md5( implode( ',', $scope ) ), 0, 8 ) . '-' : '';
+}
+
 /** Kategori + alt kategorilerindeki yayımlanmış ürünlerin SQL alt sorgusu. */
 function pm_cat_products_sql( int $cat ): string {
 	global $wpdb;
-	$base = "SELECT p.ID FROM {$wpdb->posts} p WHERE p.post_type = 'product' AND p.post_status = 'publish'";
+	// Liste sayfaları (kampanya/indirim) kapsamı daraltabilir: filtre sayıları yalnız o ürünlerden.
+	$scope = apply_filters( 'pm_scope_ids', null );
+	$only  = is_array( $scope ) ? ' AND p.ID IN (' . implode( ',', array_map( 'intval', $scope ?: array( 0 ) ) ) . ')' : '';
+	$base  = "SELECT p.ID FROM {$wpdb->posts} p WHERE p.post_type = 'product' AND p.post_status = 'publish'{$only}";
 	if ( ! $cat ) {
 		return $base;
 	}
@@ -42,14 +51,14 @@ function pm_cat_products_sql( int $cat ): string {
 	$in    = implode( ',', $ids );
 	return "SELECT tr.object_id FROM {$wpdb->term_relationships} tr JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
 		JOIN {$wpdb->posts} p ON p.ID = tr.object_id AND p.post_type = 'product' AND p.post_status = 'publish'
-		WHERE tt.taxonomy = 'product_cat' AND tt.term_id IN ({$in})";
+		WHERE tt.taxonomy = 'product_cat' AND tt.term_id IN ({$in}){$only}";
 }
 
 /** Bir taksonominin (marka/öznitelik) bu kategorideki terimleri + ürün sayıları. */
 function pm_facet_terms( string $taxonomy, int $cat, int $limit = 60 ): array {
 	global $wpdb;
 	return Cache::remember(
-		'facet-' . $taxonomy . '-' . $cat . '-' . Cache::vary_key( array( 'products', 'terms' ) ),
+		'facet-' . $taxonomy . '-' . $cat . '-' . pm_scope_key() . Cache::vary_key( array( 'products', 'terms' ) ),
 		6 * HOUR_IN_SECONDS,
 		static function () use ( $wpdb, $taxonomy, $cat, $limit ) {
 			$sub  = pm_cat_products_sql( $cat );
@@ -75,7 +84,7 @@ function pm_facet_terms( string $taxonomy, int $cat, int $limit = 60 ): array {
 function pm_price_range( int $cat ): array {
 	global $wpdb;
 	return Cache::remember(
-		'price-range-' . $cat . '-' . Cache::version( 'products' ),
+		'price-range-' . $cat . '-' . pm_scope_key() . Cache::version( 'products' ),
 		6 * HOUR_IN_SECONDS,
 		static function () use ( $wpdb, $cat ) {
 			$sub = pm_cat_products_sql( $cat );

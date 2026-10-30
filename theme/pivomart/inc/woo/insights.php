@@ -113,7 +113,8 @@ function pm_price_lowest_30d( WC_Product $p ): ?float {
 		6 * HOUR_IN_SECONDS,
 		static function () use ( $p, $id ) {
 			$h = pm_price_history( $id );
-			return $h ? Pricing::lowest_30d( $h, pm_display_price( $p ), time() ) : null;
+			// İndirimden önceki 30 günün en düşüğü (indirimli fiyatın kendisi değil); öncesi bilinmiyorsa gösterilmez.
+			return $h ? Pricing::prior_lowest_30d( $h, pm_display_price( $p ), time() ) : null;
 		}
 	);
 }

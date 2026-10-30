@@ -255,3 +255,20 @@ add_filter(
 	10,
 	2
 );
+
+// Sipariş ayrıntısı (Hesabım + sipariş alındı): ürün adının yanında küçük görsel.
+add_filter(
+	'woocommerce_order_item_name',
+	static function ( $name, $item ) {
+		if ( ! ( is_account_page() || is_order_received_page() ) || ! $item instanceof WC_Order_Item_Product ) {
+			return $name;
+		}
+		$p = $item->get_product();
+		if ( ! $p || ! $p->get_image_id() ) {
+			return $name;
+		}
+		return '<span class="pm-oi__img">' . $p->get_image( PM_IMG, array( 'loading' => 'lazy' ) ) . '</span><span class="pm-oi__n">' . $name . '</span>';
+	},
+	10,
+	2
+);

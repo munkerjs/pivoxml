@@ -21,5 +21,6 @@ Render::variant(
 		'account_url' => function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : wp_login_url(),
 		'wish_url'    => $wish_page ? get_permalink( $wish_page ) : '',
 		'cart_url'    => function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : '#',
+		'promo'       => (array) \Pivomart\Settings::get( 'header.props.promo', array() ),
 	)
 );

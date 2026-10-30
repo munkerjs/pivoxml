@@ -121,3 +121,10 @@
 	.pm-toolbar__right { justify-content: flex-end; }
 }
 @media (max-width: 1023.98px) { .pm-toolbar__sort, .pm .pm-toolbar .pm-toolbar__sort select { flex: 1; width: 100%; } }
+
+/* Kampanya listesi tür çipleri + liste açıklaması */
+.pm-toolbar__camp { gap: 8px; margin: 0 0 4px; padding: 0; }
+.pm-chip--camp { height: 40px; padding: 0 16px; border: 0; background: #fff1f6; color: #c2185b; font-weight: 600; }
+.pm-chip--camp.is-on { background: #c2185b; color: #fff; box-shadow: 0 0 0 3px rgb(194 24 91 / 15%), 0 0 18px rgb(255 64 129 / 45%); }
+.pm-archive__lead { margin: 4px 0 0; color: #4a4f57; }
+@media (max-width: 767.98px) { .pm-toolbar__pp { display: none; } }

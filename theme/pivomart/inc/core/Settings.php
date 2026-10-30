@@ -60,5 +60,8 @@ final class Settings {
 	public static function save( array $values ): void {
 		update_option( self::OPTION, $values, true );
 		self::$all = null;
+		if ( function_exists( 'do_action' ) ) {
+			do_action( 'pm_settings_saved', $values );
+		}
 	}
 }

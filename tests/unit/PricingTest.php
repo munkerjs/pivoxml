@@ -42,3 +42,17 @@ function test_cutoff() {
 	t_eq( null, Cutoff::remaining( '15:00', $sat ), 'Cumartesi' );
 	t_eq( null, Cutoff::remaining( '25:99', $wed10 ), 'geçersiz saat' );
 }
+
+function test_pricing_prior_lowest_30d() {
+	$d   = 86400;
+	$now = 100 * $d;
+	$h   = array(
+		array( 'price' => 130.0, 'ts' => 50 * $d ),
+		array( 'price' => 120.0, 'ts' => 80 * $d ),  // indirimden önceki 30 günde geçerli
+		array( 'price' => 100.0, 'ts' => 95 * $d ),  // indirim (şimdiki fiyat) 95. günde başladı
+	);
+	t_eq( 120.0, Pricing::prior_lowest_30d( $h, 100.0, $now ), 'indirim başlamadan önceki 30 günün en düşüğü' );
+	t_eq( null, Pricing::prior_lowest_30d( array( array( 'price' => 100.0, 'ts' => 95 * $d ) ), 100.0, $now ), 'öncesi bilinmiyorsa gösterme' );
+	$h2 = array( array( 'price' => 90.0, 'ts' => 10 * $d ), array( 'price' => 100.0, 'ts' => 95 * $d ) );
+	t_eq( 90.0, Pricing::prior_lowest_30d( $h2, 100.0, $now ), '90 TL, indirimden önceki 30 güne kadar geçerliydi' );
+}

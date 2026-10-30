@@ -11,6 +11,14 @@ defined( 'ABSPATH' ) || exit;
 $pm_pp = (int) pm_get_param( 'per_page' );
 ?>
 <div class="pm-toolbar">
+	<?php $pm_camp = function_exists( 'pm_campaign_chips' ) ? pm_campaign_chips() : array(); ?>
+	<?php if ( $pm_camp ) : ?>
+		<ul class="pm-chips pm-toolbar__camp" aria-label="Kampanya türü">
+			<?php foreach ( $pm_camp as $c ) : ?>
+				<li><a class="pm-chip pm-chip--camp<?php echo $c['on'] ? ' is-on' : ''; ?>" rel="nofollow" href="<?php echo esc_url( $c['url'] ); ?>"><?php echo pm_icon( $c['icon'] ); // phpcs:ignore ?><?php echo esc_html( $c['label'] ); ?></a></li>
+			<?php endforeach; ?>
+		</ul>
+	<?php endif; ?>
 	<div class="pm-toolbar__row">
 		<button type="button" class="pm-btn pm-btn--sm pm-toolbar__filter" data-pm-open="filters"><?php echo pm_icon( 'adjustments-horizontal' ); // phpcs:ignore ?>Filtrele<?php echo $active ? ' <span class="pm-toolbar__n">' . count( $active ) . '</span>' : ''; // phpcs:ignore ?></button>
 		<?php if ( $quick ) : ?>
