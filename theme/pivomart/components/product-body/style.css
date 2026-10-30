@@ -234,3 +234,11 @@ a.pm-rel__add { background: var(--pm-surface2); color: var(--pm-text); }
 .pm-rel__add.added { background: var(--pm-success); }
 .pm-rel__add[aria-busy="true"] { opacity: .6; }
 .pm-rel__all { justify-self: center; min-height: 34px; margin-top: 4px; padding: 0 16px; border-radius: 999px; background: #fff; font-size: 13px; font-weight: 600; color: var(--pm-secondary); }
+
+/* Kısa açıklama (XML'den uzun gelebilir): baştan CSS ile 5 satır (yükleme sonrası kayma olmasın);
+   taşıyorsa JS degrade + "Devamını oku" ekler (kutunun içinde, yer kaplamadan). */
+.pm-pd__summary .woocommerce-product-details__short-description { position: relative; max-height: 8.6em; overflow: hidden; }
+.pm-pd__summary .woocommerce-product-details__short-description.is-open { max-height: none; }
+.pm-pd__summary .woocommerce-product-details__short-description.has-more:not(.is-open)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3.2em; background: linear-gradient(rgb(255 255 255 / 0), #fff 70%); pointer-events: none; }
+.pm-pd__more { position: absolute; left: 0; bottom: 0; z-index: 1; padding: 2px 0; background: #fff; font-size: 14px; font-weight: 600; color: var(--pm-secondary); }
+.pm-pd__more:hover { text-decoration: underline; }

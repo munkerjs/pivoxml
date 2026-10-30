@@ -303,3 +303,20 @@
 		});
 	};
 })();
+
+/* Uzun kısa açıklama: CSS 5 satırda keser; taşıyorsa "Devamını oku" (kutunun içinde, kayma yok). */
+(function () {
+	'use strict';
+	var run = function () {
+		var d = document.querySelector('.pm-pd__summary .woocommerce-product-details__short-description');
+		if (!d || d.scrollHeight <= d.clientHeight + 4) return;
+		d.classList.add('has-more');
+		var b = document.createElement('button');
+		b.type = 'button';
+		b.className = 'pm-pd__more';
+		b.textContent = 'Devamını oku';
+		b.addEventListener('click', function () { d.classList.add('is-open'); b.remove(); });
+		d.appendChild(b);
+	};
+	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
