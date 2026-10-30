@@ -38,6 +38,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/relations.php';
 	require_once PM_DIR . '/inc/woo/cart.php';
 	require_once PM_DIR . '/inc/woo/auth.php';
+	require_once PM_DIR . '/inc/woo/google-login.php';
 	require_once PM_DIR . '/inc/woo/bacs.php';
 	require_once PM_DIR . '/inc/rest.php';
 }

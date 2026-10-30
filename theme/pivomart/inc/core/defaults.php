@@ -149,8 +149,11 @@ return array(
 		'enhanced'  => true,
 	),
 	'account'      => array(
-		'terms_page' => 0,
-		'kvkk_page'  => 0,
+		'terms_page'       => 0,
+		'kvkk_page'        => 0,
+		'google_on'        => false,
+		'google_client_id' => '',
+		'google_secret'    => '',
 		'title'      => 'Üye ol, alışverişin kolaylaşsın',
 		'benefits'   => array(
 			array( 'icon' => 'clipboard-list', 'title' => 'Siparişlerin tek ekranda', 'text' => 'Tüm siparişlerini ve durumlarını Hesabım sayfasından izle' ),

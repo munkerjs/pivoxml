@@ -180,6 +180,9 @@ function pm_admin_schema(): array {
 			'fields' => array(
 				$f( 'account.terms_page', 'select', 'Üyelik sözleşmesi sayfası (seçilirse kayıtta onay kutusu zorunlu)', array( 'options' => $pages ) ),
 				$f( 'account.kvkk_page', 'select', 'KVKK aydınlatma metni sayfası', array( 'options' => $pages ) ),
+				$f( 'account.google_on', 'toggle', 'Google ile giriş — giriş ve üye ol formlarında "Google ile devam et" düğmesi (Client ID ve gizli anahtar girilince görünür)' ),
+				$f( 'account.google_client_id', 'text', 'Google Client ID — Google Cloud Console → API\'ler ve Hizmetler → Kimlik bilgileri → OAuth istemci kimliği (Web uygulaması). Yetkili yönlendirme adresi: ' . ( function_exists( 'pm_google_redirect_uri' ) ? pm_google_redirect_uri() : '' ) ),
+				$f( 'account.google_secret', 'text', 'Google Client Secret (gizli anahtar) — ayar yedeğine (dışa aktarma) dahil edilmez', array( 'secret' => true ) ),
 				$f( 'account.title', 'text', 'Avantajlar başlığı' ),
 				$f( 'account.benefits', 'repeater', 'Üyelik avantajları (yalnız gerçekten sunduklarınızı yazın)', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ) ) ) ),
 			),

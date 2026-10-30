@@ -315,6 +315,28 @@ function pm_panel_layouts(): array {
 	return $out;
 }
 
+/** Dışa aktarılan ayarlardan gizli alanları (ör. Google gizli anahtarı) çıkarır. */
+function pm_panel_strip_secrets( array $saved ): array {
+	foreach ( pm_admin_schema() as $tab ) {
+		foreach ( $tab['fields'] as $fd ) {
+			if ( empty( $fd['secret'] ) ) {
+				continue;
+			}
+			$keys = explode( '.', $fd['path'] );
+			$last = array_pop( $keys );
+			$ref  = &$saved;
+			foreach ( $keys as $k ) {
+				if ( ! isset( $ref[ $k ] ) || ! is_array( $ref[ $k ] ) ) {
+					continue 2;
+				}
+				$ref = &$ref[ $k ];
+			}
+			unset( $ref[ $last ], $ref );
+		}
+	}
+	return $saved;
+}
+
 add_action(
 	'admin_post_pm_export',
 	static function () {
@@ -327,7 +349,7 @@ add_action(
 			'version'  => PM_VERSION,
 			'site'     => home_url( '/' ),
 			'date'     => gmdate( 'c' ),
-			'settings' => (object) pm_admin_saved(),
+			'settings' => (object) pm_panel_strip_secrets( pm_admin_saved() ),
 		);
 		if ( ! empty( $_POST['layouts'] ) ) {
 			$data['layouts'] = (object) pm_panel_layouts();
@@ -373,6 +395,10 @@ function pm_panel_import( array $set, ?array $layouts ): array {
 	$write = 0;
 	foreach ( $input as $path => $v ) {
 		$fd = $fields[ $path ]['fd'];
+		if ( ! empty( $fd['secret'] ) ) { // Gizli anahtarlar dosyayla taşınmaz.
+			++$rep['skipped'];
+			continue;
+		}
 		// Geçersiz seçim/renk mevcut değeri boşaltmasın: atlanır.
 		$opts = 'select' === $fd['type'] ? array_map( static fn( $o ) => (string) ( is_array( $o ) ? $o['value'] : $o ), (array) $fd['options'] ) : array();
 		if ( ( 'select' === $fd['type'] && ( ! is_scalar( $v ) || ! in_array( (string) $v, $opts, true ) ) ) || ( 'color' === $fd['type'] && '' !== $v && null === Schema::color( $v ) ) ) {

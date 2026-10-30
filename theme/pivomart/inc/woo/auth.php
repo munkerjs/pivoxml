@@ -47,7 +47,9 @@ function pm_auth_forms( string $ctx = 'page', string $active = 'login', string $
 		<?php endif; ?>
 		<div class="pm-auth__msg" role="alert" hidden></div>
 
+		<?php echo 'page' === $ctx && function_exists( 'pm_google_error_html' ) ? pm_google_error_html() : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
 		<div class="pm-auth__pane" id="<?php echo esc_attr( $p ); ?>pane-login" role="tabpanel" aria-labelledby="<?php echo esc_attr( $p ); ?>tab-login"<?php echo 'login' === $act ? '' : ' hidden'; ?>>
+			<?php echo function_exists( 'pm_google_button' ) ? pm_google_button( $redirect ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
 			<form class="woocommerce-form woocommerce-form-login login" method="post" action="<?php echo esc_url( wc_get_page_permalink( 'myaccount' ) ); ?>" novalidate>
 				<?php do_action( 'woocommerce_login_form_start' ); ?>
 				<p class="woocommerce-form-row form-row form-row-wide">
@@ -79,6 +81,7 @@ function pm_auth_forms( string $ctx = 'page', string $active = 'login', string $
 
 		<?php if ( $reg ) : ?>
 			<div class="pm-auth__pane" id="<?php echo esc_attr( $p ); ?>pane-register" role="tabpanel" aria-labelledby="<?php echo esc_attr( $p ); ?>tab-register"<?php echo 'register' === $act ? '' : ' hidden'; ?>>
+				<?php echo function_exists( 'pm_google_button' ) ? pm_google_button( $redirect, true ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
 				<form method="post" class="woocommerce-form woocommerce-form-register register" action="<?php echo esc_url( wc_get_page_permalink( 'myaccount' ) ); ?>" <?php do_action( 'woocommerce_register_form_tag' ); ?>>
 					<?php do_action( 'woocommerce_register_form_start' ); ?>
 					<?php if ( 'no' === get_option( 'woocommerce_registration_generate_username' ) ) : ?>
@@ -94,7 +97,7 @@ function pm_auth_forms( string $ctx = 'page', string $active = 'login', string $
 					<?php if ( 'no' === get_option( 'woocommerce_registration_generate_password' ) ) : ?>
 						<p class="woocommerce-form-row form-row form-row-wide">
 							<label for="<?php echo esc_attr( $p ); ?>reg_password"><?php echo esc_html( pm_txt( 'acc_label_pass' ) ); ?>&nbsp;<span class="required" aria-hidden="true">*</span></label>
-							<span class="pm-pass"><input type="password" class="woocommerce-Input input-text" name="password" id="<?php echo esc_attr( $p ); ?>reg_password" autocomplete="new-password" required aria-required="true" /><button type="button" class="pm-pass__t" aria-label="<?php echo esc_attr( pm_txt( 'acc_pass_show' ) ); ?>" aria-pressed="false"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button></span>
+							<span class="pm-pass"><input type="password" class="woocommerce-Input input-text" name="password" id="<?php echo esc_attr( $p ); ?>reg_password" autocomplete="new-password" minlength="<?php echo (int) PM_PASS_MIN; ?>" placeholder="<?php echo esc_attr( pm_txt( 'acc_pass_min', array( 'adet' => PM_PASS_MIN ) ) ); ?>" required aria-required="true" /><button type="button" class="pm-pass__t" aria-label="<?php echo esc_attr( pm_txt( 'acc_pass_show' ) ); ?>" aria-pressed="false"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button></span>
 						</p>
 					<?php else : ?>
 						<?php if ( '' !== pm_txt( 'acc_pass_mail' ) ) : ?><p class="pm-auth__note"><?php echo esc_html( pm_txt( 'acc_pass_mail' ) ); ?></p><?php endif; ?>
@@ -113,6 +116,26 @@ function pm_auth_forms( string $ctx = 'page', string $active = 'login', string $
 	</div>
 	<?php
 }
+
+/*
+ * Şifre: güç ölçer ve "İpucu: en az on iki karakter…" tavsiyesi kaldırılır; tek kural en az PM_PASS_MIN karakter
+ * (üye olma, ödemede hesap açma, hesap bilgilerinde ve şifre sıfırlamada aynı).
+ */
+const PM_PASS_MIN = 6;
+
+add_action( 'wp_enqueue_scripts', static fn() => wp_dequeue_script( 'wc-password-strength-meter' ), 100 );
+
+/** Gönderilen şifre kısaysa hata ekler (boş şifre başka kontrollerin işi). */
+function pm_pass_check( $errors, string $field ) {
+	$pass = isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) ? (string) wp_unslash( $_POST[ $field ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- yalnız uzunluk ölçülür.
+	if ( '' !== $pass && mb_strlen( $pass ) < PM_PASS_MIN && $errors instanceof WP_Error ) {
+		$errors->add( 'pm_pass_short', esc_html( pm_txt( 'acc_pass_short', array( 'adet' => PM_PASS_MIN ) ) ) );
+	}
+	return $errors;
+}
+add_filter( 'woocommerce_registration_errors', static fn( $e ) => pm_pass_check( pm_pass_check( $e, 'password' ), 'account_password' ), 9 );
+add_action( 'woocommerce_save_account_details_errors', static fn( $e ) => pm_pass_check( $e, 'password_1' ) );
+add_action( 'validate_password_reset', static fn( $e ) => pm_pass_check( $e, 'password_1' ) );
 
 /** Üyelik avantajları paneli (ayarlardan; metinlerde {yer_tutucu} kullanılabilir). */
 function pm_auth_benefits(): void {

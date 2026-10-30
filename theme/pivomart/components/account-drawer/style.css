@@ -30,6 +30,14 @@
 .pm-auth__msg { padding: 12px 14px; border-radius: var(--pm-radius); background: #fff3f1; color: #9f1d14; font-size: 14px; font-weight: 500; }
 .pm-auth__msg p { margin: 0; }
 .pm-auth__msg p + p { margin-top: 4px; }
+/* Google ile giriş */
+.pm-gbox { display: grid; gap: 12px; }
+.pm-auth .pm-gbtn { gap: 10px; background: #fff; border: 1px solid var(--pm-border); color: var(--pm-text); font-weight: 600; }
+.pm-auth .pm-gbtn:hover { border-color: #c4c8cf; background: var(--pm-surface2); color: var(--pm-text); }
+.pm-gbtn__g { flex: none; }
+.pm-gbox__or { display: flex; align-items: center; gap: 12px; margin: 2px 0 0; font-size: 13px; color: var(--pm-muted); }
+.pm-gbox__or::before, .pm-gbox__or::after { content: ""; flex: 1; height: 1px; background: var(--pm-border); }
+.pm-gbox__err { margin: 0; }
 .pm-auth .woocommerce-privacy-policy-text { font-size: 13px; color: var(--pm-muted); }
 .pm-auth .woocommerce-privacy-policy-text p { margin: 0; }
 

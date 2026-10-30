@@ -297,7 +297,7 @@
 			case 'link': return link(id, v, set);
 			case 'repeater': return repeater(fd, id, v, set);
 			default:
-				w = el('input', { type: 'text', id: id, 'class': 'regular-text' });
+				w = el('input', fd.secret ? { type: 'password', id: id, 'class': 'regular-text', autocomplete: 'new-password', spellcheck: 'false' } : { type: 'text', id: id, 'class': 'regular-text' });
 				w.value = Array.isArray(v) ? v.join(', ') : (v == null ? '' : v);
 				w.addEventListener('input', function () { set(w.value); });
 				return w;
