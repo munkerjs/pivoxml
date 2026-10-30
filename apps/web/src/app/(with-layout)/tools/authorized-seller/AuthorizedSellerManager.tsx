@@ -43,6 +43,12 @@ export function AuthorizedSellerManager({ initialRows, brands, siteCount }: { in
 
   const onSave = async () => {
     if (!form.brand.trim()) { toast.error("Marka girin."); return; }
+    // Düzenlemede yalnız yazım değişebilir (DYMO → Dymo); başka marka = yeni beyan (eski satır kalırdı).
+    const orig = editingId ? rows.find((r) => r.id === editingId)?.brand : undefined;
+    if (orig && orig.trim().toLocaleLowerCase("tr") !== form.brand.trim().toLocaleLowerCase("tr")) {
+      toast.error("Düzenlemede yalnız büyük/küçük harf yazımı değiştirilebilir. Başka marka için yeni beyan ekleyin.");
+      return;
+    }
     setSaving(true);
     try {
       const r = await saveAuthorization({ brand: form.brand.trim(), isAuthorized: form.isAuthorized, documentUrl: form.documentUrl, documentTitle: form.documentTitle, note: form.note });
@@ -98,9 +104,9 @@ export function AuthorizedSellerManager({ initialRows, brands, siteCount }: { in
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Marka</Label>
-              <Input list="auth-brands" value={form.brand} onChange={(e) => u({ brand: e.target.value })} placeholder="ör. Casio" disabled={!!editingId} />
+              <Input list="auth-brands" value={form.brand} onChange={(e) => u({ brand: e.target.value })} placeholder="ör. Casio" />
               <datalist id="auth-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
-              <p className="text-[11px] text-muted-foreground">Listeden seç ya da elle yaz. Ürünün markasıyla eşleşir (büyük/küçük harf farkı gözetilmez).</p>
+              <p className="text-[11px] text-muted-foreground">Listeden seç ya da elle yaz. Ürünün markasıyla eşleşir (büyük/küçük harf farkı gözetilmez); sitedeki kartta burada yazdığınız hâli görünür.</p>
             </div>
             <div className="space-y-1.5">
               <Label>Belge başlığı</Label>
@@ -170,7 +176,7 @@ export function AuthorizedSellerManager({ initialRows, brands, siteCount }: { in
                     <a href={row.documentUrl} target="_blank" rel="noopener" className="flex items-center gap-1 text-xs text-primary underline">
                       <FileText className="size-3.5" /> {row.documentTitle || "Belge"}
                     </a>
-                  ) : <span className="text-xs text-muted-foreground">Belge yok</span>}
+                  ) : <span className="text-xs text-amber-700 dark:text-amber-400">Belge yok — sitede kart GÖSTERİLMEZ (Google Merchant: belgesiz yetkili satıcı beyanı yapılmaz)</span>}
                 </div>
                 <div className="ml-auto flex items-center gap-1">
                   <Button variant="ghost" size="sm" onClick={() => onEdit(row)}><Pencil className="size-4" /></Button>

@@ -39,7 +39,7 @@ export async function listBrandAuthorizations(tenantId: string): Promise<BrandAu
 /**
  * Marka bazında upsert — (tenant, lower(brand)) tekil. ATOMİK: `ON CONFLICT ... DO UPDATE` ile
  * eşzamanlı iki "yeni marka" isteği yarışsa bile duplicate-key hatası doğmaz (idempotent).
- * Çağıran (saveAuthorization) tüm alanları geçtiği için tam-set uygulanır.
+ * Çağıran (saveAuthorization) tüm alanları geçtiği için tam-set uygulanır; yazım (DYMO → Dymo) da güncellenir.
  */
 export async function upsertBrandAuthorization(tenantId: string, input: BrandAuthorizationInput): Promise<void> {
   const brand = (input.brand ?? "").trim();
@@ -55,6 +55,7 @@ export async function upsertBrandAuthorization(tenantId: string, input: BrandAut
       insert into brand_authorizations (tenant_id, brand, is_authorized, document_url, document_title, note)
       values (${tenantId}, ${brand}, ${isAuthorized}, ${documentUrl}, ${documentTitle}, ${note})
       on conflict (tenant_id, lower(brand)) do update set
+        brand = excluded.brand,
         is_authorized = excluded.is_authorized,
         document_url = excluded.document_url,
         document_title = excluded.document_title,

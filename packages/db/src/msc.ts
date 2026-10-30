@@ -846,10 +846,16 @@ export async function getBrandCategoryFacets(tenantId: string): Promise<BrandCat
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
     const rows = await tx.select({ brand: c.brand, category: c.category }).from(c);
-    const brandSet = new Map<string, string>();      // küçük harf → orijinal (tekil)
+    // küçük harf → yazım başına kart sayısı; listede EN ÇOK kullanılan yazım çıkar ("Dymo" 163 / "DYMO" 110 → "Dymo").
+    const brandSet = new Map<string, Map<string, number>>();
     const catSet = new Map<string, string>();
     for (const r of rows) {
-      if (r.brand && r.brand.trim()) { const v = r.brand.trim(); brandSet.set(v.toLocaleLowerCase("tr"), v); }
+      if (r.brand && r.brand.trim()) {
+        const v = r.brand.trim(), k = v.toLocaleLowerCase("tr");
+        const m = brandSet.get(k) ?? new Map<string, number>();
+        m.set(v, (m.get(v) ?? 0) + 1);
+        brandSet.set(k, m);
+      }
       if (r.category) {
         for (const part of r.category.split(/[>/|,»→]+/)) {
           const v = part.trim();
@@ -858,7 +864,8 @@ export async function getBrandCategoryFacets(tenantId: string): Promise<BrandCat
       }
     }
     const sortTr = (a: string, b: string) => a.localeCompare(b, "tr");
-    return { brands: [...brandSet.values()].sort(sortTr), categories: [...catSet.values()].sort(sortTr) };
+    const brands = [...brandSet.values()].map((m) => [...m].sort((a, b) => b[1] - a[1])[0][0]);
+    return { brands: brands.sort(sortTr), categories: [...catSet.values()].sort(sortTr) };
   });
 }
 
