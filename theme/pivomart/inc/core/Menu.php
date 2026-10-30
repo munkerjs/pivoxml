@@ -28,6 +28,11 @@ final class Menu {
 		$build = function ( int $parent ) use ( &$build, $by ) {
 			$out = array();
 			foreach ( $by[ $parent ] ?? array() as $it ) {
+				// Adı boş öğe (eski temadan kalan ayraç/boş bağlantı) gösterilmez; varsa çocukları bu seviyeye çıkar.
+				if ( '' === trim( (string) $it['title'] ) ) {
+					$out = array_merge( $out, $build( (int) $it['id'] ) );
+					continue;
+				}
 				$node = array(
 					'id'       => (int) $it['id'],
 					'title'    => (string) $it['title'],

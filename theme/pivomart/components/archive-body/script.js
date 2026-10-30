@@ -1,5 +1,5 @@
 /* Arşiv: sayfa yenilenmeden filtre/sıralama/sayfalama (aynı URL + pm_partial=1, bölgeler değiştirilir),
-   daha fazla yükle, ızgara/liste görünümü, marka arama. JS yoksa her şey normal bağlantı olarak çalışır. */
+   daha fazla yükle, marka arama. JS yoksa her şey normal bağlantı olarak çalışır. */
 (function () {
 	'use strict';
 	window.PM = window.PM || {};
@@ -7,12 +7,7 @@
 	PM.c['archive-body'] = function (root) {
 		var regions = function (doc) { return doc.querySelectorAll('[data-pm-region]'); };
 		var busy = function (on) { regions(document).forEach(function (r) { if (r.getAttribute('data-pm-region') !== 'head') r.setAttribute('aria-busy', on ? 'true' : 'false'); }); };
-		var applyView = function () {
-			var v = 'grid';
-			try { v = localStorage.getItem('pm_view') || 'grid'; } catch (e) { /* yok */ }
-			root.querySelectorAll('ul.products').forEach(function (ul) { ul.classList.toggle('is-list', v === 'list'); });
-			root.querySelectorAll('[data-pm-view]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-pm-view') === v ? 'true' : 'false'); });
-		};
+		var applyView = function () { /* Ürünler her zaman ızgara (görünüm seçici kaldırıldı). */ };
 		var swap = function (doc) {
 			regions(doc).forEach(function (fresh) {
 				var cur = document.querySelector('[data-pm-region="' + fresh.getAttribute('data-pm-region') + '"]');
@@ -66,12 +61,6 @@
 			var q = e.target.value.toLocaleLowerCase('tr');
 			var list = e.target.parentNode.querySelector('[data-pm-findable]');
 			if (list) list.querySelectorAll('li').forEach(function (li) { li.hidden = q && li.textContent.toLocaleLowerCase('tr').indexOf(q) < 0; });
-		});
-		root.addEventListener('click', function (e) {
-			var b = e.target.closest('[data-pm-view]');
-			if (!b) return;
-			try { localStorage.setItem('pm_view', b.getAttribute('data-pm-view')); } catch (err) { /* yok */ }
-			applyView();
 		});
 		var more = function (a) {
 			a.setAttribute('aria-busy', 'true');

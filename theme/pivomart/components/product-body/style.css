@@ -195,3 +195,9 @@
 }
 
 .pm-pd .added_to_cart, .pm .added_to_cart.wc-forward { display: none !important; }
+/* PivoXML "Yetkili Satıcı" kartı (marka bazlı; yalnız yetki belgesi yüklü markalarda görünür) — tema görünümüne uyum */
+.pm-pd__summary .vst-auth { display: flex; gap: 14px; align-items: flex-start; margin: 4px 0 0; padding: 14px 16px; border: 0 !important; border-radius: var(--pm-radius-lg); background: #ecf8f1 !important; color: #14532d; box-shadow: none !important; }
+.pm-pd__summary .vst-auth-ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #fff; color: var(--pm-success); }
+.pm-pd__summary .vst-auth-title { font-weight: 700; font-size: 15px; color: #11683a; }
+.pm-pd__summary .vst-auth-text { margin: 2px 0 6px; font-size: 13px; color: #2f5d43; }
+.pm-pd__summary .vst-auth-doc { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #11683a; text-decoration: underline; }

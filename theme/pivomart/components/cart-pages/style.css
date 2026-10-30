@@ -246,3 +246,17 @@
 .pm-cbar__t strong { font-size: 18px; }
 .pm-cbar .pm-btn { flex: 1; min-height: 48px; }
 @media (min-width: 1024px) { .pm-cbar { display: none !important; } }
+/* Tek kargo seçeneği: "Kargo …  115₺" tek satır; adres hedefi satırı gizli (adres ödeme adımında alınır) */
+.pm .cart_totals tr.woocommerce-shipping-totals:not(:has(ul li + li)) { display: flex; }
+.pm .cart_totals tr.woocommerce-shipping-totals:not(:has(ul li + li)) td { text-align: right; font-weight: 600; }
+.pm .cart_totals .woocommerce-shipping-destination { display: none; }
+.pm .woocommerce-shipping-methods li label { display: inline; }
+/* Sepet formu daralınca (yan özet kutusu varken) satırlar telefon düzenine geçer */
+.pm .woocommerce-cart-form { container-type: inline-size; }
+@container (max-width: 640px) {
+	.pm table.cart tr.cart_item { grid-template-columns: 76px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; padding: 12px; grid-template-areas: "thumb name rm" "thumb price price" "thumb qty sub"; }
+	.pm table.cart .product-thumbnail img { width: 76px; height: 76px; }
+	.pm table.cart .product-name { font-size: 14px; align-self: start; }
+	.pm table.cart .product-subtotal { align-self: center; font-size: 16px; }
+	.pm table.cart .product-remove { align-self: start; }
+}

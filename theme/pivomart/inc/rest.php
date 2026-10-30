@@ -23,16 +23,33 @@ add_action(
 					$ids  = array_slice( array_values( array_unique( array_filter( array_map( 'absint', explode( ',', (string) $r->get_param( 'ids' ) ) ) ) ) ), 0, 24 );
 					$html = '';
 					$out  = array();
+					$rows = 'rows' === $r->get_param( 'format' ); // Favoriler çekmecesi: kart HTML'i yerine düz veri.
+					$data = array();
 					wc_set_loop_prop( 'name', (string) ( $r->get_param( 'list' ) ? sanitize_key( $r->get_param( 'list' ) ) : 'pm_rest' ) );
 					foreach ( $ids as $id ) {
 						$p = wc_get_product( $id );
 						if ( ! $p || 'publish' !== $p->get_status() || ! $p->is_visible() ) {
 							continue;
 						}
-						$html .= Render::structural( 'product-card', array( 'product' => $p ) );
 						$out[] = $id;
+						if ( $rows ) {
+							$img  = wp_get_attachment_image_src( (int) $p->get_image_id(), 'woocommerce_gallery_thumbnail' );
+							$args = apply_filters( 'woocommerce_loop_add_to_cart_args', array( 'quantity' => 1 ), $p );
+							$data[] = array(
+								'id'    => $id,
+								'name'  => wp_strip_all_tags( $p->get_name() ),
+								'url'   => $p->get_permalink(),
+								'img'   => $img ? $img[0] : '',
+								'price' => wp_strip_all_tags( html_entity_decode( (string) $p->get_price_html() ) ),
+								'stock' => $p->is_in_stock(),
+								'ajax'  => $p->is_type( 'simple' ) && $p->is_purchasable() && $p->is_in_stock(),
+								'qty'   => max( 1, (int) ( $args['quantity'] ?? 1 ) ),
+							);
+							continue;
+						}
+						$html .= Render::structural( 'product-card', array( 'product' => $p ) );
 					}
-					$res = rest_ensure_response( array( 'ids' => $out, 'html' => $html ) );
+					$res = rest_ensure_response( $rows ? array( 'ids' => $out, 'items' => $data ) : array( 'ids' => $out, 'html' => $html ) );
 					$res->header( 'Cache-Control', 'public, max-age=300' );
 					return $res;
 				},

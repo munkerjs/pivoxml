@@ -112,6 +112,15 @@ function pm_admin_schema(): array {
 				$f( 'product.trust', 'repeater', 'Güven kutuları', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ) ) ) ),
 			),
 		),
+		'cart'    => array(
+			'title'  => 'Sepet ve ödeme',
+			'fields' => array(
+				$f( 'cart.page_suggest', 'number', 'Sepet sayfasında önerilen ürün sayısı ("Ücretsiz kargo için … kaldı", 0 = gizli)', array( 'min' => 0, 'max' => 12 ) ),
+				$f( 'cart.drawer_suggest', 'number', 'Sağdan açılan sepette önerilen ürün sayısı (0 = gizli)', array( 'min' => 0, 'max' => 8 ) ),
+				$f( 'cart.simple_shipping', 'toggle', 'Kargo ücretini adres sormadan göster ("Gönderim bedelini hesapla" gizli)' ),
+				$f( 'cart.checkout_coupon_hidden', 'toggle', 'Ödeme sayfasında kupon kutusunu gizle (kupon sepette kullanılır)' ),
+			),
+		),
 		'account' => array(
 			'title'  => 'Giriş ve üyelik',
 			'intro'  => 'Header\'daki hesap simgesi sağdan açılan giriş/üye ol panelini açar. Üye olmayı WooCommerce → Ayarlar → Hesaplar ve gizlilik\'ten açıp kapatabilirsiniz.',

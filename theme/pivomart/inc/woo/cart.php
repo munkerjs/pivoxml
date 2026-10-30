@@ -55,7 +55,7 @@ add_action(
  */
 function pm_cart_suggest_ids( int $limit = 4 ): array {
 	$cart = WC()->cart;
-	if ( ! $cart || $cart->is_empty() ) {
+	if ( $limit < 1 || ! $cart || $cart->is_empty() ) {
 		return array();
 	}
 	$in_cart = array();
@@ -115,7 +115,7 @@ add_filter(
 	'pm_mini_cart_data',
 	static function ( array $data ) {
 		$data['suggest'] = array();
-		foreach ( pm_cart_suggest_ids( 4 ) as $id ) {
+		foreach ( pm_cart_suggest_ids( (int) Settings::get( 'cart.drawer_suggest', 4 ) ) as $id ) {
 			$p   = wc_get_product( $id );
 			$img = wp_get_attachment_image_src( (int) $p->get_image_id(), 'woocommerce_gallery_thumbnail' );
 			$data['suggest'][] = array(
@@ -161,7 +161,7 @@ add_action( 'woocommerce_review_order_before_payment', 'pm_free_ship_bar', 5 );
 add_action(
 	'woocommerce_after_cart',
 	static function () {
-		$ids = pm_cart_suggest_ids( 6 );
+		$ids = pm_cart_suggest_ids( (int) Settings::get( 'cart.page_suggest', 4 ) );
 		if ( ! $ids ) {
 			return;
 		}
@@ -175,6 +175,42 @@ add_action(
 		echo '</ul></section>';
 	},
 	20
+);
+
+/*
+ * Sepet/ödeme sadeleştirme (Pivomart → Sepet ve ödeme):
+ * - "Gönderim bedelini hesapla" gizlenir; kargo ücreti adres beklemeden ara toplamın altında görünür.
+ * - Ödeme sayfasında üstteki kupon kutusu gizlenir (kupon sepette kullanılabilir).
+ */
+add_filter( 'option_woocommerce_enable_shipping_calc', static fn( $v ) => ! is_admin() && Settings::get( 'cart.simple_shipping', true ) ? 'no' : $v );
+add_filter( 'option_woocommerce_shipping_cost_requires_address', static fn( $v ) => ! is_admin() && Settings::get( 'cart.simple_shipping', true ) ? 'no' : $v );
+// Adres girilmemişse teslimat ülkesi mağaza ülkesi kabul edilir → kargo ücreti (ya da "Bedava") ara toplamın altında hemen görünür.
+add_action(
+	'woocommerce_before_calculate_totals',
+	static function () {
+		if ( is_admin() && ! wp_doing_ajax() ) {
+			return;
+		}
+		$c = WC()->customer;
+		if ( ! $c || ! Settings::get( 'cart.simple_shipping', true ) ) {
+			return;
+		}
+		if ( ! $c->get_shipping_country() ) {
+			$c->set_shipping_country( WC()->countries->get_base_country() );
+		}
+		if ( ! $c->has_calculated_shipping() ) {
+			$c->set_calculated_shipping( true );
+		}
+	},
+	5
+);
+add_action(
+	'wp',
+	static function () {
+		if ( Settings::get( 'cart.checkout_coupon_hidden', true ) ) {
+			remove_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_coupon_form', 10 );
+		}
+	}
 );
 
 /** Özet kutusunun altında kısa güven listesi (ürün sayfası güven kutularının başlıkları; bilgisi eksik satır gizlenir). */

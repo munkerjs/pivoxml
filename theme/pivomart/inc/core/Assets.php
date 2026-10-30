@@ -44,6 +44,7 @@ final class Assets {
 		$ids = array( 'announcement-bar', 'header', 'mobile-chrome', 'footer', 'cart-drawer', 'cookie-notice' );
 		if ( function_exists( 'WC' ) ) {
 			$ids[] = 'account-drawer'; // Giriş/üye ol çekmecesi + Hesabım sayfasındaki formların stili/betiği.
+			$ids[] = 'wishlist-drawer';
 		}
 		if ( is_404() ) {
 			$ids[] = 'product-showcase';

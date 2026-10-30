@@ -26,3 +26,25 @@ add_action(
 	},
 	24
 );
+
+/**
+ * Yetkili Satıcı kartı (PivoXML, marka bazlı): eklentinin 36. sıradaki konumu yerine fiyat/ödeme bilgisinin hemen
+ * altında (15) gösterilir — satın alma kararından önce görülsün. Kart yine eklentinin kendi kuralıyla üretilir
+ * (belgesi olmayan markada ve muadil üründe gösterilmez — Merchant).
+ */
+add_action(
+	'woocommerce_single_product_summary',
+	static function () {
+		if ( ! class_exists( 'VST_Plugin' ) || ! method_exists( 'VST_Plugin', 'instance' ) ) {
+			return;
+		}
+		$seller = VST_Plugin::instance()->authorized_seller ?? null;
+		if ( ! is_object( $seller ) || ! method_exists( $seller, 'auto_render' ) || 36 !== has_action( 'woocommerce_single_product_summary', array( $seller, 'auto_render' ) ) ) {
+			return;
+		}
+		remove_action( 'woocommerce_single_product_summary', array( $seller, 'auto_render' ), 36 );
+		// auto_render eklentinin "otomatik göster" ayarına da uyar.
+		add_action( 'woocommerce_single_product_summary', array( $seller, 'auto_render' ), 15 );
+	},
+	1
+);

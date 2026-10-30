@@ -55,7 +55,7 @@ defined( 'ABSPATH' ) || exit;
 		<a href="<?php echo esc_url( home_url( '/' ) ); ?>"<?php echo is_front_page() ? ' aria-current="page"' : ''; ?>><?php echo pm_icon( 'home' ); // phpcs:ignore ?><span>Ana sayfa</span></a>
 		<a href="#" data-pm-open="menu"><?php echo pm_icon( 'category' ); // phpcs:ignore ?><span>Kategoriler</span></a>
 		<?php if ( $wish_url ) : ?>
-			<a href="<?php echo esc_url( $wish_url ); ?>"><span class="pm-bnav__ic"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?><span class="pm-count" data-pm-count="wishlist" data-n="0"></span></span><span>Favoriler</span></a>
+			<a href="<?php echo esc_url( $wish_url ); ?>" data-pm-open="wishlist"><span class="pm-bnav__ic"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?><span class="pm-count" data-pm-count="wishlist" data-n="0"></span></span><span>Favoriler</span></a>
 		<?php endif; ?>
 		<a href="<?php echo esc_url( $cart_url ); ?>" data-pm-open="cart"><span class="pm-bnav__ic"><?php echo pm_icon( 'shopping-bag' ); // phpcs:ignore ?><span class="pm-count" data-pm-count="cart" data-n="0"></span></span><span>Sepetim</span></a>
 		<a href="<?php echo esc_url( $account_url ); ?>"<?php echo is_user_logged_in() ? '' : ' data-pm-open="account"'; ?>><?php echo pm_icon( 'user' ); // phpcs:ignore ?><span>Hesabım</span></a>

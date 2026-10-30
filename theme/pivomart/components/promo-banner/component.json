@@ -2,12 +2,14 @@
 	"id": "promo-banner",
 	"title": "Kampanya bannerı (görselsiz yönetim)",
 	"category": "content",
-	"description": "Tasarım görseli gerektirmez: metin + renk panelden, ürün fotoğrafları seçilen kategoriden (stoktaki, görselli ürünler) otomatik gelir. Metinlerde {ucretsiz_kargo_esigi} vb. kullanılabilir.",
+	"description": "İki kullanım: (1) görsel yüklenirse doğrudan banner görseli (masaüstü + telefon ayrı); (2) görsel yoksa tasarım gerektirmez: metin + renk panelden, ürün fotoğrafları seçilen kategoriden (stoktaki, görselli ürünler) otomatik gelir. Metinlerde {ucretsiz_kargo_esigi} vb. kullanılabilir.",
 	"variants": [
 		{ "id": "hero", "title": "Büyük (ana banner)" },
 		{ "id": "card", "title": "Kart (yan yana)" }
 	],
 	"fields": [
+		{ "key": "image", "type": "image", "label": "Banner görseli (masaüstü, önerilen 1600×450) — yüklenirse metin/ürün yerine görsel gösterilir" },
+		{ "key": "image_mobile", "type": "image", "label": "Banner görseli (telefon, önerilen 800×600; boş = masaüstü görseli)" },
 		{ "key": "eyebrow", "type": "text", "label": "Üst etiket" },
 		{ "key": "title", "type": "text", "label": "Başlık" },
 		{ "key": "text", "type": "text", "label": "Alt metin" },

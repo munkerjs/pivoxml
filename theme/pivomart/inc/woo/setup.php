@@ -108,3 +108,13 @@ add_action(
 
 // Kategori görseli olmayan "yer tutucu" yerine bizim nötr yer tutucumuz.
 add_filter( 'woocommerce_placeholder_img_src', static fn() => PM_URI . '/assets/placeholder.svg' );
+
+/*
+ * Liste görseli kırpılmaz, 420×420 kutuya sığdırılır: tedarikçiden gelen uzun/geniş görsellerde ürünün bir kısmı
+ * kesilmez (Woo varsayılanı 1:1 kırpmadır). Kartta kare alana ortalanır (object-fit: contain).
+ * Yeni yüklemelerde geçerli; mevcutlar "wp media regenerate" ile yenilenir.
+ */
+add_filter(
+	'woocommerce_get_image_size_thumbnail',
+	static fn( $size ) => array( 'width' => 420, 'height' => 420, 'crop' => 0 )
+);

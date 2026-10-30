@@ -180,8 +180,9 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 .pm-404 { text-align: center; max-width: 640px; }
 .pm-search--inline { display: flex; gap: 8px; margin: 20px 0; }
 .pm-pagination .nav-links, .pm .woocommerce-pagination ul { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; list-style: none; margin-top: 28px; }
-.pm-pagination .page-numbers, .pm .woocommerce-pagination .page-numbers { display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 10px; border: 1px solid var(--pm-border); border-radius: var(--pm-radius); font-weight: 600; }
-.pm-pagination .current, .pm .woocommerce-pagination .current { background: var(--pm-text); border-color: var(--pm-text); color: #fff; }
+.pm .woocommerce-pagination ul.page-numbers { display: flex; min-width: 0; height: auto; padding: 0; border: 0; }
+.pm-pagination .page-numbers, .pm .woocommerce-pagination li > .page-numbers { display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 10px; border: 1px solid var(--pm-border); border-radius: var(--pm-radius); font-weight: 600; }
+.pm-pagination .current, .pm .woocommerce-pagination li > .current { background: var(--pm-text); border-color: var(--pm-text); color: #fff; }
 
 /* Ekmek kırıntısı */
 .pm-bc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; color: var(--pm-muted); padding-block: 14px; }

@@ -159,14 +159,55 @@ function pm_active_filters(): array {
 /** Hızlı filtreler (çipler). "Kargo bedava" eşik yoksa görünmez. */
 function pm_quick_filters(): array {
 	$q = array(
-		'sale'   => array( 'label' => 'İndirimde', 'icon' => 'discount' ),
-		'new'    => array( 'label' => 'Yeni gelenler', 'icon' => 'flame' ),
-		'stock'  => array( 'label' => 'Stokta', 'icon' => 'circle-check' ),
+		'sale'   => array( 'label' => 'İndirimde', 'icon' => 'discount', 'tone' => 'rose' ),
+		'new'    => array( 'label' => 'Yeni gelenler', 'icon' => 'flame', 'tone' => 'amber' ),
+		'stock'  => array( 'label' => 'Stokta', 'icon' => 'circle-check', 'tone' => 'mint' ),
 	);
 	if ( null !== Facts::get( 'ucretsiz_kargo_esigi' ) ) {
-		$q['freeship'] = array( 'label' => 'Kargo bedava', 'icon' => 'truck' );
+		$q['freeship'] = array( 'label' => 'Kargo bedava', 'icon' => 'truck', 'tone' => 'sky' );
 	}
 	return $q;
+}
+
+/**
+ * Sıralama çipleri: WooCommerce'in sıralama seçenekleri (woocommerce_catalog_orderby; mağaza ayarı/eklentiler
+ * değiştirirse burası da değişir), kısa etiketlerle. Etkin olan: ?orderby yoksa varsayılan sıralama.
+ */
+function pm_sort_chips(): array {
+	$short = array(
+		'menu_order' => 'Önerilen',
+		'popularity' => 'Çok satanlar',
+		'rating'     => 'En beğenilen',
+		'date'       => 'En yeni',
+		'price'      => 'Ucuzdan pahalıya',
+		'price-desc' => 'Pahalıdan ucuza',
+	);
+	$opts = (array) apply_filters(
+		'woocommerce_catalog_orderby',
+		array(
+			'menu_order' => '',
+			'popularity' => '',
+			'rating'     => '',
+			'date'       => '',
+			'price'      => '',
+			'price-desc' => '',
+		)
+	);
+	if ( 'no' === get_option( 'woocommerce_enable_review_rating' ) ) {
+		unset( $opts['rating'] );
+	}
+	$default = (string) apply_filters( 'woocommerce_default_catalog_orderby', get_option( 'woocommerce_default_catalog_orderby', 'menu_order' ) );
+	$cur     = (string) pm_get_param( 'orderby' );
+	$cur     = '' === $cur ? $default : $cur;
+	$out     = array();
+	foreach ( $opts as $k => $label ) {
+		$out[] = array(
+			'label' => $short[ $k ] ?? wp_strip_all_tags( (string) $label ),
+			'on'    => $cur === $k,
+			'url'   => pm_filter_url( $k === $default ? array() : array( 'orderby' => $k ), $k === $default ? array( 'orderby' ) : array() ),
+		);
+	}
+	return $out;
 }
 
 /** Sorguya uygulama. */

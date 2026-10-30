@@ -49,3 +49,20 @@ add_filter(
 	10,
 	2
 );
+
+/*
+ * Yeni yüklenen (PivoXML'in XML'den indirdiği dahil) JPEG/PNG görsellerin küçük boyutları WebP üretilir:
+ * aynı kalitede ~%30 daha küçük dosya. Sunucu WebP desteklemiyorsa dokunulmaz. Orijinal dosya korunur.
+ * Kapatmak için: add_filter( 'pm_webp_subsizes', '__return_false' ).
+ */
+add_filter(
+	'image_editor_output_format',
+	static function ( $formats ) {
+		if ( ! apply_filters( 'pm_webp_subsizes', true ) || ! wp_image_editor_supports( array( 'mime_type' => 'image/webp' ) ) ) {
+			return $formats;
+		}
+		$formats['image/jpeg'] = 'image/webp';
+		$formats['image/png']  = 'image/webp';
+		return $formats;
+	}
+);

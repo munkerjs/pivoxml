@@ -1,0 +1,10 @@
+{
+	"id": "wishlist-drawer",
+	"title": "Favoriler çekmecesi",
+	"category": "shop",
+	"description": "Kalp simgesi sağdan açılan favoriler panelini açar: ürün, fiyat, sepete ekle (paket adediyle), çıkar; altta Tümünü gör.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

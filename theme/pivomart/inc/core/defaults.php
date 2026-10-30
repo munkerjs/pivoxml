@@ -74,7 +74,7 @@ return array(
 		'variant'    => 'sidebar-left',
 		'per_page'   => 24,
 		'columns'    => 4,
-		'pagination' => 'load_more',
+		'pagination' => 'numbers',
 		'desc_pos'   => 'after',
 	),
 	'cookie-notice' => array(
@@ -98,6 +98,12 @@ return array(
 		),
 		'delivery_tab' => "Siparişleriniz {kargo_firmasi} ile gönderilir.\n{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde kargo ücreti {kargo_ucreti}.\nSiparişler {hazirlik_gunu} iş günü içinde kargoya verilir.\nÜrünü teslim aldıktan sonra {iade_suresi} gün içinde iade edebilirsiniz.",
 		'compat_attr'  => '',
+	),
+	'cart'         => array(
+		'drawer_suggest'         => 4,
+		'page_suggest'           => 4,
+		'simple_shipping'        => true,
+		'checkout_coupon_hidden' => true,
 	),
 	'account'      => array(
 		'terms_page' => 0,

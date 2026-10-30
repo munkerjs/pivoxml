@@ -30,7 +30,7 @@
 		"variant": "sidebar-left",
 		"per_page": 24,
 		"columns": 4,
-		"pagination": "load_more",
+		"pagination": "numbers",
 		"desc_pos": "after"
 	},
 	"product": {

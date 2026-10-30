@@ -12,6 +12,12 @@ use Pivomart\Render;
 defined( 'ABSPATH' ) || exit;
 
 $title = Facts::text( (string) $props['title'] );
+// Görsel banner: yüklenen görsel olduğu gibi (doğal oranında → kayma yok), metin yalnız alt metin olarak.
+if ( (int) $props['image'] ) {
+	$url = $props['link']['url'] ?? '';
+	Render::variant( $component, 'image', array( 'p' => $props, 'title' => (string) $title, 'url' => $url, 'lcp' => 'hero' === $variant ) );
+	return;
+}
 if ( ! $title ) {
 	return;
 }

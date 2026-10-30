@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
 		<span class="pm-hdr__act-l"><small><?php echo $logged_in ? 'Hesabım' : 'Giriş yap'; ?></small><?php echo $logged_in ? 'Siparişlerim' : 'Üye ol'; ?></span>
 	</a>
 	<?php if ( $wish_url ) : ?>
-		<a class="pm-icon-btn" href="<?php echo esc_url( $wish_url ); ?>" aria-label="Favorilerim">
+		<a class="pm-icon-btn" href="<?php echo esc_url( $wish_url ); ?>" data-pm-open="wishlist" aria-label="Favorilerim">
 			<?php echo pm_icon( 'heart' ); // phpcs:ignore ?><span class="pm-count" data-pm-count="wishlist" data-n="0"></span>
 		</a>
 	<?php endif; ?>

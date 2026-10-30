@@ -30,3 +30,11 @@ function test_menu_compact() {
 	t_eq( array( 't' => 'Kağıt', 'u' => '/k/kagit/' ), $j[0] );
 	t_eq( 'Mavi', $j[1]['c'][0]['c'][0]['t'] );
 }
+
+function test_menu_skips_untitled() {
+	$items   = pm_menu_items();
+	$items[] = array( 'id' => 6, 'parent' => 0, 'title' => '  ', 'url' => '', 'order' => 6 );
+	$items[] = array( 'id' => 7, 'parent' => 6, 'title' => 'Alt', 'url' => '/k/alt/', 'order' => 7 );
+	$t = Menu::tree( $items );
+	t_eq( array( 'Kağıt', 'Kalem', 'Yetim', 'Alt' ), array_column( $t, 'title' ), 'adı boş öğe atlanır, çocukları üst seviyeye çıkar' );
+}

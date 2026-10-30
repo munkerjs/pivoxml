@@ -57,7 +57,27 @@
 .pm-price .pm-btn { flex: none; min-height: 40px; width: 40px; padding: 0; }
 
 .pm-toolbar { display: grid; gap: 12px; margin-bottom: 16px; }
-.pm-toolbar__quick { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+/* Telefonda iki satır (hızlı filtreler / sıralama), her biri yana kayar; geniş ekranda tek akış */
+.pm-toolbar__chips { display: grid; gap: 8px; margin-inline: calc(var(--pm-gutter) * -1); }
+.pm-toolbar__chips .pm-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0; padding: 2px var(--pm-gutter); }
+.pm-toolbar__chips .pm-chips::-webkit-scrollbar, .pm-archive__subcats::-webkit-scrollbar { display: none; }
+.pm-archive__subcats { scrollbar-width: none; }
+@media (min-width: 1280px) {
+	.pm-toolbar__chips { display: flex; flex-wrap: wrap; align-items: center; margin-inline: 0; }
+	.pm-toolbar__chips .pm-chips { flex-wrap: wrap; overflow: visible; padding: 0; }
+	.pm-toolbar__sort { padding-left: 10px !important; border-left: 1px solid var(--pm-border); }
+}
+/* Pastel hızlı filtreler */
+.pm-chip--rose { --c-bg: #fdecef; --c-fg: #b4234a; }
+.pm-chip--amber { --c-bg: #fff3df; --c-fg: #a35a00; }
+.pm-chip--mint { --c-bg: #e6f6ee; --c-fg: #17784a; }
+.pm-chip--sky { --c-bg: #e7f1fd; --c-fg: #1f5fae; }
+.pm-chip[class*="pm-chip--"]:not(.pm-chip--sort):not(.pm-chip--active):not(.pm-chip--clear) { border-color: transparent; background: var(--c-bg); color: var(--c-fg); }
+.pm-chip[class*="pm-chip--"]:not(.pm-chip--sort):not(.pm-chip--active):not(.pm-chip--clear):hover { box-shadow: inset 0 0 0 1px currentColor; }
+.pm-chip[class*="pm-chip--"]:not(.pm-chip--sort).is-on { background: var(--c-fg); color: #fff; }
+.pm-chip--sort { border-color: transparent; background: var(--pm-surface2); color: #4a4f57; }
+.pm-chip--sort:hover { border-color: transparent; background: color-mix(in srgb, var(--pm-surface2) 85%, #000); }
+.pm-chip--sort.is-on { background: var(--pm-secondary); border-color: var(--pm-secondary); color: #fff; }
 .pm-toolbar__row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 0; border-bottom: 1px solid var(--pm-border); }
 .pm-toolbar__count { font-size: 14px; color: var(--pm-muted); }
 .pm-toolbar__count p { margin: 0; }

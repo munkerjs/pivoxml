@@ -16,6 +16,7 @@ if ( ! pm_is_partial() ) {
 	echo Render::structural( 'footer' ); // phpcs:ignore WordPress.Security.EscapeOutput -- bileşen kendi kaçışını yapar.
 	if ( function_exists( 'WC' ) ) {
 		echo Render::structural( 'cart-drawer' ); // phpcs:ignore WordPress.Security.EscapeOutput
+		echo Render::structural( 'wishlist-drawer' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		if ( ! is_user_logged_in() && ! is_account_page() ) {
 			echo Render::structural( 'account-drawer' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		}
