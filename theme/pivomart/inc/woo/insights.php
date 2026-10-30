@@ -204,3 +204,121 @@ add_action(
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}pm_price_history WHERE ts < %d", time() - 120 * DAY_IN_SECONDS ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 );
+
+/* ───────────── İndirim gösterimi: yasal referans fiyat ─────────────
+ * Haksız Ticari Uygulamalar Yönetmeliği / AB Omnibus: indirim, indirimden önceki son 30 günün en düşük fiyatına
+ * göre gösterilir. Referans fiyat yalnız fiyat geçmişi kaydımızdan (pm_price_history) kanıtlanabiliyorsa vardır;
+ * yoksa ya da gerçek düşüş yoksa üstü çizili fiyat ve % oranı gösterilmez (sahte indirim olmaz).
+ */
+function pm_reference_price( WC_Product $p ): ?float {
+	if ( ! $p->is_on_sale() || $p->is_type( 'variable' ) ) {
+		return null;
+	}
+	$ref = pm_price_lowest_30d( $p );
+	return null !== $ref && $ref > pm_display_price( $p ) * 1.001 ? $ref : null;
+}
+
+/** İndirim oranı (tam sayı %) ya da 0. */
+function pm_discount_percent( WC_Product $p ): int {
+	$ref = pm_reference_price( $p );
+	return $ref ? (int) round( ( $ref - pm_display_price( $p ) ) / $ref * 100 ) : 0;
+}
+
+// Fiyat HTML'i (kart, ürün sayfası, vitrinler): [%N] referans fiyat (üstü çizili) → güncel fiyat.
+add_filter(
+	'woocommerce_get_price_html',
+	static function ( $html, $p ) {
+		if ( ! $p instanceof WC_Product || ! $p->is_on_sale() || $p->is_type( 'variable' ) || is_admin() ) {
+			return $html;
+		}
+		$cur = pm_display_price( $p );
+		$ref = pm_reference_price( $p );
+		if ( ! $ref ) {
+			return wc_price( $cur ) . $p->get_price_suffix(); // Kanıtlanamayan indirim gösterilmez.
+		}
+		$pct = (int) round( ( $ref - $cur ) / $ref * 100 );
+		return '<span class="pm-disc">%' . $pct . '</span><del aria-hidden="true">' . wc_price( $ref ) . '</del> <span class="screen-reader-text">İndirimden önceki 30 günün en düşük fiyatı: ' . wp_strip_all_tags( wc_price( $ref ) ) . '.</span><ins>' . wc_price( $cur ) . '</ins>' . $p->get_price_suffix();
+	},
+	15,
+	2
+);
+
+/* ───────────── Fiyat kaydı: her değişiklik (PivoXML içe aktarımı dahil) ───────────── */
+
+// WooCommerce kaydı dışında doğrudan meta güncellemesiyle değişen fiyatlar da kaydedilsin (istek sonunda, tekil).
+$pm_price_touched = array();
+foreach ( array( 'added_post_meta', 'updated_post_meta' ) as $pm_h ) {
+	add_action(
+		$pm_h,
+		static function ( $mid, $post_id, $key ) use ( &$pm_price_touched ) {
+			if ( in_array( $key, array( '_price', '_sale_price', '_regular_price' ), true ) ) {
+				$pm_price_touched[ (int) $post_id ] = true;
+			}
+		},
+		10,
+		3
+	);
+}
+add_action(
+	'shutdown',
+	static function () use ( &$pm_price_touched ) {
+		foreach ( array_keys( $pm_price_touched ) as $id ) {
+			if ( 'product' === get_post_type( $id ) ) {
+				pm_record_price( $id );
+			}
+		}
+	}
+);
+// Zamanlanmış indirim başlangıç/bitişi (Woo zamanlayıcısı ürünü kaydeder → woocommerce_update_product yakalar).
+
+/* Yönetim: ürün ekranında fiyat geçmişi (son 90 gün) + CSV dışa aktarım (denetim/talep için kanıt). */
+add_action(
+	'add_meta_boxes',
+	static function () {
+		add_meta_box(
+			'pm-price-history',
+			'Fiyat geçmişi (yasal kayıt)',
+			static function ( $post ) {
+				global $wpdb;
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT price, regular, ts FROM {$wpdb->prefix}pm_price_history WHERE product_id = %d AND ts > %d ORDER BY ts DESC LIMIT 60", $post->ID, time() - 90 * DAY_IN_SECONDS ), ARRAY_A ); // phpcs:ignore WordPress.DB
+				if ( ! $rows ) {
+					echo '<p>Henüz kayıt yok. Fiyat her değiştiğinde (KDV dahil gösterilen fiyat) tarihli olarak kaydedilir.</p>';
+					return;
+				}
+				echo '<table class="widefat striped"><thead><tr><th>Tarih</th><th>Satış fiyatı</th><th>Normal fiyat</th></tr></thead><tbody>';
+				foreach ( $rows as $r ) {
+					echo '<tr><td>' . esc_html( wp_date( 'd.m.Y H:i', (int) $r['ts'] ) ) . '</td><td>' . wp_kses_post( wc_price( (float) $r['price'] ) ) . '</td><td>' . wp_kses_post( wc_price( (float) $r['regular'] ) ) . '</td></tr>';
+				}
+				echo '</tbody></table>';
+				$url = wp_nonce_url( admin_url( 'admin-post.php?action=pm_price_csv&product=' . (int) $post->ID ), 'pm_price_csv' );
+				echo '<p><a class="button" href="' . esc_url( $url ) . '">CSV indir (son 1 yıl)</a></p>';
+			},
+			'product',
+			'side',
+			'low'
+		);
+	}
+);
+add_action(
+	'admin_post_pm_price_csv',
+	static function () {
+		check_admin_referer( 'pm_price_csv' );
+		if ( ! current_user_can( 'edit_products' ) ) {
+			wp_die( 'Yetki yok.', '', array( 'response' => 403 ) );
+		}
+		global $wpdb;
+		$id   = absint( $_GET['product'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT price, regular, ts FROM {$wpdb->prefix}pm_price_history WHERE product_id = %d AND ts > %d ORDER BY ts ASC", $id, time() - 365 * DAY_IN_SECONDS ), ARRAY_A ); // phpcs:ignore WordPress.DB
+		$p    = wc_get_product( $id );
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="fiyat-gecmisi-' . $id . '.csv"' );
+		$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		fputcsv( $out, array( 'urun_id', 'sku', 'urun', 'tarih', 'satis_fiyati_kdv_dahil', 'normal_fiyat_kdv_dahil' ) );
+		foreach ( $rows as $r ) {
+			fputcsv( $out, array( $id, $p ? $p->get_sku() : '', $p ? $p->get_name() : '', wp_date( 'Y-m-d H:i:s', (int) $r['ts'] ), $r['price'], $r['regular'] ) );
+		}
+		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		exit;
+	}
+);

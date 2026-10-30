@@ -82,3 +82,20 @@
 		applyView();
 	};
 })();
+
+/* Uzun marka listesi: ilk 10 + "Tümünü göster"; aramaya başlanınca tamamı açılır. */
+document.addEventListener('click', function (e) {
+	var b = e.target.closest && e.target.closest('[data-pm-uncap]');
+	if (!b) return;
+	var l = b.parentNode.querySelector('.pm-flist.is-capped');
+	if (l) l.classList.remove('is-capped');
+	b.remove();
+});
+document.addEventListener('input', function (e) {
+	if (!e.target.matches || !e.target.matches('[data-pm-find]')) return;
+	var box = e.target.closest('details') || e.target.parentNode;
+	var l = box.querySelector('.pm-flist.is-capped');
+	if (l) l.classList.remove('is-capped');
+	var b = box.querySelector('[data-pm-uncap]');
+	if (b) b.remove();
+});

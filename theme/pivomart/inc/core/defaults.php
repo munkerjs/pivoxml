@@ -93,6 +93,7 @@ return array(
 		'buy_now'      => true,
 		'ship_line'    => true,
 		'show_related'      => true,
+		'show_bulk'         => true,
 		'related_count'     => 10,
 		'related_order'     => 'best',
 		'show_alternatives' => true,

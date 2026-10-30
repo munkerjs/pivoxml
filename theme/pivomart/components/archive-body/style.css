@@ -17,7 +17,7 @@
 
 /* Filtre paneli: masaüstü kenar çubuğu, mobilde (ve offcanvas/top varyantında) soldan çekmece */
 .pm-archive__side-head { display: none; }
-.pm-archive--sidebar-left .pm-archive__side { align-self: start; position: sticky; top: 140px; max-height: calc(100vh - 160px); overflow-y: auto; scrollbar-width: thin; }
+.pm-archive--sidebar-left .pm-archive__side { align-self: start; }
 @media (max-width: 1023.98px) {
 	.pm-archive--sidebar-left .pm-archive__side { position: fixed; max-height: none; }
 }
@@ -44,7 +44,9 @@
 .pm-fbox[open] > summary::after { transform: rotate(-135deg); }
 .pm-fbox > summary + * { margin-top: 12px; }
 .pm .pm-fbox__find { min-height: 38px; padding: 6px 12px; font-size: 14px; margin-bottom: 8px; }
-.pm-flist { list-style: none; display: grid; gap: 2px; max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.pm-flist { list-style: none; display: grid; gap: 2px; }
+.pm-flist.is-capped > li:nth-child(n+11) { display: none; }
+.pm-flist__more { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--pm-secondary); }
 .pm-flist a { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 6px; font-size: 14px; }
 .pm-flist a:hover { background: var(--pm-surface2); color: var(--pm-text); }
 .pm-flist a span { flex: 1; }

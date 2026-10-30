@@ -263,3 +263,19 @@ add_filter(
 	10,
 	2
 );
+
+// En son eklenen ürün sepette (çekmece, sepet sayfası, ödeme özeti) her zaman en üstte; adedi artırılan da üste çıkar.
+add_action(
+	'woocommerce_add_to_cart',
+	static function ( $key ) {
+		$cart = WC()->cart;
+		$all  = $cart ? $cart->get_cart_contents() : array();
+		if ( ! isset( $all[ $key ] ) || array_key_first( $all ) === $key ) {
+			return;
+		}
+		$item = $all[ $key ];
+		unset( $all[ $key ] );
+		$cart->set_cart_contents( array( $key => $item ) + $all );
+	},
+	99
+);

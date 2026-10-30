@@ -28,12 +28,16 @@ $pm_mx        = pm_get_param( 'max_price' );
 		<?php if ( count( $filters['brands'] ) > 8 ) : ?>
 			<input type="search" class="pm-fbox__find" placeholder="Marka ara…" aria-label="Marka ara" data-pm-find>
 		<?php endif; ?>
-		<ul class="pm-flist pm-flist--check" data-pm-findable>
+		<?php $pm_cap = count( $filters['brands'] ) > 10; ?>
+		<ul class="pm-flist pm-flist--check<?php echo $pm_cap ? ' is-capped' : ''; ?>" data-pm-findable>
 			<?php foreach ( $filters['brands'] as $b ) : ?>
 				<?php $pm_on = in_array( $b['slug'], $pm_brands_on, true ); ?>
 				<li><a rel="nofollow" href="<?php echo esc_url( pm_toggle_list_url( 'pm_brand', $b['slug'] ) ); ?>" aria-checked="<?php echo $pm_on ? 'true' : 'false'; ?>" role="checkbox"><i class="pm-check" aria-hidden="true"></i><span><?php echo esc_html( $b['name'] ); ?></span><small><?php echo (int) $b['count']; ?></small></a></li>
 			<?php endforeach; ?>
 		</ul>
+		<?php if ( $pm_cap ) : ?>
+			<button type="button" class="pm-flist__more" data-pm-uncap><?php echo esc_html( sprintf( 'Tümünü göster (%d)', count( $filters['brands'] ) ) ); ?></button>
+		<?php endif; ?>
 	</details>
 <?php endif; ?>
 

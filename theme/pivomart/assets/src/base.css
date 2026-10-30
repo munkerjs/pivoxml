@@ -199,8 +199,10 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 
 /* WooCommerce ortakları */
 .pm .price { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-weight: 700; color: var(--pm-text); }
-.pm .price del { order: 2; font-weight: 500; font-size: .86em; color: var(--pm-muted); }
-.pm .price ins { order: 1; text-decoration: none; color: var(--pm-primary); }
+.pm .price del { order: 1; font-weight: 500; font-size: .8em; color: var(--pm-muted); }
+.pm .price ins { order: 2; text-decoration: none; color: var(--pm-primary); }
+/* İndirim oranı etiketi (fiyatın başında) — oran yasal referans fiyattan */
+.pm .price .pm-disc { order: 0; align-self: center; display: inline-flex; align-items: center; height: 1.55em; padding: 0 .55em; border-radius: 999px; background: var(--pm-primary); color: #fff; font-size: .62em; font-weight: 800; letter-spacing: .01em; line-height: 1; }
 .pm .price .woocommerce-price-suffix { font-weight: 400; font-size: 12px; color: var(--pm-muted); }
 .pm .star-rating {
 	position: relative; display: inline-block; width: 5.4em; height: 1.08em; font-size: 13px; line-height: 1; overflow: hidden; color: #d9dce1;
@@ -237,7 +239,7 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 
 /* Kaydırıcı (vitrinler, benzer ürünler, son gezilenler) */
 .pm-rail { position: relative; }
-.pm-rail__track.products { display: grid !important; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 16px) / 4); grid-template-columns: none !important; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
+.pm-rail__track.products { display: grid !important; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 16px) / 4); grid-template-columns: none !important; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 10px 10px 22px; margin: -10px -10px -22px; scroll-padding-inline: 10px; }
 .pm-rail__track::-webkit-scrollbar { display: none; }
 .pm-rail__track > li { scroll-snap-align: start; }
 @media (min-width: 1280px) { .pm-rail__track.products { grid-auto-columns: calc((100% - 4 * 16px) / 5); } }
@@ -247,12 +249,16 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 .pm-rail__nav[disabled] { opacity: 0; pointer-events: none; }
 @media (max-width: 1023.98px) { .pm-rail__nav { display: none; } }
 
-/* Neon kampanya düğmesi (header + mobil): pembe neon tabela; hareket azaltma tercihinde sabit */
-.pm-neon { --neon: #ff2d87; position: relative; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px 0 6px; border-radius: 999px; background: #1a0b16; color: #fff; font-weight: 800; font-size: 14px; letter-spacing: .03em; text-transform: uppercase; box-shadow: 0 0 0 2px var(--neon), 0 0 12px rgb(255 45 135 / 55%), inset 0 0 10px rgb(255 45 135 / 35%); text-shadow: 0 0 4px #fff, 0 0 10px var(--neon), 0 0 20px var(--neon); animation: pm-neon 3.2s infinite; white-space: nowrap; }
-.pm-neon:hover { color: #fff; box-shadow: 0 0 0 2px var(--neon), 0 0 22px rgb(255 45 135 / 75%), inset 0 0 14px rgb(255 45 135 / 45%); }
-.pm-neon__ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--neon); color: #fff; font-size: 16px; text-shadow: none; box-shadow: 0 0 10px var(--neon); }
-.pm-neon--icon { width: 40px; height: 40px; padding: 0; justify-content: center; margin-right: 2px; }
-.pm-neon--icon .pm-neon__ic { width: 28px; height: 28px; }
-@keyframes pm-neon { 0%, 18%, 22%, 60%, 64%, 100% { opacity: 1; } 20%, 62% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .pm-neon { animation: none; } }
-@media (max-width: 1279.98px) { .pm-hdr__acts .pm-neon .pm-neon__t { display: none; } .pm-hdr__acts .pm-neon { padding: 0 6px; } }
+/* Neon tabela (header + mobil): koyu levha üzerinde cam tüp görünümü — beyazımsı çekirdek + renkli ışıma.
+   Yanıp sönme gerçek tabeladaki gibi: çoğunlukla sabit, arada kısa titreme; hareket azaltma tercihinde sabit. */
+.pm-neon { --neon: #ff3d9a; --neon2: #ffb02e; position: relative; display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 16px 0 10px; border-radius: 12px; background: radial-gradient(120% 140% at 50% 0%, #2a1024 0%, #12070f 70%); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%), 0 6px 18px rgb(18 7 15 / 35%); white-space: nowrap; isolation: isolate; }
+.pm-neon__t { font-weight: 300; font-size: 17px; letter-spacing: .04em; color: #ffe9f4; text-shadow: 0 0 1px #fff, 0 0 4px var(--neon), 0 0 10px var(--neon), 0 0 20px var(--neon), 0 0 34px rgb(255 61 154 / 60%); animation: pm-neon-a 7s infinite; }
+.pm-neon__ic { display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid #fff4dc; border-radius: 8px 8px 8px 2px; color: #fff4dc; font-size: 15px; font-weight: 700; box-shadow: 0 0 4px var(--neon2), 0 0 10px var(--neon2), inset 0 0 6px var(--neon2); text-shadow: 0 0 4px var(--neon2), 0 0 10px var(--neon2); transform: rotate(-8deg); animation: pm-neon-b 9s infinite; }
+.pm-neon::after { content: ""; position: absolute; inset: -6px; z-index: -1; border-radius: 18px; background: radial-gradient(closest-side, rgb(255 61 154 / 28%), transparent); filter: blur(6px); animation: pm-neon-a 7s infinite; pointer-events: none; }
+.pm-neon:hover .pm-neon__t { text-shadow: 0 0 1px #fff, 0 0 6px var(--neon), 0 0 14px var(--neon), 0 0 28px var(--neon), 0 0 44px rgb(255 61 154 / 70%); }
+.pm-neon--icon { width: 42px; height: 40px; padding: 0; justify-content: center; margin-right: 2px; border-radius: 10px; }
+.pm-neon--icon .pm-neon__ic { width: 24px; height: 24px; font-size: 13px; }
+@keyframes pm-neon-a { 0%, 86%, 90%, 92%, 100% { opacity: 1; } 87%, 91% { opacity: .35; } 88% { opacity: .85; } }
+@keyframes pm-neon-b { 0%, 40%, 44%, 100% { opacity: 1; } 41%, 43% { opacity: .4; } 42% { opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { .pm-neon__t, .pm-neon__ic, .pm-neon::after { animation: none; } }
+@media (max-width: 1279.98px) { .pm-hdr__acts .pm-neon .pm-neon__t { display: none; } .pm-hdr__acts .pm-neon { padding: 0 8px; } }

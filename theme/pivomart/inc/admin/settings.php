@@ -121,6 +121,7 @@ function pm_admin_schema(): array {
 				$f( 'product.low_stock', 'number', '"Son N ürün" eşiği', array( 'min' => 0, 'max' => 50 ) ),
 				$f( 'product.campaign.text', 'text', 'Kampanya kutusu metni (boş = gizli)' ),
 				$f( 'product.campaign.coupon', 'text', 'Kupon kodu (yalnız WooCommerce\'te geçerliyse gösterilir)' ),
+				$f( 'product.show_bulk', 'toggle', '"Kurumsal / toplu alım" satırı' ),
 				$f( 'product.bulk.label', 'text', 'Toplu alım bağlantı metni' ),
 				$f( 'product.bulk.url', 'text', 'Toplu alım bağlantısı (boş = WhatsApp numarası kullanılır)' ),
 				$f( 'product.compat_attr', 'text', 'Uyumlu modeller özniteliği (ör. pa_uyumlu-model; boş = ürün kutusu)' ),

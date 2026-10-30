@@ -52,7 +52,6 @@
 .pm-pd__summary .woocommerce-product-rating { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .pm-pd__summary > .price { font-size: clamp(26px, 2.6vw, 34px); font-weight: 800; letter-spacing: -.02em; }
 .pm-pd__priceext { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
-.pm-pd__save { padding: 3px 10px; border-radius: 6px; background: rgb(var(--pm-primary-rgb) / 10%); color: var(--pm-primary); font-weight: 700; }
 .pm-pd__low30 { color: var(--pm-muted); }
 .pm-pd__tax { color: var(--pm-muted); }
 .pm-pd__summary > .price .pm-pd__tax { margin-left: 6px; font-size: 13px; font-weight: 500; letter-spacing: 0; vertical-align: middle; }

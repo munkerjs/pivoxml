@@ -19,7 +19,8 @@ function pm_card_data( WC_Product $p ): array {
 	$img_id  = (int) $p->get_image_id();
 	$gallery = $p->get_gallery_image_ids();
 	$created = $p->get_date_created();
-	$regular = (float) ( $p->is_type( 'variable' ) ? $p->get_variation_regular_price( 'max', true ) : wc_get_price_to_display( $p, array( 'price' => (float) $p->get_regular_price() ) ) );
+	// İndirim rozeti yalnız kanıtlanabilir referans fiyattan (indirim öncesi 30 günün en düşüğü) hesaplanır.
+	$regular = (float) ( pm_reference_price( $p ) ?? 0 );
 	$price   = (float) wc_get_price_to_display( $p );
 	$badges  = Badges::for(
 		array(

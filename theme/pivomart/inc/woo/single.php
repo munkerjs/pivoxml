@@ -101,7 +101,12 @@ function pm_part_brand(): void {
 		$logo = $b['logo'] ? wp_get_attachment_image( $b['logo'], 'thumbnail', false, array( 'class' => 'pm-pd__brandlogo', 'alt' => $b['name'], 'loading' => 'lazy' ) ) : '';
 		$in   = $logo ? $logo : esc_html( $b['name'] );
 		// Görünen bağlantı metni yalnız gezinme içindir; yapısal veride (JSON-LD) marka yalnız adıyla geçer (Merchant).
-		echo $b['url'] ? '<a class="pm-pd__brand" href="' . esc_url( $b['url'] ) . '">' . $in . '<span class="pm-pd__brandall">' . esc_html( $b['name'] ) . ' ürünlerini inceleyin' . pm_icon( 'chevron-right' ) . '</span></a>' : '<span class="pm-pd__brand">' . $in . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput -- $logo wp_get_attachment_image.
+		if ( $b['url'] ) {
+			// Logo varsa logo + "ürünlerini inceleyin"; yoksa marka adı yalnız bir kez: "<b>Zig</b> ürünlerini inceleyin ›".
+			echo '<a class="pm-pd__brand' . ( $logo ? '' : ' is-text' ) . '" href="' . esc_url( $b['url'] ) . '">' . ( $logo ? $logo : '' ) . '<span class="pm-pd__brandall">' . ( $logo ? '' : '<b>' . esc_html( $b['name'] ) . '</b> ' ) . 'ürünlerini inceleyin' . pm_icon( 'chevron-right' ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput -- $logo wp_get_attachment_image.
+		} else {
+			echo '<span class="pm-pd__brand">' . $in . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
 	}
 	if ( $sku ) {
 		echo '<span class="pm-pd__sku">Ürün kodu: <strong>' . esc_html( $sku ) . '</strong></span>';
@@ -114,14 +119,9 @@ function pm_part_price_ext(): void {
 	global $product;
 	$out = array();
 	if ( $product->is_on_sale() && ! $product->is_type( 'variable' ) ) {
-		$reg   = (float) wc_get_price_to_display( $product, array( 'price' => (float) $product->get_regular_price() ) );
-		$price = pm_display_price( $product );
-		if ( $reg > $price ) {
-			$out[] = '<span class="pm-pd__save">' . esc_html( sprintf( '%s kazancınız', Facts::money( $reg - $price ) ) ) . '</span>';
-		}
-		$low = pm_price_lowest_30d( $product );
-		if ( null !== $low ) {
-			$out[] = '<span class="pm-pd__low30">' . esc_html( sprintf( 'İndirim öncesi son 30 günün en düşük fiyatı: %s', Facts::money( $low ) ) ) . '</span>';
+		// Kazanç tutarı gösterilmez; üstü çizili fiyatın ne olduğu açıkça yazılır (yönetmelik).
+		if ( pm_reference_price( $product ) ) {
+			$out[] = '<span class="pm-pd__low30">Üstü çizili fiyat: indirimden önceki son 30 günün en düşük fiyatı</span>';
 		}
 		$to = $product->get_date_on_sale_to();
 		if ( $to && $to->getTimestamp() > time() && $to->getTimestamp() - time() < 14 * DAY_IN_SECONDS ) {
@@ -299,6 +299,9 @@ function pm_part_actions(): void {
 }
 
 function pm_part_bulk(): void {
+	if ( ! Settings::get( 'product.show_bulk', true ) ) {
+		return;
+	}
 	$b   = (array) Settings::get( 'product.bulk', array() );
 	$url = \Pivomart\Schema::url( $b['url'] ?? '' );
 	if ( '' === $url ) {
