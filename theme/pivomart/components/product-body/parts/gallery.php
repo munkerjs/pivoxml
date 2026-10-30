@@ -38,13 +38,19 @@ $pm_upscale = (bool) \Pivomart\Settings::get( 'product.gallery_upscale', false )
 						$id,
 						'woocommerce_single',
 						false,
-						array(
-							'class'         => 'pm-gal__img',
-							'alt'           => 0 === $i ? $title : sprintf( '%s - görsel %d', $title, $i + 1 ),
-							'loading'       => 0 === $i ? 'eager' : 'lazy',
-							'fetchpriority' => 0 === $i ? 'high' : 'auto',
-							'decoding'      => 0 === $i ? 'sync' : 'async',
-							'sizes'         => '(min-width:1024px) 600px, 100vw',
+						0 === $i ? pm_img_priority(
+							array(
+								'class' => 'pm-gal__img',
+								'alt'   => $title,
+								'sizes' => '(min-width:1024px) 600px, 100vw',
+							),
+							true
+						) : array(
+							'class'    => 'pm-gal__img',
+							'alt'      => sprintf( '%s - görsel %d', $title, $i + 1 ),
+							'loading'  => 'lazy',
+							'decoding' => 'async',
+							'sizes'    => '(min-width:1024px) 600px, 100vw',
 						)
 					);
 					?>

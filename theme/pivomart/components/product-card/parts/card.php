@@ -19,7 +19,10 @@ $pm_sizes = 'list' === $mod ? '160px' : '(min-width:1280px) 300px, (min-width:76
 		<a class="pm-card__img" href="<?php echo esc_url( $d['url'] ); ?>" tabindex="-1" aria-hidden="true">
 			<?php
 			if ( $d['image'] ) {
-				echo wp_get_attachment_image( $d['image'], PM_IMG, false, array( 'class' => 'pm-card__i1', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => $pm_sizes, 'alt' => $d['title'] ) );
+				// Kategori/arama/liste sayfasında ilk satır görüş alanında: hemen yüklenir (ilk kart en önemli görsel).
+				$pm_n    = pm_archive_card_index();
+				$pm_iatt = array( 'class' => 'pm-card__i1', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => $pm_sizes, 'alt' => $d['title'] );
+				echo wp_get_attachment_image( $d['image'], PM_IMG, false, $pm_n >= 1 && $pm_n <= 4 ? pm_img_priority( $pm_iatt, 1 === $pm_n ) : $pm_iatt );
 			} else {
 				echo wc_placeholder_img( 'woocommerce_thumbnail', array( 'class' => 'pm-card__i1' ) ); // phpcs:ignore WordPress.Security.EscapeOutput
 			}

@@ -4,7 +4,7 @@ Bu belge, Pivomart temasını geliştirmeye devam edecek kişi ya da ajan içind
 oturumu). Depoyu ilk açan birinin mimariyi, komutları, kuralları, canlıya alma yolunu ve tuzakları tek yerden
 öğrenmesi amaçlanır. PivoXML ile veri alışverişinin ayrıntısı ayrı belgede: **`docs/pivoxml-entegrasyon.md`**.
 
-Durum: **0.2.13** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
+Durum: **0.2.14** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
 aşamasında.
 
 ---
@@ -112,7 +112,7 @@ theme/pivomart/
 | `admin/demos.php`, `demos.php` | Demo Kurulum (ön ayar uygula / geri al) |
 | `compat/pivoxml.php` | PivoXML uyumu (kanca öncelikleri, satıcı bilgisi, sözleşme sayfaları) |
 | `compat/woodmart-child.php` | Eski alt tema kısa kodları: `[site_adi]`, `[site_url]`, `[tarih]`, `[magaza_detay]`, `[magaza_banka_hesaplari]` |
-| `perf.php` | Engelleyici kaynakları erteleme (`pm_async_styles` filtresi) |
+| `perf.php` | Engelleyici kaynakları erteleme (`pm_async_styles`), LCP görsel ön yüklemesi (`pm_lcp_preload_tags`), sayfa geçişi speculation rules (Pivomart → Hız) |
 
 ## 3. Bileşen sistemi
 

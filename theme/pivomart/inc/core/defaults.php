@@ -73,6 +73,10 @@ return array(
 		'new_days'     => 30,
 		'low_stock'    => 5,
 	),
+	'perf'         => array(
+		'speculation' => 'prefetch',
+		'delay_tags'  => true,
+	),
 	'archive'      => array(
 		'variant'    => 'sidebar-left',
 		'per_page'   => 24,

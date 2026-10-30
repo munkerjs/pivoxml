@@ -11,7 +11,10 @@ defined( 'ABSPATH' ) || exit;
 			<?php
 			$pm_tag   = $s['link']['url'] ? 'a' : 'div';
 			$pm_attrs = $s['link']['url'] ? ' href="' . esc_url( $s['link']['url'] ) . '"' . ( $s['link']['new_tab'] ? ' target="_blank" rel="noopener"' : '' ) : '';
-			$pm_img   = array( 'class' => 'pm-hero__img', 'alt' => $s['title'] ?: '', 'loading' => 0 === $i ? 'eager' : 'lazy', 'fetchpriority' => 0 === $i ? 'high' : 'auto', 'decoding' => 0 === $i ? 'sync' : 'async', 'sizes' => '100vw' );
+			$pm_img   = array( 'class' => 'pm-hero__img', 'alt' => $s['title'] ?: '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '100vw', 'style' => pm_img_ratio_style( (int) $s['image'] ) );
+			if ( 0 === $i ) {
+				$pm_img = pm_img_priority( $pm_img, true ); // İlk slayt: sayfanın en önemli görseli.
+			}
 			?>
 			<<?php echo $pm_tag; // phpcs:ignore ?> class="pm-hero__slide pm-bgc-<?php echo esc_attr( $s['bg'] ); ?>"<?php echo $pm_attrs; // phpcs:ignore WordPress.Security.EscapeOutput -- yukarıda kaçışlı. ?> aria-roledescription="<?php echo esc_attr( pm_txt( 'cmp_slide_role' ) ); ?>" aria-label="<?php echo esc_attr( sprintf( '%d / %d', $i + 1, count( $slides ) ) ); ?>">
 				<?php if ( $s['image'] ) : ?>

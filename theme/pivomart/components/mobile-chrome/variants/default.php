@@ -28,7 +28,7 @@ defined( 'ABSPATH' ) || exit;
 
 <aside class="pm-drawer pm-drawer--left pm-mmenu" id="pm-drawer-menu" aria-hidden="true" aria-label="<?php echo esc_attr( pm_txt( 'mob_drawer_aria' ) ); ?>" data-pm-menu="<?php echo esc_url( $cats_json ); ?>">
 	<div class="pm-drawer__head">
-		<?php echo pm_logo( 'pm-logo' ); // phpcs:ignore ?>
+		<?php echo pm_logo( 'pm-logo', true ); // phpcs:ignore ?>
 		<button type="button" class="pm-icon-btn" data-pm-close aria-label="<?php echo esc_attr( pm_txt( 'mob_close' ) ); ?>"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
 	</div>
 	<div class="pm-mmenu__tabs" role="tablist">

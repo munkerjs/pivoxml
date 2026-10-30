@@ -90,7 +90,15 @@ add_action(
 		// gtag.js: normal sayfada yükleme bittikten sonra boşta (hız), sipariş tamamlandıda hemen.
 		$src     = 'https://www.googletagmanager.com/gtag/js?id=' . rawurlencode( $main );
 		$load    = "var s=document.createElement('script');s.async=1;s.src=" . wp_json_encode( $src ) . ';document.head.appendChild(s);';
-		$lines[] = $now ? '(function(){' . $load . '})();' : "window.addEventListener('load',function(){(window.requestIdleCallback||function(f){setTimeout(f,1500)})(function(){" . $load . "},{timeout:3500});});";
+		if ( $now ) {
+			$lines[] = '(function(){' . $load . '})();';
+		} elseif ( \Pivomart\Settings::get( 'perf.delay_tags', true ) ) {
+			// Pivomart → Hız: ilk dokunuş/kaydırma/tuş ya da yüklemeden 5 sn sonra (açılışta işlemciyle yarışmasın). Olaylar
+			// bu arada dataLayer kuyruğunda bekler, kaybolmaz.
+			$lines[] = "(function(){var d=0,ev=['pointerdown','keydown','scroll','touchstart'],go=function(){if(d)return;d=1;ev.forEach(function(e){removeEventListener(e,go,{passive:true})});" . $load . "};ev.forEach(function(e){addEventListener(e,go,{passive:true})});addEventListener('load',function(){setTimeout(go,5000)});})();";
+		} else {
+			$lines[] = "window.addEventListener('load',function(){(window.requestIdleCallback||function(f){setTimeout(f,1500)})(function(){" . $load . "},{timeout:3500});});";
+		}
 		echo "<script>\n" . implode( "\n", $lines ) . "\n</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput -- değerler doğrulanmış/JSON kodlu.
 	},
 	1

@@ -73,6 +73,7 @@ function pm_panel_nav(): array {
 			'title' => 'Gelişmiş',
 			'items' => array(
 				$tab( 'tracking', 'dashicons-chart-area', 'google analytics ga4 ads gtm dönüşüm' ),
+				$tab( 'perf', 'dashicons-dashboard', 'hız performans önbellek ön yükleme prefetch prerender lazy pagespeed' ),
 				function_exists( 'pm_texts_page' ) ? $page( 'texts', 'Metinler', 'dashicons-editor-textcolor', admin_url( 'admin.php?page=pm-texts' ), 'yazı çeviri sabit metin' ) : null,
 				function_exists( 'pm_demos_page' ) ? $page( 'demos', 'Demo Kurulum', 'dashicons-images-alt2', admin_url( 'admin.php?page=pm-demos' ), 'tema hazır tasarım' ) : null,
 				$page( 'backup', 'Yedekle / taşı', 'dashicons-backup', pm_panel_url( array( 'tab' => 'backup' ) ), 'dışa aktar içe aktar yedek indir yükle taşı' ),

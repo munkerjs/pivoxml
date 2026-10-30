@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 <footer class="pm-ftr pm-ftr--columns">
 	<div class="pm-container pm-ftr__grid">
 		<div class="pm-ftr__brand">
-			<?php echo pm_logo( 'pm-logo' ); // phpcs:ignore ?>
+			<?php echo pm_logo( 'pm-logo', true ); // phpcs:ignore ?>
 			<?php if ( $p['about'] ) : ?>
 				<p class="pm-ftr__about"><?php echo nl2br( esc_html( $p['about'] ) ); ?></p>
 			<?php endif; ?>

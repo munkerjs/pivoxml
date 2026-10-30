@@ -177,6 +177,14 @@ function pm_admin_schema(): array {
 				$f( 'push.ios_hint', 'toggle', 'iPhone/iPad\'de "Ana ekrana ekleyin" ipucu göster' ),
 			),
 		),
+		'perf'    => array(
+			'title'  => 'Hız',
+			'intro'  => 'Sayfa açılışını ve sayfalar arası geçişi hızlandıran ayarlar. Tema, sunucu ya da önbellek eklentisinden bağımsız çalışır (VPS de paylaşımlı hosting de).',
+			'fields' => array(
+				$f( 'perf.speculation', 'select', 'Sayfa geçişlerini hızlandır (fareyle üzerine gelinen sayfa önceden hazırlanır; sepet, ödeme ve hesap sayfaları hariç)', array( 'options' => array( array( 'value' => 'prefetch', 'label' => 'Önceden indir (önerilen — güvenli, hızlı)' ), array( 'value' => 'prerender', 'label' => 'Önceden çiz (anında açılır; sunucuya biraz daha yük, bazı ziyaret sayaçları önceden sayabilir)' ), array( 'value' => 'off', 'label' => 'Kapalı (WordPress varsayılanı: yalnız tıklarken)' ) ) ) ),
+				$f( 'perf.delay_tags', 'toggle', 'Google etiketlerini (GA4, Ads) ziyaretçinin ilk dokunuşuna ya da 5 saniyeye kadar beklet — sipariş tamamlandı sayfasında hemen yüklenir' ),
+			),
+		),
 		'account' => array(
 			'title'  => 'Giriş ve üyelik',
 			'intro'  => 'Header\'daki hesap simgesi sağdan açılan giriş/üye ol panelini açar. Üye olmayı WooCommerce → Ayarlar → Hesaplar ve gizlilik\'ten açıp kapatabilirsiniz.',

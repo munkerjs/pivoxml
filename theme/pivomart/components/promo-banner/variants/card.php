@@ -16,7 +16,7 @@ $pm_tag = $url ? 'a' : 'div';
 	<?php if ( $imgs ) : ?>
 		<div class="pm-promo__imgs pm-promo__imgs--<?php echo count( $imgs ); ?>" aria-hidden="true">
 			<?php foreach ( $imgs as $i => $im ) : ?>
-				<span class="pm-promo__img"><?php echo wp_get_attachment_image( $im['id'], PM_IMG, false, array( 'alt' => '', 'loading' => $lcp && 0 === $i ? 'eager' : 'lazy', 'fetchpriority' => $lcp && 0 === $i ? 'high' : 'auto', 'decoding' => 'async', 'sizes' => '(min-width: 1024px) 220px, 30vw' ) ); ?></span>
+				<span class="pm-promo__img"><?php echo wp_get_attachment_image( $im['id'], PM_IMG, false, $lcp && 0 === $i ? pm_img_priority( array( 'alt' => '', 'sizes' => '(min-width: 1024px) 220px, 30vw' ), true ) : array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '(min-width: 1024px) 220px, 30vw' ) ); ?></span>
 			<?php endforeach; ?>
 		</div>
 	<?php endif; ?>
