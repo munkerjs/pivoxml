@@ -205,7 +205,80 @@ Canlı sitede **0.64.0**, yerel geliştirmede **0.66.0** var. Tema 0.66.0 ile do
 0.66.0'a yükseltilecek. Kanca adı/öncelik, meta anahtarı veya CSS sınıfı (`vst-auth*`, `vst-hidden-field`,
 `vst-cf`, `wc-vst-shipped`, `wc-vst-production`) değişikliklerini sürüm notunda belirtin.
 
-## 10. PivoXML'den beklenen düzeltmeler (tema tarafında görüldü)
+## 10. Siteyi Pivomart'a geçirirken iç sayfaların taşınması (sözleşmeler, bilgi sayfaları)
+
+Woodmart/Elementor ile kurulmuş bir siteyi Pivomart'a geçirirken Mesafeli Satış Sözleşmesi, Ön Bilgilendirme Formu,
+KVKK, Gizlilik, İade, Teslimat, Hakkımızda gibi sayfaların içeriği **her sitede farklı kalıpta** (farklı parçacıklar,
+akordeonlar, sekmeler, Woodmart metin blokları) yapılmıştır. Tema bunu kalıbı bilmeden taşıyacak aracı içerir.
+PivoXML geçiş akışında bu aracı aşağıdaki sırayla kullanmalıdır.
+
+### Ön koşullar (sıra önemli)
+
+1. **Mağaza bilgileri dolu olmalı** (Pivomart → Mağaza bilgileri): ticari ünvan, açık adres, telefon, e-posta,
+   WhatsApp, MERSİS no, vergi no, iade süresi, hazırlık günü; WooCommerce kargo bölgesi ve banka hesapları.
+   Taşıma sırasında metindeki bu değerler `[pm_bilgi anahtar="…"]` kısa koduna çevrilir; bilgi boşsa çevrilmez.
+   PivoXML bu bilgileri kendi mağaza kaydından doldurabiliyorsa taşımadan **önce** doldurmalıdır. Ayarlar
+   `pm_settings` seçeneğinde durur; **yalnız değişen anahtarı** yazın, diğer ayarları silmeyin
+   (`save()` tüm diziyi yazar):
+
+
+```php
+$v = (array) get_option( 'pm_settings', array() );
+$v['facts']['unvan']  = sanitize_text_field( $unvan );   // anahtarlar: unvan, adres, telefon, eposta, whatsapp,
+$v['facts']['mersis'] = sanitize_text_field( $mersis );  // mersis, vergi, iade_suresi, hazirlik_gunu, kesim_saati
+\Pivomart\Settings::save( $v );                         // önbellek temizlenir, sayfalar güncellenir
+```
+
+2. **Elementor ve (Woodmart parçacıkları varsa) WoodMart Core etkin kalmalı.** Araç sayfayı Elementor'a çizdirip
+   ziyaretçinin gördüğü metni alır. Eklentiler kapalıysa `_elementor_data` içindeki tüm metin alanlarını toplar
+   (daha az düzgün ama çalışır).
+3. Önce **deneme** (değişiklik yapmaz), rapor gözden geçirilir, sonra gerçek taşıma.
+
+### Çalıştırma
+
+WP-CLI varsa:
+
+```bash
+wp pivomart migrate_pages --dry-run            # rapor: hangi sayfa taşınacak/atlanacak, kontrol listesi
+wp pivomart migrate_pages --dry-run --page=123 --show   # tek sayfanın dönüşmüş HTML'i
+wp pivomart migrate_pages                      # taşı
+```
+
+WP-CLI yoksa (paylaşımlı sunucu) PivoXML eklentisi PHP'den çağırır:
+
+```php
+if ( function_exists( 'pm_migrate_pages' ) ) {
+	$report = pm_migrate_pages( array( 'dry' => true ) );      // ids => [..], force => true seçenekleri de var
+	// her satır: id, title, status (would|migrated|skipped), reason, via (render|data), chars, facts, check[], html
+}
+```
+
+### Araç ne yapar
+
+- Ana sayfa, mağaza/sepet/ödeme/hesap sayfaları ve **ürün/vitrin parçacığı içeren sayfalar** (ürün listesi, slider,
+  banner, marka, kategori…) atlanır: bunlar metin sayfası değildir, tema düzeniyle (Sayfa düzenleri) kurulur.
+- Kalan sayfaların çıktısı sade HTML'e indirilir: paragraf, h2–h4, liste, tablo, kalın/italik, http(s)/mailto/tel
+  bağlantıları. Stil, betik, form, görsel, gizli mobil kopyalar ve sarmalayıcılar silinir. Akordeon/sekme başlıkları
+  h3 olur; içerikteki h1 h2'ye iner (sayfada tek h1 sayfa başlığıdır).
+- Ünvan, adres, telefon, e-posta, MERSİS, vergi no, kargo eşiği/ücreti, hazırlık günü **bugünkü değerle birebir**
+  eşleşiyorsa kısa koda çevrilir. Mağazanın kendi `tel:`/`mailto:` bağlantıları düz metne iner.
+- **Kontrol listesi:** mağaza bilgileriyle eşleşmeyen telefon, e-posta, WooCommerce'te olmayan IBAN ve
+  "Adres:" satırı olup mağaza adresiyle eşleşmeyen sayfalar raporlanır. Bunlar çoğunlukla eski/yanlış bilgidir;
+  **sözleşmelerde mutlaka bir insan tarafından düzeltilmelidir** (araç yasal metni kendisi değiştirmez).
+- Eski içerik `_pm_pre_migration_content` metasına yazılır, Elementor verisi silinmez; sayfaya
+  `_pm_from_elementor` tarihi eklenir. Geri dönüş: `_elementor_edit_mode` = `builder`.
+
+### PivoXML'den beklenen
+
+- Geçiş sihirbazında: (1) mağaza bilgilerini doldur → (2) `pm_migrate_pages( dry )` raporunu yöneticiye göster
+  (sayfa sayısı, atlananlar ve nedeni, kontrol listesi) → (3) onayla → taşı → (4) kontrol listesi boşalana kadar
+  yöneticiyi ilgili sayfaya yönlendir → (5) ancak bundan sonra Elementor / WoodMart Core'u pasifle.
+- Yasal sayfalar boşsa ya da hiç yoksa PivoXML kendi şablonlarını `[pm_bilgi]` kısa kodlarıyla yazabilir
+  (ör. "Satıcı: [pm_bilgi anahtar=\"unvan\"]"); tema bu kısa kodları her sayfada doldurur.
+- Woodmart çocuk temasının kısa kodları (`[magaza_detay]`, `[magaza_banka_hesaplari]`, `[site_url]`, `[site_adi]`,
+  `[tarih]`) tema tarafından desteklenir; içerikte kalmaları sorun değildir.
+
+## 11. PivoXML'den beklenen düzeltmeler (tema tarafında görüldü)
 
 1. `VST_Merchant::gtin` içinde `is_internal_meta_key( '_global_unique_id' )` uyarısı (WP_DEBUG açıkken) — Woo'nun
    `get_global_unique_id()` işlevi kullanılmalı.
