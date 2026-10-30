@@ -46,7 +46,7 @@
 .pm-pd__brandline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 13px; color: var(--pm-muted); }
 .pm-pd__brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--pm-secondary); text-transform: uppercase; letter-spacing: .02em; }
 .pm-pd__brandlogo { width: auto; max-height: 28px; }
-.pm-pd__brandall { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--pm-secondary); }
+.pm-pd__brandall { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--pm-secondary); }
 .pm-pd__brandall .pm-ic { width: 16px; height: 16px; }
 .pm-pd__brand:hover .pm-pd__brandall { color: var(--pm-primary); }
 .pm-pd__summary .woocommerce-product-rating { display: flex; align-items: center; gap: 8px; font-size: 13px; }
