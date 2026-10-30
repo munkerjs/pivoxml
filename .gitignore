@@ -6,3 +6,4 @@ dev/.local-admin.txt
 *.sql.gz
 .DS_Store
 dev/.local-*.txt
+paket/
