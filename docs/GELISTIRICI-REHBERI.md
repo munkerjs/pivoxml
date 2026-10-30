@@ -4,7 +4,7 @@ Bu belge, Pivomart temasını geliştirmeye devam edecek kişi ya da ajan içind
 oturumu). Depoyu ilk açan birinin mimariyi, komutları, kuralları, canlıya alma yolunu ve tuzakları tek yerden
 öğrenmesi amaçlanır. PivoXML ile veri alışverişinin ayrıntısı ayrı belgede: **`docs/pivoxml-entegrasyon.md`**.
 
-Durum: **0.2.4** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
+Durum: **0.2.5** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
 aşamasında.
 
 ---
@@ -95,7 +95,7 @@ theme/pivomart/
 | `woo/setup.php`, `woo/loop.php` | Woo kurulumu, ürün kartı verisi |
 | `woo/single.php` | Ürün sayfası parçaları (fiyat notu, stok, Hemen Al, güven, kanca haritası) |
 | `woo/filters.php` | Kategori filtreleri: önbellekli SQL facet sayıları, hızlı filtreler, kapsam (`pm_scope_ids`) |
-| `woo/lists.php` | Ürün listeleri: `/cok-satanlar/`, `/yeni-urunler/`, `/firsat-urunleri/`, `/cok-al-az-ode/`, `/ucretsiz-kargo-urunleri/` (rewrite) |
+| `woo/lists.php` | Ürün listeleri (panelden tanımlanır, rewrite): türler best, new, sale, **lowstock** (Son fırsatlar), bundle, freeship, campaign — ör. `/cok-satanlar/`, `/son-firsatlar/` |
 | `woo/sources.php` | `product_source` → ürün kimlikleri (latest, best_selling, **most_viewed** — PivoXML istatistiği, on_sale, featured, category, brand, tag, ids, related, upsells, cross_sells) |
 | `woo/cart.php`, `woo/store-api.php`, `woo/ajax.php` | Sepet çekmecesi, ücretsiz kargo çubuğu — WooCommerce **Store API** üzerinden |
 | `woo/auth.php`, `woo/google-login.php` | Giriş/üye ol (çekmece + Hesabım), en az 6 karakter şifre, Google ile giriş (OAuth, kütüphanesiz) |

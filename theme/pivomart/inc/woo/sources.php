@@ -9,6 +9,52 @@ use Pivomart\Cache;
 
 defined( 'ABSPATH' ) || exit;
 
+/** Fotoğrafı olmayan ürünler sona (Pivomart → Ürün kartı ve liste); kendi aralarındaki sıra korunur. */
+function pm_noimg_last(): bool {
+	return (bool) \Pivomart\Settings::get( 'archive.noimg_last', true );
+}
+
+/** @param int[] $ids @return int[] Fotoğraflılar önce (ayar kapalıysa aynen). */
+function pm_images_first( array $ids ): array {
+	if ( count( $ids ) < 2 || ! pm_noimg_last() ) {
+		return $ids;
+	}
+	update_meta_cache( 'post', $ids ); // Tek sorgu.
+	$with = array();
+	$without = array();
+	foreach ( $ids as $id ) {
+		if ( (int) get_post_meta( (int) $id, '_thumbnail_id', true ) > 0 ) {
+			$with[] = $id;
+		} else {
+			$without[] = $id;
+		}
+	}
+	return array_merge( $with, $without );
+}
+
+/** "Son fırsatlar": stoğu eşiğin altında (1…N-1), stokta, yayımda ürünler; en az kalan önce. Varyasyon → ana ürün. @return int[] */
+function pm_lowstock_ids(): array {
+	$max = max( 2, (int) \Pivomart\Settings::get( 'archive.lowstock_max', 10 ) );
+	return Cache::remember(
+		'lowstock-' . $max . '-' . Cache::vary_key( array( 'products' ) ),
+		HOUR_IN_SECONDS,
+		static function () use ( $max ) {
+			global $wpdb;
+			$rows = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$wpdb->prepare(
+					"SELECT IF( p.post_type = 'product_variation', p.post_parent, p.ID ) AS pid
+					FROM {$wpdb->wc_product_meta_lookup} l JOIN {$wpdb->posts} p ON p.ID = l.product_id
+					WHERE l.stock_status = 'instock' AND l.stock_quantity IS NOT NULL AND l.stock_quantity > 0 AND l.stock_quantity < %d
+					AND p.post_status = 'publish' AND p.post_type IN ( 'product', 'product_variation' )
+					ORDER BY l.stock_quantity ASC, l.total_sales DESC LIMIT 2000",
+					$max
+				)
+			);
+			return array_values( array_unique( array_map( 'intval', (array) $rows ) ) );
+		}
+	);
+}
+
 /** @return int[] */
 function pm_source_ids( array $s, ?WC_Product $ctx = null ): array {
 	$type  = $s['type'] ?? 'latest';
@@ -18,9 +64,10 @@ function pm_source_ids( array $s, ?WC_Product $ctx = null ): array {
 			return array();
 		}
 		$ids = 'upsells' === $type ? $ctx->get_upsell_ids() : ( 'cross_sells' === $type ? $ctx->get_cross_sell_ids() : wc_get_related_products( $ctx->get_id(), $limit ) );
-		return array_slice( array_map( 'intval', $ids ), 0, $limit );
+		$ids = array_map( 'intval', $ids );
+		return array_slice( 'related' === $type ? pm_images_first( $ids ) : $ids, 0, $limit ); // Yukarı/çapraz satış elle seçilir: sırası korunur.
 	}
-	$key = 'src-' . md5( wp_json_encode( $s ) ) . '-' . Cache::vary_key( array( 'products', 'terms' ) );
+	$key = 'src-' . md5( wp_json_encode( $s ) ) . '-' . (int) pm_noimg_last() . '-' . Cache::vary_key( array( 'products', 'terms' ) );
 	return Cache::remember(
 		$key,
 		HOUR_IN_SECONDS,
@@ -46,6 +93,14 @@ function pm_source_ids( array $s, ?WC_Product $ctx = null ): array {
 					}
 					$args['include'] = $ids;
 					$args['orderby'] = 'include';
+					break;
+				case 'low_stock':
+					$ids = array_slice( pm_lowstock_ids(), 0, $limit * 4 );
+					if ( ! $ids ) {
+						return array();
+					}
+					$args['include'] = $ids;
+					$args['orderby'] = 'include'; // En az stoğu kalan önce.
 					break;
 				case 'on_sale':
 					$ids             = wc_get_product_ids_on_sale();
@@ -101,7 +156,8 @@ function pm_source_ids( array $s, ?WC_Product $ctx = null ): array {
 				$args['limit']   = $limit - count( $ids );
 				$ids             = array_merge( $ids, wc_get_products( $args ) );
 			}
-			return array_map( 'intval', $ids );
+			$ids = array_map( 'intval', $ids );
+			return 'ids' === $type ? $ids : pm_images_first( $ids ); // Elle seçilenlerin sırası korunur.
 		}
 	);
 }

@@ -277,6 +277,27 @@ add_filter(
 	2
 );
 
+// Fotoğrafı olmayan ürünler sona (kategori/arama/mağaza/liste sayfaları); seçili sıralama kendi içinde korunur.
+add_filter(
+	'posts_clauses',
+	static function ( $c, $q ) {
+		if ( is_admin() || ! $q->is_main_query() || ! function_exists( 'pm_noimg_last' ) || ! pm_noimg_last() ) {
+			return $c;
+		}
+		if ( ! ( $q->is_post_type_archive( 'product' ) || $q->is_tax( get_object_taxonomies( 'product' ) ) || ( $q->is_search() && 'product' === $q->get( 'post_type' ) ) ) ) {
+			return $c;
+		}
+		global $wpdb;
+		if ( false === strpos( $c['join'], 'pm_img' ) ) {
+			$c['join'] .= " LEFT JOIN {$wpdb->postmeta} pm_img ON pm_img.post_id = {$wpdb->posts}.ID AND pm_img.meta_key = '_thumbnail_id' ";
+		}
+		$c['orderby'] = "( pm_img.meta_value IS NULL OR pm_img.meta_value IN ( '', '0' ) ) ASC" . ( $c['orderby'] ? ', ' . $c['orderby'] : '' );
+		return $c;
+	},
+	1999,
+	2
+);
+
 // Marka sayfası: filtre sayıları yalnız o markanın ürünlerinden (başka marka seçip boş sonuç alınmasın; marka filtresi
 // tek seçenek kalınca kendiliğinden gizlenir, fiyat/öznitelik seçenekleri de bu markada gerçekten olanlar).
 add_filter(

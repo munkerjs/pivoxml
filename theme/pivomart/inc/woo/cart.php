@@ -119,7 +119,7 @@ function pm_cart_suggest_ids( int $limit = 4 ): array {
 		$parent = $last->get_parent_id() ? wc_get_product( $last->get_parent_id() ) : $last;
 		$ids    = array_merge( $ids, array_map( 'intval', $parent->get_cross_sell_ids() ), pm_alternative_ids( $parent ) );
 	}
-	$ids = array_values( array_diff( array_unique( $ids ), $in_cart ) );
+	$ids = pm_images_first( array_values( array_diff( array_unique( $ids ), $in_cart ) ) );
 	$out = array();
 	foreach ( $ids as $id ) {
 		$p = wc_get_product( $id );

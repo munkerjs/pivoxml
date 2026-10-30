@@ -414,7 +414,7 @@ function pm_alternative_ids( WC_Product $p, int $limit = 6 ): array {
 			}
 			// Elle seçilenlerden stokta/yayımda olmayanlar atılır.
 			$manual = array_values( array_filter( $manual, static fn( $id ) => ( $m = wc_get_product( $id ) ) && 'publish' === $m->get_status() && $m->is_visible() ) );
-			return Alternatives::merge( $manual, $brand_cat, $cat_only, $p->get_id(), $limit );
+			return Alternatives::merge( $manual, pm_images_first( $brand_cat ), pm_images_first( $cat_only ), $p->get_id(), $limit );
 		}
 	);
 }
@@ -535,7 +535,7 @@ function pm_part_related(): bool {
 	if ( ! $ids ) {
 		return false;
 	}
-	$ids = array_slice( pm_sort_ids( $ids, (string) Settings::get( 'product.related_order', 'best' ) ), 0, $n );
+	$ids = array_slice( pm_images_first( pm_sort_ids( $ids, (string) Settings::get( 'product.related_order', 'best' ) ) ), 0, $n );
 	$main = $product;
 	pm_loop_begin( 'related' );
 	echo '<section class="pm-pd__sec pm-pd__related"><div class="pm-sec-head"><span class="pm-sec-head__t">' . esc_html( pm_txt( 'pd_related_title' ) ) . '</span></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track">';

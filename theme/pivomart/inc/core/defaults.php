@@ -80,6 +80,8 @@ return array(
 		'columns_tablet' => 3,
 		'columns_mobile' => 2,
 		'oos'        => '',
+		'noimg_last' => true,
+		'lowstock_max' => 10,
 		'lists'      => array(),
 		'pagination' => 'numbers',
 		'desc_pos'   => 'after',

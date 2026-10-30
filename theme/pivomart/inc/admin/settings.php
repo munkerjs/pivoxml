@@ -98,8 +98,10 @@ function pm_admin_schema(): array {
 				$f( 'archive.columns', 'number', 'Yan yana ürün — masaüstü', array( 'min' => 2, 'max' => 6 ) ),
 				$f( 'archive.columns_tablet', 'number', 'Yan yana ürün — tablet', array( 'min' => 2, 'max' => 4 ) ),
 				$f( 'archive.columns_mobile', 'number', 'Yan yana ürün — telefon', array( 'min' => 1, 'max' => 3 ) ),
-				$f( 'archive.lists', 'repeater', 'Ürün listesi sayfaları (kategori gibi filtreli; adres: siteadi/adres)', array( 'max' => 10, 'fields' => array( array( 'key' => 'slug', 'type' => 'text', 'label' => 'Adres (ör. cok-satanlar)' ), array( 'key' => 'title', 'type' => 'text', 'label' => 'Başlık' ), array( 'key' => 'type', 'type' => 'select', 'options' => array( 'best', 'new', 'sale', 'bundle', 'freeship', 'campaign' ), 'default' => 'best' ), array( 'key' => 'text', 'type' => 'text', 'label' => 'Kısa açıklama' ) ) ) ),
+				$f( 'archive.lists', 'repeater', 'Ürün listesi sayfaları (kategori gibi filtreli; adres: siteadi/adres)', array( 'max' => 10, 'fields' => array( array( 'key' => 'slug', 'type' => 'text', 'label' => 'Adres (ör. cok-satanlar)' ), array( 'key' => 'title', 'type' => 'text', 'label' => 'Başlık' ), array( 'key' => 'type', 'type' => 'select', 'options' => array( array( 'value' => 'best', 'label' => 'Çok satanlar' ), array( 'value' => 'new', 'label' => 'Yeni ürünler' ), array( 'value' => 'sale', 'label' => 'İndirimdekiler' ), array( 'value' => 'lowstock', 'label' => 'Son fırsatlar (az stok)' ), array( 'value' => 'bundle', 'label' => 'Çok Al Az Öde' ), array( 'value' => 'freeship', 'label' => 'Ücretsiz kargo' ), array( 'value' => 'campaign', 'label' => 'Kampanyalar (hepsi)' ) ), 'default' => 'best' ), array( 'key' => 'text', 'type' => 'text', 'label' => 'Kısa açıklama' ) ) ) ),
 				$f( 'archive.oos', 'select', 'Stokta olmayan ürünler', array( 'options' => array( array( 'value' => '', 'label' => 'WooCommerce ayarına göre' ), array( 'value' => 'show', 'label' => 'Normal sırada göster' ), array( 'value' => 'last', 'label' => 'Listenin sonuna at' ), array( 'value' => 'hide', 'label' => 'Gizle' ) ) ) ),
+				$f( 'archive.noimg_last', 'toggle', 'Fotoğrafı olmayan ürünleri sona at (kategori, arama, listeler, vitrinler, öneriler)' ),
+				$f( 'archive.lowstock_max', 'number', '"Son fırsatlar" listesi ve vitrini: stoğu bu sayının altında olan ürünler', array( 'min' => 2, 'max' => 100 ) ),
 				$f( 'archive.pagination', 'select', 'Sayfalama', array( 'options' => array( array( 'value' => 'load_more', 'label' => 'Daha fazla yükle' ), array( 'value' => 'numbers', 'label' => 'Numaralı' ) ) ) ),
 				$f( 'archive.desc_pos', 'select', 'Kategori açıklaması', array( 'options' => array( array( 'value' => 'after', 'label' => 'Listenin altında' ), array( 'value' => 'before', 'label' => 'Başlığın altında' ) ) ) ),
 			),
@@ -585,7 +587,7 @@ function pm_admin_layouts(): void {
 		'menus'   => array_map( static fn( $m ) => array( (int) $m->term_id, $m->name ), wp_get_nav_menus() ),
 		'icons'   => Icons::names(),
 		'imgs'    => $imgs,
-		'sources' => array( 'latest' => 'En yeniler', 'best_selling' => 'Çok satanlar', 'most_viewed' => 'Çok ziyaret edilenler (son 30 gün)', 'on_sale' => 'İndirimdekiler', 'featured' => 'Öne çıkanlar', 'category' => 'Bir kategoriden', 'brand' => 'Bir markadan', 'tag' => 'Bir etiketten', 'ids' => 'Elle seçilen ürünler', 'related' => 'Benzer ürünler', 'upsells' => 'Yukarı satış', 'cross_sells' => 'Çapraz satış' ),
+		'sources' => array( 'latest' => 'En yeniler', 'best_selling' => 'Çok satanlar', 'most_viewed' => 'Çok ziyaret edilenler (son 30 gün)', 'low_stock' => 'Son fırsatlar (az stok)', 'on_sale' => 'İndirimdekiler', 'featured' => 'Öne çıkanlar', 'category' => 'Bir kategoriden', 'brand' => 'Bir markadan', 'tag' => 'Bir etiketten', 'ids' => 'Elle seçilen ürünler', 'related' => 'Benzer ürünler', 'upsells' => 'Yukarı satış', 'cross_sells' => 'Çapraz satış' ),
 	);
 	wp_enqueue_media();
 	$ver = PM_VERSION . '.' . (int) @filemtime( PM_DIR . '/assets/admin/layout-editor.js' );

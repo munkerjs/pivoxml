@@ -14,7 +14,7 @@ final class Schema {
 
 	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product_source', 'repeater' );
 
-	const SOURCE_TYPES = array( 'latest', 'best_selling', 'most_viewed', 'on_sale', 'featured', 'category', 'brand', 'tag', 'ids', 'upsells', 'cross_sells', 'related' );
+	const SOURCE_TYPES = array( 'latest', 'best_selling', 'most_viewed', 'low_stock', 'on_sale', 'featured', 'category', 'brand', 'tag', 'ids', 'upsells', 'cross_sells', 'related' );
 
 	const SOURCE_ORDERBY = array( 'default', 'date', 'price', 'price-desc', 'popularity', 'rating', 'rand' );
 

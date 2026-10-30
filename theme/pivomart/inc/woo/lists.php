@@ -7,6 +7,7 @@
  *  - best:     tüm ürünler, varsayılan sıralama çok satanlar
  *  - new:      tüm ürünler, varsayılan sıralama en yeni
  *  - sale:     indirimdeki ürünler
+ *  - lowstock: "Son fırsatlar" — stoğu eşiğin altında kalanlar (archive.lowstock_max), en az kalan önce
  *  - bundle / freeship: yalnız "Çok Al Az Öde" ya da yalnız "Ücretsiz Kargo" ürünleri (Kampanyalar sayfasındaki kartlar)
  *  - campaign: PivoXML kampanyaları — "Çok Al Az Öde" (adet paketi teklifi, _vst_bundle) ve
  *              "Ücretsiz Kargo" (_vst_free_shipping = yes) işaretli ürünler
@@ -25,7 +26,7 @@ function pm_lists(): array {
 	foreach ( (array) Settings::get( 'archive.lists', array() ) as $l ) {
 		$slug = sanitize_title( (string) ( $l['slug'] ?? '' ) );
 		$type = (string) ( $l['type'] ?? '' );
-		if ( '' !== $slug && in_array( $type, array( 'best', 'new', 'sale', 'campaign', 'bundle', 'freeship' ), true ) ) {
+		if ( '' !== $slug && in_array( $type, array( 'best', 'new', 'sale', 'lowstock', 'campaign', 'bundle', 'freeship' ), true ) ) {
 			$out[ $slug ] = array( 'slug' => $slug, 'title' => (string) ( $l['title'] ?? $slug ), 'type' => $type, 'text' => (string) ( $l['text'] ?? '' ) );
 		}
 	}
@@ -69,17 +70,24 @@ function pm_campaign_ids( string $kind = '' ): array {
 /* ───── Adresler ───── */
 
 add_filter( 'query_vars', static fn( $v ) => array_merge( $v, array( 'pm_list' ) ) );
-add_action(
-	'init',
-	static function () {
-		foreach ( array_keys( pm_lists() ) as $slug ) {
-			add_rewrite_rule( '^' . preg_quote( $slug, '/' ) . '/page/([0-9]+)/?$', 'index.php?post_type=product&pm_list=' . $slug . '&paged=$matches[1]', 'top' );
-			add_rewrite_rule( '^' . preg_quote( $slug, '/' ) . '/?$', 'index.php?post_type=product&pm_list=' . $slug, 'top' );
-		}
+function pm_lists_rewrite(): void {
+	foreach ( array_keys( pm_lists() ) as $slug ) {
+		add_rewrite_rule( '^' . preg_quote( $slug, '/' ) . '/page/([0-9]+)/?$', 'index.php?post_type=product&pm_list=' . $slug . '&paged=$matches[1]', 'top' );
+		add_rewrite_rule( '^' . preg_quote( $slug, '/' ) . '/?$', 'index.php?post_type=product&pm_list=' . $slug, 'top' );
 	}
+}
+add_action( 'init', 'pm_lists_rewrite' );
+// Liste tanımları değişince adres kuralları yenilenir: kayıt isteğinde init eski listelerle çalıştı → yenileri de eklenir.
+add_action(
+	'pm_settings_saved',
+	static fn() => add_action(
+		'shutdown',
+		static function () {
+			pm_lists_rewrite();
+			flush_rewrite_rules();
+		}
+	)
 );
-// Liste tanımları değişince adres kuralları yenilenir.
-add_action( 'pm_settings_saved', static fn() => add_action( 'shutdown', 'flush_rewrite_rules' ) );
 add_action( 'after_switch_theme', 'flush_rewrite_rules' );
 // Kendini onarma: tema etkinleştirilirken WordPress kuralları temanın kodu yüklenmeden yazar; listelerin kuralı
 // kayıtta yoksa (ya da liste adresleri değiştiyse) bir kez yenilenir. Yalnız tema gerçekten etkinken (önizlemede değil).
@@ -132,6 +140,11 @@ add_action(
 		$ids = null;
 		if ( 'sale' === $l['type'] ) {
 			$ids = wc_get_product_ids_on_sale();
+		} elseif ( 'lowstock' === $l['type'] ) {
+			$ids = pm_lowstock_ids();
+			if ( ! $chosen ) {
+				$q->set( 'orderby', 'post__in' ); // En az stoğu kalan önce.
+			}
 		} elseif ( 'campaign' === $l['type'] ) {
 			$kind = isset( $_GET['kampanya'] ) ? sanitize_key( wp_unslash( $_GET['kampanya'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 			$ids  = pm_campaign_ids( in_array( $kind, array( 'bundle', 'freeship' ), true ) ? $kind : '' );
@@ -157,6 +170,9 @@ add_filter(
 		}
 		if ( 'sale' === $l['type'] ) {
 			return wc_get_product_ids_on_sale() ?: array( 0 );
+		}
+		if ( 'lowstock' === $l['type'] ) {
+			return pm_lowstock_ids() ?: array( 0 );
 		}
 		if ( 'campaign' === $l['type'] ) {
 			return pm_campaign_ids() ?: array( 0 );
