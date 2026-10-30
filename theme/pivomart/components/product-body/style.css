@@ -208,7 +208,7 @@
 .pm-pd__summary .vst-auth-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pm-pd__summary .vst-auth-title { font-weight: 800; font-size: 16px; color: #5c4300; }
 .pm-pd__summary .vst-auth-text { margin: 0; font-size: 13.5px; line-height: 1.5; color: #7a5c12; }
-.pm-pd__summary .vst-auth-doc { position: static; }
+.pm-pd__summary .vst-auth-doc { position: static; display: block; height: 0; margin: 0 !important; padding: 0 !important; border: 0 !important; }
 .pm-pd__summary .vst-auth-doc::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .pm-pd__summary .vst-auth-doc:focus-visible::after { outline: 2px solid #b88a00; outline-offset: 2px; }
 .pm-pd__summary .vst-auth-doc svg { display: none; }
