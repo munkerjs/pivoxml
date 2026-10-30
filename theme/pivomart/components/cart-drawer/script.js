@@ -86,16 +86,20 @@
 				if (it.img) a.appendChild(PM.el('img', { src: it.img, alt: '', loading: 'lazy', width: '52', height: '52' }));
 				li.appendChild(a);
 				var mid = PM.el('div');
-				mid.appendChild(PM.el('a', { class: 'pm-cd__sug-n', href: it.url }, it.name));
-				mid.appendChild(PM.el('b', null, it.price));
 				var n = Math.max(1, parseInt(it.qty, 10) || 1);
+				// En az / paket adetli ürün: adın sonunda "12 Adet", fiyatın yanında "/ Birim Fiyat", altta toplam (KDV dahil).
+				var nm = PM.el('a', { class: 'pm-cd__sug-n', href: it.url }, it.name);
+				if (n > 1 && PM.t('drawer_sug_pack', { adet: n })) { nm.appendChild(document.createTextNode(' ')); nm.appendChild(PM.el('span', { class: 'pm-cd__sug-pack' }, PM.t('drawer_sug_pack', { adet: n }))); }
+				mid.appendChild(nm);
+				var pr = PM.el('b', null, it.price);
+				if (n > 1 && PM.t('drawer_sug_unit')) pr.appendChild(PM.el('small', { class: 'pm-cd__sug-unit' }, ' ' + PM.t('drawer_sug_unit')));
+				mid.appendChild(pr);
 				if (n > 1) mid.appendChild(PM.el('small', { class: 'pm-cd__sug-q' }, PM.t('drawer_sug_qty', { adet: n, toplam: it.total || '' })));
 				li.appendChild(mid);
 				if (it.ajax) {
-					var add = btn('pm-cd__sug-add add_to_cart_button ajax_add_to_cart' + (n > 1 ? ' pm-cd__sug-add--n' : ''), 'plus', n > 1 ? PM.t('drawer_sug_add_n', { adet: n }) : PM.t('drawer_sug_add'));
+					var add = btn('pm-cd__sug-add add_to_cart_button ajax_add_to_cart', 'plus', n > 1 ? PM.t('drawer_sug_add_n', { adet: n }) : PM.t('drawer_sug_add'));
 					add.setAttribute('data-product_id', String(it.id));
 					add.setAttribute('data-quantity', String(n)); // En az / paket adedi (PivoXML kuralı); 1 gönderilirse Woo reddeder.
-					if (n > 1) add.appendChild(PM.el('span', null, String(n)));
 					li.appendChild(add);
 				} else {
 					var go = PM.el('a', { class: 'pm-cd__sug-add', href: it.url, 'aria-label': PM.t('drawer_sug_go') }); go.appendChild(PM.icon('arrow-right')); li.appendChild(go);
