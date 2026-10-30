@@ -4,7 +4,7 @@
 // Yalnız değiştirilen alanlar gönderilir; doğrulama sitede temanın kendi kurallarıyla yapılır.
 import React from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, Puzzle, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, History, Puzzle, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { confirmDialog } from "@/lib/confirm";
 import { PivomartMigrateModal } from "./PivomartMigrate";
 import { PivomartPluginsModal } from "./PivomartPlugins";
-import { flushPivomartCache, getPivomartState, installPivomart, savePivomartSettings, type PivomartField, type PivomartState } from "./pivomartActions";
+import { dropPivomartSnapshot, flushPivomartCache, getPivomartState, installPivomart, restorePivomart, savePivomartSettings, type PivomartField, type PivomartState } from "./pivomartActions";
 
 const cmpVer = (a?: string | null, b?: string | null) => {
   const pa = String(a ?? "0").split(".").map(Number), pb = String(b ?? "0").split(".").map(Number);
@@ -158,6 +158,35 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
     } finally { setBusy(null); }
   };
 
+  /** Geçiş yedeğine dön: eski tema + eklentiler + sayfalar (etkinleştirmeden hemen önceki hâl). */
+  const restore = async () => {
+    const sn = st?.snapshot;
+    if (!sn || !(await confirmDialog({
+      title: "Geçiş öncesine dönülsün mü?",
+      text: `${sn.at} tarihli yedeğe dönülür: ${sn.theme} yeniden aktif tema olur, eklentiler o andaki gibi açılır/kapanır (${sn.plugins} etkin eklenti), geçişte değişen ${sn.pages} sayfanın içeriği ve durumu geri yazılır. Pivomart ayarları silinmez; tema sitede kurulu kalır.`,
+      confirmText: "Geri al", danger: true,
+    }))) return;
+    setBusy("restore");
+    try {
+      const r = await restorePivomart(channelId);
+      if (!r.ok) { toast.error(r.error ?? "Geri alınamadı"); return; }
+      toast.success(`Geri alındı: ${r.theme} aktif, ${r.pages} sayfa geri yazıldı.`);
+      if (r.missing?.length) toast.warning(`Siteden silinmiş ${r.missing.length} eklenti geri getirilemedi: ${r.missing.join(", ")}`, { duration: 15000 });
+      await load();
+    } finally { setBusy(null); }
+  };
+
+  const dropSnapshot = async () => {
+    if (!(await confirmDialog({ title: "Geçiş yedeği silinsin mi?", text: "Geçiş sorunsuz bittiyse yedeğe gerek yok. Silince \"Geri al\" kullanılamaz (eski tema yine WordPress > Görünüm > Temalar'dan etkinleştirilebilir).", confirmText: "Sil", danger: true }))) return;
+    setBusy("drop");
+    try {
+      const r = await dropPivomartSnapshot(channelId);
+      if (!r.ok) { toast.error(r.error ?? "Silinemedi"); return; }
+      toast.success("Geçiş yedeği silindi.");
+      await load();
+    } finally { setBusy(null); }
+  };
+
   const save = async () => {
     setBusy("save");
     try {
@@ -232,6 +261,15 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
               {st.pages.layout > 0 && <p>{st.pages.layout} sayfa ürün/vitrin parçacığı içeriyor; bunlar metin değil — sitede Pivomart &gt; Sayfa düzenleri ile yeniden kurulmalı.</p>}
             </div>
             {st.pages.text > 0 && appPassword && <Button size="sm" disabled={!!busy} onClick={() => setMigrate("manual")}><ArrowRightLeft className="size-4" /> Şimdi taşı</Button>}
+          </div>
+        )}
+        {st.snapshot && appPassword && (
+          <div className="flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 text-sm">
+            <History className="size-4 shrink-0 text-muted-foreground" />
+            <p className="min-w-0 flex-1">Geçiş öncesi yedek: <b>{st.snapshot.at}</b> · {st.snapshot.theme} · {st.snapshot.plugins} etkin eklenti · {st.snapshot.pages} sayfa.
+              <span className="text-muted-foreground"> Sorun olursa bu ana dönebilirsiniz.</span></p>
+            <Button size="sm" variant="outline" disabled={!!busy} onClick={restore}>{busy === "restore" ? <Loader2 className="size-4 animate-spin" /> : <History className="size-4" />} Geri al</Button>
+            <Button size="sm" variant="ghost" disabled={!!busy} onClick={dropSnapshot}>{busy === "drop" ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Yedeği sil</Button>
           </div>
         )}
         {st.active && !st.manageable && st.reason && <p className="text-sm text-muted-foreground">{st.reason}</p>}

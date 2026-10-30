@@ -62,6 +62,7 @@ class VST_Pivomart {
 			'active'    => self::SLUG === get_option( 'template' ),
 			'version'   => $theme->exists() ? (string) $theme->get( 'Version' ) : null,
 			'migrate'   => true, // ≥0.68.0: /pivomart/migrate-pages var (panel etkinleştirmeyi buna bağlar)
+			'snapshot'  => self::snapshot_info(), // geçiş öncesi yedek (Geri al) — yoksa null
 		);
 	}
 
@@ -100,6 +101,15 @@ class VST_Pivomart {
 				array( 'methods' => 'POST', 'callback' => array( $this, 'plan_pages' ), 'permission_callback' => $p ),
 			)
 		);
+		register_rest_route(
+			VST_REST_NS,
+			'/pivomart/snapshot',
+			array(
+				array( 'methods' => 'POST', 'callback' => array( $this, 'snapshot' ), 'permission_callback' => $p ),
+				array( 'methods' => 'DELETE', 'callback' => array( $this, 'drop_snapshot' ), 'permission_callback' => $p ),
+			)
+		);
+		register_rest_route( VST_REST_NS, '/pivomart/restore', array( 'methods' => 'POST', 'callback' => array( $this, 'restore' ), 'permission_callback' => $p ) );
 		register_rest_route( VST_REST_NS, '/pivomart/migrate-pages', array( 'methods' => 'POST', 'callback' => array( $this, 'migrate_pages' ), 'permission_callback' => $p ) );
 		register_rest_route(
 			VST_REST_NS,
@@ -585,6 +595,165 @@ class VST_Pivomart {
 		delete_transient( 'vst_pm_pages_pending' );
 		do_action( 'litespeed_purge_all' );
 		return rest_ensure_response( array( 'ok' => true, 'kept' => count( $keep ), 'drafted' => $done ) );
+	}
+
+	/* ------------------------------------------------------------- geçiş yedeği (etkinleştirmeden ÖNCE) + geri al */
+
+	const SNAPSHOT_OPTION = 'vst_pm_snapshot';
+	const SNAPSHOT_META   = '_vst_pm_snapshot';
+	/** Geçişin sayfada değiştirdiği meta'lar (taşıma: edit_mode silinir, from_elementor/pre_migration yazılır; plan: drafted). */
+	const SNAPSHOT_PAGE_META = array( '_elementor_edit_mode', '_pm_from_elementor', '_pm_pre_migration_content', '_vst_pm_drafted' );
+
+	/** Durum özeti (describe/GET): yedek yoksa null. */
+	public static function snapshot_info() {
+		$s = get_option( self::SNAPSHOT_OPTION );
+		if ( ! is_array( $s ) || empty( $s['at'] ) ) {
+			return null;
+		}
+		$theme = wp_get_theme( (string) $s['stylesheet'] );
+		return array(
+			'at'      => (string) $s['at'],
+			'theme'   => $theme->exists() ? (string) $theme->get( 'Name' ) : (string) $s['stylesheet'],
+			'plugins' => count( (array) $s['active_plugins'] ),
+			'pages'   => count( (array) $s['pages'] ),
+		);
+	}
+
+	/**
+	 * POST /pivomart/snapshot { pages: int[] } — o anki durumu kaydeder: aktif tema, etkin eklentiler, widget yerleşimi,
+	 * "dokunma" listesi ve geçişte değişecek sayfaların durumu/içeriği/meta'ları (sayfa başına post meta). Veritabanının tam
+	 * yedeği DEĞİLDİR; geçişin dokunduğu her şeyi kapsar. Pivomart'a geçilmiş ve yedek varsa üzerine yazılmaz (asıl durum kaybolur).
+	 */
+	public function snapshot( WP_REST_Request $r ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', (array) ( $r->get_param( 'pages' ) ?: array() ) ) ) ) );
+		foreach ( $ids as $id ) {
+			if ( 'page' !== get_post_type( $id ) ) {
+				return new WP_Error( 'vst_pm_snapshot', sprintf( 'Sayfa bulunamadı (#%d).', $id ), array( 'status' => 400 ) );
+			}
+		}
+		// Yedek zaten varsa (ör. ilk deneme yarıda kaldı) ÜZERİNE YAZILMAZ: asıl geçiş öncesi hâl odur. Yalnız yeni sayfalar eklenir.
+		$old = get_option( self::SNAPSHOT_OPTION );
+		if ( is_array( $old ) && ! empty( $old['at'] ) ) {
+			$known = array_map( 'intval', (array) ( $old['pages'] ?? array() ) );
+			foreach ( array_diff( $ids, $known ) as $id ) {
+				self::snapshot_page( $id );
+				$known[] = $id;
+			}
+			$old['pages'] = array_values( $known );
+			update_option( self::SNAPSHOT_OPTION, $old, false );
+			return rest_ensure_response( array( 'ok' => true, 'reused' => true, 'snapshot' => self::snapshot_info() ) );
+		}
+		foreach ( $ids as $id ) {
+			self::snapshot_page( $id );
+		}
+		update_option(
+			self::SNAPSHOT_OPTION,
+			array(
+				'at'               => current_time( 'mysql' ),
+				'template'         => (string) get_option( 'template' ),
+				'stylesheet'       => (string) get_option( 'stylesheet' ),
+				'active_plugins'   => array_values( (array) get_option( 'active_plugins', array() ) ),
+				'sidebars_widgets' => get_option( 'sidebars_widgets' ),
+				'keep'             => get_option( self::KEEP_OPTION, null ),
+				'pages'            => $ids,
+			),
+			false
+		);
+		return rest_ensure_response( array( 'ok' => true, 'reused' => false, 'snapshot' => self::snapshot_info() ) );
+	}
+
+	/** Sayfanın geçişte değişecek her şeyi (durum, içerik, ilgili meta'lar) sayfanın kendi meta'sına. */
+	private static function snapshot_page( $id ) {
+		$meta = array();
+		foreach ( self::SNAPSHOT_PAGE_META as $k ) {
+			$meta[ $k ] = metadata_exists( 'post', $id, $k ) ? get_post_meta( $id, $k, true ) : null;
+		}
+		$post = get_post( $id );
+		update_post_meta( $id, self::SNAPSHOT_META, wp_slash( array( 'status' => $post->post_status, 'content' => $post->post_content, 'meta' => $meta ) ) );
+	}
+
+	/**
+	 * POST /pivomart/restore — yedekteki duruma döner: eski tema etkinleşir, eklentiler yedekteki gibi açılır/kapanır
+	 * (Velocity + WooCommerce hep açık kalır), widget yerleşimi ve sayfalar (durum, içerik, Elementor kaydı) geri yazılır.
+	 * Silinmiş eklenti geri getirilemez → `missing` listesinde döner. Başarılıysa yedek kaldırılır.
+	 */
+	public function restore() {
+		$s = get_option( self::SNAPSHOT_OPTION );
+		if ( ! is_array( $s ) || empty( $s['at'] ) ) {
+			return new WP_Error( 'vst_pm_restore', 'Geçiş yedeği bulunamadı.', array( 'status' => 404 ) );
+		}
+		if ( ! wp_get_theme( (string) $s['stylesheet'] )->exists() ) {
+			return new WP_Error( 'vst_pm_restore', 'Yedekteki tema (' . $s['stylesheet'] . ') sitede yok — WordPress > Görünüm > Temalar\'dan kurun.', array( 'status' => 409 ) );
+		}
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		// 1) Sayfalar
+		$pages = 0;
+		foreach ( (array) $s['pages'] as $pid ) {
+			$pid  = (int) $pid;
+			$snap = get_post_meta( $pid, self::SNAPSHOT_META, true );
+			if ( ! is_array( $snap ) || ! get_post( $pid ) ) {
+				continue;
+			}
+			wp_update_post( wp_slash( array( 'ID' => $pid, 'post_status' => (string) $snap['status'], 'post_content' => (string) $snap['content'] ) ) );
+			foreach ( (array) $snap['meta'] as $k => $v ) {
+				if ( null === $v ) {
+					delete_post_meta( $pid, $k );
+				} else {
+					update_post_meta( $pid, $k, wp_slash( $v ) );
+				}
+			}
+			delete_post_meta( $pid, self::SNAPSHOT_META );
+			++$pages;
+		}
+		// 2) Eklentiler: yedekte açık olanlar açılır, sonradan açılanlar kapanır (korumalılar hariç)
+		$all     = get_plugins();
+		$want    = (array) $s['active_plugins'];
+		$missing = array();
+		foreach ( $want as $file ) {
+			if ( ! isset( $all[ $file ] ) ) {
+				$missing[] = $file;
+			} elseif ( ! is_plugin_active( $file ) ) {
+				$res = activate_plugin( $file, '', false, true );
+				if ( is_wp_error( $res ) ) {
+					$missing[] = $file . ' (' . $res->get_error_message() . ')';
+				}
+			}
+		}
+		foreach ( (array) get_option( 'active_plugins', array() ) as $file ) {
+			$dir = strtolower( dirname( $file ) === '.' ? basename( $file, '.php' ) : dirname( $file ) );
+			if ( ! in_array( $file, $want, true ) && ! in_array( $dir, self::PROTECTED_PLUGINS, true ) ) {
+				deactivate_plugins( $file, true );
+			}
+		}
+		// 3) Tema + widget yerleşimi (WP tema değişiminde widget'ları yeniden eşler; yedektekini geri yaz)
+		if ( (string) get_option( 'stylesheet' ) !== (string) $s['stylesheet'] ) {
+			switch_theme( (string) $s['stylesheet'] );
+		}
+		if ( false !== $s['sidebars_widgets'] && null !== $s['sidebars_widgets'] ) {
+			update_option( 'sidebars_widgets', $s['sidebars_widgets'] );
+		}
+		if ( null === $s['keep'] ) {
+			delete_option( self::KEEP_OPTION );
+		} else {
+			update_option( self::KEEP_OPTION, $s['keep'], false );
+		}
+		delete_option( self::SNAPSHOT_OPTION );
+		delete_transient( 'vst_pm_pages_pending' );
+		flush_rewrite_rules();
+		do_action( 'litespeed_purge_all' );
+		return rest_ensure_response( array( 'ok' => true, 'theme' => (string) $s['stylesheet'], 'pages' => $pages, 'missing' => $missing ) );
+	}
+
+	/** DELETE /pivomart/snapshot — geçiş başarılı, yedeğe gerek yok (sayfa başına yedek meta'ları da silinir). */
+	public function drop_snapshot() {
+		$s = get_option( self::SNAPSHOT_OPTION );
+		foreach ( (array) ( is_array( $s ) ? ( $s['pages'] ?? array() ) : array() ) as $pid ) {
+			delete_post_meta( (int) $pid, self::SNAPSHOT_META );
+		}
+		delete_option( self::SNAPSHOT_OPTION );
+		return rest_ensure_response( array( 'ok' => true ) );
 	}
 
 	/* ------------------------------------------------------------- eklentiler (Pivomart'a geçiş) */

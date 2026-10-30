@@ -254,6 +254,8 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   seçili taşı; sözleşmeleri tema atlar (`VST_Contracts::docs()` slug'ları + `{{…}}` sayfalar — slug değişirse tema da etkilenir).
   Geçiş penceresi (Tasarım > Etkinleştir): eklenti `GET/POST /pivomart/pages` sayfa planı (Taşı/Dokunma/Taslağa al; tema aktif
   OLMADAN sınıflandırır — vitrin regex'i temanınkinin kopyası) → eklenti işlemleri → tema etkinleşir → "Taşı" seçilenler onaysız taşınır.
+  Geçişten ÖNCE eklenti yedek alır (`/pivomart/snapshot`; tema+eklentiler+widget+değişecek sayfalar, varsa ÜZERİNE YAZILMAZ); kartta "Geri al"
+  (`/pivomart/restore`) / "Yedeği sil". Geçiş akışında eklenti SİLME yok (yalnız pasifle) — silinen eklenti geri getirilemez.
   Tema `VST_Plugin::instance()->delivery` / `->authorized_seller` (36→15) özelliklerine güvenir; adlarını değiştirme. ZIP'i tema
   repo'su ilerledikçe YENİDEN üret (sürüm aynı kalsa bile içerik değişir).
 - Sözleşme PDF (eklenti ≥0.68.0, dompdf `includes/lib/dompdf`): sipariş anında onaylanan metin `uploads/velocity-contracts` altında

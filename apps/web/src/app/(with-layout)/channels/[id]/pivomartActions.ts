@@ -25,7 +25,10 @@ export interface PivomartState {
   canMigrate: boolean;
   /** Tema aktifken hâlâ Elementor düzeninde duran yayındaki sayfalar: text = taşınabilir, layout = tema düzeni gerekir. */
   pages: { text: number; layout: number } | null;
+  /** Geçiş öncesi yedek (etkinleştirmeden hemen önce alınır; "Geri al" bununla döner). */
+  snapshot: PivomartSnapshot | null;
 }
+export interface PivomartSnapshot { at: string; theme: string; plugins: number; pages: number }
 
 async function credFor(channelId: string) {
   const tid = await currentTenantId();
@@ -34,7 +37,7 @@ async function credFor(channelId: string) {
 }
 
 const EMPTY = (latest: string): Omit<PivomartState, "ok"> => ({
-  supported: false, installed: false, active: false, version: null, latest, manageable: false, schema: [], values: {}, images: {}, slots: [], canMigrate: false, pages: null,
+  supported: false, installed: false, active: false, version: null, latest, manageable: false, schema: [], values: {}, images: {}, slots: [], canMigrate: false, pages: null, snapshot: null,
 });
 
 export async function getPivomartState(channelId: string): Promise<PivomartState> {
@@ -45,7 +48,7 @@ export async function getPivomartState(channelId: string): Promise<PivomartState
     if (r.status === 404) return { ok: true, ...EMPTY(PIVOMART_THEME_VERSION) }; // eski eklenti: uç yok
     if (r.status === 401 || r.status === 403) return { ok: false, error: "Site yetkisi yok — bağlantı WordPress Uygulama Şifresi (App Password) ile olmalı.", ...EMPTY(PIVOMART_THEME_VERSION) };
     if (!r.ok) return { ok: false, error: `Site yanıtı HTTP ${r.status}`, ...EMPTY(PIVOMART_THEME_VERSION) };
-    const j = (await r.json()) as Partial<PivomartState> & { version?: string | null; migrate?: boolean; pages?: { text?: number; layout?: number } | null };
+    const j = (await r.json()) as Partial<PivomartState> & { version?: string | null; migrate?: boolean; pages?: { text?: number; layout?: number } | null; snapshot?: PivomartSnapshot | null };
     return {
       ok: true, supported: true, latest: PIVOMART_THEME_VERSION,
       installed: !!j.installed, active: !!j.active, version: j.version ?? null,
@@ -53,6 +56,7 @@ export async function getPivomartState(channelId: string): Promise<PivomartState
       schema: Array.isArray(j.schema) ? j.schema : [], values: j.values ?? {}, images: j.images ?? {}, slots: Array.isArray(j.slots) ? j.slots : [],
       canMigrate: !!j.migrate,
       pages: j.pages ? { text: Number(j.pages.text ?? 0), layout: Number(j.pages.layout ?? 0) } : null,
+      snapshot: j.snapshot ?? null,
     };
   } catch {
     return { ok: false, error: "Siteye bağlanılamadı.", ...EMPTY(PIVOMART_THEME_VERSION) };
@@ -204,4 +208,37 @@ export async function planSitePages(channelId: string, keep: number[], draft: nu
   } catch {
     return { ok: false, error: "Siteye bağlanılamadı." };
   }
+}
+
+async function postSnap(channelId: string, path: string, init: RequestInit): Promise<{ ok: boolean; error?: string; j: Record<string, unknown> }> {
+  const c = await credFor(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı.", j: {} };
+  try {
+    const r = await vstRequest(c, path, init);
+    if (r.status === 404 && path !== "/pivomart/restore") return { ok: false, error: "Bu sitedeki eklenti geçiş yedeğini desteklemiyor — eklentiyi güncelleyin (≥0.68.0).", j: {} };
+    const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+    return r.ok ? { ok: true, j } : { ok: false, error: (j.message as string) ?? `Site yanıtı HTTP ${r.status}`, j };
+  } catch {
+    return { ok: false, error: "Siteye bağlanılamadı.", j: {} };
+  }
+}
+
+/** Etkinleştirmeden hemen önce yedek: tema, etkin eklentiler, widget'lar + geçişte değişecek sayfalar (içerik/durum/Elementor kaydı). */
+export async function snapshotPivomart(channelId: string, pageIds: number[]): Promise<{ ok: boolean; error?: string }> {
+  const pages = pageIds.filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
+  const r = await postSnap(channelId, "/pivomart/snapshot", { method: "POST", body: JSON.stringify({ pages }) });
+  return { ok: r.ok, error: r.error };
+}
+
+/** Yedekteki duruma dön (eski tema + eklentiler + sayfalar). missing = siteden silinmiş, geri getirilemeyen eklentiler. */
+export async function restorePivomart(channelId: string): Promise<{ ok: boolean; error?: string; theme?: string; pages?: number; missing?: string[] }> {
+  const r = await postSnap(channelId, "/pivomart/restore", { method: "POST", body: "{}" });
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, theme: r.j.theme as string, pages: Number(r.j.pages ?? 0), missing: (r.j.missing as string[]) ?? [] };
+}
+
+/** Geçiş başarılı — yedeği sil. */
+export async function dropPivomartSnapshot(channelId: string): Promise<{ ok: boolean; error?: string }> {
+  const r = await postSnap(channelId, "/pivomart/snapshot", { method: "DELETE" });
+  return { ok: r.ok, error: r.error };
 }

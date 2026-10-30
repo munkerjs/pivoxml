@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { confirmDialog } from "@/lib/confirm";
-import { listSitePages, listSitePlugins, manageSitePlugin, planSitePages, type PageChoice, type SitePage, type SitePlugin } from "./pivomartActions";
+import { listSitePages, listSitePlugins, manageSitePlugin, planSitePages, snapshotPivomart, type PageChoice, type SitePage, type SitePlugin } from "./pivomartActions";
 
 type Choice = "keep" | "deactivate" | "delete" | "activate";
 const ROLE: Record<string, string> = { builder: "Sayfa kurucu", duplicate: "Pivomart'ta var", measure: "Ölçüm" };
@@ -67,7 +67,7 @@ export function PivomartPluginsModal({ channelId, activate, onClose, onActivate 
     const lines = picked.map((p) => `${p.name} → ${choice[p.file] === "delete" ? "SİL" : choice[p.file] === "deactivate" ? "pasifle" : "etkinleştir"}`).join(" · ");
     const mig = pageIds("migrate"), drafts = pageIds("draft");
     const pageLine = activate && pages ? `Sayfalar: ${mig.length} taşınacak, ${drafts.length} taslağa alınacak, diğerlerine dokunulmayacak.` : "";
-    const themeWarn = "Pivomart etkinleşince sitenin görünümü HEMEN değişir; \"Taşı\" seçilen sayfalar hemen ardından taşınır. Dokunulmayan Elementor sayfaları Elementor açık kaldıkça çalışır ama yeni temada düzensiz görünebilir. Geri dönmek için WordPress > Görünüm > Temalar'dan eski temayı etkinleştirebilirsiniz.";
+    const themeWarn = "Önce o anki durumun yedeği alınır (tema, eklentiler, değişecek sayfalar); sorun olursa Pivomart kartındaki \"Geri al\" ile dönülür. Pivomart etkinleşince sitenin görünümü HEMEN değişir; \"Taşı\" seçilen sayfalar hemen ardından taşınır. Dokunulmayan Elementor sayfaları Elementor açık kaldıkça çalışır ama yeni temada düzensiz görünebilir. Geri dönmek için WordPress > Görünüm > Temalar'dan eski temayı etkinleştirebilirsiniz.";
     if ((picked.length || activate) && !(await confirmDialog({
       title: activate ? "Pivomart etkinleştirilsin mi?" : `${picked.length} eklentide işlem yapılsın mı?`,
       text: [picked.length ? `${lines}.` : "", pageLine, deletes.length ? "Silinen eklentinin dosyaları siteden kaldırılır; geri almak için yeniden kurmanız gerekir." : "", activate ? themeWarn : ""].filter(Boolean).join(" "),
@@ -76,6 +76,12 @@ export function PivomartPluginsModal({ channelId, activate, onClose, onActivate 
     setBusy(true); setFailed([]);
     const errs: { name: string; error: string }[] = [];
     try {
+      if (activate) {
+        // Her şeyden ÖNCE yedek: bir şey ters giderse kartta "Geri al" bu ana döner.
+        setProgress("Geçiş öncesi yedek alınıyor…");
+        const sn = await snapshotPivomart(channelId, [...mig, ...drafts]);
+        if (!sn.ok) { setFailed([{ name: "Yedek", error: sn.error ?? "Başarısız" }]); toast.error("Yedek alınamadı — hiçbir şey değiştirilmedi."); return; }
+      }
       for (const [i, p] of picked.entries()) {
         setProgress(`${i + 1}/${picked.length} · ${p.name}`);
         const r = await manageSitePlugin(channelId, p.file, choice[p.file] as Exclude<Choice, "keep">);
@@ -104,7 +110,7 @@ export function PivomartPluginsModal({ channelId, activate, onClose, onActivate 
     <Modal open onClose={() => !busy && onClose()} title={activate ? "Pivomart'a geçiş — sayfalar ve eklentiler" : "Sitedeki eklentiler"} className="max-w-4xl">
       <div className="space-y-3 text-sm">
         {activate
-          ? <p className="text-muted-foreground">Pivomart&apos;a geçerken artık gerekmeyecek eklentileri pasifleyebilir ya da silebilirsiniz. Seçimler uygulanır, ardından tema etkinleşir ve &quot;Taşı&quot; seçilen sayfalar hemen taşınır.
+          ? <p className="text-muted-foreground">Pivomart&apos;a geçerken artık gerekmeyecek eklentileri pasifleyebilirsiniz (geri dönüş için geçişte silme yok; kalıcı silmeyi sonra Eklentiler&apos;den yapın). Seçimler uygulanır, ardından tema etkinleşir ve &quot;Taşı&quot; seçilen sayfalar hemen taşınır.
               Elementor / WoodMart Core gibi sayfa kurucular, sayfalar taşınmadan kapatılamaz — taşıma sonrası buradan (Pivomart kartı &gt; Eklentiler) kapatırsınız.</p>
           : <p className="text-muted-foreground">Seçtiğiniz işlemler sırayla uygulanır. Rozetler yalnız öneridir; karar sizin.</p>}
         {activate && (
@@ -172,7 +178,7 @@ export function PivomartPluginsModal({ channelId, activate, onClose, onActivate 
                         <option value="keep">Dokunma</option>
                         {p.active && !p.locked && <option value="deactivate">Pasifle</option>}
                         {!p.active && <option value="activate">Etkinleştir</option>}
-                        {!p.locked && <option value="delete">Sil</option>}
+                        {!p.locked && !activate && <option value="delete">Sil</option>}
                       </select>
                     </td>
                   </tr>
