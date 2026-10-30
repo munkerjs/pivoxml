@@ -6,5 +6,5 @@
 	"variants": [ { "id": "default", "title": "Standart" } ],
 	"fields": [],
 	"cache": { "ttl": 0 },
-	"assets": { "css": true }
+	"assets": { "css": true, "js": true }
 }

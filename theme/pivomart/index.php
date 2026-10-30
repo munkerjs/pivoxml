@@ -12,7 +12,7 @@ $pm_title = is_home() ? ( $pm_blog ? get_the_title( $pm_blog ) : pm_txt( 'blog_t
 $pm_desc  = is_home() ? ( $pm_blog ? get_post_field( 'post_excerpt', $pm_blog ) : '' ) : wp_strip_all_tags( get_the_archive_description() );
 $pm_cats  = get_categories( array( 'hide_empty' => true, 'number' => 12, 'orderby' => 'count', 'order' => 'DESC' ) );
 $pm_cur   = is_category() ? get_queried_object_id() : 0;
-$pm_first = is_home() && ! is_paged();
+$pm_first = is_home() && ! is_paged() && 'magazine' === pm_blog( 'layout' );
 ?>
 <div class="pm-page pm-blog">
 	<header class="pm-hero">
@@ -23,7 +23,7 @@ $pm_first = is_home() && ! is_paged();
 		</div>
 	</header>
 	<div class="pm-container">
-		<?php if ( count( $pm_cats ) > 1 ) : ?>
+		<?php if ( pm_blog( 'cats' ) && count( $pm_cats ) > 1 ) : ?>
 			<nav class="pm-blog__cats" aria-label="<?php echo esc_attr( pm_txt( 'blog_cats_aria' ) ); ?>">
 				<?php if ( $pm_blog && '' !== pm_txt( 'blog_all' ) ) : ?><a href="<?php echo esc_url( get_permalink( $pm_blog ) ); ?>"<?php echo is_home() ? ' aria-current="page"' : ''; ?>><?php echo esc_html( pm_txt( 'blog_all' ) ); ?></a><?php endif; ?>
 				<?php foreach ( $pm_cats as $pm_c ) : ?>
@@ -32,7 +32,7 @@ $pm_first = is_home() && ! is_paged();
 			</nav>
 		<?php endif; ?>
 		<?php if ( have_posts() ) : ?>
-			<div class="pm-blog__grid">
+			<div <?php echo pm_blog_grid_attrs(); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>>
 				<?php
 				$pm_i = 0;
 				while ( have_posts() ) :

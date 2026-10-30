@@ -127,6 +127,7 @@ return array(
 	'blog_updated'      => array( 'g' => 'Blog', 'l' => 'Yazı sayfası: yazı güncellendiyse tarihin yanında', 'd' => 'Güncellendi: {tarih}' ),
 	'blog_read'         => array( 'g' => 'Blog', 'l' => 'Yazı kartı ve yazı sayfası: tahmini okuma süresi', 'd' => '{dk} dk okuma' ),
 	'blog_share'        => array( 'g' => 'Blog', 'l' => 'Yazı sayfasının altındaki paylaş düğmesi', 'd' => 'Paylaş' ),
+	'blog_toc'          => array( 'g' => 'Blog', 'l' => 'Yazı sayfası: içindekiler başlığı', 'd' => 'İçindekiler' ),
 	'blog_more'         => array( 'g' => 'Blog', 'l' => 'Yazı sayfasının altındaki diğer yazılar başlığı', 'd' => 'Diğer yazılar' ),
 
 	/* ───── Sayfa bileşenleri ───── */

@@ -142,7 +142,7 @@ return array(
 		'accent'  => '',
 	),
 	'blog'         => array(
-		'layout'    => 'grid',
+		'layout'    => 'magazine',
 		'columns'   => 3,
 		'card'      => 'shadow',
 		'ratio'     => '16/10',
