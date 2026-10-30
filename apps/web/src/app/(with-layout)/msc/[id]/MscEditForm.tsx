@@ -31,6 +31,7 @@ import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
 import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
 import { HistoryTab } from "./HistoryTab";
+import { CompatTab } from "./CompatTab";
 import { PriceStockHistory } from "./PriceStockHistory";
 import { ProductHeader } from "./ProductHeader";
 import { OrdersTab } from "./OrdersTab";
@@ -385,6 +386,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="analiz">Ürün Analizi</TabsTrigger>
             <TabsTrigger className={vTab} value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
             <TabsTrigger className={vTab} value="rakip">Rakip Fiyatları</TabsTrigger>
+            <TabsTrigger className={vTab} value="uyumlu">Uyumlu Ürünler</TabsTrigger>
             <TabsTrigger className={vTab} value="sites">Aktif Siteler {publishedSiteCount > 0 && <CountBadge tone="success">{publishedSiteCount}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {publishedMpCount > 0 && <CountBadge tone="success">{publishedMpCount}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="siparis">Siparişler</TabsTrigger>
@@ -593,6 +595,10 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             {mpChannels.length === 0
               ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz bağlı pazaryeri yok. <Link href="/marketplaces" className="text-primary hover:underline">Pazaryeri</Link> sayfasından ekleyin.</p>
               : <div className="divide-y rounded-lg border">{mpChannels.map(renderChannelRow)}</div>}
+          </TabsContent>
+
+          <TabsContent value="uyumlu" className="pt-4">
+            {tab === "uyumlu" && <CompatTab mscId={msc.id} />}
           </TabsContent>
 
           <TabsContent value="siparis" className="pt-4">
