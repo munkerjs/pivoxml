@@ -218,3 +218,40 @@ add_action(
 		wp_send_json( $out );
 	}
 );
+
+/*
+ * Hesabım menüsü: indirilebilir ürün satılmıyorsa "İndirmeler" gizlenir; "Favorilerim" (tarayıcıdaki favoriler
+ * sayfası) eklenir.
+ */
+add_filter(
+	'woocommerce_account_menu_items',
+	static function ( $items ) {
+		if ( isset( $items['downloads'] ) && ! wc_get_customer_available_downloads( get_current_user_id() ) ) {
+			unset( $items['downloads'] );
+		}
+		$wish = get_page_by_path( 'wishlist' );
+		if ( $wish ) {
+			$out = array();
+			foreach ( $items as $k => $label ) {
+				if ( 'customer-logout' === $k ) {
+					$out['pm-wishlist'] = 'Favorilerim';
+				}
+				$out[ $k ] = $label;
+			}
+			$items = $out;
+		}
+		return $items;
+	}
+);
+add_filter(
+	'woocommerce_get_endpoint_url',
+	static function ( $url, $endpoint ) {
+		if ( 'pm-wishlist' === $endpoint ) {
+			$wish = get_page_by_path( 'wishlist' );
+			return $wish ? get_permalink( $wish ) : $url;
+		}
+		return $url;
+	},
+	10,
+	2
+);

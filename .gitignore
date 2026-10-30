@@ -5,3 +5,4 @@ dev/.local-admin.txt
 *.sql
 *.sql.gz
 .DS_Store
+dev/.local-*.txt

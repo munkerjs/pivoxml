@@ -260,3 +260,25 @@
 	.pm table.cart .product-subtotal { align-self: center; font-size: 16px; }
 	.pm table.cart .product-remove { align-self: start; }
 }
+/* Sipariş durumları: renkli etiket */
+.pm .woocommerce-orders-table__cell-order-status { font-weight: 600; }
+.pm .woocommerce-orders-table__cell-order-status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--pm-muted); vertical-align: 1px; }
+.pm .woocommerce-orders-table__row--status-processing .woocommerce-orders-table__cell-order-status { color: #a35a00; }
+.pm .woocommerce-orders-table__row--status-processing .woocommerce-orders-table__cell-order-status::before { background: #e79a17; }
+.pm .woocommerce-orders-table__row--status-vst-shipped .woocommerce-orders-table__cell-order-status, .pm .woocommerce-orders-table__row--status-vst-production .woocommerce-orders-table__cell-order-status { color: #1f5fae; }
+.pm .woocommerce-orders-table__row--status-vst-shipped .woocommerce-orders-table__cell-order-status::before, .pm .woocommerce-orders-table__row--status-vst-production .woocommerce-orders-table__cell-order-status::before { background: #2f7de1; }
+.pm .woocommerce-orders-table__row--status-completed .woocommerce-orders-table__cell-order-status { color: #17784a; }
+.pm .woocommerce-orders-table__row--status-completed .woocommerce-orders-table__cell-order-status::before { background: #22a565; }
+.pm .woocommerce-orders-table__row--status-cancelled .woocommerce-orders-table__cell-order-status, .pm .woocommerce-orders-table__row--status-failed .woocommerce-orders-table__cell-order-status, .pm .woocommerce-orders-table__row--status-refunded .woocommerce-orders-table__cell-order-status { color: #b42318; }
+.pm .woocommerce-orders-table__row--status-cancelled .woocommerce-orders-table__cell-order-status::before, .pm .woocommerce-orders-table__row--status-failed .woocommerce-orders-table__cell-order-status::before, .pm .woocommerce-orders-table__row--status-refunded .woocommerce-orders-table__cell-order-status::before { background: #e5484d; }
+.pm .woocommerce-orders-table__row--status-on-hold .woocommerce-orders-table__cell-order-status, .pm .woocommerce-orders-table__row--status-pending .woocommerce-orders-table__cell-order-status { color: #6b4fbb; }
+.pm .woocommerce-orders-table__row--status-on-hold .woocommerce-orders-table__cell-order-status::before, .pm .woocommerce-orders-table__row--status-pending .woocommerce-orders-table__cell-order-status::before { background: #8b6fe0; }
+/* Sipariş özeti cümlesindeki vurgular (Woo <mark>) sarı değil, kalın */
+.pm .woocommerce-MyAccount-content mark { padding: 0; background: none; color: var(--pm-text); font-weight: 700; }
+@media (max-width: 767.98px) {
+	.pm .woocommerce-orders-table thead { display: none; }
+	.pm .woocommerce-orders-table, .pm .woocommerce-orders-table tbody { display: block; }
+	.pm .woocommerce-orders-table tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 14px 0; border-bottom: 1px solid var(--pm-surface2); }
+	.pm .woocommerce-orders-table td, .pm .woocommerce-orders-table th { padding: 0; border: 0; }
+	.pm .woocommerce-orders-table__cell-order-actions { grid-column: 1 / -1; }
+}
