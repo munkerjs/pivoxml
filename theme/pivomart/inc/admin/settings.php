@@ -32,6 +32,7 @@ function pm_admin_schema(): array {
 	foreach ( get_pages( array( 'sort_column' => 'post_title' ) ) as $pg ) {
 		$pages[] = array( 'value' => (string) $pg->ID, 'label' => $pg->post_title );
 	}
+	$rating_opts = array( array( 'value' => 'off', 'label' => 'Gösterme' ), array( 'value' => 'reviewed', 'label' => 'Yalnız değerlendirmesi olan ürünlerde' ), array( 'value' => 'always', 'label' => 'Her üründe (değerlendirme yoksa boş yıldız)' ) );
 	$f = static fn( string $path, string $type, string $label, array $extra = array() ) => array_merge( array( 'path' => $path, 'key' => 'v', 'type' => $type, 'label' => $label ), $extra );
 	return array(
 		'facts'   => array(
@@ -44,6 +45,7 @@ function pm_admin_schema(): array {
 				$f( 'facts.eposta', 'text', 'E-posta' ),
 				$f( 'facts.whatsapp', 'text', 'WhatsApp numarası (ülke koduyla, ör. 905xx…)' ),
 				$f( 'facts.calisma_saatleri', 'text', 'Çalışma saatleri (ör. Pazartesi–Cuma 09:00–18:00)' ),
+				$f( 'facts.form_eposta', 'text', 'İletişim formu mesajlarının gideceği e-posta (boş = PivoXML ayarı, o da yoksa WooCommerce gönderen adresi)' ),
 				$f( 'facts.mersis', 'text', 'MERSİS no' ),
 				$f( 'facts.vergi', 'text', 'Vergi dairesi / no (ör. Şişli VD / 1234567890)' ),
 				$f( 'facts.iade_firmalari', 'text', 'İade için anlaşmalı kargo firmaları (sözleşmelerde; ör. Hepsijet, Yurtiçi Kargo)' ),
@@ -81,6 +83,7 @@ function pm_admin_schema(): array {
 				$f( 'announcement.props.enabled', 'toggle', 'Duyuru şeridi' ),
 				$f( 'announcement.props.text', 'text', 'Duyuru metni ({ucretsiz_kargo_esigi}, {kargo_ucreti}, {iade_suresi}… kullanılabilir)' ),
 				$f( 'announcement.props.personal', 'toggle', 'Sepete göre kişiselleştir ("Ücretsiz kargoya X kaldı")' ),
+				$f( 'announcement.props.link', 'link', 'Duyuru bağlantısı (boş = bağlantısız)' ),
 				$f( 'mobile.props.bottom_nav', 'toggle', 'Mobil alt gezinme çubuğu' ),
 			),
 		),
@@ -90,6 +93,7 @@ function pm_admin_schema(): array {
 				$f( 'card.variant', 'select', 'Kart stili', array( 'options' => $variants( 'product-card' ), 'cards' => 'product-card' ) ),
 				$f( 'card.second_image', 'toggle', 'Üzerine gelince ikinci görsel' ),
 				$f( 'card.show_brand', 'toggle', 'Marka göster' ),
+				$f( 'card.rating', 'select', 'Müşteri puanı yıldızları (kategori, vitrinler, öneriler)', array( 'options' => $rating_opts ) ),
 				$f( 'card.quick_view', 'toggle', 'Hızlı bakış (göz) düğmesi' ),
 				$f( 'card.qty', 'toggle', 'Kartta adet seçici (paketli üründe paket adediyle artar)' ),
 				$f( 'card.new_days', 'number', '"Yeni" rozeti (gün)', array( 'min' => 0, 'max' => 365 ) ),
@@ -114,6 +118,8 @@ function pm_admin_schema(): array {
 				$f( 'product.gallery_max', 'number', 'Galeri en fazla genişlik (px, masaüstü; 0 = sütunu doldurur)', array( 'min' => 0, 'max' => 1200 ) ),
 				$f( 'product.gallery_pad', 'number', 'Görselin etrafındaki boşluk (%)', array( 'min' => 0, 'max' => 15 ) ),
 				$f( 'product.gallery_upscale', 'toggle', 'Küçük fotoğrafları kutuyu dolduracak kadar büyüt (kapalıysa kendi boyutunda, net gösterilir)' ),
+				$f( 'product.rating', 'select', 'Ürün adının altında müşteri puanı yıldızları (tıklayınca Değerlendirmeler sekmesine gider)', array( 'options' => $rating_opts ) ),
+				$f( 'product.stock_bar_max', 'number', 'Stok çubuğu: stok bu sayının altındaysa "Son N ürün" çubuğu (0 = gizli)', array( 'min' => 0, 'max' => 200 ) ),
 				$f( 'product.sticky_bar', 'toggle', 'Yapışkan satın alma çubuğu' ),
 				$f( 'product.buy_now', 'toggle', '"Hemen Al" düğmesi' ),
 				$f( 'product.ship_line', 'toggle', 'Fiyat altında ücretsiz kargo satırı' ),
@@ -142,6 +148,9 @@ function pm_admin_schema(): array {
 			'fields' => array(
 				$f( 'cart.page_suggest', 'number', 'Sepet sayfasında önerilen ürün sayısı ("Ücretsiz kargo için … kaldı", 0 = gizli)', array( 'min' => 0, 'max' => 12 ) ),
 				$f( 'cart.drawer_suggest', 'number', 'Sağdan açılan sepette önerilen ürün sayısı (0 = gizli)', array( 'min' => 0, 'max' => 8 ) ),
+				$f( 'cart.drawer_freebar', 'toggle', 'Sağdan açılan sepette "Ücretsiz kargoya X kaldı" çubuğu' ),
+				$f( 'cart.empty_button', 'toggle', 'Sepet sayfasında "Sepeti boşalt" düğmesi' ),
+				$f( 'cart.empty_text', 'textarea', 'Sepet boşken gösterilecek metin (sepet sayfası ve sağdan açılan sepet; boş = standart metin)' ),
 				$f( 'cart.simple_shipping', 'toggle', 'Kargo ücretini adres sormadan göster ("Gönderim bedelini hesapla" gizli)' ),
 				$f( 'cart.checkout_coupon_hidden', 'toggle', 'Ödeme sayfasında kupon kutusunu gizle (kupon sepette kullanılır)' ),
 				$f( 'cart.bacs_cancel_days', 'number', 'Ödenmeyen havale siparişini kaç gün sonra otomatik iptal et (0 = kapalı; yalnız ayar açıldıktan sonraki siparişler, ödeme bildirimi yapılanlar iptal edilmez)', array( 'min' => 0, 'max' => 30 ) ),
@@ -198,12 +207,108 @@ function pm_admin_schema(): array {
 				$f( 'account.benefits', 'repeater', 'Üyelik avantajları (yalnız gerçekten sunduklarınızı yazın)', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ) ) ) ),
 			),
 		),
+		'shop'    => array(
+			'title'  => 'Mağaza modu',
+			'intro'  => 'Fiyat ve satın alma görünürlüğü ile karşılaştırma. Katalog modu ya da "üye girişi olmadan fiyat yok" açıkken Google Merchant ürün beslemesini durdurun (fiyatı görünmeyen ürün reklamda gösterilemez).',
+			'fields' => array(
+				$f( 'shop.catalog', 'toggle', 'Katalog modu — tüm fiyatlar, sepete ekle düğmeleri, sepet ve ödeme gizlenir (yöneticiler normal görür)' ),
+				$f( 'shop.catalog_text', 'text', 'Katalog modunda fiyat yerine gösterilecek metin (ör. Fiyat için bizi arayın; boş = hiçbir şey)' ),
+				$f( 'shop.login_prices', 'toggle', 'Üye girişi yapmadan fiyat gösterme — misafire fiyat ve sepete ekle yerine giriş çağrısı' ),
+				$f( 'shop.login_text', 'text', 'Giriş çağrısı metni' ),
+				$f( 'compare.enabled', 'toggle', 'Ürün karşılaştırma — kartlarda ve ürün sayfasında "Karşılaştır" düğmesi, sağdan açılan liste, teknik özellik tablosu' ),
+				$f( 'compare.max', 'number', 'En fazla karşılaştırılacak ürün', array( 'min' => 2, 'max' => 6 ) ),
+				$f( 'compare.slug', 'text', 'Karşılaştırma sayfasının adresi (siteadi/adres)' ),
+			),
+		),
+		'cookie'  => array(
+			'title'  => 'Çerez yönetimi',
+			'intro'  => 'Çerez izin şeridi/kutusu. "Kabul et", "Yalnız gerekli" ve (açıksa) "Tercihler" ile analiz/reklam ayrı ayrı seçilir; seçim Google İzin Modu v2\'ye iletilir. İçeriği örten tam ekran pencere kullanılmaz (Google Merchant). Ziyaretçi seçimini sonradan footer\'daki "Gizlilik tercihleri" bağlantısından değiştirebilir.',
+			'fields' => array(
+				$f( 'cookie-notice.props.enabled', 'toggle', 'Çerez bildirimi göster' ),
+				$f( 'cookie-notice.variant', 'select', 'Görünüm', array( 'options' => array( array( 'value' => 'bar', 'label' => 'Alt şerit' ), array( 'value' => 'box', 'label' => 'Köşe kutusu' ) ) ) ),
+				$f( 'cookie-notice.props.position', 'select', 'Konum', array( 'options' => array( array( 'value' => 'center', 'label' => 'Ortada' ), array( 'value' => 'left', 'label' => 'Solda' ), array( 'value' => 'right', 'label' => 'Sağda' ) ) ) ),
+				$f( 'cookie-notice.props.title', 'text', 'Başlık (boş = başlıksız)' ),
+				$f( 'cookie-notice.props.text', 'textarea', 'Metin' ),
+				$f( 'cookie-notice.props.link', 'link', 'Çerez politikası bağlantısı (boş = WordPress gizlilik sayfası)' ),
+				$f( 'texts.cookie_accept', 'text', '"Kabul et" düğmesi' ),
+				$f( 'texts.cookie_necessary', 'text', '"Yalnız gerekli" düğmesi' ),
+				$f( 'cookie-notice.props.prefs', 'toggle', '"Tercihler" düğmesi (analiz ve reklam çerezlerini ayrı ayrı seçme)' ),
+				$f( 'texts.cookie_prefs', 'text', '"Tercihler" düğmesi metni' ),
+				$f( 'texts.cookie_save', 'text', '"Seçimi kaydet" düğmesi' ),
+				$f( 'texts.cookie_necessary_t', 'text', 'Zorunlu çerezler başlığı' ),
+				$f( 'texts.cookie_necessary_d', 'text', 'Zorunlu çerezler açıklaması' ),
+				$f( 'texts.cookie_analytics_t', 'text', 'Analiz çerezleri başlığı' ),
+				$f( 'cookie-notice.props.analytics', 'text', 'Analiz çerezleri açıklaması' ),
+				$f( 'texts.cookie_marketing_t', 'text', 'Reklam çerezleri başlığı' ),
+				$f( 'cookie-notice.props.marketing', 'text', 'Reklam çerezleri açıklaması' ),
+				$f( 'cookie-notice.props.bg', 'color', 'Arka plan rengi' ),
+				$f( 'cookie-notice.props.fg', 'color', 'Yazı rengi' ),
+			),
+		),
+		'blog'    => array(
+			'title'  => 'Blog',
+			'intro'  => 'Blog listesi (yazılar sayfası, kategori/etiket arşivleri) ve tek yazı sayfası. Sayfa başına yazı sayısı: Ayarlar → Okuma.',
+			'fields' => array(
+				$f( 'blog.layout', 'select', 'Liste düzeni', array( 'options' => array( array( 'value' => 'grid', 'label' => 'Izgara' ), array( 'value' => 'list', 'label' => 'Liste (görsel solda)' ), array( 'value' => 'magazine', 'label' => 'Dergi (ilk yazı büyük)' ) ) ) ),
+				$f( 'blog.columns', 'number', 'Izgarada yan yana yazı (masaüstü)', array( 'min' => 2, 'max' => 4 ) ),
+				$f( 'blog.card', 'select', 'Kart stili', array( 'options' => array( array( 'value' => 'shadow', 'label' => 'Gölgeli' ), array( 'value' => 'border', 'label' => 'Çerçeveli' ), array( 'value' => 'plain', 'label' => 'Sade' ), array( 'value' => 'overlay', 'label' => 'Görsel üstünde yazı' ) ) ) ),
+				$f( 'blog.ratio', 'select', 'Kart görsel oranı', array( 'options' => array( array( 'value' => '16/10', 'label' => '16:10' ), array( 'value' => '16/9', 'label' => '16:9' ), array( 'value' => '4/3', 'label' => '4:3' ), array( 'value' => '1/1', 'label' => 'Kare' ) ) ) ),
+				$f( 'blog.cats', 'toggle', 'Listenin üstünde kategori çipleri' ),
+				$f( 'blog.excerpt', 'toggle', 'Kartta özet' ),
+				$f( 'blog.date', 'toggle', 'Kartta tarih' ),
+				$f( 'blog.author', 'toggle', 'Kartta yazar' ),
+				$f( 'blog.read_time', 'toggle', 'Okuma süresi' ),
+				$f( 'blog.single_image', 'select', 'Yazı sayfası: öne çıkan görsel', array( 'options' => array( array( 'value' => 'contained', 'label' => 'Metin genişliğinde' ), array( 'value' => 'wide', 'label' => 'Geniş' ), array( 'value' => 'hidden', 'label' => 'Gösterme' ) ) ) ),
+				$f( 'blog.font_size', 'number', 'Yazı sayfası: metin boyutu (px)', array( 'min' => 15, 'max' => 22 ) ),
+				$f( 'blog.single_toc', 'toggle', 'Yazı sayfası: içindekiler (H2/H3 başlıklardan)' ),
+				$f( 'blog.single_progress', 'toggle', 'Yazı sayfası: üstte okuma ilerleme çubuğu' ),
+				$f( 'blog.single_author', 'toggle', 'Yazı sayfası: yazar kutusu' ),
+				$f( 'blog.single_tags', 'toggle', 'Yazı sayfası: etiketler' ),
+				$f( 'blog.single_share', 'toggle', 'Yazı sayfası: paylaş düğmesi' ),
+				$f( 'blog.single_related', 'number', 'Yazı sayfası: "Diğer yazılar" sayısı (0 = gizli)', array( 'min' => 0, 'max' => 6 ) ),
+			),
+		),
+		'maintenance' => array(
+			'title'  => 'Bakım modu',
+			'intro'  => 'Açıkken ziyaretçiler bakım sayfasını görür (arama motorlarına "geçici olarak kapalı" — 503 — bildirilir, sıralama etkilenmez). Giriş yapmış yöneticiler siteyi normal görür. Ödeme bildirimleri, ürün beslemesi ve yönetim paneli çalışmaya devam eder.',
+			'fields' => array(
+				$f( 'maintenance.enabled', 'toggle', 'Bakım modu' ),
+				$f( 'maintenance.title', 'text', 'Başlık' ),
+				$f( 'maintenance.text', 'textarea', 'Açıklama' ),
+				$f( 'maintenance.until', 'text', 'Geri sayım: açılış zamanı (GG.AA.YYYY SS:DD, ör. 01.11.2026 09:00; boş = sayaç yok)' ),
+				$f( 'maintenance.contact', 'toggle', 'İletişim bilgileri (telefon, WhatsApp, e-posta — Mağaza bilgilerinden)' ),
+				$f( 'maintenance.social', 'toggle', 'Sosyal medya bağlantıları (Footer stili → Sosyal bağlantılar)' ),
+				$f( 'maintenance.image', 'image', 'Arka plan görseli (boş = renk)' ),
+				$f( 'maintenance.bg', 'color', 'Arka plan rengi' ),
+				$f( 'maintenance.accent', 'color', 'Vurgu rengi (boş = ana renk)' ),
+			),
+		),
+		'code'    => array(
+			'title'  => 'Özel kod (CSS/JS)',
+			'intro'  => 'Yalnız ne yaptığınızı biliyorsanız. CSS etiketsiz yazılır (<style> gerekmez), JavaScript de etiketsiz (<script> gerekmez). Cihaz alanları ekran genişliğine göre uygulanır: masaüstü ≥ 1024 px, tablet 768–1023 px, telefon < 768 px, yatay telefon = telefon boyutunda yatay ekran. Kaydetmek için tam yönetici yetkisi (HTML düzenleme) gerekir.',
+			'fields' => array(
+				$f( 'code.css_global', 'code', 'CSS — tüm cihazlar' ),
+				$f( 'code.css_desktop', 'code', 'CSS — masaüstü' ),
+				$f( 'code.css_tablet', 'code', 'CSS — tablet' ),
+				$f( 'code.css_landscape', 'code', 'CSS — yatay telefon' ),
+				$f( 'code.css_mobile', 'code', 'CSS — telefon' ),
+				$f( 'code.css_admin', 'code', 'CSS — yönetim paneli' ),
+				$f( 'code.js_head', 'code', 'JavaScript — sayfa başında (<head>, ör. doğrulama kodları)' ),
+				$f( 'code.js_footer', 'code', 'JavaScript — sayfa sonunda (tüm cihazlar)' ),
+				$f( 'code.js_desktop', 'code', 'JavaScript — yalnız masaüstü (≥ 1024 px)' ),
+				$f( 'code.js_mobile', 'code', 'JavaScript — yalnız telefon ve tablet (< 1024 px)' ),
+				$f( 'code.js_admin', 'code', 'JavaScript — yönetim paneli' ),
+			),
+		),
 		'footer'  => array(
 			'title'  => 'Footer stili',
 			'fields' => array(
 				$f( 'footer.variant', 'select', 'Footer stili', array( 'options' => $variants( 'footer' ), 'cards' => 'footer' ) ),
 				$f( 'footer.props.about', 'textarea', 'Kısa tanıtım' ),
-				$f( 'footer.props.payments', 'text', 'Ödeme yöntemleri (virgülle)' ),
+				$f( 'footer.props.payments', 'text', 'Ödeme yöntemleri (virgülle; görsel seçilirse görsel gösterilir)' ),
+				$f( 'footer.pay_image', 'image', 'Ödeme yöntemleri görseli (kart logoları; ör. Visa/Mastercard/Troy şeridi)' ),
+				$f( 'footer.copyright', 'text', 'Telif satırı ({yil} = bu yıl, {unvan} = ticari ünvan, {site} = site adı)' ),
+				$f( 'footer.credit', 'link', 'İmza / "Design by" bağlantısı (ör. Design by Pivo → https://…; boş = gizli)' ),
 				$f( 'footer.props.social', 'repeater', 'Sosyal bağlantılar', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'select', 'options' => array( 'brand-instagram', 'brand-facebook', 'brand-youtube', 'brand-x', 'brand-linkedin', 'brand-whatsapp' ), 'default' => 'brand-instagram' ), array( 'key' => 'url', 'type' => 'link' ) ) ) ),
 			),
 		),
@@ -292,6 +397,9 @@ function pm_admin_fields( ?array $schema = null ): array {
 
 /** Alanın varsayılanı (defaults.php; orada yoksa türün boş değeri — Schema ile aynı). */
 function pm_admin_default( array $fd ) {
+	if ( 0 === strpos( $fd['path'], 'texts.' ) && function_exists( 'pm_texts' ) ) { // Metin alanı: varsayılanı metin kaydından.
+		return (string) ( pm_texts()[ substr( $fd['path'], 6 ) ]['d'] ?? '' );
+	}
 	$d = pm_get_path( Settings::defaults(), $fd['path'] );
 	if ( null !== $d ) {
 		return $d;

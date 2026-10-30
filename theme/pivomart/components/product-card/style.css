@@ -97,3 +97,6 @@
 .pm-qv__acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .pm-wishpage__empty { padding: 32px; border-radius: var(--pm-radius-lg); background: var(--pm-surface2); text-align: center; color: var(--pm-muted); }
 @media (pointer: coarse) { .pm-card__brand { display: inline-block; padding-block: 3px; } }
+.pm-card__rating { display: flex; align-items: center; gap: 4px; }
+.pm-card__rating .star-rating { font-size: 12px; }
+.pm-card__rating small { font-size: 11.5px; color: var(--pm-muted); }

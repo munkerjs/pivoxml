@@ -27,3 +27,5 @@
 .pm-ftr__min { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-block: 24px; }
 .pm-ftr__min .pm-ftr__contact { display: flex; flex-wrap: wrap; gap: 10px 22px; }
 @media (pointer: coarse) { .pm-ftr__contact a { display: inline-block; padding-block: 3px; } }
+.pm-ftr__bottom .pm-fbot__payimg img { display: block; height: auto; max-height: 32px; width: auto; max-width: 100%; }
+.pm-ftr__copy .pm-credit { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

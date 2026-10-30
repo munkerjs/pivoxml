@@ -10,11 +10,12 @@ defined( 'ABSPATH' ) || exit;
 		<span class="pm-drawer__title"><?php echo esc_html( pm_txt( 'drawer_title' ) ); ?> <span class="pm-cd__n" data-pm-count="cart" data-n="0"></span></span>
 		<button type="button" class="pm-icon-btn" data-pm-close aria-label="<?php echo esc_attr( pm_txt( 'drawer_close' ) ); ?>"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
 	</div>
-	<div class="pm-cd__fs" hidden><span class="pm-cd__fs-t"></span><span class="pm-fsbar__bar"><i></i></span></div>
+	<div class="pm-cd__fs" hidden<?php echo \Pivomart\Settings::get( 'cart.drawer_freebar', true ) ? '' : ' data-off'; ?>><span class="pm-cd__fs-t"></span><span class="pm-fsbar__bar"><i></i></span></div>
 	<div class="pm-drawer__body">
 		<div class="pm-cd__empty" hidden>
 			<?php echo pm_icon( 'shopping-bag', 'pm-ic pm-cd__empty-ic' ); // phpcs:ignore ?>
-			<?php if ( '' !== pm_txt( 'drawer_empty' ) ) : ?><p><?php echo esc_html( pm_txt( 'drawer_empty' ) ); ?></p><?php endif; ?>
+			<?php $pm_et = trim( (string) \Pivomart\Settings::get( 'cart.empty_text', '' ) ); $pm_et = '' !== $pm_et ? $pm_et : pm_txt( 'drawer_empty' ); ?>
+			<?php if ( '' !== $pm_et ) : ?><p><?php echo nl2br( esc_html( $pm_et ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?></p><?php endif; ?>
 			<a class="pm-btn pm-btn--primary" href="<?php echo esc_url( $shop_url ); ?>"><?php echo esc_html( pm_txt( 'drawer_start' ) ); ?></a>
 		</div>
 		<ul class="pm-cd__items" aria-live="polite"></ul>

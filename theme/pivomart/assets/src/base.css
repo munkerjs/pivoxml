@@ -274,3 +274,10 @@ header.pm-hero { margin-bottom: clamp(8px, 2vw, 20px); padding: clamp(24px, 5vw,
 	.pm-bc { padding-block: 4px; }
 	.pm-bc a, .pm-hero__bc a, .pm-sec-head__more, .pm-bcard__cat, .pm-pd__oos-alt { display: inline-flex; align-items: center; min-height: 32px; }
 }
+
+/* Mağaza modu: katalog / üye girişi olmadan fiyat yok — sepet ve satın alma öğeleri gizlenir. */
+.pm-noprice .pm-hdr__cart, .pm-noprice [data-pm-open="cart"], .pm-noprice .pm-card__buy, .pm-noprice .pm-sbar, .pm-noprice #pm-drawer-cart, .pm-noprice .pm-fsbar, .pm-noprice .pm-pd__ship, .pm-noprice .pm-pd__payment { display: none !important; }
+.pm-price-note { font-size: 14px; font-weight: 600; color: var(--pm-muted); }
+.pm-price-login { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--pm-secondary); }
+.pm-price-login .pm-ic { width: 16px; height: 16px; }
+.pm-price-login:hover { color: var(--pm-primary); text-decoration: underline; }

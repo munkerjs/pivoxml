@@ -55,6 +55,13 @@ add_action(
 		}
 		add_action( 'woocommerce_after_add_to_cart_button', 'pm_part_buy_now', 5 );
 
+		// Müşteri puanı: WooCommerce'in yıldızları (yalnız puanlı üründe) yerine panel ayarına göre (Ürün sayfası / Ürün
+		// kartı → Müşteri puanı yıldızları: gösterme · yalnız değerlendirmesi olanda · her üründe).
+		remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_rating', 10 );
+		add_action( 'woocommerce_single_product_summary', 'pm_part_rating', 6 );
+		remove_action( 'woocommerce_after_shop_loop_item_title', 'woocommerce_template_loop_rating', 5 );
+		add_action( 'woocommerce_after_shop_loop_item_title', 'pm_card_rating', 5 );
+
 		// Alt bölümler: Woo'nun yukarı satış (15) bloğu → alternatifler (8); ilgili ürünler (20) → aynı yerde bizimki;
 		// sekmeler (10) → aynı yerde sekme/akordeon görünümümüz (woocommerce_product_tabs filtresi korunur).
 		remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_upsell_display', 15 );
@@ -666,4 +673,40 @@ function pm_sort_ids( array $ids, string $order ): array {
 	}
 	$sorted = $wpdb->get_col( "SELECT l.product_id FROM {$wpdb->wc_product_meta_lookup} l JOIN {$wpdb->posts} p ON p.ID = l.product_id WHERE l.product_id IN ({$in}) ORDER BY ( l.stock_status = 'outofstock' ) ASC, {$by}" ); // phpcs:ignore WordPress.DB -- tamsayı listesi + sabit ifade.
 	return array_map( 'intval', $sorted );
+}
+
+/** Yıldız gösterimi açık mı ve bu üründe çizilmeli mi? ($where: 'card' | 'product') */
+function pm_rating_visible( WC_Product $p, string $where ): bool {
+	$mode = (string) Settings::get( 'card' === $where ? 'card.rating' : 'product.rating', 'reviewed' );
+	if ( 'off' === $mode || ! function_exists( 'wc_review_ratings_enabled' ) || ! wc_review_ratings_enabled() ) {
+		return false;
+	}
+	return 'always' === $mode || $p->get_review_count() > 0;
+}
+
+/** Yıldızlar (WooCommerce .star-rating işaretlemesi; puan yoksa boş yıldız). */
+function pm_stars_html( WC_Product $p ): string {
+	$avg   = (float) $p->get_average_rating();
+	$count = (int) $p->get_review_count();
+	$label = $count ? sprintf( '5 üzerinden %s puan', wc_format_localized_decimal( number_format( $avg, 1 ) ) ) : pm_txt( 'pd_reviews_none' );
+	return '<div class="star-rating" role="img" aria-label="' . esc_attr( $label ) . '">' . wc_get_star_rating_html( $avg, $count ) . '</div>';
+}
+
+function pm_part_rating(): void {
+	global $product;
+	if ( ! $product instanceof WC_Product || ! pm_rating_visible( $product, 'product' ) ) {
+		return;
+	}
+	$n    = (int) $product->get_review_count();
+	$text = $n ? pm_txt( 'pd_reviews_n', array( 'adet' => $n ) ) : pm_txt( 'pd_reviews_none' );
+	$link = comments_open( $product->get_id() ) || $n ? '<a href="#pm-tab-reviews" class="woocommerce-review-link" data-pm-tab-open="reviews" rel="nofollow">' . esc_html( $text ) . '</a>' : '<span>' . esc_html( $text ) . '</span>';
+	echo '<div class="woocommerce-product-rating pm-pd__rating">' . pm_stars_html( $product ) . $link . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı.
+}
+
+function pm_card_rating(): void {
+	global $product;
+	if ( ! $product instanceof WC_Product || ! pm_rating_visible( $product, 'card' ) ) {
+		return;
+	}
+	echo '<div class="pm-card__rating">' . pm_stars_html( $product ) . '<small>(' . (int) $product->get_review_count() . ')</small></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 }

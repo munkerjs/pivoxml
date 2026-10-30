@@ -2,7 +2,7 @@
 	"id": "contact",
 	"title": "İletişim",
 	"category": "content",
-	"description": "Telefon, WhatsApp, e-posta, adres ve çalışma saatleri kartları (Mağaza bilgilerinden — tek kaynak), iletişim formu ve harita (adres / arama metni / koordinat / Google Haritalar bağlantısı; tıklayınca ya da hemen yüklenir).",
+	"description": "Telefon, WhatsApp, e-posta, adres ve çalışma saatleri kartları (Mağaza bilgilerinden — tek kaynak), iletişim formu (mesajların gideceği adres: Pivomart → Mağaza bilgileri → İletişim formu e-postası) ve harita (adres / arama metni / koordinat / Google Haritalar bağlantısı; tıklayınca ya da hemen yüklenir).",
 	"variants": [
 		{
 			"id": "default",
@@ -25,7 +25,7 @@
 		{
 			"key": "form",
 			"type": "text",
-			"label": "Form kısa kodu (boş = form yok)",
+			"label": "Form kısa kodu (boş = form yok). Mesajların gideceği e-posta: Pivomart → Mağaza bilgileri",
 			"default": "[velocity_contact_form]"
 		},
 		{

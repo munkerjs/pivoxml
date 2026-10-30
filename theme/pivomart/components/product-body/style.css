@@ -269,3 +269,6 @@ a.pm-rel__add { background: var(--pm-surface2); color: var(--pm-text); }
 .pm .woocommerce-Reviews-title span { font-weight: inherit; }
 .pm .comment-reply-title { display: block; margin: 16px 0 8px; font-size: 16px; font-weight: 700; }
 @media (pointer: coarse) { .pm-pd__summary .product_meta a, .pm-pd__brand.is-text { display: inline-block; padding-block: 4px; } }
+.pm-pd__rating { margin-top: -4px; }
+.pm-pd__rating a, .pm-pd__rating span { color: var(--pm-muted); }
+.pm-pd__rating a:hover { color: var(--pm-primary); text-decoration: underline; }

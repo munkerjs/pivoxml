@@ -223,3 +223,5 @@
 @media (max-width: 600px) {
 	.pm-p-bar { top: 0; }
 }
+
+.pm-p-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5; tab-size: 2; white-space: pre; min-height: 180px; }

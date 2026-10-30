@@ -18,6 +18,8 @@ require_once PM_DIR . '/inc/push.php';
 require_once PM_DIR . '/inc/blog.php';
 require_once PM_DIR . '/inc/demos.php';
 require_once PM_DIR . '/inc/perf.php';
+require_once PM_DIR . '/inc/custom-code.php';
+require_once PM_DIR . '/inc/maintenance.php';
 
 if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/setup.php';
@@ -37,6 +39,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/single.php';
 	require_once PM_DIR . '/inc/woo/relations.php';
 	require_once PM_DIR . '/inc/woo/cart.php';
+	require_once PM_DIR . '/inc/woo/shopmode.php';
 	require_once PM_DIR . '/inc/woo/auth.php';
 	require_once PM_DIR . '/inc/woo/google-login.php';
 	require_once PM_DIR . '/inc/woo/bacs.php';

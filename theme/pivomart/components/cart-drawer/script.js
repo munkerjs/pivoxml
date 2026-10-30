@@ -57,7 +57,7 @@
 			});
 			root.querySelector('.pm-cd__sub').textContent = d.subtotal || '';
 			var p = d.progress;
-			if (p) {
+			if (p && !fs.hasAttribute('data-off')) {
 				fs.hidden = false;
 				fs.classList.toggle('is-free', p.state === 'free');
 				fs.querySelector('.pm-cd__fs-t').textContent = p.state === 'free' ? PM.t('drawer_free_done') : PM.t('drawer_free_left', { kalan: p.remaining_text });

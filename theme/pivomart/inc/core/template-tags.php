@@ -5,6 +5,7 @@
  * @package Pivomart
  */
 
+use Pivomart\Facts;
 use Pivomart\Icons;
 use Pivomart\Settings;
 
@@ -115,3 +116,21 @@ function pm_archive_card_index(): int {
 	return (int) $wp_query->current_post + 1;
 }
 
+
+/** Footer telif satırı (Footer stili → Telif satırı): {yil}, {unvan}, {site}; kaçışlı HTML. İmza bağlantısı ayrı. */
+function pm_footer_copyright(): string {
+	$tpl  = (string) Settings::get( 'footer.copyright', '© {yil} {unvan}' );
+	$name = (string) ( Facts::get( 'unvan' ) ?: get_bloginfo( 'name' ) );
+	$out  = esc_html( trim( strtr( $tpl, array( '{yil}' => wp_date( 'Y' ), '{unvan}' => $name, '{site}' => get_bloginfo( 'name' ) ) ) ) );
+	$c    = (array) Settings::get( 'footer.credit', array() );
+	if ( ! empty( $c['url'] ) && ! empty( $c['label'] ) ) {
+		$out .= ( '' !== $out ? ' · ' : '' ) . '<a class="pm-credit" href="' . esc_url( (string) $c['url'] ) . '"' . ( ! empty( $c['new_tab'] ) ? ' target="_blank" rel="noopener"' : '' ) . '>' . esc_html( (string) $c['label'] ) . '</a>';
+	}
+	return $out;
+}
+
+/** Ödeme yöntemleri görseli (Footer stili); yoksa ''. */
+function pm_footer_payimg(): string {
+	$id = (int) Settings::get( 'footer.pay_image', 0 );
+	return $id ? (string) wp_get_attachment_image( $id, 'medium', false, array( 'class' => 'pm-payimg', 'loading' => 'lazy', 'decoding' => 'async', 'alt' => pm_txt( 'ftr_pay_aria' ) ) ) : '';
+}

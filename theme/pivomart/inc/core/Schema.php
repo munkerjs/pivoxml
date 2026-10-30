@@ -67,6 +67,14 @@ final class Schema {
 				return is_scalar( $v ) ? self::text( (string) $v ) : self::text( (string) ( is_scalar( $default ) ? $default : '' ) );
 			case 'textarea':
 				return is_scalar( $v ) ? trim( self::strip_ctrl( strip_tags( (string) $v ), true ) ) : (string) $default;
+			case 'code':
+				// Özel CSS/JS: yalnız tam HTML yetkisi olan (unfiltered_html) kişi ham kaydeder; diğerlerinde etiketler atılır.
+				if ( ! is_scalar( $v ) ) {
+					return (string) $default;
+				}
+				$raw = (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', substr( (string) $v, 0, 100000 ) );
+				$ok  = $ctx['unfiltered'] ?? null;
+				return trim( is_callable( $ok ) && $ok() ? $raw : strip_tags( $raw ) );
 			case 'richtext':
 				if ( ! is_scalar( $v ) ) {
 					return (string) $default;
@@ -237,6 +245,7 @@ final class Schema {
 		}
 		$ctx = array(
 			'kses'              => 'wp_kses_post',
+			'unfiltered'        => static fn() => current_user_can( 'unfiltered_html' ),
 			'attachment_exists' => fn( $id ) => 'attachment' === get_post_type( $id ),
 			'menu_exists'       => fn( $id ) => (bool) wp_get_nav_menu_object( $id ),
 			'term_exists'       => fn( $id, $tax ) => (bool) term_exists( (int) $id, $tax ),

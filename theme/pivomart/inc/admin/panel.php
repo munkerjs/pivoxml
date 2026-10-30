@@ -47,6 +47,8 @@ function pm_panel_nav(): array {
 				$page( 'footer-layout', 'Footer düzeni', 'dashicons-table-row-after', pm_panel_url( array( 'tab' => 'layouts', 'slot' => 'footer' ) ), 'alt bilgi bölüm bağlantı' ),
 				$tab( 'footer', 'dashicons-admin-appearance', 'sosyal ödeme alt bilgi' ),
 				$tab( 'header', 'dashicons-heading', 'üst menü arama duyuru şerit mobil' ),
+				$page( 'hb', 'Header oluşturucu', 'dashicons-editor-table', pm_panel_url( array( 'tab' => 'hb' ) ), 'header oluşturucu masaüstü mobil satır logo menü sürükle' ),
+				$tab( 'blog', 'dashicons-welcome-write-blog', 'blog yazı arşiv kart içindekiler paylaş' ),
 				$page( 'layouts', 'Diğer sayfa düzenleri', 'dashicons-layout', pm_panel_url( array( 'tab' => 'layouts', 'slot' => 'other' ) ), 'sayfa bölüm' ),
 			),
 		),
@@ -55,7 +57,8 @@ function pm_panel_nav(): array {
 			'items' => array(
 				$tab( 'catalog', 'dashicons-grid-view', 'kategori filtre sayfalama' ),
 				$tab( 'product', 'dashicons-products', 'galeri benzer güven' ),
-				$tab( 'cart', 'dashicons-cart', 'kupon havale ödeme' ),
+				$tab( 'cart', 'dashicons-cart', 'kupon havale ödeme sepeti boşalt boş sepet' ),
+				$tab( 'shop', 'dashicons-visibility', 'katalog fiyat gizle üye girişi karşılaştır' ),
 				$tab( 'account', 'dashicons-admin-users', 'üye kayıt sözleşme kvkk' ),
 			),
 		),
@@ -74,6 +77,9 @@ function pm_panel_nav(): array {
 			'items' => array(
 				$tab( 'tracking', 'dashicons-chart-area', 'google analytics ga4 ads gtm dönüşüm' ),
 				$tab( 'perf', 'dashicons-dashboard', 'hız performans önbellek ön yükleme prefetch prerender lazy pagespeed' ),
+				$tab( 'cookie', 'dashicons-shield', 'çerez cookie izin kvkk gdpr consent' ),
+				$tab( 'maintenance', 'dashicons-hammer', 'bakım modu yakında geri sayım kapalı' ),
+				$tab( 'code', 'dashicons-editor-code', 'özel css javascript js kod' ),
 				function_exists( 'pm_texts_page' ) ? $page( 'texts', 'Metinler', 'dashicons-editor-textcolor', admin_url( 'admin.php?page=pm-texts' ), 'yazı çeviri sabit metin' ) : null,
 				function_exists( 'pm_demos_page' ) ? $page( 'demos', 'Demo Kurulum', 'dashicons-images-alt2', admin_url( 'admin.php?page=pm-demos' ), 'tema hazır tasarım' ) : null,
 				$page( 'backup', 'Yedekle / taşı', 'dashicons-backup', pm_panel_url( array( 'tab' => 'backup' ) ), 'dışa aktar içe aktar yedek indir yükle taşı' ),

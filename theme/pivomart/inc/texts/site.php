@@ -62,6 +62,12 @@ return array(
 	'cookie_aria'       => array( 'g' => 'Çerez şeridi', 'l' => 'Ekran okuyucu: çerez şeridi', 'd' => 'Çerez bildirimi' ),
 	'cookie_link'       => array( 'g' => 'Çerez şeridi', 'l' => 'Çerez şeridindeki politika bağlantısı (bağlantı yazısı girilmemişse)', 'd' => 'Çerez politikası' ),
 	'cookie_necessary'  => array( 'g' => 'Çerez şeridi', 'l' => 'Çerez şeridi: yalnız zorunlu çerezler düğmesi', 'd' => 'Yalnız gerekli' ),
+	'cookie_prefs'      => array( 'g' => 'Çerez şeridi', 'l' => 'Çerez şeridi: tercihler düğmesi', 'd' => 'Tercihler' ),
+	'cookie_save'       => array( 'g' => 'Çerez şeridi', 'l' => 'Çerez şeridi: seçimi kaydet düğmesi', 'd' => 'Seçimi kaydet' ),
+	'cookie_necessary_t' => array( 'g' => 'Çerez şeridi', 'l' => 'Tercihler: zorunlu çerezler başlığı', 'd' => 'Zorunlu çerezler' ),
+	'cookie_necessary_d' => array( 'g' => 'Çerez şeridi', 'l' => 'Tercihler: zorunlu çerezler açıklaması', 'd' => 'Sepet, oturum ve güvenlik için gereklidir; kapatılamaz.' ),
+	'cookie_analytics_t' => array( 'g' => 'Çerez şeridi', 'l' => 'Tercihler: analiz çerezleri başlığı', 'd' => 'Analiz çerezleri' ),
+	'cookie_marketing_t' => array( 'g' => 'Çerez şeridi', 'l' => 'Tercihler: reklam çerezleri başlığı', 'd' => 'Reklam çerezleri' ),
 	'cookie_accept'     => array( 'g' => 'Çerez şeridi', 'l' => 'Çerez şeridi: tümünü kabul düğmesi', 'd' => 'Kabul et' ),
 
 	/* ───── Genel uyarılar (tüm sayfalar) ───── */

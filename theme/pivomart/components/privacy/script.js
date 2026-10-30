@@ -14,12 +14,16 @@
 
 	var perms = {
 		cookies: {
-			state: function () { var v = ls.get('pm_consent'); return Promise.resolve(v === 'all' ? 'on' : v === 'necessary' ? 'off' : 'unset'); },
+			// Kısmi izin (yalnız analiz / yalnız reklam) "açık" sayılır; buradan kapatınca hepsi kapanır.
+			state: function () { var v = ls.get('pm_consent'); return Promise.resolve(v === 'necessary' ? 'off' : v ? 'on' : 'unset'); },
 			set: function (on) {
-				ls.set('pm_consent', on ? 'all' : 'necessary'); ls.set('pm_cookie_ok', '1');
-				if (window.gtag) { var g = on ? 'granted' : 'denied'; window.gtag('consent', 'update', { ad_storage: g, ad_user_data: g, ad_personalization: g, analytics_storage: g }); }
+				if (PM.consent) PM.consent({ analytics: on, marketing: on });
+				else {
+					ls.set('pm_consent', on ? 'all' : 'necessary'); ls.set('pm_cookie_ok', '1');
+					if (window.gtag) { var g = on ? 'granted' : 'denied'; window.gtag('consent', 'update', { ad_storage: g, ad_user_data: g, ad_personalization: g, analytics_storage: g }); }
+					if (PM.emit) PM.emit('pm:consent', { all: on });
+				}
 				var bar = document.querySelector('[data-pm-c="cookie-notice"]'); if (bar) bar.hidden = true;
-				if (PM.emit) PM.emit('pm:consent', { all: on });
 				return Promise.resolve();
 			}
 		},

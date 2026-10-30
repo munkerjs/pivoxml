@@ -77,7 +77,7 @@ add_action(
 		$lines = array();
 		$lines[] = 'window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}';
 		if ( $c['consent'] ) {
-			$lines[] = "(function(){var v=null;try{v=localStorage.getItem('pm_consent')}catch(e){}var g=v==='all'?'granted':'denied';gtag('consent','default',{ad_storage:g,ad_user_data:g,ad_personalization:g,analytics_storage:g,wait_for_update:500});})();";
+			$lines[] = "(function(){var v=null;try{v=localStorage.getItem('pm_consent')}catch(e){}var a=v==='all'||v==='analytics'?'granted':'denied',m=v==='all'||v==='marketing'?'granted':'denied';gtag('consent','default',{ad_storage:m,ad_user_data:m,ad_personalization:m,analytics_storage:a,wait_for_update:500});})();";
 		}
 		$lines[] = "gtag('js',new Date());";
 		if ( $c['ga4'] ) {

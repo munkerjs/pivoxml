@@ -204,3 +204,19 @@ add_filter(
 		return $v;
 	}
 );
+
+/**
+ * İletişim formu alıcısı: Mağaza bilgileri → "İletişim formu mesajlarının gideceği e-posta" doluysa PivoXML formu
+ * (VST_Contact::recipient, vst_settings['contact_email']) oraya gönderir. Boşsa PivoXML'in kendi ayarı geçerli.
+ */
+add_filter(
+	'option_vst_settings',
+	static function ( $v ) {
+		$to = sanitize_email( (string) \Pivomart\Settings::get( 'facts.form_eposta', '' ) );
+		if ( is_array( $v ) && '' !== $to && is_email( $to ) ) {
+			$v['contact_email'] = $to;
+		}
+		return $v;
+	},
+	20
+);

@@ -8,6 +8,11 @@
 defined( 'ABSPATH' ) || exit;
 
 return array(
+	'mt_badge'           => array( 'g' => 'Bakım modu', 'l' => 'Bakım sayfası: başlığın üstündeki etiket', 'd' => 'Bakım çalışması' ),
+	'mt_days'            => array( 'g' => 'Bakım modu', 'l' => 'Geri sayım: gün', 'd' => 'Gün' ),
+	'mt_hours'           => array( 'g' => 'Bakım modu', 'l' => 'Geri sayım: saat', 'd' => 'Saat' ),
+	'mt_min'             => array( 'g' => 'Bakım modu', 'l' => 'Geri sayım: dakika', 'd' => 'Dakika' ),
+	'mt_sec'             => array( 'g' => 'Bakım modu', 'l' => 'Geri sayım: saniye', 'd' => 'Saniye' ),
 	'priv_menu'          => array( 'g' => 'Gizlilik ve izinler', 'l' => 'Hesabım menüsündeki sekme adı', 'd' => 'Gizlilik ve izinler' ),
 	'priv_title'         => array( 'g' => 'Gizlilik ve izinler', 'l' => 'Sekme başlığı', 'd' => 'Gizlilik ve izinler' ),
 	'priv_intro'         => array( 'g' => 'Gizlilik ve izinler', 'l' => 'Sekmenin üstündeki açıklama', 'd' => 'Verdiğiniz izinleri buradan görebilir, dilediğiniz an kaldırabilirsiniz.' ),

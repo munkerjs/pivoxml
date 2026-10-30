@@ -402,7 +402,7 @@ add_filter(
 add_action(
 	'woocommerce_cart_actions',
 	static function () {
-		if ( '' !== pm_txt( 'cart_empty_all' ) ) {
+		if ( Settings::get( 'cart.empty_button', true ) && '' !== pm_txt( 'cart_empty_all' ) ) {
 			echo '<button type="submit" class="pm-btn pm-btn--sm pm-btn--ghost pm-cart-empty" name="pm_empty_cart" value="1" formnovalidate data-pm-confirm="' . esc_attr( pm_txt( 'cart_empty_confirm' ) ) . '">' . pm_icon( 'trash' ) . esc_html( pm_txt( 'cart_empty_all' ) ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput -- ikon sabit SVG.
 		}
 	}
@@ -422,4 +422,14 @@ add_action(
 		exit;
 	},
 	19
+);
+
+// Boş sepet metni (Sepet ve ödeme → Sepet boşken gösterilecek metin): WooCommerce'in "Sepetiniz şu anda boş" iletisi
+// yerine. Boşsa WooCommerce/tema metni.
+add_filter(
+	'wc_empty_cart_message',
+	static function ( $msg ) {
+		$t = trim( (string) Settings::get( 'cart.empty_text', '' ) );
+		return '' !== $t ? esc_html( $t ) : $msg;
+	}
 );

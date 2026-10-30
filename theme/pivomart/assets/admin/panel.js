@@ -255,7 +255,7 @@
 			case 'toggle': return v === true || v === 1 || v === '1' || v === 'true';
 			case 'number': return v === '' || v == null ? '' : Number(v);
 			case 'image': return Number(v) || 0;
-			case 'text': case 'textarea': case 'select': case 'color':
+			case 'text': case 'textarea': case 'code': case 'select': case 'color':
 				return Array.isArray(v) ? v.join(', ') : (v == null ? '' : String(v));
 			default: return JSON.stringify(v == null ? null : v);
 		}
@@ -288,6 +288,16 @@
 				w = el('textarea', { id: id, rows: 4, 'class': 'large-text' });
 				w.value = v == null ? '' : v;
 				w.addEventListener('input', function () { set(w.value); });
+				return w;
+			case 'code':
+				w = el('textarea', { id: id, rows: 10, 'class': 'large-text code pm-p-code', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: fd.ph || '' });
+				w.value = v == null ? '' : v;
+				w.addEventListener('input', function () { set(w.value); });
+				w.addEventListener('keydown', function (e) { // Sekme tuşu girinti ekler (odaktan çıkmak için Esc sonra Tab).
+					if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || w.dataset.esc) { delete w.dataset.esc; return; }
+					e.preventDefault(); var a = w.selectionStart, b = w.selectionEnd; w.setRangeText('\t', a, b, 'end'); set(w.value);
+				});
+				w.addEventListener('keyup', function (e) { if (e.key === 'Escape') w.dataset.esc = '1'; });
 				return w;
 			case 'number': return number(fd, id, v, set, L.unit);
 			case 'toggle': return toggle(id, v, set);
