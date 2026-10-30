@@ -243,6 +243,22 @@ add_filter(
 		return $items;
 	}
 );
+// Favoriler sayfasında Hesabım menüsündeki "Favorilerim" etkin görünsün.
+add_filter(
+	'woocommerce_account_menu_item_classes',
+	static function ( $classes, $endpoint ) {
+		$wish = get_page_by_path( 'wishlist' );
+		if ( 'pm-wishlist' === $endpoint && $wish && is_page( $wish->ID ) ) {
+			$classes[] = 'is-active';
+		}
+		if ( 'dashboard' === $endpoint && $wish && is_page( $wish->ID ) ) {
+			$classes = array_diff( $classes, array( 'is-active' ) );
+		}
+		return $classes;
+	},
+	10,
+	2
+);
 add_filter(
 	'woocommerce_get_endpoint_url',
 	static function ( $url, $endpoint ) {

@@ -22,6 +22,24 @@ while ( have_posts() ) :
 		the_content();
 		continue;
 	}
+	// Favoriler, oturum açıkken Hesabım düzeninde (sol menü + içerik) gösterilir.
+	if ( $pm_wish && is_user_logged_in() && function_exists( 'woocommerce_account_navigation' ) ) :
+		?>
+		<div class="pm-container pm-page pm-page--wc">
+			<header class="pm-page__head"><h1 class="pm-page__title"><?php the_title(); ?></h1></header>
+			<div class="pm-wc"><div class="woocommerce pm-acc">
+				<?php woocommerce_account_navigation(); ?>
+				<div class="woocommerce-MyAccount-content">
+					<div class="pm-wishpage" data-pm-c="wishlist-page" data-pm-eager data-url="<?php echo esc_url( rest_url( 'pivomart/v1/products' ) ); ?>">
+						<p class="pm-wishpage__empty" hidden>Favori listeniz boş. Beğendiğiniz ürünlerdeki kalp simgesine dokunarak buraya ekleyebilirsiniz.</p>
+						<ul class="products columns-4"></ul>
+					</div>
+				</div>
+			</div></div>
+		</div>
+		<?php
+		continue;
+	endif;
 	if ( $pm_wc_page ) :
 		?>
 		<div class="pm-container pm-page pm-page--wc">

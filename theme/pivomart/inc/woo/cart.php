@@ -248,7 +248,7 @@ add_filter( 'woocommerce_enqueue_styles', '__return_empty_array', 20 );
 add_filter(
 	'pm_request_components',
 	static function ( array $ids ) {
-		if ( is_cart() || is_checkout() || is_account_page() ) {
+		if ( is_cart() || is_checkout() || is_account_page() || is_page( 'wishlist' ) ) {
 			$ids[] = 'cart-pages';
 			$ids[] = 'product-card';
 		}
@@ -279,3 +279,22 @@ add_action(
 	},
 	99
 );
+
+/*
+ * Tek ülkeye satış yapılıyorsa (WooCommerce → Satış yapılan ülkeler) ülke alanı formlarda gizlenir
+ * (ödeme, Hesabım → Adresler). Alan formda kalır — WooCommerce vergi/kargo/il listesi için gerekir.
+ */
+$pm_hide_country = static function ( $fields ) {
+	$allowed = function_exists( 'WC' ) && WC()->countries ? WC()->countries->get_allowed_countries() : array();
+	if ( 1 !== count( $allowed ) ) {
+		return $fields;
+	}
+	foreach ( array( 'billing_country', 'shipping_country', 'country' ) as $k ) {
+		if ( isset( $fields[ $k ] ) ) {
+			$fields[ $k ]['class'][] = 'pm-hidden-field';
+		}
+	}
+	return $fields;
+};
+add_filter( 'woocommerce_billing_fields', $pm_hide_country, 30 );
+add_filter( 'woocommerce_shipping_fields', $pm_hide_country, 30 );

@@ -239,7 +239,7 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 
 /* Kaydırıcı (vitrinler, benzer ürünler, son gezilenler) */
 .pm-rail { position: relative; }
-.pm-rail__track.products { display: grid !important; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 16px) / 4); grid-template-columns: none !important; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 10px 10px 22px; margin: -10px -10px -22px; scroll-padding-inline: 10px; }
+.pm-rail__track.products { display: grid !important; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 16px) / 4); grid-template-columns: none !important; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 5px; scroll-padding-inline: 5px; }
 .pm-rail__track::-webkit-scrollbar { display: none; }
 .pm-rail__track > li { scroll-snap-align: start; }
 @media (min-width: 1280px) { .pm-rail__track.products { grid-auto-columns: calc((100% - 4 * 16px) / 5); } }

@@ -1,5 +1,5 @@
 /* Ürün ızgarası (Woo ul.products) + kart */
-.pm ul.products { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; }
+.pm ul.products { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 5px; } /* 5px: kart gölgeleri kenarda kesilmesin */
 @media (min-width: 768px) { .pm ul.products { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
 @media (min-width: 1280px) {
 	.pm ul.products.columns-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -116,3 +116,7 @@ Content-Type: application/json
 2. Ön yüz varlıkları her sayfada yükleniyor (`live-shopping*.css/js`, `growth.css/js`, `ask-price.js`,
    `add-to-cart-variation` bağımlılığı). Yalnız gereken sayfada (ör. canlı alışveriş açıkken, ürün sayfasında)
    kuyruklanmalı — PageSpeed puanını doğrudan etkiliyor.
+3. İl/ilçe seçimi ve ülke gizleme (`VST_Checkout`) yalnız ödeme sayfasında çalışıyor. **Hesabım → Adresler**
+   (`woocommerce_billing_fields` / `woocommerce_shipping_fields`, uç nokta `edit-address`) formunda da ilçe, ile
+   bağlı açılır liste olmalı ve `checkout.js` orada da yüklenmeli. (Tema, tek ülkeye satışta ülke alanını her
+   formda zaten gizler.)

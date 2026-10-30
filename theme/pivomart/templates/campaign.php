@@ -20,8 +20,9 @@ while ( have_posts() ) :
 	<div class="pm-page pm-camp">
 		<div class="pm-container">
 			<nav class="pm-bc" aria-label="Sayfa yolu"><a href="<?php echo esc_url( home_url( '/' ) ); ?>">Anasayfa</a><span aria-hidden="true">/</span><a href="<?php echo esc_url( (string) get_post_type_archive_link( PM_CAMPAIGN ) ); ?>">Kampanyalar</a><span aria-hidden="true">/</span><span aria-current="page"><?php the_title(); ?></span></nav>
+			<div class="pm-camp__top<?php echo has_post_thumbnail() ? ' has-img' : ''; ?>">
 			<?php if ( has_post_thumbnail() ) : ?>
-				<div class="pm-camp__banner"><?php the_post_thumbnail( 'full', array( 'loading' => 'eager', 'fetchpriority' => 'high', 'sizes' => '(min-width: 1600px) 1560px, 100vw' ) ); ?></div>
+				<div class="pm-camp__banner"><?php the_post_thumbnail( 'large', array( 'loading' => 'eager', 'fetchpriority' => 'high', 'sizes' => '(min-width: 1024px) 58vw, 100vw' ) ); ?></div>
 			<?php endif; ?>
 			<div class="pm-camp__head">
 				<div>
@@ -34,6 +35,7 @@ while ( have_posts() ) :
 					<?php if ( $pm_c['days'] ) : ?><div><dt>Geçerli günler</dt><dd><?php echo esc_html( implode( ', ', array_map( static fn( $d ) => $pm_days[ $d ], $pm_c['days'] ) ) ); ?></dd></div><?php endif; ?>
 					<?php if ( $pm_c['min'] > 0 ) : ?><div><dt>En az sepet</dt><dd><?php echo wp_kses_post( wc_price( $pm_c['min'] ) ); ?></dd></div><?php endif; ?>
 				</dl>
+			</div>
 			</div>
 			<?php if ( $pm_ids ) : ?>
 				<section class="pm-camp__sec">

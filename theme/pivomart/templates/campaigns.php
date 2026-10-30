@@ -23,8 +23,8 @@ $pm_cards = pm_campaign_cards();
 				<?php foreach ( $pm_cards as $i => $c ) : ?>
 					<li>
 						<a class="pm-campcard pm-campcard--<?php echo esc_attr( $c['tone'] ); ?><?php echo $c['img'] ? ' has-img' : ''; ?>" href="<?php echo esc_url( $c['url'] ); ?>">
-							<?php if ( $c['img'] ) : ?>
-								<?php echo wp_get_attachment_image( $c['img'], 'large', false, array( 'class' => 'pm-campcard__img', 'loading' => $i < 2 ? 'eager' : 'lazy', 'fetchpriority' => 0 === $i ? 'high' : 'auto', 'sizes' => '(min-width: 1024px) 50vw, 100vw', 'alt' => $c['title'] ) ); ?>
+							<?php if ( $c['img'] ) : // Banner kendi metnini taşıyabilir: tam gösterilir, başlık altta. ?>
+								<span class="pm-campcard__media"><?php echo wp_get_attachment_image( $c['img'], 'large', false, array( 'class' => 'pm-campcard__img', 'loading' => $i < 2 ? 'eager' : 'lazy', 'fetchpriority' => 0 === $i ? 'high' : 'auto', 'sizes' => '(min-width: 1024px) 50vw, 100vw', 'alt' => $c['title'] ) ); ?></span>
 							<?php endif; ?>
 							<span class="pm-campcard__body">
 								<?php if ( ! empty( $c['icon'] ) ) : ?><span class="pm-campcard__ic"><?php echo pm_icon( $c['icon'] ); // phpcs:ignore ?></span><?php endif; ?>
