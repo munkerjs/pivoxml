@@ -383,7 +383,7 @@ add_filter(
 
 /*
  * Ara toplam KDV dahil: sepet ve ödeme sayfasında tutarın yanında "(KDV dahil)" (fiyatlar KDV dahil girildiğinde
- * WooCommerce bu notu kendisi eklemez). Çekmece (Store API) kendi etiketini taşır, orada eklenmez.
+ * WooCommerce bu notu kendisi eklemez). Çekmece kendi etiketini taşır; tutarı ajax.php'de bu filtre olmadan üretilir.
  */
 add_filter(
 	'woocommerce_cart_subtotal',

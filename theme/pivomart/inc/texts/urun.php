@@ -21,6 +21,7 @@ return array(
 	'pd_ship_min'           => array( 'g' => 'Ürün sayfası', 'l' => 'Fiyat altı: ücretsiz kargo eşiği bilgisi', 'd' => '{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo bedava' ),
 	'pd_ship_cart_free'     => array( 'g' => 'Ürün sayfası', 'l' => 'Fiyat altı: sepet ücretsiz kargo eşiğini geçince', 'd' => 'Sepetinizle kargo bedava', 'js' => true ),
 	'pd_ship_cart_left'     => array( 'g' => 'Ürün sayfası', 'l' => 'Fiyat altı: sepete göre ücretsiz kargoya kalan tutar', 'd' => 'Sepetinizle ücretsiz kargoya {kalan} kaldı', 'js' => true ),
+	'pd_auth_hint'          => array( 'g' => 'Ürün sayfası', 'l' => 'Yetkili Satıcı kartı: belgeyi açma ipucu (kartın tamamı tıklanır)', 'd' => 'Yetki belgesini görüntülemek için tıklayın.' ),
 	'pd_payment'            => array( 'g' => 'Ürün sayfası', 'l' => 'Ödeme seçenekleri satırının başlığı', 'd' => 'Ödeme seçenekleri:' ),
 	'pd_social'             => array( 'g' => 'Ürün sayfası', 'l' => 'Son 30 günlük satış adedi satırı', 'd' => 'Son 30 günde {adet} adet satıldı' ),
 	'pd_compat'             => array( 'g' => 'Ürün sayfası', 'l' => 'Uyumlu modeller başlığı (özet kutusu ve sekme adı)', 'd' => 'Uyumlu modeller' ),

@@ -198,12 +198,26 @@
 }
 
 .pm-pd .added_to_cart, .pm .added_to_cart.wc-forward { display: none !important; }
-/* PivoXML "Yetkili Satıcı" kartı (marka bazlı; yalnız yetki belgesi yüklü markalarda görünür) — tema görünümüne uyum */
-.pm-pd__summary .vst-auth { display: flex; gap: 14px; align-items: flex-start; margin: 4px 0 0; padding: 14px 16px; border: 0 !important; border-radius: var(--pm-radius-lg); background: #ecf8f1 !important; color: #14532d; box-shadow: none !important; }
-.pm-pd__summary .vst-auth-ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #fff; color: var(--pm-success); }
-.pm-pd__summary .vst-auth-title { font-weight: 700; font-size: 15px; color: #11683a; }
-.pm-pd__summary .vst-auth-text { margin: 2px 0 6px; font-size: 13px; color: #2f5d43; }
-.pm-pd__summary .vst-auth-doc { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #11683a; text-decoration: underline; }
+/* PivoXML "Yetkili Satıcı" kartı (marka bazlı; yalnız yetki belgesi yüklü markalarda görünür) — WhatsApp kartının
+   altında, onunla aynı kalıpta pastel sarı; kartın tamamı belgeyi açar (bağlantı kartı kaplar, düğme yazısı yalnız
+   ekran okuyucuya kalır). */
+.pm-pd__summary .vst-auth { position: relative; display: flex; gap: 15px; align-items: center; margin: 0; padding: 15px 18px; border: 1px solid #f1e2a4 !important; border-radius: 14px; background: #fdf6dc !important; color: #6b4f05; box-shadow: none !important; cursor: pointer; transition: background .15s; }
+.pm-pd__summary .vst-auth:hover { background: #fbefc4 !important; }
+.pm-pd__summary .vst-auth-ico { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #f2b705; color: #fff; }
+.pm-pd__summary .vst-auth-ico svg { width: 28px; height: 28px; }
+.pm-pd__summary .vst-auth-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pm-pd__summary .vst-auth-title { font-weight: 800; font-size: 16px; color: #5c4300; }
+.pm-pd__summary .vst-auth-text { margin: 0; font-size: 13.5px; line-height: 1.5; color: #7a5c12; }
+.pm-pd__summary .vst-auth-doc { position: static; }
+.pm-pd__summary .vst-auth-doc::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.pm-pd__summary .vst-auth-doc:focus-visible::after { outline: 2px solid #b88a00; outline-offset: 2px; }
+.pm-pd__summary .vst-auth-doc svg { display: none; }
+.pm-pd__summary .vst-auth-doc span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 767.98px) {
+	.pm-pd__summary .vst-auth { gap: 12px; padding: 13px 14px; }
+	.pm-pd__summary .vst-auth-ico { width: 44px; height: 44px; }
+	.pm-pd__summary .vst-auth-ico svg { width: 24px; height: 24px; }
+}
 
 /* Uyumlu ürünler kutusu (sepete ekle düğmesinin altında) */
 .pm-rel { display: grid; gap: 10px; padding: 14px; border-radius: var(--pm-radius-lg); background: #f4f7fe; }

@@ -28,9 +28,9 @@ add_action(
 );
 
 /**
- * Yetkili Satıcı kartı (PivoXML, marka bazlı): eklentinin 36. sıradaki konumu yerine fiyat/ödeme bilgisinin hemen
- * altında (15) gösterilir — satın alma kararından önce görülsün. Kart yine eklentinin kendi kuralıyla üretilir
- * (belgesi olmayan markada ve muadil üründe gösterilmez — Merchant).
+ * Yetkili Satıcı kartı (PivoXML, marka bazlı): eklentinin 36. sıradaki konumu yerine WhatsApp kartının (38) hemen
+ * altında (39), onunla aynı görünümde (pastel sarı) gösterilir; kartın tamamı belgeyi açar, ayrı düğme gizlenir.
+ * Kart yine eklentinin kendi kuralıyla üretilir (belgesi olmayan markada ve muadil üründe gösterilmez — Merchant).
  */
 add_action(
 	'woocommerce_single_product_summary',
@@ -43,8 +43,16 @@ add_action(
 			return;
 		}
 		remove_action( 'woocommerce_single_product_summary', array( $seller, 'auto_render' ), 36 );
-		// auto_render eklentinin "otomatik göster" ayarına da uyar.
-		add_action( 'woocommerce_single_product_summary', array( $seller, 'auto_render' ), 15 );
+		// auto_render eklentinin "otomatik göster" ayarına da uyar. "aşağıdan" ifadesi düğme kalktığı için güncellenir.
+		add_action(
+			'woocommerce_single_product_summary',
+			static function () use ( $seller ) {
+				ob_start();
+				$seller->auto_render();
+				echo str_replace( 'Yetki belgesini aşağıdan görüntüleyebilirsiniz.', esc_html( pm_txt( 'pd_auth_hint' ) ), (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput -- eklentinin kendi çıktısı.
+			},
+			39
+		);
 	},
 	1
 );

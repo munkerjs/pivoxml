@@ -47,7 +47,7 @@ function pm_mini_cart_data(): array {
 	return (array) apply_filters( 'pm_mini_cart_data', array(
 		'count'    => (int) $cart->get_cart_contents_count(),
 		'hash'     => (string) $cart->get_cart_hash(),
-		'subtotal' => wp_strip_all_tags( html_entity_decode( $cart->get_cart_subtotal() ) ),
+		'subtotal' => wp_strip_all_tags( html_entity_decode( wc_price( (float) $cart->get_displayed_subtotal() ) ) ), // etiket zaten "KDV dahil" diyor; tekrar ek yok.
 		'items'    => $items,
 		'progress' => $progress,
 		'cart_url' => wc_get_cart_url(),
