@@ -97,5 +97,10 @@
 	},
 	"cart": {
 		"bacs_cancel_days": 3
+	},
+	"push": {
+		"pwa": true,
+		"enabled": true,
+		"short_name": "Lider"
 	}
 }

@@ -11,7 +11,7 @@ use Pivomart\Pricing;
 
 defined( 'ABSPATH' ) || exit;
 
-const PM_DB_VERSION = '3';
+const PM_DB_VERSION = '4';
 
 /** Tema tabloları (fiyat geçmişi + stok uyarıları). */
 function pm_install_tables(): void {
@@ -75,6 +75,40 @@ function pm_install_tables(): void {
 			UNIQUE KEY email (email),
 			KEY token (token),
 			KEY status (status)
+		) $c;"
+	);
+	// Tarayıcı bildirimi abonelikleri (uç nokta push servisinin adresidir; kişisel veri tutulmaz).
+	dbDelta(
+		"CREATE TABLE {$wpdb->prefix}pm_push_subs (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			endpoint text NOT NULL,
+			ep_hash char(40) NOT NULL,
+			p256dh varchar(120) NOT NULL,
+			auth varchar(40) NOT NULL,
+			device varchar(10) NOT NULL DEFAULT 'desktop',
+			created int(10) unsigned NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY ep_hash (ep_hash),
+			KEY device (device)
+		) $c;"
+	);
+	dbDelta(
+		"CREATE TABLE {$wpdb->prefix}pm_push_msgs (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			title varchar(120) NOT NULL,
+			body varchar(255) NOT NULL DEFAULT '',
+			url varchar(500) NOT NULL DEFAULT '',
+			image varchar(500) NOT NULL DEFAULT '',
+			audience varchar(10) NOT NULL DEFAULT 'all',
+			send_at int(10) unsigned NOT NULL,
+			status varchar(12) NOT NULL DEFAULT 'scheduled',
+			cursor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			sent int(10) unsigned NOT NULL DEFAULT 0,
+			failed int(10) unsigned NOT NULL DEFAULT 0,
+			clicks int(10) unsigned NOT NULL DEFAULT 0,
+			created int(10) unsigned NOT NULL,
+			PRIMARY KEY  (id),
+			KEY status_send (status, send_at)
 		) $c;"
 	);
 	update_option( 'pm_db_version', PM_DB_VERSION, true );
