@@ -24,7 +24,8 @@
 .pm-hero__nav { position: absolute; top: 50%; margin-top: -22px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: rgb(255 255 255 / 90%); box-shadow: var(--pm-shadow-sm); opacity: 0; transition: opacity .2s; }
 .pm-hero:hover .pm-hero__nav { opacity: 1; }
 .pm-hero__prev { left: 14px; } .pm-hero__next { right: 14px; }
-.pm-hero__dots { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 6px; }
-.pm-hero__dots button { width: 8px; height: 8px; border-radius: 4px; background: rgb(255 255 255 / 60%); box-shadow: 0 0 0 1px rgb(0 0 0 / 10%); transition: width .2s, background-color .2s; }
+.pm-hero__dots { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 16px; }
+.pm-hero__dots button { position: relative; width: 8px; height: 8px; border-radius: 4px; background: rgb(255 255 255 / 60%); box-shadow: 0 0 0 1px rgb(0 0 0 / 10%); transition: width .2s, background-color .2s; }
 .pm-hero__dots button[aria-selected="true"] { width: 22px; background: #fff; }
+.pm-hero__dots button::after { content: ""; position: absolute; inset: -8px; } /* Görünen nokta küçük, dokunma alanı 24 px. */
 @media (max-width: 767.98px) { .pm-hero__nav { display: none; } .pm-hero__txt { max-width: 90%; } .pm-hero { border-radius: var(--pm-radius); } }

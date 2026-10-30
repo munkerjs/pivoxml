@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.16** (31.10.2026) — paket: `pivomart-0.2.16.zip`. Lider'de çalışan kod + ürün galerisi
+> **Güncel sürüm: Pivomart 0.2.17** (31.10.2026) — paket: `pivomart-0.2.17.zip`. Lider'de çalışan kod + ürün galerisi
 > düzeltmesi + başka siteye taşınabilir ayar yedeği. Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde,
 > **Lider yapısını birebir aktarma 13. bölümde** (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`).
 
@@ -208,6 +208,44 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.17 (31.10.2026) — Google Merchant uyumu, güvenlik, arşiv filtreleri, CSS denetimi
+
+Üç denetimin (Merchant, güvenlik, iki sitede 4 genişlikte otomatik CSS taraması) düzeltmeleri.
+
+**Merchant — PivoXML'i doğrudan ilgilendirenler:**
+- Tema `vst_merchant_payload` süzgecini kullanır (`inc/compat/pivoxml.php`). Besleme ve JSON-LD birlikte değişir:
+  - `sale_price` doluysa ama sayfada üstü çizili fiyat gösterilmiyorsa (`pm_reference_price()` = null: 30 günlük en
+    düşük fiyatla kanıtlanamayan indirim) → `price` = indirimli fiyat, `sale_price` = ''.
+  - Gösteriliyorsa → `price` = sayfadaki üstü çizili referans fiyat (Woo normal fiyatı değil).
+  - `price_valid_until` geçmiş bir tarihse (bitmiş indirim) → bugünden +1 yıl.
+  - **Bu anahtarların adı/biçimi değişirse haber verin.** Eklentide `price_valid_until()` yalnız
+    `is_on_sale()` ve gelecek tarihte `date_on_sale_to` kullanırsa temadaki düzeltme etkisiz kalır.
+- Teslimat sekmesindeki "Siparişler {hazirlik_gunu} iş günü içinde kargoya verilir" satırı artık ürünün
+  `_vt_delivery_days` değeri mağaza genelinden uzunsa onu yazar (aynı sayfada "3 iş günü" + "1 iş günü" çelişkisi).
+  "Bugün kargoda" satırı ön sipariş/tedarikli ve uzun hazırlık süreli üründe gösterilmez.
+- İndirim geri sayımı yalnız sayfada görünen (kanıtlı) indirimde; "Fiyatı düştü" rozeti 30 gün kuralıyla
+  (kısa zam sonrası eski fiyata dönüş düşüş sayılmaz); "Çok satan" en az 5 satış ister.
+
+**Güvenlik:**
+- `pm_campaign`, `pm_popup` → yalnız `manage_woocommerce`; `pm_layout` → yalnız `edit_theme_options`
+  (Yazar/Editör sepet indirimi kampanyası yayımlayabiliyordu).
+- Bülten popup'ı: hoş geldin kodu **yalnız e-postayla** gider, REST yanıtında `coupon` alanı yok; yanıt her durumda
+  aynı (kayıtlı/müşteri olup olmadığı anlaşılmaz). Aynı posta kutusuna (ad+1@, a.d@gmail) tek kod
+  (`Newsletter::canonical`, `pm_nl_coupon_issued` seçeneği).
+- Şifre korumalı ürün `quick-view` ve `products` REST uçlarında dönmez. Düzen kaydında bileşen alanları şemayla
+  temizlenir. Google girişinde başka Google kimliğine bağlı hesap reddedilir. Gizli anahtarlar panele maskeli gelir.
+  Herkese açık sayaçlar (popup görüntülenme/tıklama, bildirim tıklaması) IP başına sınırlı.
+
+**Arşiv ve CSS:**
+- Liste/mağaza sayfalarında (Yeni ürünler, Çok satanlar…) "Kategoriler" filtresi: `pm_cat` parametresi (virgüllü
+  slug, alt kategoriler dahil), listede kalır. Aramada gösterilmez.
+- "Marka/Markalar/Brand/Üretici" adlı öznitelikler marka filtresi varken ayrıca gösterilmez (faksfotokopi'de 3 marka
+  kutusu vardı).
+- Hızlı çipler (İndirimde, Yeni gelenler, Stokta, Kargo bedava) yalnız o sayfada en az bir ürünü varsa görünür.
+- Mobil filtre çekmecesi uzun içerikte kayar (`min-height: 0`). Dokunmatikte küçük bağlantılara (sayfa yolu, alt bilgi,
+  ürün kategorileri, kart markası) ≥ 24 px dokunma alanı; slider noktalarının dokunma alanı 24 px. Mobilde güven
+  kutusu yazısı 12 px. Güven kutularına isteğe bağlı bağlantı.
 
 ### 0.2.16 (31.10.2026) — Yetkili Satıcı kartında belge gösterilmez
 
@@ -481,6 +519,24 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
    süzerek çözüyor (0.2.4); eklentide `get_min_qty()` içinde `min( $min, $stock )` yapılınca tema süzgeci etkisiz
    kalır (aynı sonucu verir). Mağaza geneli `global_min_qty()` ayarı da aynı kurala uymalı (tema onu süzemiyor).
 
+5. **Google Merchant — paket / en az adet (YÜKSEK, karar bekliyor).** ~6.500 üründe `_vst_min_qty` > 1; sayfa,
+   JSON-LD ve besleme **birim** fiyatı gönderiyor ama ürün o fiyata alınamıyor (ör. birim 289,52 ₺, en az 10 adet →
+   en ucuz sipariş 2.895,20 ₺). Google: alınabilecek en az miktarın **toplam** fiyatı gönderilmeli
+   (https://support.google.com/merchants/answer/6324371). Lider "yanlış beyan" nedeniyle 3 kez reddedildi; en güçlü
+   şüpheli bu. Mağaza sahibi şimdilik "dokunma" dedi. Uygulanırsa: besleme/JSON-LD `price`/`sale_price` × en az adet
+   (+ `multipack`), sayfada ve kartta büyük fiyat toplam, altında "N adet · birim X ₺". Tema sayfa tarafını,
+   PivoXML besleme tarafını (veya tema `vst_merchant_payload` ile) birlikte yapmalı.
+6. **"Fiyat Sorunuz" (`VST_Ask_Price`)**: fiyat sayfada gizlenirken JSON-LD/besleme fiyat göndermeye devam ediyor →
+   sayfada doğrulanamayan fiyat. Ya tükenmiş üründe fiyat görünür kalsın ya da bu ürünler beslemeden çıkarılsın.
+7. **Yerel envanter**: Merchant'ta "ücretsiz yerel listelemeler / yerel envanter reklamları" eklentisi açıkken beslemede
+   mağaza stoğu yok → binlerce üründe uyarı. Kullanıcı eklentileri kaldırdı. İleride istenirse beslemeye
+   `excluded_destination` (free_local_listings, local_inventory_ads) ya da `store_code` + yerel envanter beslemesi.
+8. **Marka verisi**: JSON-LD markayı ürün verisinden alıyor (doğru). Lider'de 23.147 üründen 11'i markasız;
+   faksfotokopi'de örnekte markasız ürün var (ör. HP 151A orijinal toner). Markasız ürünlere marka atanmalı (tahminle
+   değil).
+9. **Kimlik**: faksfotokopi.com'un WordPress site adı "Lider Kırtasiye" (başlıklar, og:site_name, Yetkili Satıcı
+   cümlesi). Merchant'taki mağaza adıyla aynı olmalı.
+
 ## 12. Yeni site geçişi: faksfotokopi.com (Woodmart → Pivomart)
 
 31.10.2026 tarihinde sitenin herkese açık sayfalarına dışarıdan bakıldı (salt okuma). Bulgular ve geçiş sırası:
@@ -514,7 +570,7 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
 
 1. Yedek (veritabanı + `wp-content`).
 2. PivoXML'i **0.68.0**'a yükselt; satıcı bilgileri (`vst_settings['seller']`) dolu olsun.
-3. `pivomart-0.2.16.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
+3. `pivomart-0.2.17.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
    raporu gözden geçir (kontrol listesi: eski telefon/e-posta/IBAN) → `wp pivomart migrate_pages`.
 4. Pivomart'ı etkinleştir → **13. bölümdeki ayar dosyasını içe aktar** (Lider yapısı birebir). Sonra yalnız logo,
    banner görselleri ve istenirse renkler; menü konumları (WordPress menüleri kalır, yalnız yerlerine atanır),
@@ -575,7 +631,7 @@ değişebilir. Bunun için Lider'in canlı ayarlarından hazırlanmış dosya:
 1. Temayı etkinleştirmeden önce faksfotokopi'de **"Yardım" sayfası oluştur** (adres `yardim`, içerik boş olabilir)
    — Lider'in SSS düzeni bu sayfaya gelir ve footer'daki Yardım bağlantısı 404 vermez. (İstenmezse atlanır: rapor
    "bu sitede olmayan sayfa" der, footer'dan bağlantı kaldırılır.)
-2. Pivomart 0.2.16'yı etkinleştir.
+2. Pivomart 0.2.17'yi etkinleştir.
 3. **Pivomart → Yedekle / taşı → Yedekten geri yükle**: dosyayı seç, "sayfa düzenlerini de al" işaretli → İçe aktar.
 4. Rapor şunu göstermeli: "Başka siteden alındı", 10 sayfa düzeni, ~1 görsel boş bırakıldı. "Bu sitede bulunamayanlar"
    listesinde yalnız **`#1600`** olabilir (Lider'de de silinmiş bir kategori; o vitrin gizli kalır — Anasayfa

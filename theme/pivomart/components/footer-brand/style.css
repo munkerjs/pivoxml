@@ -7,3 +7,4 @@
 .pm-fb .pm-ftr__social { list-style: none; display: flex; gap: 8px; margin: 0; padding: 0; }
 .pm-fb .pm-ftr__social a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: rgb(255 255 255 / 8%); color: #fff; transition: background-color .15s; }
 .pm-fb .pm-ftr__social a:hover { background: var(--pm-primary); }
+@media (pointer: coarse) { .pm-fb .pm-ftr__contact a { display: inline-block; padding-block: 3px; } }

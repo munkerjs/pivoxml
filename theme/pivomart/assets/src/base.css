@@ -269,3 +269,8 @@ header.pm-hero { margin-bottom: clamp(8px, 2vw, 20px); padding: clamp(24px, 5vw,
 .pm-ftr--layout .pm-bg-dark a:hover, .pm-ftr--layout .pm-bg-darker a:hover { color: #fff; }
 .pm-ftr.pm-ftr--layout { margin: 0; padding: 0; background: none; color: var(--pm-text); }
 .pm-ftr--layout .pm-bg-surface2 { color: var(--pm-text); }
+/* Dokunmatik ekranda küçük bağlantılara en az ~30 px dokunma alanı (görünüm aynı). */
+@media (pointer: coarse) {
+	.pm-bc { padding-block: 4px; }
+	.pm-bc a, .pm-hero__bc a, .pm-sec-head__more, .pm-bcard__cat, .pm-pd__oos-alt { display: inline-flex; align-items: center; min-height: 32px; }
+}

@@ -69,3 +69,4 @@
 .pm-auth-side__help .pm-ic { width: 22px; height: 22px; }
 .pm-auth-side__help a { color: #fff; font-weight: 700; }
 .woocommerce-account:not(.logged-in) .pm-page .woocommerce > .woocommerce-notices-wrapper { max-width: 1040px; margin: 0 auto; }
+@media (pointer: coarse) { .pm-auth__lost { display: inline-block; padding-block: 4px; } }

@@ -4,7 +4,7 @@ Bu belge, Pivomart temasını geliştirmeye devam edecek kişi ya da ajan içind
 oturumu). Depoyu ilk açan birinin mimariyi, komutları, kuralları, canlıya alma yolunu ve tuzakları tek yerden
 öğrenmesi amaçlanır. PivoXML ile veri alışverişinin ayrıntısı ayrı belgede: **`docs/pivoxml-entegrasyon.md`**.
 
-Durum: **0.2.16** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
+Durum: **0.2.17** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
 aşamasında.
 
 ---
@@ -293,6 +293,9 @@ Diğer siteler (faksfotokopi.com): paylaşımlı hosting, SSH yok. Kurulum panel
 | PivoXML canlı 0.64 → 0.68 | PivoXML tarafı (`_global_unique_id` uyarısı) |
 | LiteSpeed media-lazy kapatma | Kullanıcı panelden |
 | Google ile giriş | Kod canlıda, kapalı; kullanıcı Client ID/Secret girip açacak |
+| Merchant: paket/en az adet fiyatı | Karar bekliyor (`pivoxml-entegrasyon.md` §11.5) — Lider'in "yanlış beyan" reddinin en güçlü şüphelisi |
+| Lider iade sayfasındaki yapay zekâ taslak notu | İçerik; kullanıcı silecek |
+| Denetim araçları | Otomatik CSS taraması (taşma, kırpılan yazı, bozuk görsel, dokunma alanı, çekmece sığması) oturum geçici klasöründeydi; tekrar gerekirse puppeteer ile 360/390/768/1024/1400 px |
 
 ## 11. İlgili belgeler
 
