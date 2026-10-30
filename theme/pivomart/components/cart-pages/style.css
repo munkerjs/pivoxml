@@ -381,3 +381,4 @@
 /* Uzun kampanya adları satır kırsın; tutar sağda tek satır kalsın. */
 .pm .cart_totals table tr:not(.woocommerce-shipping-totals) th { white-space: normal; min-width: 0; }
 .pm .cart_totals table tr:not(.woocommerce-shipping-totals) td { flex: none; white-space: nowrap; }
+.pm-page__head--center .pm-page__title { text-align: center; }

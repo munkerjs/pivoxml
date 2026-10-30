@@ -2,7 +2,8 @@
 .pm-mhdr, .pm-bnav { display: none; }
 @media (max-width: 1023.98px) {
 	.pm-mhdr { display: block; position: sticky; top: 0; z-index: 50; background: var(--pm-surface); border-bottom: 1px solid var(--pm-border); }
-	.admin-bar .pm-mhdr { top: 46px; }
+	/* Yönetici çubuğu: ≥783 px 32 px sabit, 601–782 px 46 px sabit, ≤600 px sayfayla kayar (yer bırakılmaz). */
+	.admin-bar .pm-mhdr { top: 32px; }
 	.pm-mhdr__bar { display: grid; grid-template-columns: 88px 1fr 88px; align-items: center; gap: 8px; padding: 6px 8px 0; }
 	.pm-mhdr .pm-logo { justify-self: center; }
 	.pm-mhdr .pm-logo__img { max-height: 36px; }
@@ -32,3 +33,5 @@
 .pm-mmenu__back { display: flex; align-items: center; gap: 8px; width: 100%; padding: 13px 16px; background: var(--pm-surface2); font-weight: 700; }
 .pm-mmenu__all { color: var(--pm-secondary) !important; font-weight: 600 !important; }
 .pm-mhdr__r { display: inline-flex; align-items: center; gap: 4px; justify-self: end; }
+@media (max-width: 782px) { .admin-bar .pm-mhdr { top: 46px; } }
+@media (max-width: 600px) { .admin-bar .pm-mhdr { top: 0; } }

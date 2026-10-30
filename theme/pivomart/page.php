@@ -49,7 +49,7 @@ while ( have_posts() ) :
 					<h1 class="pm-page__title"><?php the_title(); ?></h1>
 				</header>
 			<?php elseif ( ! ( is_account_page() && ! is_user_logged_in() ) ) : // Giriş/üye ol ekranı kendi başlığını taşır. ?>
-				<header class="pm-page__head"><h1 class="pm-page__title"><?php the_title(); ?></h1></header>
+				<header class="pm-page__head<?php echo is_cart() || is_order_received_page() ? ' pm-page__head--center' : ''; ?>"><h1 class="pm-page__title"><?php the_title(); ?></h1></header>
 			<?php endif; ?>
 			<div class="pm-wc"><?php the_content(); ?></div>
 		</div>
