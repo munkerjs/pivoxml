@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, ShieldCheck, Upload, Trash2, Send, FileText, Pencil, Plus, X } from "lucide-react";
+import { Loader2, ShieldCheck, Upload, Trash2, Send, FileText, Pencil, Plus, X, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { BrandAuthorizationRow } from "@velocity/db";
 import { getAuthorizations, saveAuthorization, removeAuthorization, uploadAuthDocument, pushAuthorizations } from "./actions";
+import { BulkAuthorizationModal } from "./BulkAuthorizationModal";
 
 interface FormState { brand: string; isAuthorized: boolean; documentUrl: string; documentTitle: string; note: string }
 const EMPTY: FormState = { brand: "", isAuthorized: true, documentUrl: "", documentTitle: "", note: "" };
@@ -22,6 +23,7 @@ export function AuthorizedSellerManager({ initialRows, brands, siteCount }: { in
   const [uploading, setUploading] = React.useState(false);
   const [pushing, setPushing] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [bulkOpen, setBulkOpen] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const u = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
@@ -92,13 +94,16 @@ export function AuthorizedSellerManager({ initialRows, brands, siteCount }: { in
 
   return (
     <div className="space-y-5">
+      {bulkOpen && <BulkAuthorizationModal brands={brands} existing={rows.map((r) => r.brand)} onClose={() => setBulkOpen(false)} onSaved={() => void refresh()} />}
       {/* Ekle / düzenle formu */}
       <Card>
         <CardContent className="space-y-4 py-5">
           <div className="flex items-center gap-2 text-sm font-semibold">
             {editingId ? <Pencil className="size-4" /> : <Plus className="size-4" />}
             {editingId ? "Beyanı düzenle" : "Yeni marka beyanı"}
-            {editingId && <Button variant="ghost" size="sm" className="ml-auto h-7" onClick={reset}><X className="size-3.5" /> Vazgeç</Button>}
+            {editingId
+              ? <Button variant="ghost" size="sm" className="ml-auto h-7" onClick={reset}><X className="size-3.5" /> Vazgeç</Button>
+              : <Button variant="outline" size="sm" className="ml-auto h-7" onClick={() => setBulkOpen(true)}><Layers className="size-3.5" /> Toplu ekle</Button>}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

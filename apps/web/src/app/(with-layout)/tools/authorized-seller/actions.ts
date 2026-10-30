@@ -1,6 +1,6 @@
 "use server";
 import {
-  listBrandAuthorizations, upsertBrandAuthorization, deleteBrandAuthorization,
+  listBrandAuthorizations, upsertBrandAuthorization, upsertBrandAuthorizations, deleteBrandAuthorization,
   getBrandCategoryFacets, listChannelsPage, getChannelCredentials,
   type BrandAuthorizationRow,
 } from "@velocity/db";
@@ -87,6 +87,36 @@ export async function saveAuthorization(input: { brand: string; isAuthorized: bo
   });
   const result = await pushAll(tid);
   return { ok: true, result };
+}
+
+/**
+ * Toplu beyan: aynı belge/başlık/metin/durum birden çok markaya yazılır, sitelere TEK kez gönderilir.
+ * overwrite=false → beyanı zaten olan markalar atlanır (mevcut belge ezilmez). Başlıkta {marka} markayla değişir.
+ */
+export async function saveAuthorizationsBulk(input: { brands: string[]; overwrite: boolean; isAuthorized: boolean; documentUrl: string; documentTitle: string; note: string }): Promise<{ ok: boolean; saved?: number; skipped?: number; result?: AuthChannelResult; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const seen = new Map<string, string>();
+  for (const b of input.brands ?? []) {
+    const v = String(b ?? "").trim().slice(0, 120);
+    if (v && !seen.has(v.toLocaleLowerCase("tr"))) seen.set(v.toLocaleLowerCase("tr"), v);
+  }
+  if (!seen.size) return { ok: false, error: "En az bir marka seçin." };
+  if (seen.size > 500) return { ok: false, error: "Tek seferde en fazla 500 marka eklenebilir." };
+  const existing = new Set((await listBrandAuthorizations(tid)).map((r) => r.brand.trim().toLocaleLowerCase("tr")));
+  const brands = [...seen].filter(([k]) => input.overwrite || !existing.has(k)).map(([, v]) => v);
+  const skipped = seen.size - brands.length;
+  if (!brands.length) return { ok: true, saved: 0, skipped, result: { pushed: 0, total: 0 } };
+  const title = (input.documentTitle ?? "").slice(0, 160);
+  const saved = await upsertBrandAuthorizations(tid, brands.map((brand) => ({
+    brand,
+    isAuthorized: !!input.isAuthorized,
+    documentUrl: input.documentUrl ?? "",
+    documentTitle: title.replaceAll("{marka}", brand).slice(0, 160),
+    note: (input.note ?? "").slice(0, 600),
+  })));
+  const result = await pushAll(tid);
+  return { ok: true, saved, skipped, result };
 }
 
 /** Beyanı sil + sitelerden düş. */

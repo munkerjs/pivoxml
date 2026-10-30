@@ -65,6 +65,28 @@ export async function upsertBrandAuthorization(tenantId: string, input: BrandAut
   });
 }
 
+/** Toplu upsert — tek işlemde (hepsi ya da hiçbiri); satır başına upsertBrandAuthorization ile aynı ON CONFLICT. */
+export async function upsertBrandAuthorizations(tenantId: string, inputs: BrandAuthorizationInput[]): Promise<number> {
+  const list = inputs.map((i) => ({ ...i, brand: (i.brand ?? "").trim() })).filter((i) => i.brand);
+  if (!list.length) return 0;
+  return withTenant(tenantId, async (tx) => {
+    for (const i of list) {
+      await tx.execute(sql`
+        insert into brand_authorizations (tenant_id, brand, is_authorized, document_url, document_title, note)
+        values (${tenantId}, ${i.brand}, ${i.isAuthorized ?? true}, ${i.documentUrl ?? ""}, ${i.documentTitle ?? ""}, ${i.note ?? ""})
+        on conflict (tenant_id, lower(brand)) do update set
+          brand = excluded.brand,
+          is_authorized = excluded.is_authorized,
+          document_url = excluded.document_url,
+          document_title = excluded.document_title,
+          note = excluded.note,
+          updated_at = now()
+      `);
+    }
+    return list.length;
+  });
+}
+
 export async function deleteBrandAuthorization(tenantId: string, id: string): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.delete(schema.brandAuthorizations).where(eq(schema.brandAuthorizations.id, id));
