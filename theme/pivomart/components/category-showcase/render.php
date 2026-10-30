@@ -1,7 +1,7 @@
 <?php
 /**
  * Kategoriler: panelden elle seçilenler (ikon/ad ile) ya da otomatik olarak en çok ürünü olandan başlayarak.
- * Görseli olmayanlar için ilk ürün görseli kullanılır.
+ * Kendi görseli olmayanlar için ilk ürün görseli kullanılır; hiç görsel bulunamayan kategori gösterilmez.
  *
  * @package Pivomart
  */
@@ -25,7 +25,11 @@ if ( $picked ) {
 			continue;
 		}
 		$img = (int) $it['image'] ? (int) $it['image'] : (int) get_term_meta( $t->term_id, 'thumbnail_id', true );
-		$cats[] = array( 'name' => '' !== trim( (string) $it['label'] ) ? (string) $it['label'] : $t->name, 'url' => get_term_link( $t ), 'count' => (int) $t->count, 'img' => $img ? $img : $first_img( $t->term_id ) );
+		$img = $img ? $img : $first_img( $t->term_id );
+		if ( ! $img ) {
+			continue; // Görseli bulunamayan kategori vitrinde gösterilmez.
+		}
+		$cats[] = array( 'name' => '' !== trim( (string) $it['label'] ) ? (string) $it['label'] : $t->name, 'url' => get_term_link( $t ), 'count' => (int) $t->count, 'img' => $img );
 	}
 } else {
 	$terms = get_terms( array( 'taxonomy' => 'product_cat', 'parent' => (int) $props['parent'], 'hide_empty' => true, 'orderby' => 'count', 'order' => 'DESC', 'number' => (int) $props['limit'] ) );
@@ -33,8 +37,12 @@ if ( $picked ) {
 		if ( in_array( $t->slug, array( 'uncategorized', 'kategorisiz' ), true ) ) {
 			continue;
 		}
-		$img    = (int) get_term_meta( $t->term_id, 'thumbnail_id', true );
-		$cats[] = array( 'name' => $t->name, 'url' => get_term_link( $t ), 'count' => (int) $t->count, 'img' => $img ? $img : $first_img( $t->term_id ) );
+		$img = (int) get_term_meta( $t->term_id, 'thumbnail_id', true );
+		$img = $img ? $img : $first_img( $t->term_id );
+		if ( ! $img ) {
+			continue; // Görseli bulunamayan kategori vitrinde gösterilmez.
+		}
+		$cats[] = array( 'name' => $t->name, 'url' => get_term_link( $t ), 'count' => (int) $t->count, 'img' => $img );
 	}
 }
 if ( ! $cats ) {

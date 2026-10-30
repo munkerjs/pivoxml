@@ -1,4 +1,4 @@
-.pm-cats__list { list-style: none; display: grid; gap: 16px; grid-auto-flow: column; grid-auto-columns: minmax(110px, 1fr); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
+.pm-cats__list { list-style: none; display: grid; gap: 16px; grid-auto-flow: column; grid-auto-columns: minmax(110px, 1fr); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-top: 5px; padding-bottom: 4px; }
 .pm-cats__list::-webkit-scrollbar { display: none; }
 .pm-cats__list > li { scroll-snap-align: start; }
 .pm-cats__item { display: grid; justify-items: center; gap: 8px; text-align: center; }

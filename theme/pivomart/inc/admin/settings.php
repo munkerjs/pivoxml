@@ -107,6 +107,9 @@ function pm_admin_schema(): array {
 			'title'  => 'Ürün sayfası',
 			'fields' => array(
 				$f( 'product.variant', 'select', 'Galeri', array( 'options' => $variants( 'product-body' ) ) ),
+				$f( 'product.gallery_max', 'number', 'Galeri en fazla genişlik (px, masaüstü; 0 = sütunu doldurur)', array( 'min' => 0, 'max' => 1200 ) ),
+				$f( 'product.gallery_pad', 'number', 'Görselin etrafındaki boşluk (%)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.gallery_upscale', 'toggle', 'Küçük fotoğrafları kutuyu dolduracak kadar büyüt (kapalıysa kendi boyutunda, net gösterilir)' ),
 				$f( 'product.sticky_bar', 'toggle', 'Yapışkan satın alma çubuğu' ),
 				$f( 'product.buy_now', 'toggle', '"Hemen Al" düğmesi' ),
 				$f( 'product.ship_line', 'toggle', 'Fiyat altında ücretsiz kargo satırı' ),

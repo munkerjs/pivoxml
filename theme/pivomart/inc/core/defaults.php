@@ -90,6 +90,9 @@ return array(
 	),
 	'product'      => array(
 		'variant'      => 'thumbs-bottom',
+		'gallery_max'     => 600,
+		'gallery_pad'     => 5,
+		'gallery_upscale' => false,
 		'sticky_bar'   => true,
 		'buy_now'      => true,
 		'ship_line'    => true,

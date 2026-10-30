@@ -7,9 +7,12 @@
 
 defined( 'ABSPATH' ) || exit;
 
-$pm_n = count( $ids );
+$pm_n       = count( $ids );
+$pm_gmax    = max( 0, min( 1200, (int) \Pivomart\Settings::get( 'product.gallery_max', 600 ) ) );
+$pm_gpad    = max( 0, min( 15, (int) \Pivomart\Settings::get( 'product.gallery_pad', 5 ) ) );
+$pm_upscale = (bool) \Pivomart\Settings::get( 'product.gallery_upscale', false );
 ?>
-<div class="pm-gal pm-gal--<?php echo esc_attr( $pm_gv ); ?>" data-pm-c="gallery" data-pm-eager>
+<div class="pm-gal pm-gal--<?php echo esc_attr( $pm_gv ); ?>" data-pm-c="gallery" data-pm-eager style="--pm-gal-max:<?php echo $pm_gmax ? (int) $pm_gmax . 'px' : 'none'; ?>;--pm-gal-pad:<?php echo (int) $pm_gpad; ?>%">
 	<div class="pm-gal__stage">
 		<?php if ( $badges ) : ?>
 			<div class="pm-gal__badges">
@@ -29,7 +32,7 @@ $pm_n = count( $ids );
 				$pm_w = $pm_full ? (int) $pm_full[1] : 0;
 				$pm_h = $pm_full ? (int) $pm_full[2] : 0;
 				?>
-				<figure class="pm-gal__slide" data-full="<?php echo esc_url( $pm_full ? $pm_full[0] : '' ); ?>" data-i="<?php echo (int) $i; ?>"<?php echo $pm_w > 0 && $pm_h > 0 && min( $pm_w, $pm_h ) < 900 ? ' style="--pm-img-w:' . (int) $pm_w . 'px;--pm-img-h:' . (int) $pm_h . 'px"' : ''; ?>>
+				<figure class="pm-gal__slide" data-full="<?php echo esc_url( $pm_full ? $pm_full[0] : '' ); ?>" data-i="<?php echo (int) $i; ?>"<?php echo ! $pm_upscale && $pm_w > 0 && $pm_h > 0 && min( $pm_w, $pm_h ) < 900 ? ' style="--pm-img-w:' . (int) $pm_w . 'px;--pm-img-h:' . (int) $pm_h . 'px"' : ''; ?>>
 					<?php
 					echo wp_get_attachment_image(
 						$id,
