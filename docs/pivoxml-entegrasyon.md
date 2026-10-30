@@ -2,7 +2,10 @@
 
 Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uyum** için PivoXML'in verileri
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
-Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alacak).
+Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
+
+> **Güncel sürüm: Pivomart 0.2.0** (31.10.2026) — paket: `pivomart-0.2.0.zip`. Bu sürüm liderkirtasiye.com.tr'de
+> canlıda çalışan kodun aynısıdır. Değişiklik özeti 9. bölümde, yeni site geçişi (faksfotokopi.com) 12. bölümde.
 
 ### Altın kurallar (özet)
 
@@ -130,6 +133,10 @@ Content-Type: application/json
 | Stok durumu (`_stock`, `_stock_status`) | Ürün | Ürün stoğa girince tema "Stoğa girince haber ver" listesindekilere e-posta atar (`woocommerce_product_set_stock_status`). |
 | İletişim formu (`.vst-cf`) | Kısa kod | Tema İletişim sayfasında biçimlendirir. |
 | Banka seçimi: `_chosen_bank_index`, `_chosen_bank_name` (sipariş meta) | Sipariş | Tema ödeme ekranında banka seçtirir ve **aynı anahtarlara** yazar; eklenti bu anahtarları okuyorsa değiştirmeyin. |
+| **Ürün ziyaret istatistiği** `{prefix}vst_performance_daily` (`kind='product'`, `dimension`=ürün ID, `is_admin=0`, `day`, `visitors`) (YENİ 0.2.0) | Tablo | "Çok ziyaret edilenler" vitrin kaynağı (`most_viewed`) ve ürünsüz kategori sayfasındaki sekme: son 30 günde `SUM(visitors)` sırası. Tablo yoksa ya da boşsa sekme gizlenir. **Tablo adı, bu sütunlar ve `kind='product'` / `dimension`=ürün ID anlamı değişirse bize haber verin.** Kod: `pm_most_viewed_ids()` (`inc/woo/sources.php`). |
+| Canlı alışveriş izni: `VST_Live_Shopping::settings()['enabled']`, tarayıcıda `localStorage` `vst_live_consent` (`yes`/`no`), `vst_live_forget_pending` = `1`, düğme `.vst-live-revoke` (YENİ 0.2.0) | Eklenti + tarayıcı | Hesabım → Gizlilik ve izinler ile footer'daki "Gizlilik tercihleri" penceresi bu izni gösterir/kaldırır. Kaldırınca tema `vst_live_consent=no` ve `vst_live_forget_pending=1` yazar → **PivoXML bir sonraki sayfa yüklemesinde toplanan veriyi silmeli.** Misafirde `.vst-live-revoke` düğmesi gizlenir (tek yer footer). Anahtar adları değişirse bize haber verin. |
+| Sözleşmeler: `VST_Contracts::docs()`, `VST_Contract_Templates::get()` | Eklenti | Taşıma aracı PivoXML'in sahip olduğu sözleşme sayfalarını atlar (10. bölüm). |
+| Satıcı bilgisi `vst_settings['seller']` | Eklenti ayarı | Temanın "Mağaza bilgileri" boşsa buradan okunur (footer, `[pm_bilgi]`). |
 
 ## 3. Kancalar ve öncelikler (tema bunlara güvenir)
 
@@ -201,18 +208,40 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.0 (31.10.2026) — 0.1.0'dan sonra gelenler (hepsi Lider'de canlı)
+
+| Konu | PivoXML'i ilgilendiren |
+|---|---|
+| Woodmart tarzı **tema ayarları paneli** (yönetimde Pivomart menüsü; sekmeler, dışa/içe aktarma) | Ayarlar hâlâ `pm_settings` seçeneğinde; yalnız değişen anahtarı yazın (10. bölüm). Dışa aktarmada gizli alanlar (Google sırrı) çıkarılır. |
+| Form tabanlı **Sayfa düzenleri** (ana sayfa, footer; banner/kategori/vitrin) | Vitrin kaynaklarına `most_viewed` eklendi (yukarıdaki tablo). |
+| **Google ile giriş** (Pivomart → Giriş ve üyelik: Client ID + Secret, açık/kapalı) | Dönüş adresi Woodmart'la aynı: `{hesabim}/google/oauth2callback`. Woodmart'tan gelen sitede Google Console değişikliği gerekmez. Yönetici/editör (`edit_posts`) hesapları Google ile giremez. Kullanıcı eşleşmesi `pm_google_sub` user metası. |
+| Üyelikte şifre kuralı: en az 6 karakter, güç ölçer kaldırıldı | Eklenti `wc-password-strength-meter` betiğini geri eklemesin. |
+| Hesabım → **Gizlilik ve izinler** (bülten, stok bildirimleri, cihaz izinleri) | Canlı alışveriş izni anahtarları (yukarıdaki tablo). |
+| Marka sayfasında kategori listesi; filtre sayıları stok dışı gizliyse onları saymaz; aynı adresli kopya kategoriler birleşir | — |
+| Ürünsüz kategori: "bulunamadı" yerine benzer kategoriler + son bakılanlar + sekmeli vitrin (çok satanlar / çok ziyaret edilenler / fırsat) | `vst_performance_daily` okunur. "Fırsat" sekmesi Woo indirimli fiyatından (`wc_get_product_ids_on_sale`) beslenir; PivoXML indirimleri Woo'nun `sale_price` alanına yazmıyorsa bu sekme ve `/firsat-urunleri/` boş kalır. |
+| Woo fiyat son eki ("KDV dahil") varsa tema ikinci not eklemez | — |
+| Sayfa içi bağlantılar (`#…`) yapışkan header'ın altında kalmaz | — |
+
+### Canlı durum (31.10.2026)
+
+liderkirtasiye.com.tr: Pivomart **etkin**; Woodmart, WoodMart Core, Elementor pasif. PivoXML (velocity-storefront)
+canlıda **0.64.0**, yerelde **0.68.0** — tema 0.68.0 ile doğrulandı. **Canlıdaki eklenti 0.68.0'a yükseltilmeli**
+(Query Monitor'deki `_global_unique_id` uyarısı 0.64'ten geliyor).
+
+### Önceki kayıt (30.10.2026)
+
 **30.10.2026 itibarıyla:** Pivomart 0.1.0 liderkirtasiye.com.tr'de **ETKİN** (Woodmart Child yerine). Elementor ve
 Pro Elements pasif (WoodMart Core zaten pasifti). Elementor'la yapılmış bilgi sayfaları (İade, Teslimat, Kullanım
 Koşulları, KVKK, Gizlilik) tema içeriğine taşındı; Mesafeli Satış ve Ön Bilgilendirme sayfaları **PivoXML'in sözleşme
 şablonunu** gösteriyor (tek kaynak: Velocity → Sözleşmeler). Geçiş öncesi tam yedek sunucuda:
 `/root/backup-pivomart-oncesi-20261030-1347`.
 
-PivoXML tarafında şimdi yapılacaklar: canlıdaki eklentinin **0.64.0 → 0.66.0** yükseltmesi, satıcı bilgilerinin
+PivoXML tarafında şimdi yapılacaklar: canlıdaki eklentinin **0.64.0 → 0.68.0** yükseltmesi, satıcı bilgilerinin
 (`vst_settings['seller']`) dolu olduğunun kontrolü ve aşağıdaki 11. bölümdeki düzeltmeler.
 
 
-Canlı sitede **0.64.0**, yerel geliştirmede **0.66.0** var. Tema 0.66.0 ile doğrulandı; canlı geçişten önce
-0.66.0'a yükseltilecek. Kanca adı/öncelik, meta anahtarı veya CSS sınıfı (`vst-auth*`, `vst-hidden-field`,
+Canlı sitede **0.64.0**, yerel geliştirmede **0.68.0** var. Tema 0.68.0 ile doğrulandı; canlıda 0.68.0'a
+yükseltilecek. Kanca adı/öncelik, meta anahtarı veya CSS sınıfı (`vst-auth*`, `vst-hidden-field`,
 `vst-cf`, `wc-vst-shipped`, `wc-vst-production`) değişikliklerini sürüm notunda belirtin.
 
 ## 10. Siteyi Pivomart'a geçirirken iç sayfaların taşınması (sözleşmeler, bilgi sayfaları)
@@ -309,8 +338,8 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
 
 ## 11. PivoXML'den beklenen düzeltmeler (tema tarafında görüldü)
 
-1. `VST_Merchant::gtin` içinde `is_internal_meta_key( '_global_unique_id' )` uyarısı (WP_DEBUG açıkken) — Woo'nun
-   `get_global_unique_id()` işlevi kullanılmalı.
+1. ~~`VST_Merchant::gtin` içinde `is_internal_meta_key( '_global_unique_id' )` uyarısı~~ — 0.68.0'da düzeldi; canlı
+   hâlâ 0.64.0 olduğu için uyarı sürüyor → **canlıyı 0.68.0'a yükseltin.**
 2. Ön yüz varlıkları her sayfada yükleniyor (`live-shopping*.css/js`, `growth.css/js`, `ask-price.js`,
    `add-to-cart-variation` bağımlılığı). Yalnız gereken sayfada (ör. canlı alışveriş açıkken, ürün sayfasında)
    kuyruklanmalı — PageSpeed puanını doğrudan etkiliyor.
@@ -318,3 +347,51 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
    (`woocommerce_billing_fields` / `woocommerce_shipping_fields`, uç nokta `edit-address`) formunda da ilçe, ile
    bağlı açılır liste olmalı ve `checkout.js` orada da yüklenmeli. (Tema, tek ülkeye satışta ülke alanını her
    formda zaten gizler.)
+
+## 12. Yeni site geçişi: faksfotokopi.com (Woodmart → Pivomart)
+
+31.10.2026 tarihinde sitenin herkese açık sayfalarına dışarıdan bakıldı (salt okuma). Bulgular ve geçiş sırası:
+
+### Bulgular
+
+- Etkin eklentiler (sayfa kaynağından): **elementor, pro-elements, velocity-storefront (PivoXML), woocommerce,
+  woo-custom-product-addons, google-site-kit, wp-consent-api**. Tema: Woodmart (header/menü Woodmart).
+- 20 sayfa. **Elementor ile işaretli:** Ödeme ve Teslimat Politikası, İptal ve İade Koşulları, Yeni Ürünler,
+  Çok Satanlar, KVKK, Çerez Politikası, Üyelik Sözleşmesi, Mesafeli Satış Sözleşmesi, Gizlilik Politikası, Sipariş
+  Takip, Banka Hesap Bilgileri, Favoriler, Karşılaştır. **Elementor'suz:** Ana sayfa, Hakkımızda, İletişim, Mağaza.
+  WPBakery izi yok.
+- Ürün site haritası 59+ dosya (binlerce ürün) → geçişten sonra performans gerçek veriyle ölçülmeli.
+
+### Sayfa sayfa ne olacak
+
+| Sayfa | Geçişte |
+|---|---|
+| Mesafeli Satış Sözleşmesi (+ Ön Bilgilendirme varsa) | **PivoXML sözleşme motoru** (10. bölüm); taşıma aracı atlar |
+| Ödeme ve Teslimat, İptal ve İade, KVKK, Çerez, Gizlilik, Üyelik Sözleşmesi, Hakkımızda | `wp pivomart migrate_pages` ile tema içeriğine taşınır (**Elementor etkinken**) |
+| Ana sayfa | Pivomart → Anasayfa düzeni (bannerlar, kategoriler, vitrinler) |
+| Mağaza, Sepet, Ödeme, Hesabım | WooCommerce + tema (değişiklik gerekmez) |
+| Çok Satanlar, Yeni Ürünler | Temanın liste adresleri (`/cok-satanlar/`, `/yeni-urunler/`; Pivomart → Ürün kartı ve liste). Aynı adresli eski Elementor sayfaları **taslağa alınmalı** (tema kuralı önce gelir ama yönetimde karışıklık olmasın). |
+| Banka Hesap Bilgileri | Tema bileşeni (`bank-accounts`; WooCommerce BACS hesaplarından). Sayfa içeriği taşınır ya da bileşenle değiştirilir. |
+| Sipariş Takip | Tema bileşeni (`order-tracking`) |
+| Favoriler | Tema favori çekmecesi. **Woodmart'ta kayıtlı müşteri favorileri ayrıca taşınmalı** (Woodmart wishlist tablosu → tema; araç henüz yok, Lider'de de bekliyor). |
+| **Karşılaştır** | Pivomart'ta karşılaştırma yok → sayfa taslağa alınıp `/` ya da `/magaza/`'ya 301. |
+| İletişim | Sayfa içeriği kalır; PivoXML iletişim formu (`.vst-cf`) varsa tema biçimlendirir. |
+
+### Sıra (öneri: önce sitenin kopyasında/staging'de)
+
+1. Yedek (veritabanı + `wp-content`).
+2. PivoXML'i **0.68.0**'a yükselt; satıcı bilgileri (`vst_settings['seller']`) dolu olsun.
+3. `pivomart-0.2.0.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
+   raporu gözden geçir (kontrol listesi: eski telefon/e-posta/IBAN) → `wp pivomart migrate_pages`.
+4. Pivomart'ı etkinleştir. Panelde: logo, renkler, menü konumları (WordPress menüleri kalır, yalnız yerlerine
+   atanır), footer düzeni, ana sayfa düzeni, mağaza bilgileri (boşsa PivoXML'den okunur), banka hesapları.
+5. Google ile giriş Woodmart'ta açıksa: Pivomart → Giriş ve üyelik → aynı Client ID/Secret (dönüş adresi aynı).
+6. **woo-custom-product-addons** ile ürün sayfasını dene (ek alanlar, fiyat değişimi, sepete eklenen veri). Lider'de
+   bu eklenti yoktu; tema ile birlikte doğrulanmadı. Sorun olursa bize örnek ürün adresiyle bildirin.
+7. Karşılaştır / eski liste sayfalarını taslağa al, 301'leri ekle.
+8. Woodmart, WoodMart Core, Elementor, Pro Elements'i pasifle. Önbelleği temizle (LiteSpeed varsa `purge all`).
+9. Kontrol: ana sayfa, bir kategori, bir ürün (ek alanlı dahil), sepet, ödeme (sözleşme penceresi), Hesabım,
+   tüm taşınan sayfalar, mobil görünüm, PageSpeed.
+
+Geri dönüş: Woodmart'ı yeniden etkinleştirmek yeterli; taşınan sayfalarda `_elementor_edit_mode` = `builder`
+yapılınca Elementor içeriği geri gelir (veri silinmedi).
