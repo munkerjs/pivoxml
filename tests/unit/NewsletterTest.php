@@ -26,3 +26,11 @@ function test_newsletter_csv_cell_injection() {
 	t_eq( "'+90", N::cell( '+90' ), '+ ile başlayan' );
 	t_eq( 'kampanyalar', N::cell( 'kampanyalar' ), 'normal metin' );
 }
+
+function test_newsletter_canonical() {
+	t_eq( 'ali@gmail.com', N::canonical( 'A.li+1@Gmail.com' ), 'gmail: nokta ve +etiket yok sayılır' );
+	t_eq( 'ali@gmail.com', N::canonical( 'ali@googlemail.com' ) );
+	t_eq( 'a.li@firma.com.tr', N::canonical( 'a.li+kampanya@firma.com.tr' ), 'diğer alanlarda nokta korunur' );
+	t_eq( '', N::canonical( 'gecersiz' ) );
+	t_eq( '+x@site.com', N::canonical( '+x@site.com' ), 'yerel kısım boş kalırsa olduğu gibi' );
+}

@@ -241,6 +241,9 @@ function pm_push_rest_click( WP_REST_Request $r ) {
 	if ( ! pm_same_origin() ) {
 		return new WP_Error( 'pm_push', 'Geçersiz istek.', array( 'status' => 403 ) );
 	}
+	if ( ! pm_count_once( 'push' . (int) $r['id'], DAY_IN_SECONDS ) ) {
+		return rest_ensure_response( array( 'ok' => true ) );
+	}
 	global $wpdb;
 	$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}pm_push_msgs SET clicks = clicks + 1 WHERE id = %d", (int) $r['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	return rest_ensure_response( array( 'ok' => true ) );

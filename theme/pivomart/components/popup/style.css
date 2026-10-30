@@ -26,8 +26,6 @@ html.pm-pop-lock, html.pm-pop-lock body { overflow: hidden; }
 .pm-pop__msg { margin: 0; font-size: 14px; font-weight: 600; }
 .pm-pop__msg:empty { display: none; }
 .pm-pop__msg.is-ok { color: var(--pm-success); } .pm-pop__msg.is-err { color: var(--pm-danger); }
-.pm-pop__code { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 2px dashed var(--pm-primary); border-radius: var(--pm-radius); background: color-mix(in srgb, var(--pm-primary) 6%, var(--pm-surface)); }
-.pm-pop__code strong { font-size: 20px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
 @media (max-width: 1023.98px) {
 	.pm-pop { place-items: end stretch; padding: 0; }
 	.pm-pop__card { width: 100%; max-height: 60vh; border-radius: var(--pm-radius-lg) var(--pm-radius-lg) 0 0; padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); }

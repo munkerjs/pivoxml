@@ -35,6 +35,8 @@ add_action(
 				'show_in_menu' => 'pivomart',
 				'supports'     => array( 'title', 'thumbnail' ),
 				'menu_icon'    => 'dashicons-format-chat',
+				'capabilities' => pm_cpt_caps( 'manage_woocommerce' ),
+				'map_meta_cap' => true,
 			)
 		);
 	}
@@ -205,7 +207,7 @@ add_action(
 				'permission_callback' => '__return_true', // Aynı kaynak denetimi; yalnız sayaç artar.
 				'callback'            => static function ( WP_REST_Request $r ) {
 					$k = (string) $r->get_param( 'k' );
-					if ( pm_same_origin() && in_array( $k, array( 'view', 'click' ), true ) && PM_POPUP === get_post_type( (int) $r['id'] ) ) {
+					if ( pm_same_origin() && in_array( $k, array( 'view', 'click' ), true ) && PM_POPUP === get_post_type( (int) $r['id'] ) && pm_count_once( 'pop' . $k . (int) $r['id'] ) ) {
 						pm_popup_count( (int) $r['id'], $k . 's' ); // views, clicks
 					}
 					return rest_ensure_response( array( 'ok' => true ) );

@@ -43,6 +43,8 @@ add_action(
 				'rewrite'      => array( 'slug' => 'kampanya', 'with_front' => false ),
 				'supports'     => array( 'title', 'editor', 'excerpt', 'thumbnail', 'page-attributes', 'revisions' ),
 				'menu_icon'    => 'dashicons-megaphone',
+				'capabilities' => pm_cpt_caps( 'manage_woocommerce' ),
+				'map_meta_cap' => true,
 			)
 		);
 	}
@@ -389,7 +391,7 @@ function pm_campaign_metabox( WP_Post $post ): void {
 add_action(
 	'save_post_' . PM_CAMPAIGN,
 	static function ( $post_id ) {
-		if ( ! isset( $_POST['pm_campaign_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['pm_campaign_nonce'] ) ), 'pm_campaign_save' ) || ! current_user_can( 'edit_post', $post_id ) || wp_is_post_revision( $post_id ) ) {
+		if ( ! isset( $_POST['pm_campaign_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['pm_campaign_nonce'] ) ), 'pm_campaign_save' ) || ! current_user_can( 'edit_post', $post_id ) || ! current_user_can( 'manage_woocommerce' ) || wp_is_post_revision( $post_id ) ) {
 			return;
 		}
 		$in   = isset( $_POST['pmc'] ) && is_array( $_POST['pmc'] ) ? wp_unslash( $_POST['pmc'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- alan alan aşağıda temizlenir.

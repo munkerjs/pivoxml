@@ -24,7 +24,7 @@ final class Slots {
 				'supports'     => array( 'title', 'revisions' ),
 				'can_export'   => true,
 				'rewrite'      => false,
-				'capabilities' => array( 'create_posts' => 'edit_theme_options' ),
+				'capabilities' => pm_cpt_caps( 'edit_theme_options' ),
 				'map_meta_cap' => true,
 			)
 		);
@@ -69,6 +69,16 @@ final class Slots {
 			return 0;
 		}
 		$clean = Layout::validate( $layout, array( Registry::class, 'has_variant' ) );
+		// Bileşen alanları kayıtta da temizlenir (yalnız çizimde değil): içe aktarılan/elle yazılan JSON'daki zararlı
+		// HTML yönetim ekranındaki düzenleyiciye ulaşmasın.
+		foreach ( $clean['sections'] as &$sec ) {
+			foreach ( $sec['items'] as &$it ) {
+				$c       = Registry::get( $it['c'] );
+				$it['p'] = $c ? Schema::sanitize( $c['fields'], $it['p'], Schema::wp_ctx() ) : array();
+			}
+			unset( $it );
+		}
+		unset( $sec );
 		$json  = wp_json_encode( $clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 		$p     = self::post( $slot );
 		$data  = array(

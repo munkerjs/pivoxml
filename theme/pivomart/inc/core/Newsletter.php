@@ -19,6 +19,26 @@ final class Newsletter {
 		return $v;
 	}
 
+	/**
+	 * Aynı posta kutusuna giden e-posta varyasyonlarını tek biçime indirir (hoş geldin kodu tekrarını önlemek için):
+	 * "+etiket" atılır; Gmail'de noktalar yok sayılır, googlemail.com = gmail.com.
+	 */
+	public static function canonical( string $v ): string {
+		$v = self::email( $v );
+		if ( '' === $v ) {
+			return '';
+		}
+		list( $local, $domain ) = explode( '@', $v, 2 );
+		$local = explode( '+', $local, 2 )[0];
+		if ( 'googlemail.com' === $domain ) {
+			$domain = 'gmail.com';
+		}
+		if ( 'gmail.com' === $domain ) {
+			$local = str_replace( '.', '', $local );
+		}
+		return '' === $local ? $v : $local . '@' . $domain;
+	}
+
 	/** CSV hücresi: elektronik tabloda formül olarak çalışmasın (=, +, -, @ ile başlayan değerler). */
 	public static function cell( string $v ): string {
 		return '' !== $v && false !== strpos( "=+-@\t\r", $v[0] ) ? "'" . $v : $v;

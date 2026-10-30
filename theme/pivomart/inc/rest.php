@@ -28,7 +28,7 @@ add_action(
 					wc_set_loop_prop( 'name', (string) ( $r->get_param( 'list' ) ? sanitize_key( $r->get_param( 'list' ) ) : 'pm_rest' ) );
 					foreach ( $ids as $id ) {
 						$p = wc_get_product( $id );
-						if ( ! $p || 'publish' !== $p->get_status() || ! $p->is_visible() ) {
+						if ( ! $p || 'publish' !== $p->get_status() || ! $p->is_visible() || post_password_required( $p->get_id() ) ) {
 							continue;
 						}
 						$out[] = $id;
@@ -63,7 +63,7 @@ add_action(
 				'permission_callback' => '__return_true',
 				'callback'            => static function ( WP_REST_Request $r ) {
 					$p = wc_get_product( (int) $r['id'] );
-					if ( ! $p || 'publish' !== $p->get_status() || ! $p->is_visible() ) {
+					if ( ! $p || 'publish' !== $p->get_status() || ! $p->is_visible() || post_password_required( $p->get_id() ) ) {
 						return new WP_Error( 'pm_404', 'Ürün bulunamadı.', array( 'status' => 404 ) );
 					}
 					$img   = wp_get_attachment_image_src( (int) $p->get_image_id(), 'woocommerce_single' );

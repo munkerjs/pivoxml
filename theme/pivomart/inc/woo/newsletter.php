@@ -109,14 +109,20 @@ function pm_nl_rest( WP_REST_Request $r ) {
 	if ( $popup && 'exists' !== $res ) {
 		pm_popup_count( $pid, 'signups' );
 	}
-	// Hoş geldin kuponu: yalnız yeni abone + hesabı/siparişi olmayan e-posta (bülten popup'ında açıksa).
+	// Hoş geldin kuponu: yalnız yeni abone + hesabı/siparişi olmayan e-posta + bu posta kutusuna (ad+1@, a.d@gmail
+	// varyasyonları dahil) daha önce kod verilmemiş. Kod YALNIZ e-postayla gider (yanıtta dönmez) ve yanıt her durumda
+	// aynıdır — kimin kayıtlı/müşteri olduğu dışarıdan anlaşılmaz, sahte adreslerle kod toplanamaz.
 	if ( $popup && 'newsletter' === $popup['type'] && $popup['coupon']['on'] ) {
-		$clean = Newsletter::email( $email );
-		if ( 'new' === $res && ! pm_popup_known_customer( $clean ) ) {
-			$code = pm_popup_coupon( $popup, $clean );
-		} else {
-			$ok['message'] = pm_txt( 'nl_exists_coupon' );
+		$clean  = Newsletter::email( $email );
+		$canon  = Newsletter::canonical( $clean );
+		$issued = (array) get_option( 'pm_nl_coupon_issued', array() );
+		$hash   = md5( $canon );
+		if ( 'new' === $res && ! isset( $issued[ $hash ] ) && ! pm_popup_known_customer( $clean ) && ( $canon === $clean || ! pm_popup_known_customer( $canon ) ) ) {
+			$code             = pm_popup_coupon( $popup, $clean );
+			$issued[ $hash ] = time();
+			update_option( 'pm_nl_coupon_issued', $issued, false );
 		}
+		$ok['message'] = pm_txt( 'nl_ok_coupon' );
 	}
 	// Var olan abonelik için de aynı yanıt (listede kimin olduğu dışarıdan anlaşılmasın); e-posta yalnız yeni/yenilenen kayda.
 	if ( 'exists' !== $res ) {
@@ -148,10 +154,6 @@ function pm_nl_rest( WP_REST_Request $r ) {
 			$subj = pm_txt( 'nl_mail_subject', array( 'site' => $site ) );
 			wp_mail( Newsletter::email( $email ), '' !== $subj ? $subj : $site, $body );
 		}
-	}
-	if ( $code ) {
-		$ok['coupon']  = $code;
-		$ok['message'] = pm_txt( 'nl_ok_coupon' );
 	}
 	return rest_ensure_response( $ok );
 }

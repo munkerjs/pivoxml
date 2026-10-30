@@ -76,12 +76,35 @@ function pm_is_partial(): bool {
 	return isset( $_GET['pm_partial'] ) && '1' === $_GET['pm_partial']; // phpcs:ignore WordPress.Security.NonceVerification
 }
 
+/**
+ * Tema içerik türlerinin (kampanya, popup, düzen) yetkileri: yazı yetkileri (edit_posts…) yerine tek bir mağaza/tema
+ * yetkisine bağlanır — Yazar/Editör kampanya (sepet indirimi) ya da popup yayımlayamaz.
+ */
+function pm_cpt_caps( string $cap ): array {
+	$keys = array( 'edit_posts', 'edit_others_posts', 'edit_published_posts', 'edit_private_posts', 'publish_posts', 'read_private_posts', 'delete_posts', 'delete_others_posts', 'delete_published_posts', 'delete_private_posts', 'create_posts' );
+	return array_fill_keys( $keys, $cap );
+}
+
 /** İstek bu siteden mi geldi? (Origin, yoksa Referer host'u site host'una eşit olmalı.) */
 function pm_same_origin(): bool {
 	$site = wp_parse_url( home_url(), PHP_URL_HOST );
 	$src  = $_SERVER['HTTP_ORIGIN'] ?? ( $_SERVER['HTTP_REFERER'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 	$host = wp_parse_url( (string) $src, PHP_URL_HOST );
 	return is_string( $host ) && '' !== $host && strtolower( $host ) === strtolower( (string) $site );
+}
+
+/**
+ * Herkese açık sayaçlar (popup görüntülenme/tıklama, bildirim tıklaması) için: aynı IP aynı sayacı süre içinde bir kez
+ * artırır — Origin/Referer başlığı taklit edilebildiği için sayaç şişirmeyi sınırlar.
+ */
+function pm_count_once( string $scope, int $ttl = 6 * HOUR_IN_SECONDS ): bool {
+	$ip  = substr( preg_replace( '/[^0-9a-f:.]/i', '', (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) ), 0, 45 ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	$key = 'pm_c_' . md5( $scope . '|' . $ip );
+	if ( get_transient( $key ) ) {
+		return false;
+	}
+	set_transient( $key, 1, $ttl );
+	return true;
 }
 
 // Favoriler sayfası kart varlıklarını kullanır.

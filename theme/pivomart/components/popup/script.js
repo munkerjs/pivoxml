@@ -128,16 +128,6 @@
 			ls.set('pm_pop_done_' + pick.id, '1');
 			f.querySelector('.pm-pop__row').hidden = true;
 			f.querySelector('.pm-pop__consent').hidden = true;
-			if (res.d.coupon) {
-				var box = document.createElement('div'); box.className = 'pm-pop__code';
-				var code = document.createElement('strong'); code.textContent = res.d.coupon;
-				var copy = document.createElement('button'); copy.type = 'button'; copy.className = 'pm-btn pm-btn--sm'; copy.textContent = 'Kopyala';
-				copy.addEventListener('click', function () {
-					if (navigator.clipboard) navigator.clipboard.writeText(res.d.coupon).then(function () { copy.textContent = 'Kopyalandı'; }).catch(function () {});
-				});
-				box.appendChild(code); box.appendChild(copy);
-				f.appendChild(box);
-			}
 		}).catch(function () { btn.disabled = false; msg.textContent = 'Bir sorun oluştu, lütfen tekrar deneyin.'; });
 	}
 

@@ -277,6 +277,9 @@ function pm_admin_view(): string {
 }
 
 /** Tüm sekmelerin alanları: path → array( tab, fd ). */
+/** Panelde dolu gizli alanın yerine gösterilen maske (değeri değiştirmek için üzerine yazılır). */
+const PM_SECRET_MASK = '••••••••';
+
 function pm_admin_fields( ?array $schema = null ): array {
 	$out = array();
 	foreach ( $schema ?? pm_admin_schema() as $tab => $t ) {
@@ -334,8 +337,8 @@ function pm_admin_apply( array &$saved, array $input, array $fields ): array {
 	$done = array();
 	foreach ( $input as $path => $v ) {
 		$path = (string) $path;
-		if ( ! isset( $fields[ $path ] ) ) {
-			continue;
+		if ( ! isset( $fields[ $path ] ) || ( ! empty( $fields[ $path ]['fd']['secret'] ) && PM_SECRET_MASK === $v ) ) {
+			continue; // Maske geri geldiyse kayıtlı gizli değer korunur.
 		}
 		pm_set_path( $saved, $path, pm_admin_clean( $fields[ $path ]['fd'], $v ) );
 		$done[] = $path;
@@ -367,7 +370,9 @@ function pm_admin_values( array $fields ): array {
 	$out = array();
 	foreach ( $fields as $path => $x ) {
 		$v = pm_get_path( $all, $path );
-		$out[ $path ] = null === $v ? pm_admin_default( $x['fd'] ) : $v;
+		$v = null === $v ? pm_admin_default( $x['fd'] ) : $v;
+		// Gizli alanlar (ör. Google gizli anahtarı) tarayıcıya gönderilmez: doluysa yalnız maske görünür.
+		$out[ $path ] = ! empty( $x['fd']['secret'] ) && '' !== (string) $v ? PM_SECRET_MASK : $v;
 	}
 	return $out;
 }

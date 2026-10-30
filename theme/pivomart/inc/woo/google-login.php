@@ -168,6 +168,13 @@ function pm_google_finish( string $code, string $state ): void {
 	if ( $user && user_can( $user, 'edit_posts' ) ) {
 		pm_google_fail( 'staff' );
 	}
+	// E-postayla bulunan hesap başka bir Google kimliğine bağlıysa giriş yapılmaz (hesap ele geçirme önlemi).
+	if ( $user && ! $users && $sub ) {
+		$linked = (string) get_user_meta( $user->ID, 'pm_google_sub', true );
+		if ( '' !== $linked && $linked !== $sub ) {
+			pm_google_fail( 'err' );
+		}
+	}
 	$created = false;
 	if ( ! $user ) {
 		if ( ! pm_registration_enabled() ) {

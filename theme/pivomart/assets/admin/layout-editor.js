@@ -143,7 +143,7 @@
 						res.innerHTML = '';
 						if (!Array.isArray(list) || !list.length) { res.appendChild(el('li', { text: 'Sonuç yok.' })); return; }
 						list.forEach(function (p) {
-							var name = el('span', {}); name.innerHTML = p.name; // Store API adı HTML-kaçışlı döner → metne çevir.
+							var name = el('span', { text: stripHtml(p.name) }); // Store API adı HTML-kaçışlı döner → metne çevir.
 							var label = name.textContent;
 							var thumb = p.images && p.images[0] ? (p.images[0].thumbnail || p.images[0].src) : '';
 							var ok = !!p.is_in_stock && !(p.stock_availability && /out|tukendi/i.test(p.stock_availability.class || ''));
@@ -369,7 +369,8 @@
 		});
 	}
 	function itemById(sec, id) { for (var i = 0; i < sec.items.length; i++) { if (sec.items[i].id === id) return sec.items[i]; } return null; }
-	function stripHtml(s) { var d = document.createElement('div'); d.innerHTML = String(s || ''); return (d.textContent || '').trim(); }
+	// DOMParser: betik/olay öznitelikleri çalışmaz (innerHTML'li ayrık div'de <img onerror> çalışırdı).
+	function stripHtml(s) { return (new DOMParser().parseFromString(String(s || ''), 'text/html').body.textContent || '').trim(); }
 	function summaryOf(it) {
 		var p = it.p || {}, c = D.comps[it.c];
 		var t = p.title || p.eyebrow || (p.slides && p.slides[0] && p.slides[0].title) || stripHtml(p.content).slice(0, 60) || '';
