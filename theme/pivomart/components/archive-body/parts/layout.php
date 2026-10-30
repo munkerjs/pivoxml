@@ -49,7 +49,7 @@ $pm_cols = sprintf(
 			<?php if ( woocommerce_product_loop() || $active ) : ?>
 				<aside class="pm-archive__side" id="pm-drawer-filters" aria-label="Filtreler">
 					<div class="pm-archive__side-head">
-						<h2 class="pm-drawer__title">Filtrele</h2>
+						<span class="pm-drawer__title">Filtrele</span>
 						<button type="button" class="pm-icon-btn" data-pm-close aria-label="Kapat"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
 					</div>
 					<div class="pm-region pm-archive__side-body" data-pm-region="filters">

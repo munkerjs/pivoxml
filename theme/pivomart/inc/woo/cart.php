@@ -184,6 +184,17 @@ add_action(
  */
 add_filter( 'option_woocommerce_enable_shipping_calc', static fn( $v ) => ! is_admin() && Settings::get( 'cart.simple_shipping', true ) ? 'no' : $v );
 add_filter( 'option_woocommerce_shipping_cost_requires_address', static fn( $v ) => ! is_admin() && Settings::get( 'cart.simple_shipping', true ) ? 'no' : $v );
+// Ücretsiz kargo hakkı varsa ücretli kargo seçenekleri gösterilmez, ücretsiz seçenek kendiliğinden seçili gelir.
+// (Mağazadan teslim gibi ücretsiz alternatifler kalır; ücretsiz seçenek yoksa hiçbir şey değişmez.)
+add_filter(
+	'woocommerce_package_rates',
+	static function ( $rates ) {
+		$free = array_filter( (array) $rates, static fn( $r ) => $r instanceof WC_Shipping_Rate && (float) $r->get_cost() <= 0 );
+		$ship = array_filter( $free, static fn( $r ) => ! in_array( $r->get_method_id(), array( 'local_pickup', 'pickup_location' ), true ) );
+		return $ship ? $free : $rates;
+	},
+	100
+);
 // Adres girilmemişse teslimat ülkesi mağaza ülkesi kabul edilir → kargo ücreti (ya da "Bedava") ara toplamın altında hemen görünür.
 add_action(
 	'woocommerce_before_calculate_totals',

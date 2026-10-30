@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 $pm_cur = get_woocommerce_currency_symbol();
 ?>
 <section class="pm-pd__sec pm-tog" data-pm-c="together">
-	<div class="pm-sec-head"><h2 class="pm-sec-head__t">Sıkça birlikte alınanlar</h2></div>
+	<div class="pm-sec-head"><span class="pm-sec-head__t">Sıkça birlikte alınanlar</span></div>
 	<div class="pm-tog__box">
 		<ul class="pm-tog__list">
 			<?php foreach ( $items as $i => $p ) : ?>

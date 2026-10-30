@@ -51,7 +51,8 @@ $pm_sizes = 'list' === $mod ? '160px' : '(min-width:1280px) 300px, (min-width:76
 				<span class="pm-card__brand"><?php echo esc_html( $d['brand']['name'] ); ?></span>
 			<?php endif; ?>
 		<?php endif; ?>
-		<h3 class="pm-card__t"><a href="<?php echo esc_url( $d['url'] ); ?>"><?php echo esc_html( $d['title'] ); ?></a></h3>
+		<?php $pm_tt = is_product() || ( function_exists( 'wp_is_serving_rest_request' ) && wp_is_serving_rest_request() ) ? 'span' : 'h3'; // Ürün sayfasında başlık yalnız ürün adı (h1). ?>
+		<<?php echo $pm_tt; // phpcs:ignore WordPress.Security.EscapeOutput -- sabit. ?> class="pm-card__t"><a href="<?php echo esc_url( $d['url'] ); ?>"><?php echo esc_html( $d['title'] ); ?></a></<?php echo $pm_tt; // phpcs:ignore WordPress.Security.EscapeOutput ?>>
 		<?php do_action( 'woocommerce_shop_loop_item_title' ); ?>
 		<div class="pm-card__meta">
 			<?php do_action( 'woocommerce_after_shop_loop_item_title' ); ?>

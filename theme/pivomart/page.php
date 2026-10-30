@@ -43,7 +43,12 @@ while ( have_posts() ) :
 	if ( $pm_wc_page ) :
 		?>
 		<div class="pm-container pm-page pm-page--wc">
-			<?php if ( ! ( is_account_page() && ! is_user_logged_in() ) ) : // Giriş/üye ol ekranı kendi başlığını taşır. ?>
+			<?php if ( is_checkout() && ! is_order_received_page() ) : // Ödeme: solda "Sepete dön", başlık ortada. ?>
+				<header class="pm-page__head pm-page__head--co">
+					<a class="pm-btn pm-btn--sm pm-co-back" href="<?php echo esc_url( wc_get_cart_url() ); ?>"><?php echo pm_icon( 'arrow-left' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Sepete dön</a>
+					<h1 class="pm-page__title"><?php the_title(); ?></h1>
+				</header>
+			<?php elseif ( ! ( is_account_page() && ! is_user_logged_in() ) ) : // Giriş/üye ol ekranı kendi başlığını taşır. ?>
 				<header class="pm-page__head"><h1 class="pm-page__title"><?php the_title(); ?></h1></header>
 			<?php endif; ?>
 			<div class="pm-wc"><?php the_content(); ?></div>

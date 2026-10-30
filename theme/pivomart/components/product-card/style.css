@@ -43,7 +43,7 @@
 .pm-card__body { display: flex; flex: 1; flex-direction: column; gap: 4px; padding: 2px 14px 14px; }
 .pm-card__brand { font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--pm-muted); }
 .pm-card__brand:hover { color: var(--pm-secondary); }
-.pm-card__t { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; }
+.pm-card__t { margin: 0; color: var(--pm-text); font-size: 14px; font-weight: 500; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; }
 .pm-card__t a:hover { color: var(--pm-primary); }
 .pm-card__meta { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .pm-card__meta .star-rating { font-size: 12px; }

@@ -68,6 +68,9 @@ add_action(
 		add_action( 'woocommerce_after_single_product', static fn() => pm_part_on( 'sticky' ) && pm_part_sticky() );
 
 		add_filter( 'woocommerce_product_tabs', 'pm_product_tabs_filter', 20 );
+		// Sekme başlığı zaten görünüyor; Woo'nun sekme içindeki <h2> başlıkları basılmaz (h1 yalnız ürün adı, h2/h3'ü yönetici açıklamada ekler).
+		add_filter( 'woocommerce_product_description_heading', '__return_empty_string' );
+		add_filter( 'woocommerce_product_additional_information_heading', '__return_empty_string' );
 		// Woo'nun form içi stok satırı ("3 adet stokta"): stok parçamız (28) aynı bilgiyi çubukla gösteriyor → çift olmasın.
 		// Tükendi/ön sipariş metinleri de parçamızda. Liste/hızlı görünüm gibi diğer yerlerde Woo'nunki kalır.
 		add_filter( 'woocommerce_get_stock_html', static fn( $html ) => ( is_product() && did_action( 'woocommerce_before_single_product_summary' ) && ! did_action( 'woocommerce_after_single_product_summary' ) ) ? '' : $html );
@@ -530,7 +533,7 @@ function pm_part_related(): bool {
 	$ids = array_slice( pm_sort_ids( $ids, (string) Settings::get( 'product.related_order', 'best' ) ), 0, $n );
 	$main = $product;
 	pm_loop_begin( 'related' );
-	echo '<section class="pm-pd__sec pm-pd__related"><div class="pm-sec-head"><h2 class="pm-sec-head__t">Benzer ürünler</h2></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track">';
+	echo '<section class="pm-pd__sec pm-pd__related"><div class="pm-sec-head"><span class="pm-sec-head__t">Benzer ürünler</span></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track">';
 	foreach ( $ids as $id ) {
 		$p = wc_get_product( $id );
 		if ( $p && $p->is_visible() ) {
@@ -544,7 +547,7 @@ function pm_part_related(): bool {
 
 function pm_part_recent(): bool {
 	global $product;
-	echo '<section class="pm-pd__sec pm-pd__recent" data-pm-c="recent" data-pm-eager data-current="' . (int) $product->get_id() . '" data-url="' . esc_url( rest_url( 'pivomart/v1/products' ) ) . '" hidden><div class="pm-sec-head"><h2 class="pm-sec-head__t">Son gezdiğin ürünler</h2></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track"></ul></div></section>';
+	echo '<section class="pm-pd__sec pm-pd__recent" data-pm-c="recent" data-pm-eager data-current="' . (int) $product->get_id() . '" data-url="' . esc_url( rest_url( 'pivomart/v1/products' ) ) . '" hidden><div class="pm-sec-head"><span class="pm-sec-head__t">Son gezdiğin ürünler</span></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track"></ul></div></section>';
 	return true;
 }
 

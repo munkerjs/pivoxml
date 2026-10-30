@@ -370,3 +370,14 @@
 .select2-search--dropdown .select2-search__field { min-height: 40px; padding: 6px 10px; border: 1px solid var(--pm-border) !important; border-radius: 8px; }
 .select2-results__option { padding: 9px 12px !important; }
 .select2-container--default .select2-results__option--highlighted[aria-selected], .select2-container--default .select2-results__option--highlighted[data-selected] { background: var(--pm-secondary) !important; }
+
+/* Ödeme başlığı: solda "Sepete dön", başlık ortada. */
+.pm-page__head--co { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+.pm-page__head--co .pm-co-back { justify-self: start; gap: 6px; }
+.pm-page__head--co .pm-co-back .pm-ic { width: 18px; height: 18px; }
+.pm-page__head--co .pm-page__title { margin: 0; text-align: center; }
+@media (max-width: 480px) { .pm-page__head--co .pm-co-back { padding: 0 10px; font-size: 13px; } }
+
+/* Uzun kampanya adları satır kırsın; tutar sağda tek satır kalsın. */
+.pm .cart_totals table tr:not(.woocommerce-shipping-totals) th { white-space: normal; min-width: 0; }
+.pm .cart_totals table tr:not(.woocommerce-shipping-totals) td { flex: none; white-space: nowrap; }

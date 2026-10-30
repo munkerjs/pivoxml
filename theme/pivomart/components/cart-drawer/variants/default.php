@@ -7,7 +7,7 @@ defined( 'ABSPATH' ) || exit;
 ?>
 <aside class="pm-drawer pm-drawer--right pm-cd" id="pm-drawer-cart" aria-hidden="true" aria-label="Sepetim" data-pm-c="cart-drawer" data-pm-eager>
 	<div class="pm-drawer__head">
-		<h2 class="pm-drawer__title">Sepetim <span class="pm-cd__n" data-pm-count="cart" data-n="0"></span></h2>
+		<span class="pm-drawer__title">Sepetim <span class="pm-cd__n" data-pm-count="cart" data-n="0"></span></span>
 		<button type="button" class="pm-icon-btn" data-pm-close aria-label="Kapat"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
 	</div>
 	<div class="pm-cd__fs" hidden><span class="pm-cd__fs-t"></span><span class="pm-fsbar__bar"><i></i></span></div>

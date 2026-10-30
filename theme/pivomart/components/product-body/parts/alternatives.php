@@ -13,7 +13,7 @@ $pm_oos = ! $main->is_in_stock();
 ?>
 <section class="pm-pd__sec pm-alts<?php echo $pm_oos ? ' is-rescue' : ''; ?>" id="pm-alternatives">
 	<div class="pm-sec-head">
-		<h2 class="pm-sec-head__t"><?php echo $pm_oos ? 'Stokta olan alternatifler' : 'Bu ürünün alternatifleri'; ?></h2>
+		<span class="pm-sec-head__t"><?php echo $pm_oos ? 'Stokta olan alternatifler' : 'Bu ürünün alternatifleri'; ?></span>
 	</div>
 	<ul class="pm-alts__list">
 		<?php
