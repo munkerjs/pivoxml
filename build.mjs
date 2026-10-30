@@ -19,7 +19,8 @@ const ICONS = [
 	'brand-x', 'brand-linkedin', 'home', 'category', 'adjustments-horizontal', 'layout-grid', 'list', 'filter',
 	'minus', 'plus', 'trash', 'check', 'circle-check', 'alert-circle', 'info-circle', 'bell', 'flame', 'tag',
 	'discount', 'gift', 'package', 'zoom-in', 'player-play', 'trending-down', 'award', 'headset', 'lock',
-	'printer', 'help-circle', 'external-link', 'calendar',
+	'printer', 'help-circle', 'external-link', 'calendar', 'login', 'logout', 'user-plus', 'eye-off', 'message-circle',
+	'building-store', 'rosette-discount-check', 'map-2', 'clipboard-list', 'package-export', 'bolt', 'speakerphone',
 ];
 
 function entries() {

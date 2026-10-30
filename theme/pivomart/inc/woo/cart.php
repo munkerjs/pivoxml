@@ -1,12 +1,13 @@
 <?php
 /**
- * Sepet: sayfa yenilenmeden ürün formu gönderimi, çekmece adet/sil uçları, öneriler, sepet ve ödeme sayfası
+ * Sepet: sayfa yenilenmeden ürün formu gönderimi, öneriler, sepet ve ödeme sayfası
  * pazarlama kancaları (ücretsiz kargo çubuğu, tamamlayıcı ürünler, güven kutuları, adım göstergesi).
  *
  * @package Pivomart
  */
 
 use Pivomart\Facts;
+use Pivomart\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -45,43 +46,6 @@ add_action(
 		);
 	}
 );
-
-/** Çekmece adet/sil: yalnız POST + aynı kaynak; WooCommerce sepet API'si. */
-$pm_cart_mutation = static function ( string $mode ) {
-	nocache_headers();
-	if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! pm_same_origin() ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-		wp_send_json_error( array( 'message' => 'Geçersiz istek.' ), 403 );
-	}
-	$key = isset( $_POST['key'] ) ? sanitize_text_field( wp_unslash( $_POST['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-	$ci  = WC()->cart->get_cart_item( $key );
-	if ( ! $ci ) {
-		wp_send_json( pm_mini_cart_data() );
-	}
-	if ( 'remove' === $mode ) {
-		WC()->cart->remove_cart_item( $key );
-	} else {
-		$qty = max( 0, (int) ( $_POST['qty'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification
-		$p   = $ci['data'];
-		$max = $p->get_max_purchase_quantity();
-		if ( $max > 0 ) {
-			$qty = min( $qty, $max );
-		}
-		// PivoXML min adet / adım ve diğer eklentiler bu filtreyle doğrular.
-		$valid = apply_filters( 'woocommerce_update_cart_validation', true, $key, $ci, $qty );
-		if ( $valid ) {
-			WC()->cart->set_quantity( $key, $qty, true );
-		}
-	}
-	WC()->cart->calculate_totals();
-	$errors = array();
-	foreach ( wc_get_notices( 'error' ) as $n ) {
-		$errors[] = wp_strip_all_tags( is_array( $n ) ? $n['notice'] : $n );
-	}
-	wc_clear_notices();
-	wp_send_json( array_merge( pm_mini_cart_data(), array( 'errors' => $errors ) ) );
-};
-add_action( 'wc_ajax_pm_cart_qty', static fn() => $pm_cart_mutation( 'qty' ) );
-add_action( 'wc_ajax_pm_cart_remove', static fn() => $pm_cart_mutation( 'remove' ) );
 
 /**
  * Sepet önerileri (çekmece + sepet sayfası). Ücretsiz kargoya kalan tutar varsa onu tamamlayacak, stokta,
@@ -173,7 +137,7 @@ function pm_steps( int $active ): void {
 	$steps = array( 1 => 'Sepetim', 2 => 'Ödeme', 3 => 'Sipariş tamamlandı' );
 	echo '<ol class="pm-steps">';
 	foreach ( $steps as $i => $label ) {
-		echo '<li class="' . ( $i < $active ? 'is-done' : ( $i === $active ? 'is-current' : '' ) ) . '"' . ( $i === $active ? ' aria-current="step"' : '' ) . '><span>' . (int) $i . '</span>' . esc_html( $label ) . '</li>';
+		echo '<li class="' . ( $i < $active ? 'is-done' : ( $i === $active ? 'is-current' : '' ) ) . '"' . ( $i === $active ? ' aria-current="step"' : '' ) . '><span>' . (int) $i . '</span><em>' . esc_html( $label ) . '</em></li>';
 	}
 	echo '</ol>';
 }
@@ -213,14 +177,34 @@ add_action(
 	20
 );
 
-// Ödeme: güven kutuları + teslimat/iade özeti (sürprizsiz, Merchant uyumu).
-add_action(
-	'woocommerce_review_order_after_payment',
-	static function () {
-		echo '<div class="pm-checkout-trust">';
-		pm_part_trust();
-		echo '</div>';
+/** Özet kutusunun altında kısa güven listesi (ürün sayfası güven kutularının başlıkları; bilgisi eksik satır gizlenir). */
+function pm_cart_trust(): void {
+	$out = '';
+	foreach ( (array) Settings::get( 'product.trust', array() ) as $t ) {
+		$title = Facts::text( (string) ( $t['title'] ?? '' ) );
+		if ( $title ) {
+			$out .= '<li>' . pm_icon( sanitize_key( (string) ( $t['icon'] ?? 'check' ) ) ) . '<span>' . esc_html( $title ) . '</span></li>';
+		}
 	}
+	if ( $out ) {
+		echo '<ul class="pm-cart-trust">' . $out . '</ul>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+}
+// Sepet ve ödeme: sürprizsiz bilgi (Merchant uyumu) — kargo/iade metinleri tek kaynaktan.
+add_action( 'woocommerce_after_cart_totals', 'pm_cart_trust' );
+add_action( 'woocommerce_review_order_after_payment', 'pm_cart_trust' );
+
+// Ödeme özeti: ürün adının yanında küçük görsel (yalnız ödeme sayfası ve onun AJAX yenilemesi).
+add_filter(
+	'woocommerce_cart_item_name',
+	static function ( $name, $cart_item ) {
+		if ( ! is_checkout() || is_wc_endpoint_url() || empty( $cart_item['data'] ) || ! $cart_item['data'] instanceof WC_Product ) {
+			return $name;
+		}
+		return '<span class="pm-co__thumb">' . $cart_item['data']->get_image( array( 56, 56 ) ) . '</span>' . $name;
+	},
+	10,
+	2
 );
 
 // Woo stilleri sepet/ödeme/hesapta da kaldırılır; görünüm cart-pages bileşeninden (CSS) gelir.

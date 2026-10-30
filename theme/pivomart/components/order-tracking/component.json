@@ -1,0 +1,14 @@
+{
+	"id": "order-tracking",
+	"title": "Sipariş takip",
+	"category": "shop",
+	"description": "WooCommerce'in kendi sipariş sorgulama formu (sipariş no + e-posta doğrulaması Woo'da) + süreç adımları (Mağaza bilgilerinden) + yardım kutusu.",
+	"variants": [ { "id": "default", "title": "Form + adımlar" } ],
+	"fields": [
+		{ "key": "title", "type": "text", "label": "Form başlığı", "default": "Siparişini sorgula" },
+		{ "key": "text", "type": "textarea", "label": "Form açıklaması", "default": "Sipariş numaranı ve siparişte kullandığın e-posta adresini gir, siparişinin güncel durumunu hemen görelim." },
+		{ "key": "shortcode", "type": "text", "label": "Takip kısa kodu", "default": "[woocommerce_order_tracking]" }
+	],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

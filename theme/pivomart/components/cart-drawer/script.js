@@ -11,15 +11,13 @@
 		var sug = root.querySelector('.pm-cd__sug');
 		var ship = root.querySelector('.pm-cd__ship');
 		var btn = function (cls, icon, label) { var b = PM.el('button', { type: 'button', class: cls, 'aria-label': label }); b.appendChild(PM.icon(icon)); return b; };
+		// WooCommerce Store API: cart/update-item, cart/remove-item.
 		var mutate = function (ep, data, li) {
 			if (li) li.setAttribute('aria-busy', 'true');
-			PM.post(PM.wcAjax(ep), data).then(function (d) {
-				if (d.errors && d.errors.length) PM.toast(d.errors[0], 'error');
-				PM.cart = { count: d.count || 0, data: d };
-				PM.setCounts('cart', PM.cart.count);
-				try { if (d.hash) sessionStorage.setItem('pm_cart_' + d.hash, JSON.stringify(d)); } catch (e) { /* yok */ }
-				PM.emit('pm:cart', PM.cart);
-			}).catch(function () { PM.toast(PM.cfg.i18n.error, 'error'); if (li) li.removeAttribute('aria-busy'); });
+			PM.store('cart/' + ep, 'POST', data).then(PM.setCart).catch(function (e) {
+				PM.toast(e && e.code ? PM.plain(e.message) : PM.cfg.i18n.error, 'error');
+				if (li) li.removeAttribute('aria-busy');
+			});
 		};
 		var render = function (d) {
 			list.textContent = '';
@@ -37,16 +35,23 @@
 				if (it.meta) mid.appendChild(PM.el('div', { class: 'pm-cd__meta' }, it.meta));
 				var q = PM.el('div', { class: 'pm-cd__qty' });
 				var minus = btn('', 'minus', 'Azalt'), plus = btn('', 'plus', 'Artır');
-				minus.addEventListener('click', function () { mutate(it.qty - 1 <= 0 ? 'pm_cart_remove' : 'pm_cart_qty', { key: it.key, qty: it.qty - 1 }, li); });
-				plus.addEventListener('click', function () { mutate('pm_cart_qty', { key: it.key, qty: it.qty + 1 }, li); });
-				if (it.max > 0 && it.qty >= it.max) plus.disabled = true;
+				// Store API adet kuralları: en az, en çok, katları (ör. 12'li paket).
+				var lim = it.lim || {};
+				var step = Math.max(1, lim.multiple_of || 1);
+				var min = Math.max(1, lim.minimum || it.min || 1, step);
+				var max = lim.maximum || (it.max > 0 ? it.max : 0);
+				minus.addEventListener('click', function () { mutate(it.qty - step < min ? 'remove-item' : 'update-item', { key: it.key, quantity: it.qty - step }, li); });
+				plus.addEventListener('click', function () { mutate('update-item', { key: it.key, quantity: it.qty + step }, li); });
+				if (it.qty - step < min) minus.setAttribute('aria-label', 'Sepetten çıkar');
+				if (lim.editable === false) { minus.disabled = true; plus.disabled = true; }
+				if (max > 0 && it.qty + step > max) plus.disabled = true;
 				q.appendChild(minus); q.appendChild(PM.el('span', null, String(it.qty))); q.appendChild(plus);
 				mid.appendChild(q);
 				li.appendChild(mid);
 				var right = PM.el('div');
 				right.appendChild(PM.el('div', { class: 'pm-cd__price' }, it.total));
 				var rm = btn('pm-cd__rm', 'trash', 'Sepetten çıkar');
-				rm.addEventListener('click', function () { mutate('pm_cart_remove', { key: it.key }, li); });
+				rm.addEventListener('click', function () { mutate('remove-item', { key: it.key }, li); });
 				right.appendChild(rm);
 				li.appendChild(right);
 				list.appendChild(li);

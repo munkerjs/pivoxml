@@ -1,37 +1,63 @@
 <?php
 /**
- * Sayfa şablonu. Elementor ile düzenlenmiş sayfalar tam genişlikte çalışır.
+ * Sayfa şablonu.
+ * - Pivomart yuva düzeni olan sayfa (page:<ID>): başlık + düzen. Elementor'la yapılmış eski içerik gösterilmez.
+ * - Elementor etkin ve sayfa Elementor'la yapılmışsa: Elementor içeriği aynen (tam genişlik).
+ * - Diğerleri: ortalı başlık + okunaklı metin sütunu. Sepet/ödeme/hesap kendi düzenini kullanır.
  *
  * @package Pivomart
  */
 
 defined( 'ABSPATH' ) || exit;
 get_header();
-$pm_elementor = class_exists( '\Elementor\Plugin' ) && \Elementor\Plugin::$instance->documents->get( get_the_ID() ) && \Elementor\Plugin::$instance->documents->get( get_the_ID() )->is_built_with_elementor();
+$pm_id        = get_queried_object_id();
+$pm_elementor = class_exists( '\Elementor\Plugin' ) && \Elementor\Plugin::$instance->documents->get( $pm_id ) && \Elementor\Plugin::$instance->documents->get( $pm_id )->is_built_with_elementor();
+$pm_built     = 'builder' === get_post_meta( $pm_id, '_elementor_edit_mode', true );
 $pm_wc_page   = function_exists( 'is_cart' ) && ( is_cart() || is_checkout() || is_account_page() );
-$pm_slot      = \Pivomart\Slots::render( 'page:' . get_queried_object_id() );
+$pm_slot      = \Pivomart\Slots::render( 'page:' . $pm_id );
+$pm_wish      = 'wishlist' === get_post_field( 'post_name', $pm_id );
 while ( have_posts() ) :
 	the_post();
-	// Elementor sayfası: yuva düzeni yoksa Elementor içeriği aynen. Yuva varsa (taşınmış sayfa) ya da favoriler sayfasıysa tema esas alınır.
-	if ( $pm_elementor && '' === $pm_slot && 'wishlist' !== get_post_field( 'post_name' ) ) {
+	if ( $pm_elementor && '' === $pm_slot && ! $pm_wish ) {
 		the_content();
 		continue;
 	}
+	if ( $pm_wc_page ) :
+		?>
+		<div class="pm-container pm-page pm-page--wc">
+			<?php if ( ! ( is_account_page() && ! is_user_logged_in() ) ) : // Giriş/üye ol ekranı kendi başlığını taşır. ?>
+				<header class="pm-page__head"><h1 class="pm-page__title"><?php the_title(); ?></h1></header>
+			<?php endif; ?>
+			<div class="pm-wc"><?php the_content(); ?></div>
+		</div>
+		<?php
+		continue;
+	endif;
 	?>
-	<div class="pm-container pm-page<?php echo $pm_wc_page ? ' pm-page--wc' : ''; ?>">
+	<div class="pm-page">
 		<?php if ( ! is_front_page() ) : ?>
-			<header class="pm-page__head"><h1 class="pm-page__title"><?php the_title(); ?></h1></header>
+			<header class="pm-hero">
+				<div class="pm-container">
+					<nav class="pm-hero__bc" aria-label="Sayfa yolu"><a href="<?php echo esc_url( home_url( '/' ) ); ?>">Anasayfa</a><span aria-hidden="true">/</span><span aria-current="page"><?php the_title(); ?></span></nav>
+					<h1 class="pm-hero__t"><?php the_title(); ?></h1>
+					<?php if ( has_excerpt() ) : ?>
+						<p class="pm-hero__s"><?php echo esc_html( get_the_excerpt() ); ?></p>
+					<?php endif; ?>
+				</div>
+			</header>
 		<?php endif; ?>
-		<?php if ( 'wishlist' === get_post_field( 'post_name' ) ) : ?>
-			<div class="pm-wishpage" data-pm-c="wishlist-page" data-pm-eager data-url="<?php echo esc_url( rest_url( 'pivomart/v1/products' ) ); ?>">
-				<p class="pm-wishpage__empty" hidden>Favori listeniz boş. Beğendiğiniz ürünlerdeki kalp simgesine dokunarak buraya ekleyebilirsiniz.</p>
-				<ul class="products columns-5"></ul>
+		<?php if ( $pm_wish ) : ?>
+			<div class="pm-container">
+				<div class="pm-wishpage" data-pm-c="wishlist-page" data-pm-eager data-url="<?php echo esc_url( rest_url( 'pivomart/v1/products' ) ); ?>">
+					<p class="pm-wishpage__empty" hidden>Favori listeniz boş. Beğendiğiniz ürünlerdeki kalp simgesine dokunarak buraya ekleyebilirsiniz.</p>
+					<ul class="products columns-5"></ul>
+				</div>
 			</div>
-		<?php elseif ( '' !== trim( get_the_content() ) ) : ?>
-			<div class="pm-content"><?php the_content(); ?></div>
+		<?php elseif ( ! ( $pm_built && '' !== $pm_slot ) && '' !== trim( get_the_content() ) ) : ?>
+			<div class="pm-container"><div class="pm-content"><?php the_content(); ?></div></div>
 		<?php endif; ?>
+		<?php echo $pm_slot; // phpcs:ignore WordPress.Security.EscapeOutput -- bileşenler kendi kaçışını yapar. ?>
 	</div>
-	<?php echo $pm_slot; // phpcs:ignore WordPress.Security.EscapeOutput -- bileşenler kendi kaçışını yapar. ?>
 	<?php
 endwhile;
 get_footer();

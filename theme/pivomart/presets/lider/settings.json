@@ -1,9 +1,58 @@
 {
-	"tokens": { "primary": "#df352e", "secondary": "#2c428b", "text": "#242424", "muted": "#6b6f76", "radius": 10, "radius_lg": 16, "container": 1600, "font": "Inter" },
-	"header": { "variant": "search-center", "props": { "sticky": true, "search_cats": true, "show_phone": true, "cats_label": "Tüm Kategoriler", "search_ph": "Ürün, marka, model veya kod ara…" } },
-	"card": { "variant": "bordered", "second_image": true, "show_brand": true, "new_days": 30, "low_stock": 5 },
-	"archive": { "variant": "sidebar-left", "per_page": 24, "columns": 4, "pagination": "load_more", "desc_pos": "after" },
-	"product": { "variant": "thumbs-bottom", "sticky_bar": true, "buy_now": true },
-	"footer": { "variant": "columns", "props": { "about": "Kırtasiye, ofis ve yazıcı sarf malzemelerinde Perpa'dan tüm Türkiye'ye gönderim.", "payments": "Kredi/Banka Kartı, Havale/EFT" } },
-	"mobile": { "variant": "default", "props": { "bottom_nav": true } }
+	"tokens": {
+		"primary": "#df352e",
+		"secondary": "#2c428b",
+		"text": "#242424",
+		"muted": "#6b6f76",
+		"radius": 10,
+		"radius_lg": 16,
+		"container": 1600,
+		"font": "Inter"
+	},
+	"header": {
+		"variant": "search-center",
+		"props": {
+			"sticky": true,
+			"search_cats": false,
+			"show_phone": true,
+			"cats_label": "Tüm Kategoriler",
+			"search_ph": "Ürün, marka, model veya kod ara…"
+		}
+	},
+	"card": {
+		"variant": "shadow",
+		"second_image": true,
+		"show_brand": true,
+		"new_days": 30,
+		"low_stock": 5
+	},
+	"archive": {
+		"variant": "sidebar-left",
+		"per_page": 24,
+		"columns": 4,
+		"pagination": "load_more",
+		"desc_pos": "after"
+	},
+	"product": {
+		"variant": "thumbs-bottom",
+		"sticky_bar": true,
+		"buy_now": true
+	},
+	"footer": {
+		"variant": "columns",
+		"props": {
+			"about": "Kırtasiye, ofis ve yazıcı sarf malzemelerinde Perpa'dan tüm Türkiye'ye gönderim.",
+			"payments": "Kredi/Banka Kartı, Havale/EFT"
+		}
+	},
+	"mobile": {
+		"variant": "default",
+		"props": {
+			"bottom_nav": true
+		}
+	},
+	"account": {
+		"terms_page": 16089,
+		"kvkk_page": 16087
+	}
 }

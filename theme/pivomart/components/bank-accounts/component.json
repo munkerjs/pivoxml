@@ -1,0 +1,13 @@
+{
+	"id": "bank-accounts",
+	"title": "Banka hesapları (Havale/EFT)",
+	"category": "shop",
+	"description": "IBAN kartları WooCommerce → Ödemeler → Doğrudan banka havalesi hesaplarından okunur (tek kaynak); IBAN kopyalama düğmeli.",
+	"variants": [ { "id": "default", "title": "Kartlar" } ],
+	"fields": [
+		{ "key": "text", "type": "textarea", "label": "Giriş metni", "default": "Sipariş ödemelerinizi aşağıdaki kurumsal banka hesaplarımıza Havale/EFT ile yapabilirsiniz." },
+		{ "key": "note", "type": "textarea", "label": "Uyarı kutusu", "default": "Ödemenizin hızlı onaylanması için transfer açıklamasına sipariş numaranızı yazmayı unutmayın." }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true, "js": true }
+}

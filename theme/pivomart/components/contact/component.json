@@ -1,0 +1,15 @@
+{
+	"id": "contact",
+	"title": "İletişim",
+	"category": "content",
+	"description": "Telefon, WhatsApp, e-posta, adres ve çalışma saatleri kartları (Mağaza bilgilerinden — tek kaynak), iletişim formu ve tıklayınca yüklenen harita.",
+	"variants": [ { "id": "default", "title": "Kartlar + form" } ],
+	"fields": [
+		{ "key": "text", "type": "textarea", "label": "Giriş metni", "default": "Sorularınız, önerileriniz veya kurumsal talepleriniz için bize her zaman ulaşabilirsiniz. Ekibimiz mesajlarınıza en kısa sürede dönüş yapar." },
+		{ "key": "form_title", "type": "text", "label": "Form başlığı", "default": "Bize yazın" },
+		{ "key": "form", "type": "text", "label": "Form kısa kodu (boş = form yok)", "default": "[velocity_contact_form]" },
+		{ "key": "map", "type": "toggle", "label": "Harita (ziyaretçi tıklayınca yüklenir)", "default": true }
+	],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

@@ -1,6 +1,7 @@
 <?php
 /**
- * Hafif AJAX uçları (wc-ajax): mini sepet JSON. WooCommerce'in ağır cart-fragments betiği kullanılmaz.
+ * Mini sepet verisi. İstemciye WooCommerce Store API sepet yanıtının `extensions.pivomart` alanıyla gider
+ * (inc/woo/store-api.php); WooCommerce'in ağır cart-fragments betiği kullanılmaz.
  *
  * @package Pivomart
  */
@@ -10,8 +11,8 @@ use Pivomart\Facts;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Sepet özeti. Plan B'de çekmece için ürün satırları da kullanılır.
- * Not: Kişisel veri içerir → yanıt asla önbelleklenmez (nocache_headers).
+ * Sepet özeti: çekmece satırları, ara toplam, ücretsiz kargo ilerlemesi (+ pm_mini_cart_data filtresiyle öneriler).
+ * Not: Kişisel veri içerir → yanıt asla önbelleklenmez.
  */
 function pm_mini_cart_data(): array {
 	$cart = WC()->cart;
@@ -36,7 +37,7 @@ function pm_mini_cart_data(): array {
 			'url'   => $p->is_visible() ? $p->get_permalink( $ci ) : '',
 			'img'   => $img ? $img[0] : '',
 			'max'   => $p->get_max_purchase_quantity(),
-			'min'   => (int) apply_filters( 'woocommerce_quantity_input_min', 1, $p ),
+			'min'   => max( 1, (int) ( apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1 ), $p )['min_value'] ?? 1 ) ),
 		);
 	}
 	$progress = Facts::cart_progress();
@@ -53,11 +54,3 @@ function pm_mini_cart_data(): array {
 		'checkout' => wc_get_checkout_url(),
 	) );
 }
-
-add_action(
-	'wc_ajax_pm_mini_cart',
-	static function () {
-		nocache_headers();
-		wp_send_json( pm_mini_cart_data() );
-	}
-);

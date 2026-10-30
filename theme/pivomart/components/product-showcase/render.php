@@ -32,6 +32,6 @@ if ( 'tabs' === $variant && $props['tabs'] ) {
 if ( ! $groups ) {
 	return;
 }
-$card = $props['card'] ?: (string) Settings::get( 'card.variant', 'bordered' );
+$card = $props['card'] ?: (string) Settings::get( 'card.variant', 'shadow' );
 Assets::add( array( 'product-card' ) );
 Render::variant( $component, $variant, array( 'groups' => $groups, 'p' => $props, 'card' => $card, 'variant' => $variant, 'uid' => substr( md5( wp_json_encode( $props ) ), 0, 6 ) ) );

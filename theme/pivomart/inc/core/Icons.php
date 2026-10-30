@@ -20,10 +20,19 @@ final class Icons {
 		return $names;
 	}
 
+	/** Sprite adresi: dosya değişince (yeni ikon) tarayıcı önbelleği de yenilensin. */
+	public static function url(): string {
+		static $url = null;
+		if ( null === $url ) {
+			$url = PM_URI . '/assets/icons.svg?v=' . PM_VERSION . '.' . (int) @filemtime( PM_DIR . '/assets/icons.svg' );
+		}
+		return $url;
+	}
+
 	public static function svg( string $name, string $class = 'pm-ic', string $label = '' ): string {
 		$name  = preg_replace( '/[^a-z0-9-]/', '', $name );
 		$aria  = '' === $label ? ' aria-hidden="true"' : ' role="img" aria-label="' . esc_attr( $label ) . '"';
-		$href  = PM_URI . '/assets/icons.svg?v=' . PM_VERSION . '#' . $name;
+		$href  = self::url() . '#' . $name;
 		return '<svg class="' . esc_attr( $class ) . '"' . $aria . ' focusable="false"><use href="' . esc_url( $href ) . '"/></svg>';
 	}
 }

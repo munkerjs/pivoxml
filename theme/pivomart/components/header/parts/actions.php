@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 ?>
 <nav class="pm-hdr__acts" aria-label="Hesap ve sepet">
-	<a class="pm-hdr__act" href="<?php echo esc_url( $account_url ); ?>">
+	<a class="pm-hdr__act" href="<?php echo esc_url( $account_url ); ?>"<?php echo $logged_in ? '' : ' data-pm-open="account"'; ?>>
 		<?php echo pm_icon( 'user' ); // phpcs:ignore ?>
 		<span class="pm-hdr__act-l"><small><?php echo $logged_in ? 'Hesabım' : 'Giriş yap'; ?></small><?php echo $logged_in ? 'Siparişlerim' : 'Üye ol'; ?></span>
 	</a>

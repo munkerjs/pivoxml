@@ -83,3 +83,38 @@ function pm_display_brand( WC_Product $p ): ?array {
 	}
 	return array( 'name' => $name, 'url' => is_wp_error( $url ) ? '' : $url, 'logo' => $logo );
 }
+
+/*
+ * Listeden sepete ekleme: ürünün en az / kat adedi (PivoXML paket kuralı vb.) varsa düğme o adetle ekler;
+ * aksi halde WooCommerce API "adet 12'nin katı olmalı" diye reddeder.
+ */
+add_filter(
+	'woocommerce_loop_add_to_cart_args',
+	static function ( $args, $product ) {
+		if ( $product instanceof WC_Product ) {
+			$q = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1, 'input_value' => 1 ), $product );
+			$n = max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
+			if ( $n > 1 ) {
+				$args['quantity'] = $n;
+			}
+		}
+		return $args;
+	},
+	20,
+	2
+);
+
+// Paketli üründe düğme kaç adet ekleneceğini söyler (sepette sürpriz olmasın).
+add_filter(
+	'woocommerce_product_add_to_cart_text',
+	static function ( $text, $product ) {
+		if ( ! $product instanceof WC_Product || ! $product->is_type( 'simple' ) || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
+			return $text;
+		}
+		$q = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1, 'input_value' => 1 ), $product );
+		$n = max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
+		return $n > 1 ? sprintf( '%d adet ekle', $n ) : $text;
+	},
+	20,
+	2
+);

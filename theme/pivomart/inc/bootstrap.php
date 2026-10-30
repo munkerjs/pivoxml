@@ -12,6 +12,7 @@ foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 
 }
 require_once PM_DIR . '/inc/core/template-tags.php';
 require_once PM_DIR . '/inc/setup.php';
+require_once PM_DIR . '/inc/perf.php';
 
 if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/setup.php';
@@ -19,10 +20,12 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/sources.php';
 	require_once PM_DIR . '/inc/woo/filters.php';
 	require_once PM_DIR . '/inc/woo/ajax.php';
+	require_once PM_DIR . '/inc/woo/store-api.php';
 	require_once PM_DIR . '/inc/woo/insights.php';
 	require_once PM_DIR . '/inc/woo/stock-alerts.php';
 	require_once PM_DIR . '/inc/woo/single.php';
 	require_once PM_DIR . '/inc/woo/cart.php';
+	require_once PM_DIR . '/inc/woo/auth.php';
 	require_once PM_DIR . '/inc/rest.php';
 }
 foreach ( glob( PM_DIR . '/inc/compat/*.php' ) as $pm_compat ) {

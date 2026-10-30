@@ -1,0 +1,23 @@
+{
+	"id": "faq",
+	"title": "Sıkça sorulan sorular",
+	"category": "content",
+	"description": "Kategori sekmeli, aramalı SSS akordeonu + yardım kutusu. Yanıtlarda {ucretsiz_kargo_esigi}, {hazirlik_gunu}, {iade_suresi}, {telefon}… kullanılabilir; bilgisi eksik yanıt gösterilmez.",
+	"variants": [ { "id": "default", "title": "Sekmeli + yardım kutusu" } ],
+	"fields": [
+		{ "key": "search", "type": "toggle", "label": "Soru arama kutusu", "default": true },
+		{ "key": "help", "type": "toggle", "label": "Yardım kutusu (iletişim bilgileri)", "default": true },
+		{ "key": "contact", "type": "link", "label": "İletişim sayfası bağlantısı" },
+		{ "key": "items", "type": "repeater", "label": "Sorular", "max": 60, "default": [
+			{ "cat": "Kargo ve teslimat", "q": "Kargo ücreti ne kadar?", "a": "{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo ücretsizdir. Altındaki siparişlerde kargo ücreti {kargo_ucreti} olup ödeme adımında toplam tutara dahil edilir." },
+			{ "cat": "Kargo ve teslimat", "q": "Siparişim ne zaman kargoya verilir?", "a": "Siparişleriniz ödeme onayından sonra {hazirlik_gunu} iş günü içinde kargoya verilir." },
+			{ "cat": "İade ve iptal", "q": "Ürünü iade edebilir miyim?", "a": "Ürünü teslim aldığınız tarihten itibaren {iade_suresi} gün içinde iade edebilirsiniz." }
+		], "fields": [
+			{ "key": "cat", "type": "text", "label": "Kategori" },
+			{ "key": "q", "type": "text", "label": "Soru" },
+			{ "key": "a", "type": "textarea", "label": "Yanıt" }
+		] }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true, "js": true }
+}

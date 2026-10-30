@@ -1,0 +1,50 @@
+<?php
+/**
+ * İletişim: tüm değerler Mağaza bilgilerinden (Pivomart → Mağaza bilgileri). Boş bilgi kartı gösterilmez.
+ *
+ * @package Pivomart
+ */
+
+use Pivomart\Facts;
+use Pivomart\Render;
+use Pivomart\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+$tel   = (string) Facts::get( 'telefon' );
+$wa    = preg_replace( '/\D/', '', (string) Facts::get( 'whatsapp' ) );
+$mail  = (string) Facts::get( 'eposta' );
+$addr  = (string) Facts::get( 'adres' );
+$hours = (string) Facts::get( 'calisma_saatleri' );
+$cards = array();
+if ( $tel ) {
+	$cards[] = array( 'icon' => 'phone', 'label' => 'Telefon', 'value' => $tel, 'url' => 'tel:' . preg_replace( '/[^0-9+]/', '', $tel ), 'sub' => $hours );
+}
+if ( $wa ) {
+	$cards[] = array( 'icon' => 'brand-whatsapp', 'label' => 'WhatsApp destek', 'value' => 12 === strlen( $wa ) && 0 === strpos( $wa, '90' ) ? vsprintf( '+90 %s %s %s %s', array( substr( $wa, 2, 3 ), substr( $wa, 5, 3 ), substr( $wa, 8, 2 ), substr( $wa, 10, 2 ) ) ) : '+' . $wa, 'url' => 'https://wa.me/' . $wa, 'sub' => 'Yazın, hızlıca dönelim' );
+}
+if ( $mail && is_email( $mail ) ) {
+	$cards[] = array( 'icon' => 'mail', 'label' => 'E-posta', 'value' => $mail, 'url' => 'mailto:' . $mail, 'sub' => '' );
+}
+if ( $addr ) {
+	$cards[] = array( 'icon' => 'map-pin', 'label' => 'Adres', 'value' => $addr, 'url' => 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $addr ), 'sub' => 'Yol tarifi al' );
+}
+
+// Yalnız tek bir kısa kod kabul edilir (yönetici alanı; yine de serbest HTML çalıştırılmaz).
+$form = trim( (string) $props['form'] );
+$form = preg_match( '/^\[([a-z0-9_]+)[^\[\]]*\]$/', $form, $m ) && shortcode_exists( $m[1] ) ? do_shortcode( $form ) : '';
+
+Render::variant(
+	$component,
+	$variant,
+	array(
+		'p'      => $props,
+		'cards'  => $cards,
+		'addr'   => $addr,
+		'unvan'  => (string) Facts::get( 'unvan' ),
+		'mersis' => (string) Facts::get( 'mersis' ),
+		'vergi'  => (string) Facts::get( 'vergi' ),
+		'form'   => $form,
+		'social' => (array) Settings::get( 'footer.props.social', array() ),
+	)
+);

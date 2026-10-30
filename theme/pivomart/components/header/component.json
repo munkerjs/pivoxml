@@ -10,7 +10,7 @@
 	],
 	"fields": [
 		{ "key": "sticky", "type": "toggle", "label": "Kaydırınca sabit kalsın", "default": true },
-		{ "key": "search_cats", "type": "toggle", "label": "Aramada kategori seçici", "default": true },
+		{ "key": "search_cats", "type": "toggle", "label": "Aramada kategori seçici", "default": false },
 		{ "key": "search_ph", "type": "text", "label": "Arama ipucu", "default": "Ürün, marka veya kategori ara…" },
 		{ "key": "show_phone", "type": "toggle", "label": "Üst şeritte telefon", "default": true },
 		{ "key": "cats_label", "type": "text", "label": "Kategori düğmesi", "default": "Tüm Kategoriler" }

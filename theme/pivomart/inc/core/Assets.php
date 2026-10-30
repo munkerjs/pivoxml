@@ -42,6 +42,9 @@ final class Assets {
 	/** Bu istekte kullanılacak bileşenler (yapısal + şablona göre + yuva düzenleri). */
 	public static function for_request(): array {
 		$ids = array( 'announcement-bar', 'header', 'mobile-chrome', 'footer', 'cart-drawer', 'cookie-notice' );
+		if ( function_exists( 'WC' ) ) {
+			$ids[] = 'account-drawer'; // Giriş/üye ol çekmecesi + Hesabım sayfasındaki formların stili/betiği.
+		}
 		if ( is_404() ) {
 			$ids[] = 'product-showcase';
 			$ids[] = 'product-card';
@@ -123,9 +126,10 @@ final class Assets {
 			'pm_js_config',
 			array(
 				'home'    => home_url( '/' ),
-				'icons'   => PM_URI . '/assets/icons.svg?v=' . PM_VERSION,
+				'icons'   => Icons::url(),
 				'wcAjax'  => class_exists( '\WC_AJAX' ) ? \WC_AJAX::get_endpoint( '%%endpoint%%' ) : '',
 				'cartUrl' => function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : '',
+				'store'   => esc_url_raw( rest_url( 'wc/store/v1/' ) ),
 				'i18n'    => array(
 					'added'   => 'Sepete eklendi',
 					'error'   => 'Bir sorun oluştu, lütfen tekrar deneyin.',

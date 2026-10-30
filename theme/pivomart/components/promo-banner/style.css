@@ -1,0 +1,35 @@
+/* Görselsiz banner: renkli zemin + metin + kategoriden otomatik ürün fotoğrafları (beyaz kutucuklarda) */
+.pm-promo { --promo-bg: color-mix(in srgb, var(--pm-secondary) 8%, #fff); --promo-fg: var(--pm-text); --promo-acc: var(--pm-primary);
+	position: relative; display: grid; align-items: center; gap: clamp(16px, 3vw, 32px); height: 100%; padding: clamp(20px, 4vw, 48px); border-radius: var(--pm-radius-lg); background: var(--promo-bg); color: var(--promo-fg); overflow: hidden; isolation: isolate; }
+.pm-promo::before { content: ""; position: absolute; z-index: -1; right: -12%; top: -30%; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, rgb(255 255 255 / 55%), transparent); pointer-events: none; }
+.pm-promo--brand { --promo-bg: var(--pm-primary); --promo-fg: #fff; --promo-acc: #fff; }
+.pm-promo--dark { --promo-bg: color-mix(in srgb, var(--pm-secondary) 70%, #000); --promo-fg: #fff; --promo-acc: #fff; }
+.pm-promo--light { --promo-bg: var(--pm-surface2); }
+.pm-promo--brand::before, .pm-promo--dark::before { background: radial-gradient(closest-side, rgb(255 255 255 / 14%), transparent); }
+.pm-promo__txt { display: grid; justify-items: start; gap: 10px; min-width: 0; }
+.pm-promo__eb { padding: 5px 12px; border-radius: 999px; background: color-mix(in srgb, var(--promo-acc) 12%, transparent); color: var(--promo-acc); font-size: 13px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.pm-promo--brand .pm-promo__eb, .pm-promo--dark .pm-promo__eb { background: rgb(255 255 255 / 16%); }
+.pm-promo__t { margin: 0; font-size: clamp(22px, 2.6vw, 34px); font-weight: 800; line-height: 1.12; letter-spacing: -.015em; color: inherit; }
+.pm-promo__d { margin: 0; font-size: clamp(14px, 1.3vw, 16px); opacity: .85; }
+.pm-promo__b { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; margin-top: 6px; padding: 0 20px; border-radius: 999px; background: var(--promo-acc); color: #fff; font-weight: 700; font-size: 15px; transition: gap .2s; }
+.pm-promo--brand .pm-promo__b, .pm-promo--dark .pm-promo__b { color: var(--pm-text); }
+.pm-promo__b .pm-ic { width: 18px; height: 18px; }
+a.pm-promo:hover .pm-promo__b { gap: 12px; }
+.pm-promo__imgs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: clamp(8px, 1.2vw, 14px); align-items: end; }
+.pm-promo__img { display: block; aspect-ratio: 1; padding: 8%; border-radius: 16px; background: #fff; box-shadow: 0 10px 30px rgb(16 24 40 / 14%); transition: transform .35s var(--pm-ease); }
+.pm-promo__img img { width: 100%; height: 100%; object-fit: contain; }
+.pm-promo__imgs--3 .pm-promo__img:nth-child(2) { transform: translateY(-14px); }
+a.pm-promo:hover .pm-promo__img { transform: translateY(-4px); }
+a.pm-promo:hover .pm-promo__imgs--3 .pm-promo__img:nth-child(2) { transform: translateY(-18px); }
+/* Büyük */
+.pm-promo--hero { min-height: clamp(260px, 30vw, 400px); }
+@media (min-width: 768px) { .pm-promo--hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); } }
+@media (max-width: 767.98px) { .pm-promo--hero { gap: 18px; } .pm-promo--hero .pm-promo__imgs { max-width: 300px; } .pm-promo__img { border-radius: 12px; } }
+.pm-promo--hero .pm-promo__t { font-size: clamp(26px, 3.4vw, 46px); }
+/* Kart */
+.pm-promo--card { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); padding: clamp(18px, 2.4vw, 28px); min-height: 200px; }
+.pm-promo--card .pm-promo__t { font-size: clamp(19px, 1.8vw, 24px); }
+.pm-promo--card .pm-promo__b { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.pm-promo--card .pm-promo__imgs { grid-auto-columns: minmax(0, 1fr); }
+/* Telefonda kart bannerı yan yana kalır, tek ürün fotoğrafı: dikey alan kazanılır */
+@media (max-width: 479.98px) { .pm-promo--card { grid-template-columns: minmax(0, 1fr) 96px; min-height: 0; gap: 12px; } .pm-promo--card .pm-promo__img:nth-child(n+2) { display: none; } .pm-promo--card .pm-promo__imgs { grid-auto-columns: 96px; } .pm-promo--card .pm-promo__d { display: none; } }

@@ -1,0 +1,220 @@
+<?php
+/**
+ * Giriş / üye ol: tek işaretleme iki yerde kullanılır — Hesabım sayfası (oturum yokken) ve sağdan açılan hesap
+ * çekmecesi. Formlar WooCommerce'in kendi alan adlarını, nonce'larını ve kancalarını kullanır; gönderimi
+ * WooCommerce'in form işleyicisi yapar (Google ile giriş, captcha vb. eklentiler kancalardan çalışmaya devam eder).
+ *
+ * @package Pivomart
+ */
+
+use Pivomart\Facts;
+use Pivomart\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+function pm_registration_enabled(): bool {
+	return 'yes' === get_option( 'woocommerce_enable_myaccount_registration' );
+}
+
+/** Sözleşme/KVKK sayfası bağlantısı (ayarda seçilmiş ve yayımdaysa). */
+function pm_account_page_link( string $key, string $label ): string {
+	$id = (int) Settings::get( 'account.' . $key, 0 );
+	if ( ! $id || 'publish' !== get_post_status( $id ) ) {
+		return '';
+	}
+	return '<a href="' . esc_url( get_permalink( $id ) ) . '" target="_blank" rel="noopener">' . esc_html( $label ) . '</a>';
+}
+
+/**
+ * Giriş + üye ol sekmeli formlar.
+ *
+ * @param string $ctx      'page' | 'drawer' (çekmecede alan kimlikleri önekli; sayfadakiyle çakışmaz).
+ * @param string $active   'login' | 'register'.
+ * @param string $redirect Başarılı girişten sonra dönülecek adres (aynı site).
+ */
+function pm_auth_forms( string $ctx = 'page', string $active = 'login', string $redirect = '' ): void {
+	$reg  = pm_registration_enabled();
+	$p    = 'drawer' === $ctx ? 'pmd-' : '';
+	$act  = $reg && 'register' === $active ? 'register' : 'login';
+	$post = static fn( string $k ) => 'page' === $ctx && ! empty( $_POST[ $k ] ) && is_string( $_POST[ $k ] ) ? esc_attr( wp_unslash( $_POST[ $k ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+	?>
+	<div class="pm-auth" data-pm-c="auth" data-pm-eager data-active="<?php echo esc_attr( $act ); ?>">
+		<?php if ( $reg ) : ?>
+			<div class="pm-auth__tabs" role="tablist">
+				<button type="button" role="tab" class="pm-auth__tab" id="<?php echo esc_attr( $p ); ?>tab-login" aria-controls="<?php echo esc_attr( $p ); ?>pane-login" aria-selected="<?php echo 'login' === $act ? 'true' : 'false'; ?>" data-tab="login">Giriş yap</button>
+				<button type="button" role="tab" class="pm-auth__tab" id="<?php echo esc_attr( $p ); ?>tab-register" aria-controls="<?php echo esc_attr( $p ); ?>pane-register" aria-selected="<?php echo 'register' === $act ? 'true' : 'false'; ?>" data-tab="register">Üye ol</button>
+			</div>
+		<?php endif; ?>
+		<div class="pm-auth__msg" role="alert" hidden></div>
+
+		<div class="pm-auth__pane" id="<?php echo esc_attr( $p ); ?>pane-login" role="tabpanel" aria-labelledby="<?php echo esc_attr( $p ); ?>tab-login"<?php echo 'login' === $act ? '' : ' hidden'; ?>>
+			<form class="woocommerce-form woocommerce-form-login login" method="post" action="<?php echo esc_url( wc_get_page_permalink( 'myaccount' ) ); ?>" novalidate>
+				<?php do_action( 'woocommerce_login_form_start' ); ?>
+				<p class="woocommerce-form-row form-row form-row-wide">
+					<label for="<?php echo esc_attr( $p ); ?>username">E-posta adresi veya kullanıcı adı&nbsp;<span class="required" aria-hidden="true">*</span></label>
+					<input type="text" class="woocommerce-Input input-text" name="username" id="<?php echo esc_attr( $p ); ?>username" autocomplete="username" value="<?php echo $post( 'username' ); // phpcs:ignore WordPress.Security.EscapeOutput -- esc_attr ile. ?>" required aria-required="true" />
+				</p>
+				<p class="woocommerce-form-row form-row form-row-wide">
+					<label for="<?php echo esc_attr( $p ); ?>password">Şifre&nbsp;<span class="required" aria-hidden="true">*</span></label>
+					<span class="pm-pass"><input class="woocommerce-Input input-text" type="password" name="password" id="<?php echo esc_attr( $p ); ?>password" autocomplete="current-password" required aria-required="true" /><button type="button" class="pm-pass__t" aria-label="Şifreyi göster" aria-pressed="false"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button></span>
+				</p>
+				<?php do_action( 'woocommerce_login_form' ); ?>
+				<div class="pm-auth__row">
+					<label class="woocommerce-form__label-for-checkbox pm-check">
+						<input class="woocommerce-form__input-checkbox" name="rememberme" type="checkbox" id="<?php echo esc_attr( $p ); ?>rememberme" value="forever" /> <span>Beni hatırla</span>
+					</label>
+					<a class="pm-auth__lost" href="<?php echo esc_url( wp_lostpassword_url() ); ?>">Şifremi unuttum</a>
+				</div>
+				<?php wp_nonce_field( 'woocommerce-login', 'woocommerce-login-nonce' ); ?>
+				<?php if ( $redirect ) : ?>
+					<input type="hidden" name="redirect" value="<?php echo esc_url( $redirect ); ?>" />
+				<?php endif; ?>
+				<button type="submit" class="woocommerce-button button pm-btn pm-btn--primary pm-btn--block woocommerce-form-login__submit" name="login" value="Giriş yap">Giriş yap</button>
+				<?php do_action( 'woocommerce_login_form_end' ); ?>
+			</form>
+			<?php if ( $reg ) : ?>
+				<p class="pm-auth__alt">Hesabın yok mu? <button type="button" data-tab="register">Hemen üye ol</button></p>
+			<?php endif; ?>
+		</div>
+
+		<?php if ( $reg ) : ?>
+			<div class="pm-auth__pane" id="<?php echo esc_attr( $p ); ?>pane-register" role="tabpanel" aria-labelledby="<?php echo esc_attr( $p ); ?>tab-register"<?php echo 'register' === $act ? '' : ' hidden'; ?>>
+				<form method="post" class="woocommerce-form woocommerce-form-register register" action="<?php echo esc_url( wc_get_page_permalink( 'myaccount' ) ); ?>" <?php do_action( 'woocommerce_register_form_tag' ); ?>>
+					<?php do_action( 'woocommerce_register_form_start' ); ?>
+					<?php if ( 'no' === get_option( 'woocommerce_registration_generate_username' ) ) : ?>
+						<p class="woocommerce-form-row form-row form-row-wide">
+							<label for="<?php echo esc_attr( $p ); ?>reg_username">Kullanıcı adı&nbsp;<span class="required" aria-hidden="true">*</span></label>
+							<input type="text" class="woocommerce-Input input-text" name="username" id="<?php echo esc_attr( $p ); ?>reg_username" autocomplete="username" value="<?php echo $post( 'username' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>" required aria-required="true" />
+						</p>
+					<?php endif; ?>
+					<p class="woocommerce-form-row form-row form-row-wide">
+						<label for="<?php echo esc_attr( $p ); ?>reg_email">E-posta adresi&nbsp;<span class="required" aria-hidden="true">*</span></label>
+						<input type="email" class="woocommerce-Input input-text" name="email" id="<?php echo esc_attr( $p ); ?>reg_email" autocomplete="email" value="<?php echo $post( 'email' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>" required aria-required="true" />
+					</p>
+					<?php if ( 'no' === get_option( 'woocommerce_registration_generate_password' ) ) : ?>
+						<p class="woocommerce-form-row form-row form-row-wide">
+							<label for="<?php echo esc_attr( $p ); ?>reg_password">Şifre&nbsp;<span class="required" aria-hidden="true">*</span></label>
+							<span class="pm-pass"><input type="password" class="woocommerce-Input input-text" name="password" id="<?php echo esc_attr( $p ); ?>reg_password" autocomplete="new-password" required aria-required="true" /><button type="button" class="pm-pass__t" aria-label="Şifreyi göster" aria-pressed="false"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button></span>
+						</p>
+					<?php else : ?>
+						<p class="pm-auth__note">Şifre oluşturma bağlantısı e-posta adresine gönderilecek.</p>
+					<?php endif; ?>
+					<?php do_action( 'woocommerce_register_form' ); ?>
+					<?php wp_nonce_field( 'woocommerce-register', 'woocommerce-register-nonce' ); ?>
+					<?php if ( $redirect ) : ?>
+						<input type="hidden" name="redirect" value="<?php echo esc_url( $redirect ); ?>" />
+					<?php endif; ?>
+					<button type="submit" class="woocommerce-Button woocommerce-button button pm-btn pm-btn--primary pm-btn--block woocommerce-form-register__submit" name="register" value="Üye ol">Üye ol</button>
+					<?php do_action( 'woocommerce_register_form_end' ); ?>
+				</form>
+				<p class="pm-auth__alt">Zaten üye misin? <button type="button" data-tab="login">Giriş yap</button></p>
+			</div>
+		<?php endif; ?>
+	</div>
+	<?php
+}
+
+/** Üyelik avantajları paneli (ayarlardan; metinlerde {yer_tutucu} kullanılabilir). */
+function pm_auth_benefits(): void {
+	$items = (array) Settings::get( 'account.benefits', array() );
+	if ( ! $items ) {
+		return;
+	}
+	echo '<aside class="pm-auth-side"><h2 class="pm-auth-side__t">' . esc_html( Facts::text( (string) Settings::get( 'account.title', '' ) ) ) . '</h2><ul class="pm-auth-side__l">';
+	foreach ( $items as $it ) {
+		echo '<li>' . pm_icon( sanitize_key( $it['icon'] ?? 'check' ) ) . '<div><strong>' . esc_html( Facts::text( (string) ( $it['title'] ?? '' ) ) ) . '</strong><span>' . esc_html( Facts::text( (string) ( $it['text'] ?? '' ) ) ) . '</span></div></li>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</ul>';
+	$tel = (string) Facts::get( 'telefon' );
+	if ( $tel ) {
+		echo '<p class="pm-auth-side__help">' . pm_icon( 'headset' ) . '<span>Yardıma mı ihtiyacın var? <a href="tel:' . esc_attr( preg_replace( '/[^0-9+]/', '', $tel ) ) . '">' . esc_html( $tel ) . '</a></span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</aside>';
+}
+
+/*
+ * Üyelik sözleşmesi onayı: ayarda sözleşme sayfası seçiliyse kayıt formuna zorunlu onay kutusu, KVKK sayfası
+ * seçiliyse aydınlatma bağlantısı eklenir (bilgilendirme; ayrı pazarlama izni İYS'ye tabidir, burada istenmez).
+ */
+add_action(
+	'woocommerce_register_form',
+	static function () {
+		$terms = pm_account_page_link( 'terms_page', 'Üyelik Sözleşmesi' );
+		$kvkk  = pm_account_page_link( 'kvkk_page', 'KVKK Aydınlatma Metni' );
+		if ( $terms ) {
+			echo '<p class="form-row pm-auth__terms"><label class="pm-check"><input type="checkbox" name="pm_terms" value="1" required /> <span>' . wp_kses_post( $terms ) . '’ni okudum ve kabul ediyorum.</span></label></p>';
+		}
+		if ( $kvkk ) {
+			echo '<p class="pm-auth__note">Kişisel verileriniz ' . wp_kses_post( $kvkk ) . ' kapsamında işlenir.</p>';
+		}
+	},
+	15
+);
+// KVKK sayfası seçiliyse Woo'nun genel (çoğu sitede İngilizce kalan) gizlilik cümlesi yerine yukarıdaki satır yeter.
+add_action(
+	'woocommerce_register_form',
+	static function () {
+		if ( pm_account_page_link( 'kvkk_page', 'x' ) ) {
+			remove_action( 'woocommerce_register_form', 'wc_registration_privacy_policy_text', 20 );
+		}
+	},
+	1
+);
+add_filter(
+	'woocommerce_registration_errors',
+	static function ( $errors ) {
+		// Yalnız Woo'nun hesap formu (nonce'u Woo doğrular); ödeme sayfasında hesap açma kendi sözleşme onayını kullanır.
+		if ( isset( $_POST['woocommerce-register-nonce'] ) && pm_account_page_link( 'terms_page', 'x' ) && empty( $_POST['pm_terms'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$errors->add( 'pm_terms', 'Üye olmak için Üyelik Sözleşmesi’ni onaylamanız gerekir.' );
+		}
+		return $errors;
+	}
+);
+
+/*
+ * Çekmece formu: sayfa önbelleğinde bayat nonce olmasın diye çekmece ilk açıldığında sunucudan taze form gelir
+ * (wc-ajax=pm_auth_form). Yanıt kişiye özel değildir ama nonce içerdiği için önbelleklenmez.
+ */
+add_action(
+	'wc_ajax_pm_auth_form',
+	static function () {
+		nocache_headers();
+		do_action( 'litespeed_control_set_nocache', 'pivomart auth form' );
+		if ( is_user_logged_in() ) {
+			wp_send_json( array( 'logged_in' => true ) );
+		}
+		$redirect = isset( $_GET['r'] ) ? wp_validate_redirect( esc_url_raw( wp_unslash( $_GET['r'] ) ), '' ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		$tab      = isset( $_GET['tab'] ) && 'register' === $_GET['tab'] ? 'register' : 'login'; // phpcs:ignore WordPress.Security.NonceVerification
+		ob_start();
+		pm_auth_forms( 'drawer', $tab, $redirect );
+		wp_send_json( array( 'html' => ob_get_clean() ) );
+	}
+);
+
+/** Hesabım sayfası: ?kayit ile üye ol sekmesi açık gelir. */
+function pm_auth_initial_tab(): string {
+	// phpcs:ignore WordPress.Security.NonceVerification
+	return isset( $_GET['kayit'] ) || isset( $_POST['register'] ) ? 'register' : 'login';
+}
+
+/*
+ * Önbellekli sayfalardaki Woo formları için taze nonce (yalnız izin listesindeki form alanları).
+ * Misafir nonce'u WooCommerce oturumuna bağlıdır; LiteSpeed'in sakladığı sayfadaki değer bu ziyaretçide geçersiz olabilir.
+ */
+add_action(
+	'wc_ajax_pm_nonces',
+	static function () {
+		nocache_headers();
+		do_action( 'litespeed_control_set_nocache', 'pivomart nonces' );
+		$map = array(
+			'woocommerce-order-tracking-nonce' => 'woocommerce-order_tracking',
+			'woocommerce-login-nonce'          => 'woocommerce-login',
+			'woocommerce-register-nonce'       => 'woocommerce-register',
+		);
+		$out = array();
+		foreach ( $map as $field => $action ) {
+			$out[ $field ] = wp_create_nonce( $action );
+		}
+		wp_send_json( $out );
+	}
+);

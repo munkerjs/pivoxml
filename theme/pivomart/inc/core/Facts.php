@@ -102,7 +102,7 @@ final class Facts {
 		}
 		$f    = (array) Settings::get( 'facts', array() );
 		$self = array();
-		foreach ( array( 'kesim_saati', 'hazirlik_gunu', 'iade_suresi', 'iade_kargo', 'unvan', 'adres', 'telefon', 'eposta', 'mersis', 'vergi', 'whatsapp' ) as $k ) {
+		foreach ( array( 'kesim_saati', 'hazirlik_gunu', 'iade_suresi', 'iade_kargo', 'unvan', 'adres', 'telefon', 'eposta', 'mersis', 'vergi', 'whatsapp', 'calisma_saatleri' ) as $k ) {
 			$v          = $f[ $k ] ?? null;
 			$self[ $k ] = ( null === $v || '' === $v ) ? null : $v;
 		}
@@ -115,7 +115,9 @@ final class Facts {
 	}
 
 	public static function money( float $v ): string {
-		return function_exists( 'wc_price' ) ? wp_strip_all_tags( html_entity_decode( wc_price( $v ) ) ) : number_format( $v, 2, ',', '.' ) . ' ₺';
+		// Tam tutarlar kuruşsuz yazılır (2.500₺); kuruşlu tutarlar WooCommerce ondalık ayarıyla.
+		$args = floor( $v ) === $v ? array( 'decimals' => 0 ) : array();
+		return function_exists( 'wc_price' ) ? wp_strip_all_tags( html_entity_decode( wc_price( $v, $args ) ) ) : number_format( $v, floor( $v ) === $v ? 0 : 2, ',', '.' ) . ' ₺';
 	}
 
 	/** Tema metni → doldurulmuş düz metin ya da null. */
@@ -161,7 +163,7 @@ final class Facts {
 			add_action( $h, $flush );
 		}
 		add_action( 'updated_option', static function ( $name ) use ( $flush ) {
-			if ( preg_match( '/^woocommerce_(free_shipping|flat_rate)_\d+_settings$/', $name ) || in_array( $name, array( 'woocommerce_calc_taxes', 'woocommerce_prices_include_tax', 'woocommerce_tax_display_shop', 'woocommerce_tax_display_cart', Settings::OPTION ), true ) ) {
+			if ( preg_match( '/^woocommerce_(free_shipping|flat_rate)_\d+_settings$/', $name ) || in_array( $name, array( 'woocommerce_calc_taxes', 'woocommerce_prices_include_tax', 'woocommerce_tax_display_shop', 'woocommerce_tax_display_cart', 'woocommerce_bacs_accounts', 'woocommerce_bacs_settings', Settings::OPTION ), true ) ) {
 				$flush();
 			}
 		} );

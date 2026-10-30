@@ -27,6 +27,10 @@ function pm_admin_schema(): array {
 			$zones[] = array( 'value' => (string) $z['id'], 'label' => $z['zone_name'] );
 		}
 	}
+	$pages = array( array( 'value' => '0', 'label' => '— Seçilmedi —' ) );
+	foreach ( get_pages( array( 'sort_column' => 'post_title' ) ) as $pg ) {
+		$pages[] = array( 'value' => (string) $pg->ID, 'label' => $pg->post_title );
+	}
 	$f = static fn( string $path, string $type, string $label, array $extra = array() ) => array_merge( array( 'path' => $path, 'key' => 'v', 'type' => $type, 'label' => $label ), $extra );
 	return array(
 		'facts'   => array(
@@ -38,6 +42,7 @@ function pm_admin_schema(): array {
 				$f( 'facts.telefon', 'text', 'Telefon' ),
 				$f( 'facts.eposta', 'text', 'E-posta' ),
 				$f( 'facts.whatsapp', 'text', 'WhatsApp numarası (ülke koduyla, ör. 905xx…)' ),
+				$f( 'facts.calisma_saatleri', 'text', 'Çalışma saatleri (ör. Pazartesi–Cuma 09:00–18:00)' ),
 				$f( 'facts.mersis', 'text', 'MERSİS no' ),
 				$f( 'facts.vergi', 'text', 'Vergi dairesi / no' ),
 				$f( 'facts.kesim_saati', 'text', 'Kargo kesim saati (SS:DD, ör. 15:00 — boş bırakılırsa sayaç gösterilmez)' ),
@@ -105,6 +110,16 @@ function pm_admin_schema(): array {
 				$f( 'product.compat_attr', 'text', 'Uyumlu modeller özniteliği (ör. pa_uyumlu-model; boş = ürün kutusu)' ),
 				$f( 'product.delivery_tab', 'textarea', '"Teslimat ve iade" sekmesi (her satır ayrı; bilgisi eksik satır gizlenir)' ),
 				$f( 'product.trust', 'repeater', 'Güven kutuları', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ) ) ) ),
+			),
+		),
+		'account' => array(
+			'title'  => 'Giriş ve üyelik',
+			'intro'  => 'Header\'daki hesap simgesi sağdan açılan giriş/üye ol panelini açar. Üye olmayı WooCommerce → Ayarlar → Hesaplar ve gizlilik\'ten açıp kapatabilirsiniz.',
+			'fields' => array(
+				$f( 'account.terms_page', 'select', 'Üyelik sözleşmesi sayfası (seçilirse kayıtta onay kutusu zorunlu)', array( 'options' => $pages ) ),
+				$f( 'account.kvkk_page', 'select', 'KVKK aydınlatma metni sayfası', array( 'options' => $pages ) ),
+				$f( 'account.title', 'text', 'Avantajlar başlığı' ),
+				$f( 'account.benefits', 'repeater', 'Üyelik avantajları (yalnız gerçekten sunduklarınızı yazın)', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ) ) ) ),
 			),
 		),
 		'footer'  => array(

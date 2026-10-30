@@ -42,7 +42,7 @@ return array(
 		'variant' => 'search-center',
 		'props'   => array(
 			'sticky'        => true,
-			'search_cats'   => true,
+			'search_cats'   => false,
 			'search_ph'     => 'Ürün, marka veya kategori ara…',
 			'show_phone'    => true,
 			'cats_label'    => 'Tüm Kategoriler',
@@ -63,7 +63,7 @@ return array(
 		),
 	),
 	'card'         => array(
-		'variant'      => 'bordered',
+		'variant'      => 'shadow',
 		'second_image' => true,
 		'show_brand'   => true,
 		'show_rating'  => true,
@@ -99,6 +99,17 @@ return array(
 		'delivery_tab' => "Siparişleriniz {kargo_firmasi} ile gönderilir.\n{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde kargo ücreti {kargo_ucreti}.\nSiparişler {hazirlik_gunu} iş günü içinde kargoya verilir.\nÜrünü teslim aldıktan sonra {iade_suresi} gün içinde iade edebilirsiniz.",
 		'compat_attr'  => '',
 	),
+	'account'      => array(
+		'terms_page' => 0,
+		'kvkk_page'  => 0,
+		'title'      => 'Üye ol, alışverişin kolaylaşsın',
+		'benefits'   => array(
+			array( 'icon' => 'clipboard-list', 'title' => 'Siparişlerin tek ekranda', 'text' => 'Tüm siparişlerini ve durumlarını Hesabım sayfasından izle' ),
+			array( 'icon' => 'bolt', 'title' => 'Daha hızlı ödeme', 'text' => 'Adres ve fatura bilgilerin kayıtlı kalır, her seferinde yazmazsın' ),
+			array( 'icon' => 'building-store', 'title' => 'Kurumsal alımlar kolay', 'text' => 'Firma fatura bilgilerini bir kez gir, her siparişte hazır olsun' ),
+			array( 'icon' => 'lock', 'title' => 'Güvenli hesap', 'text' => 'Bilgilerin şifreli bağlantıyla korunur' ),
+		),
+	),
 	'facts'        => array(
 		'zone_id'       => 0,
 		'kesim_saati'   => '',
@@ -112,5 +123,6 @@ return array(
 		'mersis'        => '',
 		'vergi'         => '',
 		'whatsapp'      => '',
+		'calisma_saatleri' => '',
 	),
 );

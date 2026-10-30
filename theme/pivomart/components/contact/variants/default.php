@@ -1,0 +1,54 @@
+<?php
+/**
+ * @package Pivomart
+ */
+
+defined( 'ABSPATH' ) || exit;
+?>
+<div class="pm-contact" data-pm-c="contact">
+	<div class="pm-contact__info">
+		<?php if ( $p['text'] ) : ?>
+			<p class="pm-contact__lead"><?php echo esc_html( $p['text'] ); ?></p>
+		<?php endif; ?>
+		<ul class="pm-contact__cards">
+			<?php foreach ( $cards as $c ) : ?>
+				<li>
+					<a class="pm-contact__card" href="<?php echo esc_url( $c['url'], array( 'http', 'https', 'tel', 'mailto' ) ); ?>"<?php echo 0 === strpos( $c['url'], 'http' ) ? ' target="_blank" rel="noopener"' : ''; ?>>
+						<span class="pm-contact__ic"><?php echo pm_icon( $c['icon'] ); // phpcs:ignore ?></span>
+						<span class="pm-contact__txt">
+							<small><?php echo esc_html( $c['label'] ); ?></small>
+							<strong><?php echo esc_html( $c['value'] ); ?></strong>
+							<?php if ( $c['sub'] ) : ?><em><?php echo esc_html( $c['sub'] ); ?></em><?php endif; ?>
+						</span>
+					</a>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+		<?php if ( $unvan ) : ?>
+			<dl class="pm-contact__co">
+				<div><dt>Ticari ünvan</dt><dd><?php echo esc_html( $unvan ); ?></dd></div>
+				<?php if ( $mersis ) : ?><div><dt>MERSİS no</dt><dd><?php echo esc_html( $mersis ); ?></dd></div><?php endif; ?>
+				<?php if ( $vergi ) : ?><div><dt>Vergi dairesi / no</dt><dd><?php echo esc_html( $vergi ); ?></dd></div><?php endif; ?>
+			</dl>
+		<?php endif; ?>
+		<?php
+		// Footer'daki sosyal bağlantılar (aynı ayar).
+		( static function ( $p ) {
+			include PM_DIR . '/components/footer/parts/social.php';
+		} )( array( 'social' => $social ) );
+		?>
+	</div>
+	<?php if ( $form ) : ?>
+		<div class="pm-contact__form">
+			<h2 class="pm-contact__ft"><?php echo esc_html( $p['form_title'] ); ?></h2>
+			<?php echo $form; // phpcs:ignore WordPress.Security.EscapeOutput -- kayıtlı kısa kodun kendi çıktısı. ?>
+		</div>
+	<?php endif; ?>
+	<?php if ( $p['map'] && $addr ) : ?>
+		<div class="pm-contact__map" data-q="<?php echo esc_attr( $addr ); ?>">
+			<?php echo pm_icon( 'map-2', 'pm-ic pm-contact__map-ic' ); // phpcs:ignore ?>
+			<p>Harita, Google Haritalar'dan yalnız siz isteyince yüklenir.</p>
+			<button type="button" class="pm-btn pm-btn--dark">Haritayı göster</button>
+		</div>
+	<?php endif; ?>
+</div>

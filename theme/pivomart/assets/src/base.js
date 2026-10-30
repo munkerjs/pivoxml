@@ -33,6 +33,33 @@
 			.then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
 	};
 
+	/* WooCommerce Store API (wc/store/v1). Değişiklik istekleri 'Nonce' başlığı ister; değer her yanıtta yenilenir.
+	   Nonce yoksa ya da süresi geçmişse önce sepet okunur, istek bir kez tekrarlanır. */
+	var storeNonce = '';
+	var storeReq = function (path, method, body) {
+		var h = { 'Content-Type': 'application/json' };
+		if (storeNonce) h.Nonce = storeNonce;
+		return fetch((CFG.store || '/wp-json/wc/store/v1/') + path, { method: method || 'GET', credentials: 'same-origin', headers: h, body: body ? JSON.stringify(body) : undefined })
+			.then(function (r) {
+				var n = r.headers.get('Nonce');
+				if (n) storeNonce = n;
+				return r.json().catch(function () { return {}; }).then(function (j) {
+					if (!r.ok) { var e = new Error(j && j.message ? j.message : String(r.status)); e.code = j && j.code; throw e; }
+					return j;
+				});
+			});
+	};
+	PM.store = function (path, method, body) {
+		if (!method || method === 'GET') return storeReq(path);
+		var run = function () { return storeReq(path, method, body); };
+		return (storeNonce ? Promise.resolve() : storeReq('cart')).then(run).catch(function (e) {
+			if (e.code !== 'woocommerce_rest_missing_nonce' && e.code !== 'woocommerce_rest_invalid_nonce') throw e;
+			return storeReq('cart').then(run);
+		});
+	};
+	/* Store API hata metni HTML içerebilir → yalnız düz metin. */
+	PM.plain = function (s) { return new DOMParser().parseFromString(String(s || ''), 'text/html').body.textContent || ''; };
+
 	PM.fetchDoc = function (url) {
 		return fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
 			.then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
@@ -164,42 +191,83 @@
 				if (hit) { var d = JSON.parse(hit); PM.cart = { count: d.count, data: d }; setCounts('cart', d.count); PM.emit('pm:cart', PM.cart); return Promise.resolve(PM.cart); }
 			} catch (e) { /* özel mod */ }
 		}
-		return PM.post(PM.wcAjax('pm_mini_cart'), {}).then(function (d) {
-			PM.cart = { count: d.count || 0, data: d };
-			setCounts('cart', PM.cart.count);
-			try { if (d.hash) sessionStorage.setItem('pm_cart_' + d.hash, JSON.stringify(d)); } catch (e) { /* yok say */ }
-			PM.emit('pm:cart', PM.cart);
-			return PM.cart;
-		}).catch(function () { return PM.cart; });
+		return PM.store('cart').then(PM.setCart).catch(function () { return PM.cart; });
+	};
+	/* Store API sepet yanıtı (ya da doğrudan tema verisi) → durum + olay. */
+	PM.setCart = function (res) {
+		var d = res && res.extensions ? res.extensions.pivomart : res;
+		if (!d) return PM.cart;
+		// Store API adet kuralları (en az, en çok, katları — ör. 12'li paket) satırlara eklenir.
+		if (res && res.items && d.items) {
+			var lim = {};
+			res.items.forEach(function (i) { lim[i.key] = i.quantity_limits; });
+			d.items.forEach(function (i) { if (lim[i.key]) i.lim = lim[i.key]; });
+		}
+		PM.cart = { count: d.count || 0, data: d };
+		setCounts('cart', PM.cart.count);
+		try { if (d.hash) sessionStorage.setItem('pm_cart_' + d.hash, JSON.stringify(d)); } catch (e) { /* yok say */ }
+		PM.emit('pm:cart', PM.cart);
+		return PM.cart;
 	};
 
-	/* Liste sayfalarında basit ürün için sayfa yenilenmeden sepete ekleme (Woo'nun standart add_to_cart ucu). */
+	/* Liste sayfalarında basit ürün için sayfa yenilenmeden sepete ekleme: WooCommerce Store API (cart/add-item).
+	   Woo'nun eklenme doğrulamaları (stok, PivoXML en az adet) API içinde aynen çalışır. */
+	PM.addItem = function (id, qty) {
+		return PM.store('cart/add-item', 'POST', { id: Number(id), quantity: Number(qty) || 1 }).then(PM.setCart);
+	};
 	PM.on('click', '.add_to_cart_button.ajax_add_to_cart', function (e, btn) {
-		if (!btn.getAttribute('data-product_id')) return;
+		var id = btn.getAttribute('data-product_id');
+		if (!id) return;
 		e.preventDefault();
 		btn.setAttribute('aria-busy', 'true');
-		var data = {};
-		Array.prototype.forEach.call(btn.attributes, function (a) {
-			if (a.name.indexOf('data-') === 0 && a.name !== 'data-pm-c') data[a.name.slice(5)] = a.value;
-		});
-		PM.post(PM.wcAjax('add_to_cart'), data).then(function (res) {
+		PM.addItem(id, btn.getAttribute('data-quantity')).then(function () {
 			btn.removeAttribute('aria-busy');
-			if (!res || res.error) {
-				if (res && res.product_url) { location.href = res.product_url; return; }
-				PM.toast(CFG.i18n ? CFG.i18n.error : 'Hata', 'error');
-				return;
-			}
 			btn.classList.add('added');
-			if (window.jQuery) window.jQuery(document.body).trigger('added_to_cart', [res.fragments, res.cart_hash, window.jQuery(btn)]);
-			PM.refreshCart(true).then(function () { PM.emit('pm:added', { button: btn, product: data.product_id }); });
-		}).catch(function () {
+			// GTM4WP vb. ölçüm eklentileri Woo'nun jQuery olayını dinler.
+			if (window.jQuery) window.jQuery(document.body).trigger('added_to_cart', [{}, PM.cookie('woocommerce_cart_hash'), window.jQuery(btn)]);
+			PM.emit('pm:added', { button: btn, product: id });
+		}).catch(function (err) {
 			btn.removeAttribute('aria-busy');
-			PM.toast(CFG.i18n ? CFG.i18n.error : 'Hata', 'error');
+			var url = btn.getAttribute('href');
+			// Seçenek isteyen ürün vb.: ürün sayfasına git; diğer hatalarda Woo'nun mesajını göster.
+			if (url && url.indexOf('add-to-cart=') === -1 && url !== '#') { location.href = url; return; }
+			PM.toast(err && err.message && err.code ? PM.plain(err.message) : (CFG.i18n ? CFG.i18n.error : 'Hata'), 'error');
 		});
 	});
 	document.addEventListener('pm:added', function () {
 		if (!document.getElementById('pm-drawer-cart') || !PM.open('cart')) PM.toast(CFG.i18n ? CFG.i18n.added : 'Sepete eklendi');
 	});
+
+	/* Önbellekli sayfadaki Woo form nonce'larını tazele (wc-ajax=pm_nonces; izin listesindeki alanlar). */
+	PM.freshNonces = function (root) {
+		var inputs = (root || document).querySelectorAll('input[type="hidden"][name$="-nonce"]');
+		if (!inputs.length) return;
+		fetch(PM.wcAjax('pm_nonces'), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+			inputs.forEach(function (i) { if (d[i.name]) i.value = d[i.name]; });
+		}).catch(function () { /* sayfadaki değer kalır */ });
+	};
+
+	/* Adet kutusu: −/+ düğmeleri (Woo .quantity işaretlemesi üzerine; değişiklik 'change' olayıyla bildirilir). */
+	PM.stepper = function (root) {
+		(root || document).querySelectorAll('.quantity').forEach(function (q) {
+			var input = q.querySelector('.qty');
+			if (!input || input.type === 'hidden' || q.querySelector('.pm-qbtn')) return;
+			var mk = function (icon, label, dir) {
+				var b = PM.el('button', { type: 'button', class: 'pm-qbtn', 'aria-label': label });
+				b.appendChild(PM.icon(icon));
+				b.addEventListener('click', function () {
+					var step = Number(input.step) || 1, min = input.min !== '' ? Number(input.min) : 1, max = input.max !== '' && Number(input.max) > 0 ? Number(input.max) : Infinity;
+					var v = (Number(input.value) || min) + dir * step;
+					input.value = String(Math.min(max, Math.max(min, v)));
+					input.dispatchEvent(new Event('change', { bubbles: true }));
+				});
+				return b;
+			};
+			q.classList.add('pm-qty');
+			q.insertBefore(mk('minus', 'Azalt', -1), input);
+			q.appendChild(mk('plus', 'Artır', 1));
+		});
+	};
 
 	/* Kaydırıcı */
 	PM.c.rail = function (rail) {

@@ -10,6 +10,8 @@
 .pm ul.products.is-list { grid-template-columns: 1fr; }
 
 .pm-card { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--pm-surface); border-radius: var(--pm-radius-lg); transition: box-shadow .2s var(--pm-ease), border-color .2s; }
+.pm-card--shadow { box-shadow: var(--pm-card-shadow); }
+.pm-card--shadow:hover { box-shadow: var(--pm-card-shadow-hover); }
 .pm-card--bordered { border: 1px solid var(--pm-border); }
 .pm-card--bordered:hover { border-color: transparent; box-shadow: var(--pm-shadow); }
 .pm-card--classic:hover { box-shadow: var(--pm-shadow); }
@@ -50,12 +52,12 @@
 .pm-card__buy .button { width: 100%; }
 .pm-card__buy .button.added::after { content: " ✓"; }
 .pm-card__buy .added_to_cart { display: none; }
-.pm-card__cart.product_type_variable, .pm-card__cart:not(.add_to_cart_button) { background: var(--pm-surface); }
-.pm-card__cart.add_to_cart_button { background: var(--pm-secondary); border-color: var(--pm-secondary); color: #fff; }
-.pm-card__cart.add_to_cart_button:hover { background: var(--pm-primary); border-color: var(--pm-primary); color: #fff; }
+.pm .pm-card__cart.product_type_variable, .pm .pm-card__cart:not(.add_to_cart_button) { background: var(--pm-surface2); border-color: transparent; color: var(--pm-text); }
+.pm .pm-card__cart.add_to_cart_button { background: var(--pm-secondary); border-color: var(--pm-secondary); color: #fff; }
+.pm .pm-card__cart.add_to_cart_button:hover { background: var(--pm-primary); border-color: var(--pm-primary); color: #fff; }
 
 /* Liste satırı */
-.pm-card--list { flex-direction: row; border: 1px solid var(--pm-border); }
+.pm-card--list { flex-direction: row; box-shadow: var(--pm-card-shadow); }
 .pm-card--list .pm-card__media { flex: 0 0 min(34%, 220px); }
 .pm-card--list .pm-card__body { padding: 14px; }
 .pm-card--list .pm-card__buy { max-width: 260px; }

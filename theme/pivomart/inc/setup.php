@@ -17,6 +17,7 @@ add_action(
 		add_theme_support( 'html5', array( 'search-form', 'gallery', 'caption', 'style', 'script', 'navigation-widgets' ) );
 		add_theme_support( 'custom-logo', array( 'flex-width' => true, 'flex-height' => true ) );
 		add_theme_support( 'responsive-embeds' );
+		add_post_type_support( 'page', 'excerpt' ); // Sayfa başlığının altındaki kısa açıklama.
 		add_theme_support(
 			'woocommerce',
 			array(
