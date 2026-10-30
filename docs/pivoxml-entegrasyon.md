@@ -1,7 +1,21 @@
 # Pivomart ↔ PivoXML (velocity-storefront) entegrasyon sözleşmesi
 
-Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasının ürün sayfasında gösterdiği verileri PivoXML'in
-**nereye, hangi biçimde** yazması gerektiğini anlatır. Tema veriyi yalnız okur; eklentiye dokunmaz.
+Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uyum** için PivoXML'in verileri
+**nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
+Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alacak).
+
+### Altın kurallar (özet)
+
+1. **Veriyi WordPress/WooCommerce API'si üzerinden yazın, ham SQL ile değil.** Tema fiyat geçmişini ve ilişki
+   tablosunu `added_post_meta` / `updated_post_meta` / `deleted_post_meta` kancalarıyla tutar; doğrudan
+   `UPDATE wp_postmeta` bu kayıtları atlar (yasal fiyat kanıtı kaybolur).
+2. **Kuralı sunucuda, Woo filtresiyle koyun; yalnız jQuery/JS ile değil.** Sepet çekmecesi, kart adet seçici ve
+   "uyumlu ürünler" WooCommerce **Store API** (`/wp-json/wc/store/v1/cart/*`) ile çalışır; sayfa JS'i hiç yüklenmez.
+3. **Woo'nun standart kancalarını kaldırmayın/yeniden tanımlamayın.** Tema kendi düzenini bu kancalar üzerine kurar
+   (aşağıda öncelik tablosu).
+4. **Varlıkları (CSS/JS) yalnız gereken sayfada yükleyin; `<head>`'de engelleyici script bırakmayın.** Hedef
+   PageSpeed ≥ 95 (mobil + masaüstü).
+5. **Google Merchant ve Türk fiyat yönetmeliği önce gelir:** muadilde OEM markası yok; kanıtlanamayan indirim yok.
 
 Genel kurallar:
 
@@ -108,8 +122,80 @@ Content-Type: application/json
 | Yetkili satıcı (`vst_settings.authorized_sellers`, `VST_Authorized_Seller::auto_render`) | Eklenti ayarı | Kart fiyatın altına (öncelik 15) taşınır; belge yoksa/muadilse gösterilmez. |
 | Teslimat tahmini (`VST_Plugin::instance()->delivery`, öncelik 25) | Eklenti | Tükenmiş üründe tema bu satırı gizler (Merchant). |
 | Kargo takip (`_vst_tracking_number`, `_vst_tracking_carrier`, `_vst_tracking_url`) + `wc-vst-shipped`, `wc-vst-production` durumları | Sipariş | Hesabım → Sipariş ayrıntısında takip kutusu ve renkli durum etiketleri. |
+| Marka (`_vst_brand`) + `VST_Merchant_Policy::clean_brand/is_oem/is_compatible` | Ürün | Kartta ve "X ürünlerini inceleyin" satırında görünen marka. Muadil üründe OEM marka gösterilmez. |
+| Adet paketi / Çok Al Az Öde (`_vst_bundle`, JSON, `"enabled":true`) | Ürün | `/cok-al-az-ode/` listesi ve Kampanyalar sayfası bu metadan beslenir. |
+| `_vst_free_shipping` = `yes` | Ürün | `/ucretsiz-kargo-urunleri/` listesi. |
+| `VST_Free_Shipping::badged()` | Eklenti | Ürün sayfası kargo rozeti. |
+| İletişim formu (`.vst-cf`) | Kısa kod | Tema İletişim sayfasında biçimlendirir. |
+| Banka seçimi: `_chosen_bank_index`, `_chosen_bank_name` (sipariş meta) | Sipariş | Tema ödeme ekranında banka seçtirir ve **aynı anahtarlara** yazar; eklenti bu anahtarları okuyorsa değiştirmeyin. |
 
-## 3. PivoXML'den beklenen düzeltmeler (tema tarafında görüldü)
+## 3. Kancalar ve öncelikler (tema bunlara güvenir)
+
+Ürün sayfası özet alanı `woocommerce_single_product_summary`:
+
+| Öncelik | Ne | Not |
+|---|---|---|
+| 5 / 10 | Başlık, fiyat (Woo) | Fiyat `woocommerce_get_price_html` filtresiyle tema tarafından yeniden biçimlenir (%-indirim etiketi + üstü çizili yasal referans). Bu filtreyi **daha yüksek öncelikte ezmeyin.** |
+| 13 | Tema: kampanya notu | |
+| 15 | PivoXML yetkili satıcı kartı | Tema eklentinin 36'daki `auto_render`'ını 15'e taşır. Öncelik/metot adı değişirse bize haber verin. |
+| 25 | PivoXML tahmini teslimat (`delivery->auto_render`) | Tükenmiş üründe tema bu kancayı kaldırır (Merchant). |
+| 30 | Sepete ekle formu (Woo) | Adet kutusu `woocommerce_quantity_input_args` ile; **min = step** kuralı. |
+| 33 | Tema: uyumlu ürünler (`_pm_related`) | |
+
+`woocommerce_after_single_product_summary`: 6 birlikte alınanlar, 8 alternatifler, 10 sekmeler, 20 benzer ürünler,
+25 son bakılanlar (tema). Woo'nun `upsell_display` (15) ve `output_related_products` (20) kancaları tema tarafından
+kaldırılır; eklenti bunları geri eklemesin.
+
+## 4. Sepet / Store API uyumu
+
+- En az adet ve artış **yalnız** `woocommerce_quantity_input_args` (min_value, step) ile verilsin. Tema bu değeri
+  Store API'ye (`woocommerce_store_api_product_quantity_minimum`) aktarır; çekmecede "+" bu adımla artar.
+- Adet doğrulaması `woocommerce_add_to_cart_validation` ve `woocommerce_update_cart_validation` ile yapılsın;
+  hata mesajı `wc_add_notice(..., 'error')` ile verilsin. Store API bu hatayı müşteriye iletir.
+- Paket fiyatı/indirimi `woocommerce_before_calculate_totals` içinde uygulanıyorsa **öncelik 20 veya altında**
+  kalsın. Tema kampanya hediyelerini 30'da ekler, negatif ücretleri (`woocommerce_cart_calculate_fees`) hesaplar.
+- Sepet satırına özel veri eklenecekse `woocommerce_add_cart_item_data` kullanılsın; `pm_gift` anahtarı temaya aittir.
+
+## 5. Fiyat ve indirim (yasal — Ticaret Bakanlığı / 30 gün kuralı)
+
+- Tema, üstü çizili fiyatı **indirimden önceki son 30 günün en düşük fiyatı** olarak gösterir ve bunu
+  `wp_pm_price_history` tablosuna kaydettiği değişikliklerden kanıtlar. Kanıt yoksa indirim gösterilmez.
+- Bu yüzden: `_regular_price` / `_sale_price` / `_price` değişiklikleri **`WC_Product::set_*()` + `save()`** veya
+  `update_post_meta` ile yapılsın (ham SQL değil).
+- Sadece indirim göstermek için `_regular_price`'ı yapay olarak yükseltmeyin; tema bunu zaten "indirim" saymaz
+  ama yönetmelik açısından risklidir.
+- Toplu güncelleme sonrası `wc_delete_product_transients( $id )` çağrılsın.
+
+## 6. Hız (PageSpeed ≥ 95)
+
+- Ön yüz varlıkları yalnız gerektiği sayfada kuyruklansın (canlı alışveriş, growth, fiyat sor vb. — ayrıntı aşağıda).
+- `<head>` içine senkron script basmayın; tema script'leri alta taşır, `vst-live-design` ve `vst-live`
+  stillerini eşzamansız yükler. Yeni bir stil eklenirse `pm_async_styles` filtresine eklenebilir.
+- jQuery'ye bağımlı yeni ön yüz kodu yazmayın (tema jQuery'siz çalışır; Woo'nun gerekli sayfaları hariç).
+- Görsel URL'si yazarken WordPress ek-dosya (attachment) olarak içe alın; tema `medium`/`large` alt boyutlarını
+  kırpmadan ve WebP olarak kullanır.
+
+## 7. Ölçüm (Google)
+
+Tema GTM olmadan GA4 + Google Ads gelişmiş dönüşümleri + İzin Modu v2'yi kendisi kurar
+(view_item, add_to_cart, begin_checkout, purchase — sipariş başına bir kez, `_pm_gt_sent`).
+- Eklenti **gtag/dataLayer e-ticaret olayı basmasın** (çift sayım).
+- GTM4WP, tema ölçümü canlıda doğrulandıktan sonra kapatılacak; o zamana kadar ikisi birlikte açılmayacak.
+
+## 8. Kampanyalar ile birlikte çalışma
+
+Tema kendi kampanya motoruna sahiptir (`pm_campaign`: X al Y öde, X TL üzeri indirim/hediye, ürün indirimi,
+gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz Kargo" verileri ayrı kalır; tema bunları
+`/kampanyalar/` sayfasında kart olarak gösterir. Eklenti aynı sepete ayrıca kampanya indirimi uygulayacaksa önce
+bizimle konuşun (üst üste binme kuralları).
+
+## 9. Sürüm
+
+Canlı sitede **0.64.0**, yerel geliştirmede **0.66.0** var. Tema 0.66.0 ile doğrulandı; canlı geçişten önce
+0.66.0'a yükseltilecek. Kanca adı/öncelik, meta anahtarı veya CSS sınıfı (`vst-auth*`, `vst-hidden-field`,
+`vst-cf`, `wc-vst-shipped`, `wc-vst-production`) değişikliklerini sürüm notunda belirtin.
+
+## 10. PivoXML'den beklenen düzeltmeler (tema tarafında görüldü)
 
 1. `VST_Merchant::gtin` içinde `is_internal_meta_key( '_global_unique_id' )` uyarısı (WP_DEBUG açıkken) — Woo'nun
    `get_global_unique_id()` işlevi kullanılmalı.
