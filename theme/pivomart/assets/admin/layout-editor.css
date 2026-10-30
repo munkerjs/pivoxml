@@ -78,6 +78,7 @@
 .pm-b-tab { padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--pmb-muted); font-weight: 600; cursor: pointer; }
 .pm-b-tab.is-on { border-color: var(--pmb-accent); color: var(--pmb-text); }
 .pm-b-tabbody { display: grid; gap: 16px; padding: 14px; }
+.pm-b-tabbody[hidden] { display: none; }
 .pm-b-row { display: grid; gap: 6px; }
 .pm-b-row__l { font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--pmb-muted); }
 .pm-b-note { margin: 0; font-size: 12px; color: var(--pmb-muted); }
@@ -156,3 +157,6 @@
 .pm-le-status { margin-right: auto; color: #646970; }
 .pm-le-status.is-on { color: #996800; font-weight: 600; }
 .pm-le-status.is-on::before { content: "● "; color: #dba617; }
+
+/* hidden özniteliği display kurallarına yenilmesin (sekme gövdeleri, boş durumlar). */
+[class^="pm-b"][hidden], [class*=" pm-b"][hidden], [class^="pm-le"][hidden], [class*=" pm-le"][hidden] { display: none !important; }

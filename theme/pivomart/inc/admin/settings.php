@@ -607,7 +607,7 @@ function pm_admin_layouts(): void {
 	wp_enqueue_editor(); // Zengin metin alanları WordPress editörüyle (TinyMCE + Metin sekmesi).
 	$ver = PM_VERSION . '.' . (int) @filemtime( PM_DIR . '/assets/admin/layout-editor.js' );
 	wp_enqueue_script( 'pm-layout-editor', PM_URI . '/assets/admin/layout-editor.js', array(), $ver, true );
-	wp_enqueue_style( 'pm-layout-editor', PM_URI . '/assets/admin/layout-editor.css', array(), $ver );
+	wp_enqueue_style( 'pm-layout-editor', PM_URI . '/assets/admin/layout-editor.css', array(), PM_VERSION . '.' . (int) @filemtime( PM_DIR . '/assets/admin/layout-editor.css' ) );
 	wp_add_inline_script( 'pm-layout-editor', 'window.PMLE=' . wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG ) . ';', 'before' );
 	$json = wp_json_encode( $layout, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 	?>
