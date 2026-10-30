@@ -72,3 +72,29 @@ add_filter(
 		return $f;
 	}
 );
+
+/** PivoXML'in sözleşme motorunun yönettiği sayfa mı (Mesafeli Satış, Ön Bilgilendirme…)? */
+function pm_pivoxml_contract_page( int $id ): bool {
+	if ( ! $id || ! class_exists( 'VST_Contracts' ) || ! method_exists( 'VST_Contracts', 'docs' ) ) {
+		return false;
+	}
+	return in_array( (string) get_post_field( 'post_name', $id ), array_column( ( new VST_Contracts() )->docs(), 'slug' ), true );
+}
+
+/**
+ * Sözleşme sayfası PivoXML'in şablonunu gösterir (tek kaynak: Velocity → Sözleşmeler). Satıcı bilgileri PivoXML'in
+ * public_view filtresiyle (öncelik 20) dolar; alıcı/sipariş alanları "sipariş sırasında doldurulur" olur.
+ * Elementor'un içerik filtresinden (9) sonra çalışır; şablon boşsa sayfanın kendi içeriği kalır.
+ */
+add_filter(
+	'the_content',
+	static function ( $content ) {
+		$id = (int) get_the_ID();
+		if ( is_admin() || ! is_singular( 'page' ) || $id !== (int) get_queried_object_id() || ! pm_pivoxml_contract_page( $id ) || ! class_exists( 'VST_Contract_Templates' ) ) {
+			return $content;
+		}
+		$tpl = (string) VST_Contract_Templates::get( (string) get_post_field( 'post_name', $id ) );
+		return '' !== trim( wp_strip_all_tags( $tpl ) ) ? wp_kses_post( $tpl ) : $content;
+	},
+	15
+);

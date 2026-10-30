@@ -18,7 +18,9 @@ $pm_slot      = \Pivomart\Slots::render( 'page:' . $pm_id );
 $pm_wish      = 'wishlist' === get_post_field( 'post_name', $pm_id );
 while ( have_posts() ) :
 	the_post();
-	if ( $pm_elementor && '' === $pm_slot && ! $pm_wish ) {
+	// Elementor'la yapılmış sayfa olduğu gibi; ama sepet/ödeme/hesap ve PivoXML sözleşmeleri her zaman tema düzeninde.
+	$pm_contract = function_exists( 'pm_pivoxml_contract_page' ) && pm_pivoxml_contract_page( $pm_id );
+	if ( $pm_elementor && '' === $pm_slot && ! $pm_wish && ! $pm_wc_page && ! $pm_contract ) {
 		the_content();
 		continue;
 	}
@@ -76,7 +78,7 @@ while ( have_posts() ) :
 					<ul class="products columns-5"></ul>
 				</div>
 			</div>
-		<?php elseif ( ! ( $pm_built && '' !== $pm_slot ) && '' !== trim( get_the_content() ) ) : ?>
+		<?php elseif ( $pm_contract || ( ! ( $pm_built && '' !== $pm_slot ) && '' !== trim( get_the_content() ) ) ) : ?>
 			<div class="pm-container"><div class="pm-content"><?php the_content(); ?></div></div>
 		<?php endif; ?>
 		<?php echo $pm_slot; // phpcs:ignore WordPress.Security.EscapeOutput -- bileşenler kendi kaçışını yapar. ?>
