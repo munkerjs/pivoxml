@@ -1,0 +1,13 @@
+{
+	"id": "footer-help",
+	"title": "Footer — müşteri hizmetleri",
+	"category": "footer",
+	"description": "Telefon, WhatsApp, e-posta ve çalışma saatleri (Mağaza bilgilerinden) + sipariş takip bağlantısı.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [
+		{ "key": "title", "type": "text", "label": "Başlık", "default": "Müşteri hizmetleri" },
+		{ "key": "track", "type": "link", "label": "Sipariş takip bağlantısı" }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true }
+}

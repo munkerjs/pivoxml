@@ -262,3 +262,10 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 @keyframes pm-neon-b { 0%, 40%, 44%, 100% { opacity: 1; } 41%, 43% { opacity: .4; } 42% { opacity: .9; } }
 @media (prefers-reduced-motion: reduce) { .pm-neon__t, .pm-neon__ic, .pm-neon::after { animation: none; } }
 @media (max-width: 1279.98px) { .pm-hdr__acts .pm-neon .pm-neon__t { display: none; } .pm-hdr__acts .pm-neon { padding: 0 8px; } }
+/* Footer düzeni (yuva "footer"): koyu bölümler */
+.pm-bg-dark { background: #12161d; color: #c3c8d1; }
+.pm-bg-darker { background: #0c0f14; color: #9aa1ad; }
+.pm-ftr--layout .pm-bg-dark a, .pm-ftr--layout .pm-bg-darker a { color: inherit; }
+.pm-ftr--layout .pm-bg-dark a:hover, .pm-ftr--layout .pm-bg-darker a:hover { color: #fff; }
+.pm-ftr.pm-ftr--layout { margin: 0; padding: 0; background: none; color: var(--pm-text); }
+.pm-ftr--layout .pm-bg-surface2 { color: var(--pm-text); }

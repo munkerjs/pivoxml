@@ -1,0 +1,17 @@
+{
+	"id": "footer-links",
+	"title": "Footer — bağlantı sütunu",
+	"category": "footer",
+	"description": "Başlık + bağlantılar. Bağlantı kategori seçilerek verilirse adresi kendiliğinden doğru olur. Telefonda açılır-kapanır.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [
+		{ "key": "title", "type": "text", "label": "Başlık", "default": "" },
+		{ "key": "links", "type": "repeater", "label": "Bağlantılar", "max": 20, "default": [], "fields": [
+			{ "key": "label", "type": "text", "label": "Metin" },
+			{ "key": "link", "type": "link", "label": "Adres" },
+			{ "key": "term", "type": "term", "taxonomy": "product_cat", "label": "ya da kategori" }
+		] }
+	],
+	"cache": { "ttl": 3600, "vary": ["terms"] },
+	"assets": { "css": true }
+}

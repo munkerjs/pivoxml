@@ -13,7 +13,9 @@ defined( 'ABSPATH' ) || exit;
 <?php
 if ( ! pm_is_partial() ) {
 	do_action( 'pm_before_footer' );
-	echo Render::structural( 'footer' ); // phpcs:ignore WordPress.Security.EscapeOutput -- bileşen kendi kaçışını yapar.
+	// Footer düzeni (Pivomart → Düzenler, yuva "footer"; cihaza göre genişlik/gizleme) varsa o, yoksa hazır footer.
+	$pm_footer = \Pivomart\Slots::render( 'footer' );
+	echo '' !== $pm_footer ? '<footer class="pm-ftr pm-ftr--layout">' . $pm_footer . '</footer>' : Render::structural( 'footer' ); // phpcs:ignore WordPress.Security.EscapeOutput -- bileşenler kendi kaçışını yapar.
 	if ( function_exists( 'WC' ) ) {
 		echo Render::structural( 'cart-drawer' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		echo Render::structural( 'wishlist-drawer' ); // phpcs:ignore WordPress.Security.EscapeOutput

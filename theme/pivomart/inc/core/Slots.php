@@ -31,7 +31,7 @@ final class Slots {
 	}
 
 	public static function valid_slot( string $slot ): bool {
-		return (bool) preg_match( '/^(home|archive_top|archive_bottom|product_bottom|page:\d+|campaign:[a-z0-9-]{1,40})$/', $slot );
+		return (bool) preg_match( '/^(home|footer|archive_top|archive_bottom|product_bottom|page:\d+|campaign:[a-z0-9-]{1,40})$/', $slot );
 	}
 
 	/** Yuvanın düzen yazısı (yayımlanmış). */
@@ -93,7 +93,7 @@ final class Slots {
 
 	/** Bu istekte render edilecek yuvalar. */
 	public static function for_request(): array {
-		$slots = array();
+		$slots = array( 'footer' ); // Footer düzeni her sayfada (varsa).
 		if ( is_front_page() ) {
 			$slots[] = 'home';
 		}

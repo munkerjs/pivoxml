@@ -278,6 +278,12 @@
 		input.dispatchEvent(new Event('change', { bubbles: true }));
 	});
 
+	/* Footer bağlantı sütunları: telefonda aç/kapat. */
+	PM.on('click', '.pm-fl__t', function (e, b) {
+		var box = b.closest('.pm-fl');
+		b.setAttribute('aria-expanded', box.classList.toggle('is-open') ? 'true' : 'false');
+	});
+
 	/* Kaydırıcı */
 	PM.c.rail = function (rail) {
 		var track = rail.querySelector('.pm-rail__track');
