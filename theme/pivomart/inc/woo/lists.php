@@ -88,7 +88,7 @@ add_action(
 	static function () {
 		$slugs = array_keys( pm_lists() );
 		$rules = (array) get_option( 'rewrite_rules', array() );
-		$sig   = md5( implode( ',', $slugs ) );
+		$sig   = md5( implode( ',', $slugs ) . '|ep:gizlilik' ); // Uç noktalar (Hesabım → Gizlilik) de bu imzaya dahil.
 		if ( ! $slugs || get_option( 'stylesheet' ) !== get_stylesheet() ) {
 			return;
 		}

@@ -1,0 +1,10 @@
+{
+	"id": "privacy",
+	"title": "Gizlilik ve izinler",
+	"category": "system",
+	"description": "Bu cihazdaki izinler (çerezler, PivoXML alışveriş analizi, tarayıcı bildirimleri): Hesabım → Gizlilik ve izinler ve footer'daki Gizlilik tercihleri penceresi.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

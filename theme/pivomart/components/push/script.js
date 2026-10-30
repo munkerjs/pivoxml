@@ -98,6 +98,36 @@
 		}, P.delay * 1000);
 	}
 
+	// Gizlilik ve izinler ekranı için: PM.push.state() → 'on' | 'off' | 'blocked' | 'unsupported'; on(); off().
+	window.PM = window.PM || {};
+	PM.push = {
+		state: function () {
+			if (!P.on || !('Notification' in window) || !('PushManager' in window)) return Promise.resolve('unsupported');
+			if (Notification.permission === 'denied') return Promise.resolve('blocked');
+			return navigator.serviceWorker.getRegistration('/').then(function (reg) {
+				return reg ? reg.pushManager.getSubscription() : null;
+			}).then(function (sub) { return sub && Notification.permission === 'granted' ? 'on' : 'off'; });
+		},
+		on: function () {
+			return Notification.requestPermission().then(function (perm) {
+				if (perm !== 'granted') throw new Error('izin yok');
+				return navigator.serviceWorker.register(P.sw, { scope: '/' }).then(function () { return navigator.serviceWorker.ready; }).then(subscribe);
+			});
+		},
+		off: function () {
+			store.set('pm_push_no', String(Date.now()));
+			return navigator.serviceWorker.getRegistration('/').then(function (reg) {
+				return reg ? reg.pushManager.getSubscription() : null;
+			}).then(function (sub) {
+				if (!sub) return;
+				var ep = sub.endpoint;
+				return sub.unsubscribe().then(function () {
+					return fetch(P.rest + 'unsubscribe', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: ep }) });
+				});
+			});
+		}
+	};
+
 	function start() {
 		navigator.serviceWorker.register(P.sw, { scope: '/' }).then(function (reg) {
 			return navigator.serviceWorker.ready.then(function () { ask(reg); });

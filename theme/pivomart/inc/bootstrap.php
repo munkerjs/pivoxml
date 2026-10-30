@@ -33,6 +33,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/stock-alerts.php';
 	require_once PM_DIR . '/inc/woo/newsletter.php';
 	require_once PM_DIR . '/inc/woo/popups.php';
+	require_once PM_DIR . '/inc/woo/privacy.php';
 	require_once PM_DIR . '/inc/woo/single.php';
 	require_once PM_DIR . '/inc/woo/relations.php';
 	require_once PM_DIR . '/inc/woo/cart.php';

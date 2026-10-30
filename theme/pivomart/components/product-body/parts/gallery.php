@@ -23,8 +23,13 @@ $pm_n = count( $ids );
 				<div class="pm-gal__slide"><?php echo wc_placeholder_img( 'woocommerce_single' ); // phpcs:ignore ?></div>
 			<?php endif; ?>
 			<?php foreach ( $ids as $i => $id ) : ?>
-				<?php $pm_full = wp_get_attachment_image_src( $id, 'full' ); ?>
-				<figure class="pm-gal__slide" data-full="<?php echo esc_url( $pm_full ? $pm_full[0] : '' ); ?>" data-i="<?php echo (int) $i; ?>">
+				<?php
+				$pm_full = wp_get_attachment_image_src( $id, 'full' );
+				// Görsel kendi gerçek genişliğinden büyük gösterilmez (küçük tedarikçi fotoğrafı pikselleşmesin).
+				$pm_w = $pm_full ? (int) $pm_full[1] : 0;
+				$pm_h = $pm_full ? (int) $pm_full[2] : 0;
+				?>
+				<figure class="pm-gal__slide" data-full="<?php echo esc_url( $pm_full ? $pm_full[0] : '' ); ?>" data-i="<?php echo (int) $i; ?>"<?php echo $pm_w > 0 && $pm_h > 0 && min( $pm_w, $pm_h ) < 900 ? ' style="--pm-img-w:' . (int) $pm_w . 'px;--pm-img-h:' . (int) $pm_h . 'px"' : ''; ?>>
 					<?php
 					echo wp_get_attachment_image(
 						$id,
@@ -36,7 +41,7 @@ $pm_n = count( $ids );
 							'loading'       => 0 === $i ? 'eager' : 'lazy',
 							'fetchpriority' => 0 === $i ? 'high' : 'auto',
 							'decoding'      => 0 === $i ? 'sync' : 'async',
-							'sizes'         => '(min-width:1024px) 46vw, 100vw',
+							'sizes'         => '(min-width:1024px) 600px, 100vw',
 						)
 					);
 					?>
