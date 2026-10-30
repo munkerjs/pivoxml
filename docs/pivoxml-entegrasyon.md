@@ -4,8 +4,9 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.0** (31.10.2026) — paket: `pivomart-0.2.0.zip`. Bu sürüm liderkirtasiye.com.tr'de
-> canlıda çalışan kodun aynısıdır. Değişiklik özeti 9. bölümde, yeni site geçişi (faksfotokopi.com) 12. bölümde.
+> **Güncel sürüm: Pivomart 0.2.1** (31.10.2026) — paket: `pivomart-0.2.1.zip`. Lider'de çalışan kod + ürün galerisi
+> düzeltmesi + başka siteye taşınabilir ayar yedeği. Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde,
+> **Lider yapısını birebir aktarma 13. bölümde** (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`).
 
 ### Altın kurallar (özet)
 
@@ -208,6 +209,14 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.1 (31.10.2026)
+
+- Ürün galerisi: dikey/uzun görsel kare kutudan taşıp kesilmiyor (Lider'de canlı).
+- Yedekle / taşı: dışa aktarılan dosyada `refs` (kimlik → kategori/marka slug'ı, sayfa yolu, ürün SKU'su). Başka
+  siteden gelen dosya içe aktarılırken kimlikler bu eşlemeyle karşı sitenin kimliklerine çevrilir; görsel ve menü
+  kimlikleri boşaltılır (siteye özgü); bulunamayanlar raporlanır. Kod: `pm_panel_refs()`, `pm_panel_localize()`
+  (`inc/admin/panel.php`).
+
 ### 0.2.0 (31.10.2026) — 0.1.0'dan sonra gelenler (hepsi Lider'de canlı)
 
 | Konu | PivoXML'i ilgilendiren |
@@ -381,10 +390,11 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
 
 1. Yedek (veritabanı + `wp-content`).
 2. PivoXML'i **0.68.0**'a yükselt; satıcı bilgileri (`vst_settings['seller']`) dolu olsun.
-3. `pivomart-0.2.0.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
+3. `pivomart-0.2.1.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
    raporu gözden geçir (kontrol listesi: eski telefon/e-posta/IBAN) → `wp pivomart migrate_pages`.
-4. Pivomart'ı etkinleştir. Panelde: logo, renkler, menü konumları (WordPress menüleri kalır, yalnız yerlerine
-   atanır), footer düzeni, ana sayfa düzeni, mağaza bilgileri (boşsa PivoXML'den okunur), banka hesapları.
+4. Pivomart'ı etkinleştir → **13. bölümdeki ayar dosyasını içe aktar** (Lider yapısı birebir). Sonra yalnız logo,
+   banner görselleri ve istenirse renkler; menü konumları (WordPress menüleri kalır, yalnız yerlerine atanır),
+   banka hesapları (WooCommerce → BACS).
 5. Google ile giriş Woodmart'ta açıksa: Pivomart → Giriş ve üyelik → aynı Client ID/Secret (dönüş adresi aynı).
 6. **woo-custom-product-addons** ile ürün sayfasını dene (ek alanlar, fiyat değişimi, sepete eklenen veri). Lider'de
    bu eklenti yoktu; tema ile birlikte doğrulanmadı. Sorun olursa bize örnek ürün adresiyle bildirin.
@@ -395,3 +405,62 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
 
 Geri dönüş: Woodmart'ı yeniden etkinleştirmek yeterli; taşınan sayfalarda `_elementor_edit_mode` = `builder`
 yapılınca Elementor içeriği geri gelir (veri silinmedi).
+
+## 13. Lider yapısını faksfotokopi.com'a birebir aktarma (ayar dosyası)
+
+İki site aynı şirketin (Lider Kırtasiye); yapı **birebir aynı** olacak, yalnız renkler ve banner görselleri
+değişebilir. Bunun için Lider'in canlı ayarlarından hazırlanmış dosya:
+**`pivomart-ayarlar-lider-yapisi-faksfotokopi.json`** (tema 0.2.1 ile birlikte verilir).
+
+### İçinde ne var
+
+- Tüm tema ayarları: renkler, yazı tipi, header (arama ortada, neon "Kampanyalar" düğmesi), ürün kartı, kategori/liste
+  ayarları (sol filtre, 24 ürün, 4 sütun), ürün sayfası, sepet/ödeme, giriş-üyelik, footer, mobil, bildirimler,
+  ölçüm (kimlikler boş), **firma bilgileri** (aynı şirket: ünvan, adres, telefon, e-posta, MERSİS, WhatsApp,
+  çalışma saatleri, iade süresi, hazırlık günü).
+- Sayfa düzenleri: **Anasayfa** (hero + 2 banner, kayan şerit, kategori daireleri, çok satanlar, yeni ürünler,
+  güven kutuları, kategori vitrinleri, markalar), **Footer**, Hakkımızda, İletişim, Banka Hesap Bilgileri, Sipariş
+  Takip, Yardım (SSS), Çok Satanlar, Yeni Ürünler, Fırsat Ürünleri.
+- `refs`: Lider kimliklerinin faksfotokopi karşılıkları (önceden eşlendi):
+
+| Lider kategorisi | faksfotokopi kategorisi |
+|---|---|
+| kartus-ve-toner (hero) | `yazici-sarf-malzemeleri` |
+| hp-kartus | `hp-orijinal-kartuslar` |
+| canon-kartuslar | `canon` |
+| muadil-toner-ve-kartuslar | `muadil-sarf-malzemeler` |
+| usb-flash | `bellek` |
+| masaustu-gerecleri | `masaustu-gerecleri` |
+| hesap-makineleri | `hesap-makineleri` |
+| yazici-tarayici | `baski-cozumleri` |
+
+  Sayfalar aynı adreslerle eşlenir; Lider'in `kvkk-aydinlatma-metni` → `kisisel-verilerin-korunmasi`,
+  `kullanim-kosullari-ve-uyelik-sozlesmesi` → `uyelik-sozlesmesi`. Bağlantılar da faksfotokopi adreslerine çevrildi
+  (banner bağlantıları, footer'da Teslimat → `/odeme-ve-teslimat-politikasi/`, KVKK → `/kisisel-verilerin-korunmasi/`,
+  Gizlilik → `/gizlilik-politikasi/`).
+
+### İçinde ne yok (sitede seçilir)
+
+- **Logo ve banner görselleri** (görsel kimlikleri her sitede farklı; içe aktarmada boşaltılır). Hero banner'da
+  görsel seçilmezse kategorideki ürün fotoğrafları gösterilir — sayfa boş kalmaz.
+- Google ile giriş gizli anahtarı (dosyalara hiç yazılmaz), GA4/Ads kimlikleri (Lider'de de boş).
+- Menüler (WordPress menüleri sitede zaten var; Görünüm → Menüler'de konumlarına atanır).
+
+### Adımlar
+
+1. Temayı etkinleştirmeden önce faksfotokopi'de **"Yardım" sayfası oluştur** (adres `yardim`, içerik boş olabilir)
+   — Lider'in SSS düzeni bu sayfaya gelir ve footer'daki Yardım bağlantısı 404 vermez. (İstenmezse atlanır: rapor
+   "bu sitede olmayan sayfa" der, footer'dan bağlantı kaldırılır.)
+2. Pivomart 0.2.1'i etkinleştir.
+3. **Pivomart → Yedekle / taşı → Yedekten geri yükle**: dosyayı seç, "sayfa düzenlerini de al" işaretli → İçe aktar.
+4. Rapor şunu göstermeli: "Başka siteden alındı", 10 sayfa düzeni, ~1 görsel boş bırakıldı. "Bu sitede bulunamayanlar"
+   listesinde yalnız **`#1600`** olabilir (Lider'de de silinmiş bir kategori; o vitrin gizli kalır — Anasayfa
+   düzeninden kaldırılabilir ya da yeni kategori seçilebilir). Başka satır çıkarsa ilgili kategori adı değişmiştir:
+   Anasayfa/Footer düzeninde yeniden seçilir.
+5. Pivomart → Marka ve renkler: **logo** + istenirse renkler. Pivomart → Anasayfa düzeni: banner görselleri.
+6. E-posta farklı olacaksa (ör. `info@faksfotokopi.com`) Pivomart → Mağaza bilgileri'nden değiştir.
+7. Önbelleği temizle, ana sayfa / kategori / ürün / sepet / ödeme / footer bağlantılarını kontrol et.
+
+Not: Dosya bir kez uygulanır; sonra iki sitenin ayarları bağımsızdır. Lider'de yapılan yeni bir düzen değişikliği
+faksfotokopi'ye taşınmak istenirse Lider'de **Yedeği indir** → faksfotokopi'de **Yedekten geri yükle** yeterli
+(0.2.1 ile kategori/sayfa eşlemesi otomatik; yalnız adı farklı kategoriler raporda çıkar).
