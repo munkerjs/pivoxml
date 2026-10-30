@@ -14,11 +14,15 @@ $pm_mx        = pm_get_param( 'max_price' );
 <?php if ( $filters['children'] ) : ?>
 	<details class="pm-fbox" open>
 		<summary><?php echo esc_html( pm_txt( 'cat_f_cats' ) ); ?></summary>
-		<ul class="pm-flist">
+		<?php $pm_cap = count( $filters['children'] ) > 10; ?>
+		<ul class="pm-flist<?php echo $pm_cap ? ' is-capped' : ''; ?>">
 			<?php foreach ( $filters['children'] as $c ) : ?>
 				<li><a href="<?php echo esc_url( $c['url'] ); ?>"><span><?php echo esc_html( $c['name'] ); ?></span><small><?php echo (int) $c['count']; ?></small></a></li>
 			<?php endforeach; ?>
 		</ul>
+		<?php if ( $pm_cap ) : ?>
+			<button type="button" class="pm-flist__more" data-pm-uncap><?php echo esc_html( pm_txt( 'cat_f_show_all', array( 'adet' => count( $filters['children'] ) ) ) ); ?></button>
+		<?php endif; ?>
 	</details>
 <?php endif; ?>
 

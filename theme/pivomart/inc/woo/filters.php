@@ -34,7 +34,8 @@ function pm_archive_cat(): int {
 /** Önbellek anahtarına liste kapsamı (aynı kategori/mağaza, farklı liste → farklı sayılar). */
 function pm_scope_key(): string {
 	$scope = apply_filters( 'pm_scope_ids', null );
-	return is_array( $scope ) ? substr( md5( implode( ',', $scope ) ), 0, 8 ) . '-' : '';
+	$oos = 'yes' === get_option( 'woocommerce_hide_out_of_stock_items' ) ? 'h-' : '';
+	return $oos . ( is_array( $scope ) ? substr( md5( implode( ',', $scope ) ), 0, 8 ) . '-' : '' );
 }
 
 /** Kategori + alt kategorilerindeki yayımlanmış ürünlerin SQL alt sorgusu. */
@@ -43,11 +44,22 @@ function pm_cat_products_sql( int $cat ): string {
 	// Liste sayfaları (kampanya/indirim) kapsamı daraltabilir: filtre sayıları yalnız o ürünlerden.
 	$scope = apply_filters( 'pm_scope_ids', null );
 	$only  = is_array( $scope ) ? ' AND p.ID IN (' . implode( ',', array_map( 'intval', $scope ?: array( 0 ) ) ) . ')' : '';
+	// Stokta olmayanlar listede gizleniyorsa sayılara da girmesin (filtre "12" deyip 3 ürün göstermesin).
+	if ( 'yes' === get_option( 'woocommerce_hide_out_of_stock_items' ) ) {
+		$only .= " AND p.ID NOT IN (SELECT product_id FROM {$wpdb->wc_product_meta_lookup} WHERE stock_status = 'outofstock')";
+	}
 	$base  = "SELECT p.ID FROM {$wpdb->posts} p WHERE p.post_type = 'product' AND p.post_status = 'publish'{$only}";
 	if ( ! $cat ) {
 		return $base;
 	}
-	$ids   = array_map( 'intval', array_merge( array( $cat ), get_term_children( $cat, 'product_cat' ) ) );
+	// Aynı adresli (slug) kopya kategoriler: WordPress sayfada hepsinin ürünlerini gösterir, sayılar da hepsinden olmalı.
+	$term  = get_term( $cat, 'product_cat' );
+	$roots = $term instanceof WP_Term ? get_terms( array( 'taxonomy' => 'product_cat', 'slug' => $term->slug, 'fields' => 'ids', 'hide_empty' => false ) ) : array();
+	$ids   = array();
+	foreach ( array_unique( array_merge( array( $cat ), is_array( $roots ) ? $roots : array() ) ) as $root ) {
+		$ids = array_merge( $ids, array( (int) $root ), array_map( 'intval', get_term_children( (int) $root, 'product_cat' ) ) );
+	}
+	$ids   = array_unique( $ids );
 	$in    = implode( ',', $ids );
 	return "SELECT tr.object_id FROM {$wpdb->term_relationships} tr JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
 		JOIN {$wpdb->posts} p ON p.ID = tr.object_id AND p.post_type = 'product' AND p.post_status = 'publish'
@@ -117,6 +129,17 @@ function pm_filters_data(): array {
 	if ( $cat ) {
 		foreach ( get_terms( array( 'taxonomy' => 'product_cat', 'parent' => $cat, 'hide_empty' => true ) ) as $t ) {
 			$children[] = array( 'name' => $t->name, 'url' => get_term_link( $t ), 'count' => (int) $t->count );
+		}
+	} elseif ( taxonomy_exists( 'product_brand' ) && is_tax( 'product_brand' ) ) {
+		// Marka sayfası: bu markanın ürünlerinin bulunduğu kategoriler (sayılar önbellekli tek sorgu; bağlantı o kategoride
+		// yalnız bu markayı gösterir).
+		$brand = get_queried_object();
+		$skip  = (int) get_option( 'default_product_cat' );
+		foreach ( pm_facet_terms( 'product_cat', 0, 60 ) as $t ) {
+			$link = $t['id'] !== $skip ? get_term_link( $t['id'], 'product_cat' ) : '';
+			if ( $link && ! is_wp_error( $link ) ) {
+				$children[] = array( 'name' => $t['name'], 'url' => add_query_arg( 'pm_brand', $brand->slug, $link ), 'count' => $t['count'] );
+			}
 		}
 	}
 	$attrs = array();

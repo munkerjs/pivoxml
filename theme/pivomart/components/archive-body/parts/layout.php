@@ -36,7 +36,7 @@ $pm_cols = sprintf(
 				<?php endif; ?>
 			</div>
 			<?php do_action( 'woocommerce_archive_description' ); ?>
-			<?php if ( $filters['children'] ) : ?>
+			<?php if ( $filters['children'] && $filters['cat'] ) : ?>
 				<ul class="pm-chips pm-archive__subcats">
 					<?php foreach ( $filters['children'] as $c ) : ?>
 						<li><a class="pm-chip" href="<?php echo esc_url( $c['url'] ); ?>"><?php echo esc_html( $c['name'] ); ?> <small><?php echo (int) $c['count']; ?></small></a></li>
