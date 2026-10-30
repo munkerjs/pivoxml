@@ -76,4 +76,6 @@
 .pm-menu__sub a { display: block; padding: 8px 10px; border-radius: 6px; }
 .pm-menu__sub a:hover { background: var(--pm-surface2); }
 .pm-hdr--compact .pm-menu { margin-left: 8px; }
-.pm-hdr--compact .pm-search { max-width: 420px; height: 44px; }
+.pm-hdr--compact .pm-search { flex: 1 1 260px; min-width: 240px; max-width: 420px; height: 44px; }
+.pm-hdr--compact .pm-menu { min-width: 0; }
+@media (max-width: 1279.98px) { .pm-hdr--compact .pm-menu { display: none; } } /* Dar masaüstünde arama ezilmesin. */

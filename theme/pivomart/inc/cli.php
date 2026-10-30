@@ -49,6 +49,33 @@ WP_CLI::add_command(
 		}
 
 		/**
+		 * Demo kurulumu: wp pivomart demo list | apply <ad> [--parts=design,home,footer] | undo
+		 *
+		 * @param array $args  Argümanlar.
+		 * @param array $assoc Seçenekler.
+		 */
+		public function demo( $args, $assoc ) {
+			list( $action, $name ) = array_pad( $args, 2, '' );
+			if ( 'list' === $action ) {
+				foreach ( pm_demos() as $d ) {
+					WP_CLI::log( sprintf( '%-12s %s — %s', $d['id'], $d['title'], $d['text'] ) );
+				}
+				return;
+			}
+			if ( 'undo' === $action ) {
+				$err = pm_demo_undo();
+				'' === $err ? WP_CLI::success( 'Geri alındı.' ) : WP_CLI::error( $err );
+				return;
+			}
+			if ( 'apply' !== $action || '' === $name ) {
+				WP_CLI::error( 'Kullanım: wp pivomart demo list | apply <ad> [--parts=design,home,footer] | undo' );
+			}
+			$parts = isset( $assoc['parts'] ) ? explode( ',', (string) $assoc['parts'] ) : array( 'design', 'home', 'footer' );
+			$err   = pm_demo_apply( $name, $parts );
+			'' === $err ? WP_CLI::success( 'Demo kuruldu: ' . $name ) : WP_CLI::error( $err );
+		}
+
+		/**
 		 * Elementor/Woodmart ile yapılmış iç sayfaları (sözleşmeler, bilgi sayfaları) tema içeriğine taşır.
 		 * Parçacık türü bilinmese de çalışır (Elementor etkinse sayfa çizdirilir, değilse tüm metin alanları toplanır);
 		 * mağaza bilgileri [pm_bilgi] kısa koduna çevrilir, eşleşmeyen telefon/e-posta/IBAN raporlanır.

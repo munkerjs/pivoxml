@@ -1,0 +1,79 @@
+{
+	"tokens": {
+		"primary": "#df352e",
+		"secondary": "#2c428b",
+		"text": "#242424",
+		"muted": "#6b6f76",
+		"surface": "#ffffff",
+		"surface2": "#f5f6f8",
+		"border": "#e6e8ec",
+		"radius": 10,
+		"radius_lg": 16,
+		"container": 1600,
+		"content": 1220,
+		"font": "Inter"
+	},
+	"header": {
+		"variant": "search-center",
+		"props": {
+			"sticky": true,
+			"search_cats": false,
+			"show_phone": true,
+			"cats_label": "Tüm Kategoriler",
+			"search_ph": "Ürün, marka, model veya kod ara…",
+			"promo": {
+				"url": "/kampanyalar/",
+				"label": "Kampanyalar",
+				"new_tab": false
+			}
+		}
+	},
+	"card": {
+		"variant": "shadow",
+		"second_image": true,
+		"show_brand": true
+	},
+	"archive": {
+		"variant": "sidebar-left",
+		"columns": 4,
+		"pagination": "numbers",
+		"lists": [
+			{
+				"slug": "cok-satanlar",
+				"title": "Çok Satanlar",
+				"type": "best",
+				"text": "Müşterilerimizin en çok tercih ettiği ürünler."
+			},
+			{
+				"slug": "yeni-urunler",
+				"title": "Yeni Ürünler",
+				"type": "new",
+				"text": "Mağazamıza en son eklenen ürünler."
+			},
+			{
+				"slug": "firsat-urunleri",
+				"title": "Fırsat Ürünleri",
+				"type": "sale",
+				"text": "İndirimdeki ürünler."
+			},
+			{
+				"slug": "cok-al-az-ode",
+				"title": "Çok Al Az Öde",
+				"type": "bundle",
+				"text": "Adet arttıkça birim fiyatı düşen paket teklifleri."
+			},
+			{
+				"slug": "ucretsiz-kargo-urunleri",
+				"title": "Ücretsiz Kargo",
+				"type": "freeship",
+				"text": "Sepet tutarından bağımsız, kargosu bedava ürünler."
+			}
+		]
+	},
+	"footer": {
+		"variant": "columns"
+	},
+	"announcement": {
+		"variant": "default"
+	}
+}
