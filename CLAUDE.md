@@ -250,6 +250,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `theme_slug=pivomart` (+`switch_theme`). ZIP: `bash scripts/build-pivomart.sh` → public/wp/pivomart-<v>.zip, sürüm
   `PIVOMART_THEME_VERSION` (theme.ts) = style.css. Panel: Site > Tasarım > `PivomartCard`. Tema PivoXML'den şunları okur:
   `_pm_related` (uyumlu ürünler JSON; manual grupları KORU), `_pm_compat_models`, `_vst_brand`, `_vst_bundle`, `_vst_free_shipping`.
+- Uyumlu Ürünler (Ürünler > `/msc/compatibility`, 0178): saf motor `lib/compat/engine.ts` (yazıcı↔toner model kodu, etiket
+  makinesi↔etiket ailesi, laminasyon↔film boyu, tahta kalemi↔mürekkep) → `compat_groups/_items` (öneri yenileme KARARLARI KORUR)
+  → onaylı gruplar `lib/compat/push.ts` ile Woo meta `_pm_related` (Pivomart; `source:"manual"` gruplar korunur, ids+skus, yaz-doğrula).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)
