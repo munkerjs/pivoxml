@@ -22,5 +22,6 @@ Render::variant(
 		'wish_url'    => $wish_page ? get_permalink( $wish_page ) : '',
 		'cart_url'    => function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : '#',
 		'promo'       => (array) \Pivomart\Settings::get( 'header.props.promo', array() ),
+		'hb'          => (string) ( $ctx['hb'] ?? '' ), // Header oluşturucu: mobil üst çubuk.
 	)
 );

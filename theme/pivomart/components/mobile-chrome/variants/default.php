@@ -7,6 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 ?>
+<?php if ( '' !== $hb ) : ?>
+<div class="pm-mhdr pm-hb pm-hb--m" data-pm-c="mobile-chrome" data-pm-eager><?php echo $hb; // phpcs:ignore WordPress.Security.EscapeOutput -- öğeler kaçışlı. ?></div>
+<?php else : ?>
 <div class="pm-mhdr" data-pm-c="mobile-chrome" data-pm-eager>
 	<div class="pm-mhdr__bar">
 		<button type="button" class="pm-icon-btn" data-pm-open="menu" aria-label="<?php echo esc_attr( pm_txt( 'mob_menu_open' ) ); ?>"><?php echo pm_icon( 'menu-2' ); // phpcs:ignore ?></button>
@@ -25,6 +28,7 @@ defined( 'ABSPATH' ) || exit;
 		<input type="hidden" name="post_type" value="product">
 	</form>
 </div>
+<?php endif; ?>
 
 <aside class="pm-drawer pm-drawer--left pm-mmenu" id="pm-drawer-menu" aria-hidden="true" aria-label="<?php echo esc_attr( pm_txt( 'mob_drawer_aria' ) ); ?>" data-pm-menu="<?php echo esc_url( $cats_json ); ?>">
 	<div class="pm-drawer__head">

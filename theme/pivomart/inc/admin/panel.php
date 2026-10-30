@@ -598,6 +598,11 @@ function pm_panel_import( array $set, ?array $layouts ): array {
 		pm_set_path( $saved, $path, $clean );
 		++$write;
 	}
+	// Header oluşturucu: şemadaki alan değil; kendi doğrulamasıyla alınır.
+	if ( isset( $set['hb'] ) && is_array( $set['hb'] ) ) {
+		$saved['hb'] = \Pivomart\HeaderBuilder::validate( $set['hb'] );
+		++$write;
+	}
 	// Metinler: dosyadaki anahtarlar (texts.php ile aynı temizlik); varsayılana eşitse kayıttan silinir.
 	if ( isset( $set['texts'] ) && is_array( $set['texts'] ) && function_exists( 'pm_texts' ) ) {
 		$own = isset( $saved['texts'] ) && is_array( $saved['texts'] ) ? $saved['texts'] : array();

@@ -1,0 +1,10 @@
+{
+	"id": "header-builder",
+	"title": "Header oluşturucu",
+	"category": "system",
+	"description": "Header oluşturucuda tasarlanan masaüstü ve mobil header'ın stili (Pivomart → Header oluşturucu).",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true }
+}

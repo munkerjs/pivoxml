@@ -375,7 +375,7 @@ function pm_set_path( array &$a, string $path, $value ): void {
 /** Ayar ekranının görünümü: şema sekmesi, layouts, backup ya da cache. */
 function pm_admin_view(): string {
 	$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'facts'; // phpcs:ignore WordPress.Security.NonceVerification
-	if ( in_array( $tab, array( 'layouts', 'backup', 'cache' ), true ) || isset( pm_admin_schema()[ $tab ] ) ) {
+	if ( in_array( $tab, array( 'layouts', 'backup', 'cache', 'hb' ), true ) || isset( pm_admin_schema()[ $tab ] ) ) {
 		return $tab;
 	}
 	return 'facts';
@@ -497,6 +497,7 @@ function pm_admin_page(): void {
 		'layouts' => 'home' === $slot || '' === $slot ? 'Anasayfa düzeni' : ( 'footer' === $slot ? 'Footer düzeni' : 'Diğer sayfa düzenleri' ),
 		'backup'  => 'Yedekle / taşı',
 		'cache'   => 'Önbellek',
+		'hb'      => 'Header oluşturucu',
 	);
 	$title  = $titles[ $view ] ?? $schema[ $view ]['title'];
 	$is_set = isset( $schema[ $view ] );
@@ -533,6 +534,8 @@ function pm_admin_page(): void {
 			<?php pm_admin_layouts(); ?>
 		<?php elseif ( 'backup' === $view ) : ?>
 			<?php pm_panel_backup_view(); ?>
+		<?php elseif ( 'hb' === $view ) : ?>
+			<?php pm_admin_hb(); ?>
 		<?php else : ?>
 			<div class="pm-p-card">
 				<h2>Pivomart önbelleği</h2>

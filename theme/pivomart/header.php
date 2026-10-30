@@ -24,8 +24,10 @@ defined( 'ABSPATH' ) || exit;
 if ( ! pm_is_partial() ) {
 	do_action( 'pm_before_header' );
 	echo Render::structural( 'announcement-bar' ); // phpcs:ignore WordPress.Security.EscapeOutput -- bileşen kendi kaçışını yapar.
-	echo Render::structural( 'header' ); // phpcs:ignore WordPress.Security.EscapeOutput
-	echo Render::structural( 'mobile-chrome' ); // phpcs:ignore WordPress.Security.EscapeOutput
+	// Header oluşturucuda etkin header varsa o (masaüstü + mobil üst çubuk); yoksa klasik header.
+	$pm_hb = function_exists( 'pm_hb_active' ) ? pm_hb_active() : null;
+	echo $pm_hb ? pm_hb_render( $pm_hb, 'd' ) : Render::structural( 'header' ); // phpcs:ignore WordPress.Security.EscapeOutput
+	echo Render::structural( 'mobile-chrome', $pm_hb ? array( 'hb' => pm_hb_render( $pm_hb, 'm' ) ) : array() ); // phpcs:ignore WordPress.Security.EscapeOutput
 	do_action( 'pm_after_header' );
 }
 ?>
