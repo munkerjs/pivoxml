@@ -261,7 +261,7 @@ add_filter(
 		return $t;
 	}
 );
-add_filter( 'pm_request_components', static fn( $ids ) => is_post_type_archive( PM_CAMPAIGN ) || is_singular( PM_CAMPAIGN ) ? array_merge( $ids, array( 'campaigns', 'product-card' ) ) : $ids );
+add_filter( 'pm_request_components', static fn( $ids ) => is_post_type_archive( PM_CAMPAIGN ) || is_singular( PM_CAMPAIGN ) ? array_merge( $ids, array( 'campaigns', 'product-card' ), is_post_type_archive( PM_CAMPAIGN ) ? array( 'newsletter' ) : array() ) : $ids );
 
 /**
  * Kampanya kartları: yayındaki geçerli + yaklaşan kampanyalar ve (ürünü varsa) "Çok Al Az Öde" /

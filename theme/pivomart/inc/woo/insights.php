@@ -11,7 +11,7 @@ use Pivomart\Pricing;
 
 defined( 'ABSPATH' ) || exit;
 
-const PM_DB_VERSION = '2';
+const PM_DB_VERSION = '3';
 
 /** Tema tabloları (fiyat geçmişi + stok uyarıları). */
 function pm_install_tables(): void {
@@ -58,6 +58,23 @@ function pm_install_tables(): void {
 			KEY product_id (product_id),
 			KEY related_id (related_id),
 			KEY related_sku (related_sku)
+		) $c;"
+	);
+	// Bülten aboneleri (açık rıza kaydıyla; ayrılan satır RET kanıtı olarak tutulur, istenirse panelden silinir).
+	dbDelta(
+		"CREATE TABLE {$wpdb->prefix}pm_subscribers (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			email varchar(190) NOT NULL,
+			status tinyint(1) NOT NULL DEFAULT 1,
+			source varchar(40) NOT NULL DEFAULT '',
+			consent_text varchar(255) NOT NULL,
+			consent_at int(10) unsigned NOT NULL,
+			unsub_at int(10) unsigned NOT NULL DEFAULT 0,
+			token char(32) NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY email (email),
+			KEY token (token),
+			KEY status (status)
 		) $c;"
 	);
 	update_option( 'pm_db_version', PM_DB_VERSION, true );

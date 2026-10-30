@@ -18,6 +18,10 @@ $pm_cards = pm_campaign_cards();
 		</div>
 	</header>
 	<div class="pm-container">
+		<?php
+		// Bülten kutusu (kayıtlar Pivomart → Bülten aboneleri).
+		echo \Pivomart\Render::component( array( 'id' => 'campaigns-nl', 'c' => 'newsletter', 'p' => array( 'source' => 'kampanyalar' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- bileşen kendi kaçışını yapar.
+		?>
 		<?php if ( $pm_cards ) : ?>
 			<ul class="pm-campgrid">
 				<?php foreach ( $pm_cards as $i => $c ) : ?>
