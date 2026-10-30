@@ -206,9 +206,9 @@ function pm_sales_30d( int $product_id ): int {
 	);
 }
 
-/** Birincil kategorisinde total_sales'e göre ilk 10'da mı? (satış yoksa hiç) */
+/** Birincil kategorisinde total_sales'e göre ilk 10'da mı? En az 5 satış şartı: küçük kategoride 1 satışlık ürün "çok satan" olmasın. */
 function pm_is_best_seller( WC_Product $p ): bool {
-	if ( (int) $p->get_total_sales() <= 0 ) {
+	if ( (int) $p->get_total_sales() < 5 ) {
 		return false;
 	}
 	$cats = $p->get_category_ids();

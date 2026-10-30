@@ -122,7 +122,9 @@
 .pm-trust li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
 .pm-trust .pm-ic { width: 22px; height: 22px; color: var(--pm-secondary); flex: none; }
 .pm-trust b { display: block; font-size: 13.5px; }
-.pm-trust small { color: var(--pm-muted); }
+.pm-trust small { display: block; font-size: 12px; line-height: 1.4; color: var(--pm-muted); }
+.pm-trust__a { display: flex; gap: 10px; align-items: flex-start; color: inherit; }
+.pm-trust__a:hover b { text-decoration: underline; }
 
 /* Alt bölümler */
 .pm-pd__sec { margin-top: 40px; }

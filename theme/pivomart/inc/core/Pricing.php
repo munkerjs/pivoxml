@@ -52,16 +52,22 @@ final class Pricing {
 		return $lowest;
 	}
 
-	/** Son 30 günde, şimdikinden en az %1 yüksek bir fiyattan düşüş oldu mu? */
+	/**
+	 * "Fiyatı düştü": şimdiki fiyat son 30 gün içinde başladı ve ondan önceki 30 günün EN DÜŞÜK fiyatı bile şimdikinden
+	 * en az %1 yüksek (üstü çizili fiyatla aynı kural). 100 → 120 → 100 gibi kısa bir zam sonrası dönüş "düşüş" sayılmaz.
+	 */
 	public static function dropped( array $history, float $current, int $now ): bool {
-		$from = $now - self::WINDOW;
-		$n    = count( $history );
-		for ( $i = 0; $i < $n; $i++ ) {
-			$end = $history[ $i + 1 ]['ts'] ?? $now;
-			if ( $end > $from && (float) $history[ $i ]['price'] >= $current * 1.01 ) {
-				return true;
+		$start = $now;
+		for ( $i = count( $history ) - 1; $i >= 0; $i-- ) {
+			if ( abs( (float) $history[ $i ]['price'] - $current ) >= 0.005 ) {
+				break;
 			}
+			$start = (int) $history[ $i ]['ts'];
 		}
-		return false;
+		if ( $start <= $now - self::WINDOW ) {
+			return false;
+		}
+		$ref = self::prior_lowest_30d( $history, $current, $now );
+		return null !== $ref && $ref >= $current * 1.01;
 	}
 }

@@ -62,6 +62,36 @@ add_action(
 );
 
 /**
+ * Google Merchant tutarlılığı — besleme ve JSON-LD (PivoXML'in ortak verisi) sayfanın gösterdiğiyle aynı olsun:
+ *  - İndirim: tema üstü çizili fiyatı yalnız 30 günlük en düşük fiyatla kanıtlanabiliyorsa gösterir. Kanıt yoksa
+ *    beslemede de indirim yok (price = güncel fiyat, sale_price boş); varsa price = sayfadaki üstü çizili fiyat.
+ *  - priceValidUntil geçmiş bir tarihse (bitmiş indirim) bir yıl sonrası (Google geçmiş tarihli teklifi göstermez).
+ */
+add_filter(
+	'vst_merchant_payload',
+	static function ( $d, $product ) {
+		if ( ! is_array( $d ) || ! $product instanceof WC_Product ) {
+			return $d;
+		}
+		if ( '' !== (string) ( $d['sale_price'] ?? '' ) && function_exists( 'pm_reference_price' ) ) {
+			$ref = pm_reference_price( $product );
+			if ( null === $ref ) {
+				$d['price']      = $d['sale_price'];
+				$d['sale_price'] = '';
+			} else {
+				$d['price'] = number_format( $ref, 2, '.', '' );
+			}
+		}
+		if ( ! empty( $d['price_valid_until'] ) && (string) $d['price_valid_until'] < gmdate( 'Y-m-d' ) ) {
+			$d['price_valid_until'] = gmdate( 'Y-m-d', time() + YEAR_IN_SECONDS );
+		}
+		return $d;
+	},
+	10,
+	2
+);
+
+/**
  * Tek kaynak: satıcı kimliği PivoXML ayarında (vst_settings['seller']) tutuluyorsa, temanın Mağaza bilgilerinde
  * BOŞ bırakılan ünvan/adres/telefon/e-posta/MERSİS/vergi oradan alınır (sözleşmeler ve site aynı bilgiyi gösterir).
  * Temada doldurulmuş alan önceliklidir. ("iade_kargo" eşlenmez: temada "kim öder", PivoXML'de "kargo firmaları".)

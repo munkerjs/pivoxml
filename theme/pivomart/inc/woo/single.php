@@ -124,14 +124,16 @@ function pm_part_price_ext(): void {
 	$out = array();
 	if ( $product->is_on_sale() && ! $product->is_type( 'variable' ) ) {
 		// Kazanç tutarı gösterilmez; üstü çizili fiyatın ne olduğu açıkça yazılır (yönetmelik).
-		if ( pm_reference_price( $product ) ) {
+		$pm_ref = pm_reference_price( $product );
+		if ( $pm_ref ) {
 			$pm_low = pm_txt( 'price_low30_note' );
 			if ( '' !== $pm_low ) {
 				$out[] = '<span class="pm-pd__low30">' . esc_html( $pm_low ) . '</span>';
 			}
 		}
+		// Geri sayım yalnız görünen (kanıtlı) bir indirim varken: indirim gösterilmeyen üründe "bitiyor" demek yanıltır.
 		$to = $product->get_date_on_sale_to();
-		if ( $to && $to->getTimestamp() > time() && $to->getTimestamp() - time() < 14 * DAY_IN_SECONDS ) {
+		if ( $pm_ref && $to && $to->getTimestamp() > time() && $to->getTimestamp() - time() < 14 * DAY_IN_SECONDS ) {
 			$out[] = '<span class="pm-pd__ends" data-pm-countdown="' . esc_attr( (string) $to->getTimestamp() ) . '">' . pm_icon( 'clock' ) . '<span>' . esc_html( pm_txt( 'price_sale_ends' ) ) . ' <b></b></span></span>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 	}
@@ -222,7 +224,9 @@ function pm_part_compat(): void {
 function pm_part_cutoff(): void {
 	global $product;
 	$cut = (string) Facts::get( 'kesim_saati' );
-	if ( '' === $cut || ! $product->is_in_stock() || ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $cut ) ) {
+	// "Bugün kargoda" yalnız stoktan hemen gönderilebilen üründe: ön sipariş/tedarikli ya da mağaza genelinden uzun
+	// hazırlık süresi olan üründe gösterilmez.
+	if ( '' === $cut || ! $product->is_in_stock() || $product->is_on_backorder( 1 ) || pm_product_lead_days( $product ) > max( 1, (int) Facts::get( 'hazirlik_gunu' ) ) || ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $cut ) ) {
 		return;
 	}
 	// Önbellekli sayfada doğru kalsın diye hesap istemcide (Türkiye UTC+3, yaz saati yok).
@@ -330,14 +334,15 @@ function pm_part_trust(): void {
 		if ( ! $title ) {
 			continue; // Mağaza bilgisi eksikse kutu gösterilmez (uydurma yok).
 		}
-		$items[] = array( 'icon' => (string) ( $t['icon'] ?? 'check' ), 'title' => $title, 'text' => (string) Facts::text( (string) ( $t['text'] ?? '' ) ) );
+		$items[] = array( 'icon' => (string) ( $t['icon'] ?? 'check' ), 'title' => $title, 'text' => (string) Facts::text( (string) ( $t['text'] ?? '' ) ), 'url' => (string) ( $t['url']['url'] ?? '' ) );
 	}
 	if ( ! $items ) {
 		return;
 	}
 	echo '<ul class="pm-trust">';
 	foreach ( $items as $it ) {
-		echo '<li>' . pm_icon( $it['icon'] ) . '<div><b>' . esc_html( $it['title'] ) . '</b>' . ( $it['text'] ? '<small>' . esc_html( $it['text'] ) . '</small>' : '' ) . '</div></li>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		$body = pm_icon( $it['icon'] ) . '<div><b>' . esc_html( $it['title'] ) . '</b>' . ( $it['text'] ? '<small>' . esc_html( $it['text'] ) . '</small>' : '' ) . '</div>';
+		echo '<li>' . ( '' !== $it['url'] ? '<a class="pm-trust__a" href="' . esc_url( $it['url'] ) . '">' . $body . '</a>' : $body ) . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	echo '</ul>';
 }
@@ -499,11 +504,30 @@ function pm_tab_compat(): void {
 	echo '</ul>';
 }
 
-/** Teslimat/iade metni satır satır; mağaza bilgisi eksik satır atlanır. */
+/**
+ * Ürünün kargoya veriliş süresi (iş günü): PivoXML ürün başına süresi (_vt_delivery_days) mağaza genelinden uzunsa o
+ * — aynı sayfada "3 iş günü" ve "1 iş günü" birlikte yazmasın (Merchant: yanıltıcı beyan). Yoksa mağaza bilgisi.
+ */
+function pm_product_lead_days( ?WC_Product $p ): int {
+	$global = (int) Facts::get( 'hazirlik_gunu' );
+	if ( ! $p ) {
+		return $global;
+	}
+	$own = (int) ( $p->get_parent_id() ? wc_get_product( $p->get_parent_id() ) : $p )->get_meta( '_vt_delivery_days' );
+	return max( $global, $own );
+}
+
+/** Teslimat/iade metni satır satır; mağaza bilgisi eksik satır atlanır. Ürün sayfasında hazırlık günü ürüne göre. */
 function pm_delivery_lines(): array {
-	$out = array();
+	global $product;
+	$out   = array();
+	$extra = array();
+	if ( $product instanceof WC_Product ) {
+		$days  = pm_product_lead_days( $product );
+		$extra = $days > 0 ? array( 'hazirlik_gunu' => $days ) : array();
+	}
 	foreach ( preg_split( '/\n/', (string) Settings::get( 'product.delivery_tab', '' ) ) as $line ) {
-		$t = Facts::text( trim( $line ) );
+		$t = Facts::text( trim( $line ), $extra );
 		if ( $t ) {
 			$out[] = $t;
 		}

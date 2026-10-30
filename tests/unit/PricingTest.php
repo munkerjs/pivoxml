@@ -25,6 +25,7 @@ function test_pricing_dropped() {
 	t_true( ! Pricing::dropped( array( array( 'price' => 100.0, 'ts' => 80 * $d ) ), 100.0, $now ), 'değişmedi' );
 	t_true( ! Pricing::dropped( array( array( 'price' => 120.0, 'ts' => 10 * $d ), array( 'price' => 100.0, 'ts' => 20 * $d ) ), 100.0, $now ), 'düşüş 30 günden eski' );
 	t_true( ! Pricing::dropped( array( array( 'price' => 120.0, 'ts' => 80 * $d ), array( 'price' => 119.9, 'ts' => 95 * $d ) ), 119.9, $now ), '%1 altı düşüş sayılmaz' );
+	t_true( ! Pricing::dropped( array( array( 'price' => 100.0, 'ts' => 50 * $d ), array( 'price' => 120.0, 'ts' => 90 * $d ), array( 'price' => 100.0, 'ts' => 91 * $d ) ), 100.0, $now ), 'kısa zam sonrası eski fiyata dönüş düşüş değil' );
 }
 
 function test_alternatives_merge() {

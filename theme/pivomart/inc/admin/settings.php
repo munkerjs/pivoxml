@@ -134,7 +134,7 @@ function pm_admin_schema(): array {
 				$f( 'product.bulk.url', 'text', 'Toplu alım bağlantısı (boş = WhatsApp numarası kullanılır)' ),
 				$f( 'product.compat_attr', 'text', 'Uyumlu modeller özniteliği (ör. pa_uyumlu-model; boş = ürün kutusu)' ),
 				$f( 'product.delivery_tab', 'textarea', '"Teslimat ve iade" sekmesi (her satır ayrı; bilgisi eksik satır gizlenir)' ),
-				$f( 'product.trust', 'repeater', 'Güven kutuları (ürün sayfası, sepet ve ödeme). {ucretsiz_kargo_esigi}, {kargo_firmasi}, {iade_suresi} gibi yer tutucular mağaza bilgilerinden dolar', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ) ) ) ),
+				$f( 'product.trust', 'repeater', 'Güven kutuları (ürün sayfası, sepet ve ödeme). Bağlantı verilirse kutu o sayfaya gider (ör. iade koşulları). {ucretsiz_kargo_esigi}, {kargo_firmasi}, {iade_suresi} gibi yer tutucular mağaza bilgilerinden dolar', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ), array( 'key' => 'url', 'type' => 'link' ) ) ) ),
 			),
 		),
 		'cart'    => array(
