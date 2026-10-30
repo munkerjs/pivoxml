@@ -261,6 +261,18 @@ export async function listCompatAnchorsForPush(tenantId: string, onlyStale = fal
   });
 }
 
+/** (anchor, tür) grubundaki bir hedefi reddet — ürün detayında iki yönlü kaldırma (ters grup). Grup yoksa false. */
+export async function rejectCompatItem(tenantId: string, d: { anchorId: string; kind: string; targetId: string }): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const g = schema.compatGroups, it = schema.compatGroupItems;
+    const [row] = await tx.select({ id: g.id }).from(g).where(and(eq(g.tenantId, tenantId), eq(g.anchorMscId, d.anchorId), eq(g.kind, d.kind))).limit(1);
+    if (!row) return false;
+    const r = await tx.update(it).set({ status: "rejected", updatedAt: new Date() }).where(and(eq(it.groupId, row.id), eq(it.targetMscId, d.targetId))).returning({ id: it.groupId });
+    if (r.length) await tx.update(g).set({ updatedAt: new Date() }).where(eq(g.id, row.id));
+    return r.length > 0;
+  });
+}
+
 /** Ürün detayı: kartın anchor ya da hedef olduğu onaylı/öneri ilişkileri. */
 export async function listCompatForCard(tenantId: string, mscId: string): Promise<{ groupId: string; role: "anchor" | "target"; kind: string; label: string; status: CompatStatus; otherId: string; otherName: string; otherSku: string | null; itemStatus: CompatStatus }[]> {
   return withTenant(tenantId, async (tx) => {

@@ -598,7 +598,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           </TabsContent>
 
           <TabsContent value="uyumlu" className="pt-4">
-            {tab === "uyumlu" && <CompatTab mscId={msc.id} />}
+            {tab === "uyumlu" && <CompatTab mscId={msc.id} productName={msc.name} />}
           </TabsContent>
 
           <TabsContent value="siparis" className="pt-4">
