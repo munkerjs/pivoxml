@@ -149,7 +149,6 @@ add_filter(
 				'img'   => $img ? $img[0] : '',
 				'ajax'  => $p->is_type( 'simple' ),
 				'qty'   => pm_min_add_qty( $p ), // En az / paket adedi: + düğmesi bu adetle ekler.
-				'total' => Facts::money( pm_display_price( $p ) * pm_min_add_qty( $p ) ),
 			);
 		}
 		return $data;

@@ -91,10 +91,11 @@
 				var nm = PM.el('a', { class: 'pm-cd__sug-n', href: it.url }, it.name);
 				if (n > 1 && PM.t('drawer_sug_pack', { adet: n })) { nm.appendChild(document.createTextNode(' ')); nm.appendChild(PM.el('span', { class: 'pm-cd__sug-pack' }, PM.t('drawer_sug_pack', { adet: n }))); }
 				mid.appendChild(nm);
-				var pr = PM.el('b', null, it.price);
+				var pr = PM.el('b', null, it.price), vat = PM.t('drawer_sug_vat');
 				if (n > 1 && PM.t('drawer_sug_unit')) pr.appendChild(PM.el('small', { class: 'pm-cd__sug-unit' }, ' ' + PM.t('drawer_sug_unit')));
+				else if (vat) pr.appendChild(PM.el('small', { class: 'pm-cd__sug-unit' }, ' ' + vat)); // Tek adetli: fiyatın yanında.
 				mid.appendChild(pr);
-				if (n > 1) mid.appendChild(PM.el('small', { class: 'pm-cd__sug-q' }, PM.t('drawer_sug_qty', { adet: n, toplam: it.total || '' })));
+				if (n > 1 && vat) mid.appendChild(PM.el('small', { class: 'pm-cd__sug-q' }, vat)); // Paketli: birim fiyatın altında.
 				li.appendChild(mid);
 				if (it.ajax) {
 					var add = btn('pm-cd__sug-add add_to_cart_button ajax_add_to_cart', 'plus', n > 1 ? PM.t('drawer_sug_add_n', { adet: n }) : PM.t('drawer_sug_add'));

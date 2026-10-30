@@ -44,7 +44,7 @@ return array(
 	'drawer_qty_plus'       => array( 'g' => 'Sepet çekmecesi', 'l' => 'Adet artır düğmesi (ekran okuyucu)', 'd' => 'Artır', 'js' => true ),
 	'drawer_remove'         => array( 'g' => 'Sepet çekmecesi', 'l' => 'Ürünü sepetten çıkar düğmesi (ekran okuyucu)', 'd' => 'Sepetten çıkar', 'js' => true ),
 	'drawer_sug_add'        => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneride sepete ekle düğmesi (ekran okuyucu)', 'd' => 'Sepete ekle', 'js' => true ),
-	'drawer_sug_qty'        => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneri: en az adetli ürünün notu ({adet}, {toplam})', 'd' => '{adet} adet eklenir · {toplam} (KDV Dahil)', 'js' => true ),
+	'drawer_sug_vat'        => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneri: fiyatın KDV notu (tek adetlide fiyatın yanında, paketlide altında; boş = gizli)', 'd' => 'KDV Dahil', 'js' => true ),
 	'drawer_sug_pack'       => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneri: en az adetli ürün adının sonundaki etiket ({adet}; boş = gizli)', 'd' => '{adet} Adet', 'js' => true ),
 	'drawer_sug_unit'       => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneri: en az adetli üründe fiyatın yanındaki not (boş = gizli)', 'd' => '/ Birim Fiyat', 'js' => true ),
 	'drawer_sug_add_n'      => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneri: en az adetli ürünü ekle düğmesi (ekran okuyucu, {adet})', 'd' => '{adet} adet sepete ekle', 'js' => true ),
