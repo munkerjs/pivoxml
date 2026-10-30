@@ -15,7 +15,6 @@ Render::variant(
 	array(
 		'cart_url'     => wc_get_cart_url(),
 		'checkout_url' => wc_get_checkout_url(),
-		'ship_note'    => pm_txt_facts( 'drawer_ship_note' ),
 		'shop_url'     => wc_get_page_permalink( 'shop' ),
 	)
 );

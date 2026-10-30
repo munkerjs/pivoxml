@@ -9,7 +9,6 @@
 		var foot = root.querySelector('.pm-cd__foot');
 		var fs = root.querySelector('.pm-cd__fs');
 		var sug = root.querySelector('.pm-cd__sug');
-		var ship = root.querySelector('.pm-cd__ship');
 		var btn = function (cls, icon, label) { var b = PM.el('button', { type: 'button', class: cls, 'aria-label': label }); b.appendChild(PM.icon(icon)); return b; };
 		// WooCommerce Store API: cart/update-item, cart/remove-item.
 		var mutate = function (ep, data, li) {
@@ -19,16 +18,6 @@
 				if (li) li.removeAttribute('aria-busy');
 			});
 		};
-		// Sepeti boşalt: Store API DELETE cart/items (tüm satırlar), ardından sepet yeniden okunur.
-		var clear = root.querySelector('.pm-cd__clear');
-		if (clear) clear.addEventListener('pm:confirmed', function () {
-			foot.setAttribute('aria-busy', 'true');
-			PM.store('cart/items', 'DELETE').then(function () { return PM.store('cart'); }).then(function (c) {
-				PM.setCart(c); PM.toast(PM.t('cart_emptied'));
-			}).catch(function (e) {
-				PM.toast(e && e.code ? PM.plain(e.message) : PM.cfg.i18n.error, 'error');
-			}).then(function () { foot.removeAttribute('aria-busy'); });
-		});
 		var render = function (d) {
 			list.textContent = '';
 			var has = d && d.count > 0;
@@ -73,7 +62,6 @@
 				fs.classList.toggle('is-free', p.state === 'free');
 				fs.querySelector('.pm-cd__fs-t').textContent = p.state === 'free' ? PM.t('drawer_free_done') : PM.t('drawer_free_left', { kalan: p.remaining_text });
 				fs.querySelector('i').style.width = p.percent + '%';
-				if (ship) ship.textContent = p.state === 'free' ? PM.t('drawer_ship_free') : ship.getAttribute('data-default');
 			} else { fs.hidden = true; }
 			var s = d.suggest || [];
 			sug.hidden = !s.length;

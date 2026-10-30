@@ -24,7 +24,7 @@ return array(
 
 	/* ── Sepet çekmecesi ── */
 	'cart_vat_incl'         => array( 'g' => 'Sepet', 'l' => 'Sepet ve ödeme sayfası: ara toplamın yanındaki not (boş = gizli)', 'd' => '(KDV dahil)' ),
-	'cart_empty_all'        => array( 'g' => 'Sepet', 'l' => 'Sepeti boşalt düğmesi (sepet sayfası + çekmece; boş = gizli)', 'd' => 'Sepeti boşalt', 'js' => true ),
+	'cart_empty_all'        => array( 'g' => 'Sepet', 'l' => 'Sepet sayfası: sepeti boşalt düğmesi (boş = gizli)', 'd' => 'Sepeti boşalt', 'js' => true ),
 	'cart_empty_confirm'    => array( 'g' => 'Sepet', 'l' => 'Sepeti boşalt: onay sorusu', 'd' => 'Sepetinizdeki tüm ürünler silinsin mi?', 'js' => true ),
 	'cart_emptied'          => array( 'g' => 'Sepet', 'l' => 'Sepet boşaltıldıktan sonraki bildirim', 'd' => 'Sepetiniz boşaltıldı.', 'js' => true ),
 	'drawer_title'          => array( 'g' => 'Sepet çekmecesi', 'l' => 'Çekmece başlığı', 'd' => 'Sepetim' ),
@@ -34,8 +34,6 @@ return array(
 	'drawer_sug_title'      => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneriler başlığı', 'd' => 'Bununla birlikte alınanlar', 'js' => true ),
 	'drawer_sug_free'       => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneriler başlığı: ücretsiz kargoya tutar kalmışken', 'd' => 'Ücretsiz kargoyu tamamla', 'js' => true ),
 	'drawer_subtotal'       => array( 'g' => 'Sepet çekmecesi', 'l' => 'Alt kısım: ara toplam etiketi', 'd' => 'Ara toplam (KDV dahil)' ),
-	'drawer_ship_note'      => array( 'g' => 'Sepet çekmecesi', 'l' => 'Alt kısım: kargo bilgisi (mağaza bilgisi eksikse gizlenir)', 'd' => 'Kargo (KDV dahil): {kargo_ucreti} · {ucretsiz_kargo_esigi} üzeri bedava' ),
-	'drawer_ship_free'      => array( 'g' => 'Sepet çekmecesi', 'l' => 'Alt kısım: kargo bilgisi, ücretsiz kargo kazanılınca', 'd' => 'Kargo: Bedava', 'js' => true ),
 	'drawer_go_cart'        => array( 'g' => 'Sepet çekmecesi', 'l' => 'Sepete git düğmesi', 'd' => 'Sepete git' ),
 	'drawer_go_checkout'    => array( 'g' => 'Sepet çekmecesi', 'l' => 'Ödemeye geç düğmesi', 'd' => 'Ödemeye geç' ),
 	'drawer_free_done'      => array( 'g' => 'Sepet çekmecesi', 'l' => 'Kargo çubuğu: ücretsiz kargo kazanıldı', 'd' => 'Tebrikler, kargonuz bedava!', 'js' => true ),
