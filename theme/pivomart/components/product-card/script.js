@@ -48,7 +48,7 @@
 	var dlg = null;
 	var open = function (id) {
 		if (!dlg) {
-			dlg = PM.el('dialog', { class: 'pm-qv', 'aria-label': 'Hızlı bakış' });
+			dlg = PM.el('dialog', { class: 'pm-qv', 'aria-label': PM.t('card_qv_title') });
 			document.body.appendChild(dlg);
 			dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
 		}
@@ -59,7 +59,7 @@
 			.then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
 			.then(function (p) {
 				dlg.textContent = '';
-				var x = PM.el('button', { type: 'button', class: 'pm-icon-btn pm-qv__x', 'aria-label': 'Kapat' }); x.appendChild(PM.icon('x'));
+				var x = PM.el('button', { type: 'button', class: 'pm-icon-btn pm-qv__x', 'aria-label': PM.t('card_qv_close') }); x.appendChild(PM.icon('x'));
 				x.addEventListener('click', function () { dlg.close(); });
 				dlg.appendChild(x);
 				var media = PM.el('div', { class: 'pm-qv__media' });
@@ -74,13 +74,13 @@
 				}
 				info.appendChild(PM.el('p', { class: 'pm-qv__price price' }, p.price));
 				if (p.excerpt) info.appendChild(PM.el('p', { class: 'pm-qv__ex' }, p.excerpt));
-				if (p.sku) info.appendChild(PM.el('p', { class: 'pm-qv__sku' }, 'Ürün kodu: ' + p.sku));
+				if (p.sku && PM.t('card_qv_sku')) info.appendChild(PM.el('p', { class: 'pm-qv__sku' }, PM.t('card_qv_sku', { kod: p.sku })));
 				var acts = PM.el('div', { class: 'pm-qv__acts' });
 				if (p.ajax) {
-					var add = PM.el('a', { href: p.url, class: 'pm-btn pm-btn--primary add_to_cart_button ajax_add_to_cart', 'data-product_id': String(p.id), 'data-quantity': '1' }, 'Sepete ekle');
+					var add = PM.el('a', { href: p.url, class: 'pm-btn pm-btn--primary add_to_cart_button ajax_add_to_cart', 'data-product_id': String(p.id), 'data-quantity': '1' }, PM.t('card_qv_add'));
 					acts.appendChild(add);
 				}
-				acts.appendChild(PM.el('a', { href: p.url, class: 'pm-btn' }, p.ajax ? 'Ürün detayı' : (p.in_stock ? 'Seçenekleri gör' : 'Ürünü incele')));
+				acts.appendChild(PM.el('a', { href: p.url, class: 'pm-btn' }, PM.t(p.ajax ? 'card_qv_detail' : (p.in_stock ? 'card_qv_options' : 'card_qv_view'))));
 				info.appendChild(acts);
 				dlg.appendChild(media);
 				dlg.appendChild(info);

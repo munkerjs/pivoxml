@@ -109,7 +109,7 @@
 		var desc = root.querySelector('#pm-tab-description .pm-tabs__body');
 		if (desc && desc.scrollHeight > 520) {
 			desc.classList.add('is-clamped');
-			var more = PM.el('button', { type: 'button', class: 'pm-tabs__more' }, 'Devamını oku');
+			var more = PM.el('button', { type: 'button', class: 'pm-tabs__more' }, PM.t('pd_read_more'));
 			more.addEventListener('click', function () { desc.classList.remove('is-clamped'); more.remove(); });
 			desc.parentNode.appendChild(more);
 		}
@@ -125,7 +125,7 @@
 			var t = 0, n = 0;
 			boxes.forEach(function (b) { if (b.checked) { t += Number(b.getAttribute('data-price')) || 0; n++; } });
 			total.textContent = fmt(t);
-			btn.textContent = n > 1 ? n + ' ürünü sepete ekle' : 'Sepete ekle';
+			btn.textContent = n > 1 ? PM.t('pd_tog_add_n', { adet: n }) : PM.t('pd_tog_add_one');
 		};
 		boxes.forEach(function (b) { b.addEventListener('change', sum); });
 		btn.addEventListener('click', function () {
@@ -193,8 +193,8 @@
 		var email = f.querySelector('[name="email"]').value.trim();
 		var consent = f.querySelector('[name="consent"]').checked;
 		msg.className = 'pm-alert__msg is-err';
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = 'Geçerli bir e-posta adresi girin.'; return; }
-		if (!consent) { msg.textContent = 'Bildirim için onay kutusunu işaretleyin.'; return; }
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = PM.t('stock_err_email'); return; }
+		if (!consent) { msg.textContent = PM.t('stock_err_consent'); return; }
 		var btn = f.querySelector('button');
 		btn.setAttribute('aria-busy', 'true');
 		fetch(f.getAttribute('data-pm-alert'), {
@@ -203,7 +203,7 @@
 		}).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (res) {
 			btn.removeAttribute('aria-busy');
 			msg.className = 'pm-alert__msg ' + (res.ok ? 'is-ok' : 'is-err');
-			msg.textContent = res.ok ? (res.d.message || 'Kaydınız alındı.') : (res.d.message || PM.cfg.i18n.error);
+			msg.textContent = res.ok ? (res.d.message || PM.t('stock_ok_short')) : (res.d.message || PM.cfg.i18n.error);
 			if (res.ok) f.querySelector('.pm-alert__row').hidden = true;
 		}).catch(function () { btn.removeAttribute('aria-busy'); msg.textContent = PM.cfg.i18n.error; });
 	});
@@ -212,17 +212,17 @@
 	PM.on('click', '[data-pm-share]', function (e, b) {
 		var data = { title: b.getAttribute('data-title'), url: b.getAttribute('data-url') };
 		if (navigator.share) { navigator.share(data).catch(function () { /* iptal */ }); return; }
-		if (navigator.clipboard) navigator.clipboard.writeText(data.url).then(function () { PM.toast('Bağlantı kopyalandı'); });
+		if (navigator.clipboard) navigator.clipboard.writeText(data.url).then(function () { PM.toast(PM.t('pd_share_copied')); });
 	});
 	PM.on('click', '[data-pm-copy]', function (e, b) {
-		if (navigator.clipboard) navigator.clipboard.writeText(b.getAttribute('data-pm-copy')).then(function () { PM.toast('Kupon kodu kopyalandı'); });
+		if (navigator.clipboard) navigator.clipboard.writeText(b.getAttribute('data-pm-copy')).then(function () { PM.toast(PM.t('pd_coupon_copied')); });
 	});
 
 	/* Kesim saati (Türkiye UTC+3, yaz saati yok) ve indirim bitiş sayacı */
 	var pad = function (n) { return n < 10 ? '0' + n : String(n); };
 	var fmtLeft = function (s) {
 		var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-		return (d ? d + ' gün ' : '') + h + ' sa ' + pad(m) + ' dk';
+		return d ? PM.t('pd_time_left_days', { gun: d, saat: h, dakika: pad(m) }) : PM.t('pd_time_left', { saat: h, dakika: pad(m) });
 	};
 	var tick = function () {
 		var now = Date.now();
@@ -249,8 +249,8 @@
 		var d = e.detail && e.detail.data;
 		if (!el || el.getAttribute('data-pm-ship') === 'free' || !d || !d.count || !d.progress) return;
 		var span = el.querySelector('span');
-		if (d.progress.state === 'free') { span.textContent = 'Sepetinizle kargo bedava'; el.classList.remove('is-progress'); }
-		else { span.textContent = 'Sepetinizle ücretsiz kargoya ' + d.progress.remaining_text + ' kaldı'; el.classList.add('is-progress'); }
+		if (d.progress.state === 'free') { span.textContent = PM.t('pd_ship_cart_free'); el.classList.remove('is-progress'); }
+		else { span.textContent = PM.t('pd_ship_cart_left', { kalan: d.progress.remaining_text }); el.classList.add('is-progress'); }
 	});
 
 	var boot = function () {
@@ -291,7 +291,7 @@
 		var b = document.createElement('button');
 		b.type = 'button';
 		b.className = 'pm-pd__more';
-		b.textContent = 'Devamını oku';
+		b.textContent = window.PM && PM.t ? PM.t('pd_read_more') : 'Devamını oku';
 		b.addEventListener('click', function () { d.classList.add('is-open'); b.remove(); });
 		d.appendChild(b);
 	};

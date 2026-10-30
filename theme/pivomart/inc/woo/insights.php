@@ -288,7 +288,7 @@ add_filter(
 			return wc_price( $cur ) . $p->get_price_suffix(); // Kanıtlanamayan indirim gösterilmez.
 		}
 		$pct = (int) round( ( $ref - $cur ) / $ref * 100 );
-		return '<span class="pm-disc">%' . $pct . '</span><del aria-hidden="true">' . wc_price( $ref ) . '</del> <span class="screen-reader-text">İndirimden önceki 30 günün en düşük fiyatı: ' . wp_strip_all_tags( wc_price( $ref ) ) . '.</span><ins>' . wc_price( $cur ) . '</ins>' . $p->get_price_suffix();
+		return '<span class="pm-disc">%' . $pct . '</span><del aria-hidden="true">' . wc_price( $ref ) . '</del> <span class="screen-reader-text">' . esc_html( pm_txt( 'price_ref_sr', array( 'fiyat' => wp_strip_all_tags( wc_price( $ref ) ) ) ) ) . '</span><ins>' . wc_price( $cur ) . '</ins>' . $p->get_price_suffix();
 	},
 	15,
 	2

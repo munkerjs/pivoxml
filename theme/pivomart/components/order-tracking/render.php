@@ -16,11 +16,15 @@ $html = preg_match( '/^\[([a-z0-9_]+)[^\[\]]*\]$/', $sc, $m ) && shortcode_exist
 if ( '' === $html ) {
 	return;
 }
-$steps = array(
-	array( 'icon' => 'circle-check', 'title' => 'Sipariş alındı', 'text' => 'Ödemen onaylanınca siparişin hazırlık sırasına girer.' ),
-	array( 'icon' => 'package', 'title' => 'Hazırlanıyor', 'text' => (string) ( Facts::text( 'Siparişin {hazirlik_gunu} iş günü içinde paketlenip kargoya verilir.' ) ?? 'Siparişin özenle paketlenir.' ) ),
-	array( 'icon' => 'truck', 'title' => 'Kargoda', 'text' => (string) ( Facts::text( '{kargo_firmasi} ile yola çıkar; takip bilgisi e-postana gelir.' ) ?? 'Takip bilgisi e-postana gelir.' ) ),
-	array( 'icon' => 'home', 'title' => 'Teslim edildi', 'text' => 'Paketini teslim alırken dış ambalajı kontrol etmeyi unutma.' ),
+// Mağaza bilgisi (hazırlık günü / kargo firması) yoksa o aşamanın yedek metni.
+$steps = array_filter(
+	array(
+		array( 'icon' => 'circle-check', 'title' => pm_txt( 'cmp_trk_s1_t' ), 'text' => pm_txt( 'cmp_trk_s1_d' ) ),
+		array( 'icon' => 'package', 'title' => pm_txt( 'cmp_trk_s2_t' ), 'text' => pm_txt( null !== Facts::text( '{hazirlik_gunu}' ) ? 'cmp_trk_s2_d' : 'cmp_trk_s2_d_fb' ) ),
+		array( 'icon' => 'truck', 'title' => pm_txt( 'cmp_trk_s3_t' ), 'text' => pm_txt( null !== Facts::text( '{kargo_firmasi}' ) ? 'cmp_trk_s3_d' : 'cmp_trk_s3_d_fb' ) ),
+		array( 'icon' => 'home', 'title' => pm_txt( 'cmp_trk_s4_t' ), 'text' => pm_txt( 'cmp_trk_s4_d' ) ),
+	),
+	static fn( $s ) => '' !== $s['title'] || '' !== $s['text']
 );
 $account = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : '';
 Render::variant(

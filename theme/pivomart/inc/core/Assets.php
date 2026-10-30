@@ -132,10 +132,11 @@ final class Assets {
 				'cartUrl' => function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : '',
 				'store'   => esc_url_raw( rest_url( 'wc/store/v1/' ) ),
 				'i18n'    => array(
-					'added'   => 'Sepete eklendi',
-					'error'   => 'Bir sorun oluştu, lütfen tekrar deneyin.',
-					'loading' => 'Yükleniyor…',
-					'more'    => 'Daha fazla ürün göster',
+					// Metinler: Pivomart → Metinler (inc/texts/site.php, js_*). PM.cfg.i18n.* eski çağıranlar için.
+					'added'   => \pm_txt( 'js_added' ),
+					'error'   => \pm_txt( 'js_error' ),
+					'loading' => \pm_txt( 'js_loading' ),
+					'more'    => \pm_txt( 'js_more' ),
 				),
 			)
 		);

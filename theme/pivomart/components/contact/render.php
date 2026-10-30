@@ -18,16 +18,16 @@ $addr  = (string) Facts::get( 'adres' );
 $hours = (string) Facts::get( 'calisma_saatleri' );
 $cards = array();
 if ( $tel ) {
-	$cards[] = array( 'icon' => 'phone', 'label' => 'Telefon', 'value' => $tel, 'url' => 'tel:' . preg_replace( '/[^0-9+]/', '', $tel ), 'sub' => $hours );
+	$cards[] = array( 'icon' => 'phone', 'label' => pm_txt( 'cmp_ct_tel' ), 'value' => $tel, 'url' => 'tel:' . preg_replace( '/[^0-9+]/', '', $tel ), 'sub' => $hours );
 }
 if ( $wa ) {
-	$cards[] = array( 'icon' => 'brand-whatsapp', 'label' => 'WhatsApp destek', 'value' => 12 === strlen( $wa ) && 0 === strpos( $wa, '90' ) ? vsprintf( '+90 %s %s %s %s', array( substr( $wa, 2, 3 ), substr( $wa, 5, 3 ), substr( $wa, 8, 2 ), substr( $wa, 10, 2 ) ) ) : '+' . $wa, 'url' => 'https://wa.me/' . $wa, 'sub' => 'Yazın, hızlıca dönelim' );
+	$cards[] = array( 'icon' => 'brand-whatsapp', 'label' => pm_txt( 'cmp_ct_wa' ), 'value' => 12 === strlen( $wa ) && 0 === strpos( $wa, '90' ) ? vsprintf( '+90 %s %s %s %s', array( substr( $wa, 2, 3 ), substr( $wa, 5, 3 ), substr( $wa, 8, 2 ), substr( $wa, 10, 2 ) ) ) : '+' . $wa, 'url' => 'https://wa.me/' . $wa, 'sub' => pm_txt( 'cmp_ct_wa_sub' ) );
 }
 if ( $mail && is_email( $mail ) ) {
-	$cards[] = array( 'icon' => 'mail', 'label' => 'E-posta', 'value' => $mail, 'url' => 'mailto:' . $mail, 'sub' => '' );
+	$cards[] = array( 'icon' => 'mail', 'label' => pm_txt( 'cmp_ct_mail' ), 'value' => $mail, 'url' => 'mailto:' . $mail, 'sub' => '' );
 }
 if ( $addr ) {
-	$cards[] = array( 'icon' => 'map-pin', 'label' => 'Adres', 'value' => $addr, 'url' => 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $addr ), 'sub' => 'Yol tarifi al' );
+	$cards[] = array( 'icon' => 'map-pin', 'label' => pm_txt( 'cmp_ct_addr' ), 'value' => $addr, 'url' => 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $addr ), 'sub' => pm_txt( 'cmp_ct_addr_sub' ) );
 }
 
 // Yalnız tek bir kısa kod kabul edilir (yönetici alanı; yine de serbest HTML çalıştırılmaz).

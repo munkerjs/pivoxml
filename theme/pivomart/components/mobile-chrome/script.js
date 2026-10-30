@@ -27,7 +27,8 @@
 				stack.appendChild(back);
 			}
 			var ul = PM.el('ul', { class: 'pm-mmenu__list' });
-			if (parent) { var li0 = PM.el('li'); li0.appendChild(PM.el('a', { href: parent.u, class: 'pm-mmenu__all' }, 'Tümünü gör')); ul.appendChild(li0); }
+			var allT = PM.t('mob_all');
+			if (parent && allT) { var li0 = PM.el('li'); li0.appendChild(PM.el('a', { href: parent.u, class: 'pm-mmenu__all' }, allT)); ul.appendChild(li0); }
 			nodes.forEach(function (n, i) {
 				var li = PM.el('li');
 				if (n.c && n.c.length) {

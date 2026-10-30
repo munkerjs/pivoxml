@@ -20,7 +20,7 @@ $pm_pp = (int) pm_get_param( 'per_page' );
 		</ul>
 	<?php endif; ?>
 	<div class="pm-toolbar__row">
-		<button type="button" class="pm-btn pm-btn--sm pm-toolbar__filter" data-pm-open="filters"><?php echo pm_icon( 'adjustments-horizontal' ); // phpcs:ignore ?>Filtrele<?php echo $active ? ' <span class="pm-toolbar__n">' . count( $active ) . '</span>' : ''; // phpcs:ignore ?></button>
+		<button type="button" class="pm-btn pm-btn--sm pm-toolbar__filter" data-pm-open="filters"><?php echo pm_icon( 'adjustments-horizontal' ); // phpcs:ignore ?><?php echo esc_html( pm_txt( 'cat_filter_btn' ) ); ?><?php echo $active ? ' <span class="pm-toolbar__n">' . count( $active ) . '</span>' : ''; // phpcs:ignore ?></button>
 		<?php if ( $quick ) : ?>
 			<ul class="pm-chips pm-toolbar__quick" aria-label="Hızlı filtreler">
 				<?php foreach ( $quick as $k => $q ) : ?>
@@ -34,7 +34,7 @@ $pm_pp = (int) pm_get_param( 'per_page' );
 			<label class="pm-select pm-toolbar__pp"><span class="pm-sr">Sayfa başına</span>
 				<select data-pm-nav-select="per_page">
 					<?php foreach ( PM_PER_PAGE as $pm_n ) : ?>
-						<option value="<?php echo (int) $pm_n; ?>"<?php selected( $pm_pp ?: (int) \Pivomart\Settings::get( 'archive.per_page', 24 ), $pm_n ); ?>><?php echo (int) $pm_n; ?> ürün</option>
+						<option value="<?php echo (int) $pm_n; ?>"<?php selected( $pm_pp ?: (int) \Pivomart\Settings::get( 'archive.per_page', 24 ), $pm_n ); ?>><?php echo esc_html( pm_txt( 'cat_per_page', array( 'adet' => (int) $pm_n ) ) ); ?></option>
 					<?php endforeach; ?>
 				</select>
 			</label>
@@ -46,7 +46,7 @@ $pm_pp = (int) pm_get_param( 'per_page' );
 			<?php foreach ( $active as $a ) : ?>
 				<li><a class="pm-chip pm-chip--active" rel="nofollow" href="<?php echo esc_url( $a['url'] ); ?>"><?php echo esc_html( $a['label'] ); ?><?php echo pm_icon( 'x' ); // phpcs:ignore ?></a></li>
 			<?php endforeach; ?>
-			<li><a class="pm-chip pm-chip--clear" rel="nofollow" href="<?php echo esc_url( pm_filter_url( array(), array( 'pm_brand', 'pm_stock', 'pm_quick', 'min_price', 'max_price' ) ) ); ?>">Tümünü temizle</a></li>
+			<li><a class="pm-chip pm-chip--clear" rel="nofollow" href="<?php echo esc_url( pm_filter_url( array(), array( 'pm_brand', 'pm_stock', 'pm_quick', 'min_price', 'max_price' ) ) ); ?>"><?php echo esc_html( pm_txt( 'cat_clear_all' ) ); ?></a></li>
 		</ul>
 	<?php endif; ?>
 </div>

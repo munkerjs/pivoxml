@@ -12,9 +12,11 @@ $pm_cards = pm_campaign_cards();
 <div class="pm-page">
 	<header class="pm-hero">
 		<div class="pm-container">
-			<nav class="pm-hero__bc" aria-label="Sayfa yolu"><a href="<?php echo esc_url( home_url( '/' ) ); ?>">Anasayfa</a><span aria-hidden="true">/</span><span aria-current="page">Kampanyalar</span></nav>
-			<h1 class="pm-hero__t">Kampanyalar</h1>
-			<p class="pm-hero__s">Güncel fırsatlar, paket teklifleri ve ücretsiz kargolu ürünler. Her kampanyanın şartları kendi sayfasında.</p>
+			<nav class="pm-hero__bc" aria-label="Sayfa yolu"><a href="<?php echo esc_url( home_url( '/' ) ); ?>">Anasayfa</a><span aria-hidden="true">/</span><span aria-current="page"><?php echo esc_html( pm_txt( 'camp_archive_title' ) ); ?></span></nav>
+			<h1 class="pm-hero__t"><?php echo esc_html( pm_txt( 'camp_archive_title' ) ); ?></h1>
+			<?php if ( '' !== pm_txt( 'camp_archive_sub' ) ) : ?>
+				<p class="pm-hero__s"><?php echo esc_html( pm_txt( 'camp_archive_sub' ) ); ?></p>
+			<?php endif; ?>
 		</div>
 	</header>
 	<div class="pm-container">
@@ -33,20 +35,20 @@ $pm_cards = pm_campaign_cards();
 							<span class="pm-campcard__body">
 								<?php if ( ! empty( $c['icon'] ) ) : ?><span class="pm-campcard__ic"><?php echo pm_icon( $c['icon'] ); // phpcs:ignore ?></span><?php endif; ?>
 								<?php if ( $c['soon'] ) : ?>
-									<span class="pm-campcard__tag"><?php echo esc_html( $c['soon'] ); ?> tarihinde başlıyor</span>
+									<span class="pm-campcard__tag"><?php echo esc_html( pm_txt( 'camp_soon', array( 'tarih' => $c['soon'] ) ) ); ?></span>
 								<?php elseif ( $c['until'] ) : ?>
-									<span class="pm-campcard__tag"><?php echo esc_html( $c['until'] ); ?> tarihine kadar</span>
+									<span class="pm-campcard__tag"><?php echo esc_html( pm_txt( 'camp_until', array( 'tarih' => $c['until'] ) ) ); ?></span>
 								<?php endif; ?>
 								<strong class="pm-campcard__t"><?php echo esc_html( $c['title'] ); ?></strong>
 								<?php if ( $c['text'] ) : ?><span class="pm-campcard__d"><?php echo esc_html( wp_strip_all_tags( $c['text'] ) ); ?></span><?php endif; ?>
-								<span class="pm-campcard__cta">İncele<?php echo pm_icon( 'arrow-right' ); // phpcs:ignore ?></span>
+								<span class="pm-campcard__cta"><?php echo esc_html( pm_txt( 'camp_card_cta' ) ); ?><?php echo pm_icon( 'arrow-right' ); // phpcs:ignore ?></span>
 							</span>
 						</a>
 					</li>
 				<?php endforeach; ?>
 			</ul>
 		<?php else : ?>
-			<p class="pm-campgrid__none">Şu an aktif bir kampanya yok. Yeni fırsatlar için takipte kalın.</p>
+			<p class="pm-campgrid__none"><?php echo esc_html( pm_txt( 'camp_none' ) ); ?></p>
 		<?php endif; ?>
 	</div>
 </div>

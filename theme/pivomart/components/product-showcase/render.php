@@ -16,7 +16,7 @@ if ( 'tabs' === $variant && $props['tabs'] ) {
 	foreach ( $props['tabs'] as $i => $t ) {
 		$ids = pm_source_ids( $t['source'] );
 		if ( $ids ) {
-			$groups[] = array( 'label' => $t['label'] ?: sprintf( 'Sekme %d', $i + 1 ), 'ids' => $ids, 'url' => pm_source_url( $t['source'] ) );
+			$groups[] = array( 'label' => $t['label'] ?: pm_txt( 'cmp_tab_n', array( 'n' => $i + 1 ) ), 'ids' => $ids, 'url' => pm_source_url( $t['source'] ) );
 		}
 	}
 } else {

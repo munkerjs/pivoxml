@@ -41,8 +41,8 @@ function pm_auth_forms( string $ctx = 'page', string $active = 'login', string $
 	<div class="pm-auth" data-pm-c="auth" data-pm-eager data-active="<?php echo esc_attr( $act ); ?>">
 		<?php if ( $reg ) : ?>
 			<div class="pm-auth__tabs" role="tablist">
-				<button type="button" role="tab" class="pm-auth__tab" id="<?php echo esc_attr( $p ); ?>tab-login" aria-controls="<?php echo esc_attr( $p ); ?>pane-login" aria-selected="<?php echo 'login' === $act ? 'true' : 'false'; ?>" data-tab="login">Giriş yap</button>
-				<button type="button" role="tab" class="pm-auth__tab" id="<?php echo esc_attr( $p ); ?>tab-register" aria-controls="<?php echo esc_attr( $p ); ?>pane-register" aria-selected="<?php echo 'register' === $act ? 'true' : 'false'; ?>" data-tab="register">Üye ol</button>
+				<button type="button" role="tab" class="pm-auth__tab" id="<?php echo esc_attr( $p ); ?>tab-login" aria-controls="<?php echo esc_attr( $p ); ?>pane-login" aria-selected="<?php echo 'login' === $act ? 'true' : 'false'; ?>" data-tab="login"><?php echo esc_html( pm_txt( 'acc_login' ) ); ?></button>
+				<button type="button" role="tab" class="pm-auth__tab" id="<?php echo esc_attr( $p ); ?>tab-register" aria-controls="<?php echo esc_attr( $p ); ?>pane-register" aria-selected="<?php echo 'register' === $act ? 'true' : 'false'; ?>" data-tab="register"><?php echo esc_html( pm_txt( 'acc_register' ) ); ?></button>
 			</div>
 		<?php endif; ?>
 		<div class="pm-auth__msg" role="alert" hidden></div>
@@ -51,29 +51,29 @@ function pm_auth_forms( string $ctx = 'page', string $active = 'login', string $
 			<form class="woocommerce-form woocommerce-form-login login" method="post" action="<?php echo esc_url( wc_get_page_permalink( 'myaccount' ) ); ?>" novalidate>
 				<?php do_action( 'woocommerce_login_form_start' ); ?>
 				<p class="woocommerce-form-row form-row form-row-wide">
-					<label for="<?php echo esc_attr( $p ); ?>username">E-posta adresi veya kullanıcı adı&nbsp;<span class="required" aria-hidden="true">*</span></label>
+					<label for="<?php echo esc_attr( $p ); ?>username"><?php echo esc_html( pm_txt( 'acc_label_login' ) ); ?>&nbsp;<span class="required" aria-hidden="true">*</span></label>
 					<input type="text" class="woocommerce-Input input-text" name="username" id="<?php echo esc_attr( $p ); ?>username" autocomplete="username" value="<?php echo $post( 'username' ); // phpcs:ignore WordPress.Security.EscapeOutput -- esc_attr ile. ?>" required aria-required="true" />
 				</p>
 				<p class="woocommerce-form-row form-row form-row-wide">
-					<label for="<?php echo esc_attr( $p ); ?>password">Şifre&nbsp;<span class="required" aria-hidden="true">*</span></label>
-					<span class="pm-pass"><input class="woocommerce-Input input-text" type="password" name="password" id="<?php echo esc_attr( $p ); ?>password" autocomplete="current-password" required aria-required="true" /><button type="button" class="pm-pass__t" aria-label="Şifreyi göster" aria-pressed="false"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button></span>
+					<label for="<?php echo esc_attr( $p ); ?>password"><?php echo esc_html( pm_txt( 'acc_label_pass' ) ); ?>&nbsp;<span class="required" aria-hidden="true">*</span></label>
+					<span class="pm-pass"><input class="woocommerce-Input input-text" type="password" name="password" id="<?php echo esc_attr( $p ); ?>password" autocomplete="current-password" required aria-required="true" /><button type="button" class="pm-pass__t" aria-label="<?php echo esc_attr( pm_txt( 'acc_pass_show' ) ); ?>" aria-pressed="false"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button></span>
 				</p>
 				<?php do_action( 'woocommerce_login_form' ); ?>
 				<div class="pm-auth__row">
 					<label class="woocommerce-form__label-for-checkbox pm-check">
-						<input class="woocommerce-form__input-checkbox" name="rememberme" type="checkbox" id="<?php echo esc_attr( $p ); ?>rememberme" value="forever" /> <span>Beni hatırla</span>
+						<input class="woocommerce-form__input-checkbox" name="rememberme" type="checkbox" id="<?php echo esc_attr( $p ); ?>rememberme" value="forever" /> <span><?php echo esc_html( pm_txt( 'acc_remember' ) ); ?></span>
 					</label>
-					<a class="pm-auth__lost" href="<?php echo esc_url( wp_lostpassword_url() ); ?>">Şifremi unuttum</a>
+					<a class="pm-auth__lost" href="<?php echo esc_url( wp_lostpassword_url() ); ?>"><?php echo esc_html( pm_txt( 'acc_lost' ) ); ?></a>
 				</div>
 				<?php wp_nonce_field( 'woocommerce-login', 'woocommerce-login-nonce' ); ?>
 				<?php if ( $redirect ) : ?>
 					<input type="hidden" name="redirect" value="<?php echo esc_url( $redirect ); ?>" />
 				<?php endif; ?>
-				<button type="submit" class="woocommerce-button button pm-btn pm-btn--primary pm-btn--block woocommerce-form-login__submit" name="login" value="Giriş yap">Giriş yap</button>
+				<button type="submit" class="woocommerce-button button pm-btn pm-btn--primary pm-btn--block woocommerce-form-login__submit" name="login" value="Giriş yap"><?php echo esc_html( pm_txt( 'acc_login' ) ); ?></button>
 				<?php do_action( 'woocommerce_login_form_end' ); ?>
 			</form>
 			<?php if ( $reg ) : ?>
-				<p class="pm-auth__alt">Hesabın yok mu? <button type="button" data-tab="register">Hemen üye ol</button></p>
+				<p class="pm-auth__alt"><?php echo esc_html( pm_txt( 'acc_no_account' ) ); ?> <button type="button" data-tab="register"><?php echo esc_html( pm_txt( 'acc_register_now' ) ); ?></button></p>
 			<?php endif; ?>
 		</div>
 
@@ -83,31 +83,31 @@ function pm_auth_forms( string $ctx = 'page', string $active = 'login', string $
 					<?php do_action( 'woocommerce_register_form_start' ); ?>
 					<?php if ( 'no' === get_option( 'woocommerce_registration_generate_username' ) ) : ?>
 						<p class="woocommerce-form-row form-row form-row-wide">
-							<label for="<?php echo esc_attr( $p ); ?>reg_username">Kullanıcı adı&nbsp;<span class="required" aria-hidden="true">*</span></label>
+							<label for="<?php echo esc_attr( $p ); ?>reg_username"><?php echo esc_html( pm_txt( 'acc_label_username' ) ); ?>&nbsp;<span class="required" aria-hidden="true">*</span></label>
 							<input type="text" class="woocommerce-Input input-text" name="username" id="<?php echo esc_attr( $p ); ?>reg_username" autocomplete="username" value="<?php echo $post( 'username' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>" required aria-required="true" />
 						</p>
 					<?php endif; ?>
 					<p class="woocommerce-form-row form-row form-row-wide">
-						<label for="<?php echo esc_attr( $p ); ?>reg_email">E-posta adresi&nbsp;<span class="required" aria-hidden="true">*</span></label>
+						<label for="<?php echo esc_attr( $p ); ?>reg_email"><?php echo esc_html( pm_txt( 'acc_label_email' ) ); ?>&nbsp;<span class="required" aria-hidden="true">*</span></label>
 						<input type="email" class="woocommerce-Input input-text" name="email" id="<?php echo esc_attr( $p ); ?>reg_email" autocomplete="email" value="<?php echo $post( 'email' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>" required aria-required="true" />
 					</p>
 					<?php if ( 'no' === get_option( 'woocommerce_registration_generate_password' ) ) : ?>
 						<p class="woocommerce-form-row form-row form-row-wide">
-							<label for="<?php echo esc_attr( $p ); ?>reg_password">Şifre&nbsp;<span class="required" aria-hidden="true">*</span></label>
-							<span class="pm-pass"><input type="password" class="woocommerce-Input input-text" name="password" id="<?php echo esc_attr( $p ); ?>reg_password" autocomplete="new-password" required aria-required="true" /><button type="button" class="pm-pass__t" aria-label="Şifreyi göster" aria-pressed="false"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button></span>
+							<label for="<?php echo esc_attr( $p ); ?>reg_password"><?php echo esc_html( pm_txt( 'acc_label_pass' ) ); ?>&nbsp;<span class="required" aria-hidden="true">*</span></label>
+							<span class="pm-pass"><input type="password" class="woocommerce-Input input-text" name="password" id="<?php echo esc_attr( $p ); ?>reg_password" autocomplete="new-password" required aria-required="true" /><button type="button" class="pm-pass__t" aria-label="<?php echo esc_attr( pm_txt( 'acc_pass_show' ) ); ?>" aria-pressed="false"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button></span>
 						</p>
 					<?php else : ?>
-						<p class="pm-auth__note">Şifre oluşturma bağlantısı e-posta adresine gönderilecek.</p>
+						<?php if ( '' !== pm_txt( 'acc_pass_mail' ) ) : ?><p class="pm-auth__note"><?php echo esc_html( pm_txt( 'acc_pass_mail' ) ); ?></p><?php endif; ?>
 					<?php endif; ?>
 					<?php do_action( 'woocommerce_register_form' ); ?>
 					<?php wp_nonce_field( 'woocommerce-register', 'woocommerce-register-nonce' ); ?>
 					<?php if ( $redirect ) : ?>
 						<input type="hidden" name="redirect" value="<?php echo esc_url( $redirect ); ?>" />
 					<?php endif; ?>
-					<button type="submit" class="woocommerce-Button woocommerce-button button pm-btn pm-btn--primary pm-btn--block woocommerce-form-register__submit" name="register" value="Üye ol">Üye ol</button>
+					<button type="submit" class="woocommerce-Button woocommerce-button button pm-btn pm-btn--primary pm-btn--block woocommerce-form-register__submit" name="register" value="Üye ol"><?php echo esc_html( pm_txt( 'acc_register' ) ); ?></button>
 					<?php do_action( 'woocommerce_register_form_end' ); ?>
 				</form>
-				<p class="pm-auth__alt">Zaten üye misin? <button type="button" data-tab="login">Giriş yap</button></p>
+				<p class="pm-auth__alt"><?php echo esc_html( pm_txt( 'acc_have_account' ) ); ?> <button type="button" data-tab="login"><?php echo esc_html( pm_txt( 'acc_login' ) ); ?></button></p>
 			</div>
 		<?php endif; ?>
 	</div>
@@ -127,7 +127,7 @@ function pm_auth_benefits(): void {
 	echo '</ul>';
 	$tel = (string) Facts::get( 'telefon' );
 	if ( $tel ) {
-		echo '<p class="pm-auth-side__help">' . pm_icon( 'headset' ) . '<span>Yardıma mı ihtiyacın var? <a href="tel:' . esc_attr( preg_replace( '/[^0-9+]/', '', $tel ) ) . '">' . esc_html( $tel ) . '</a></span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<p class="pm-auth-side__help">' . pm_icon( 'headset' ) . '<span>' . esc_html( pm_txt( 'acc_help' ) ) . ' <a href="tel:' . esc_attr( preg_replace( '/[^0-9+]/', '', $tel ) ) . '">' . esc_html( $tel ) . '</a></span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	echo '</aside>';
 }
@@ -139,13 +139,14 @@ function pm_auth_benefits(): void {
 add_action(
 	'woocommerce_register_form',
 	static function () {
-		$terms = pm_account_page_link( 'terms_page', 'Üyelik Sözleşmesi' );
-		$kvkk  = pm_account_page_link( 'kvkk_page', 'KVKK Aydınlatma Metni' );
+		$terms = pm_account_page_link( 'terms_page', pm_txt( 'acc_terms_link' ) );
+		$kvkk  = pm_account_page_link( 'kvkk_page', pm_txt( 'acc_kvkk_link' ) );
 		if ( $terms ) {
-			echo '<p class="form-row pm-auth__terms"><label class="pm-check"><input type="checkbox" name="pm_terms" value="1" required /> <span>' . wp_kses_post( $terms ) . '’ni okudum ve kabul ediyorum.</span></label></p>';
+			echo '<p class="form-row pm-auth__terms"><label class="pm-check"><input type="checkbox" name="pm_terms" value="1" required /> <span>' . pm_txt_html( 'acc_terms', array( 'sozlesme' => wp_kses_post( $terms ) ) ) . '</span></label></p>'; // phpcs:ignore WordPress.Security.EscapeOutput -- pm_txt_html ile.
 		}
-		if ( $kvkk ) {
-			echo '<p class="pm-auth__note">Kişisel verileriniz ' . wp_kses_post( $kvkk ) . ' kapsamında işlenir.</p>';
+		$kvkk_txt = $kvkk ? pm_txt_html( 'acc_kvkk', array( 'kvkk' => wp_kses_post( $kvkk ) ) ) : '';
+		if ( '' !== $kvkk_txt ) {
+			echo '<p class="pm-auth__note">' . $kvkk_txt . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput -- pm_txt_html ile.
 		}
 	},
 	15
@@ -165,7 +166,7 @@ add_filter(
 	static function ( $errors ) {
 		// Yalnız Woo'nun hesap formu (nonce'u Woo doğrular); ödeme sayfasında hesap açma kendi sözleşme onayını kullanır.
 		if ( isset( $_POST['woocommerce-register-nonce'] ) && pm_account_page_link( 'terms_page', 'x' ) && empty( $_POST['pm_terms'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
-			$errors->add( 'pm_terms', 'Üye olmak için Üyelik Sözleşmesi’ni onaylamanız gerekir.' );
+			$errors->add( 'pm_terms', esc_html( pm_txt( 'acc_terms_error' ) ) );
 		}
 		return $errors;
 	}
@@ -234,7 +235,7 @@ add_filter(
 			$out = array();
 			foreach ( $items as $k => $label ) {
 				if ( 'customer-logout' === $k ) {
-					$out['pm-wishlist'] = 'Favorilerim';
+					$out['pm-wishlist'] = pm_txt( 'acc_menu_wishlist' );
 				}
 				$out[ $k ] = $label;
 			}

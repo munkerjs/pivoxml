@@ -140,12 +140,12 @@ function pm_popup_html( array $p ): string {
 	$btn  = $p['button'];
 	if ( $p['campaign'] && 'publish' === get_post_status( $p['campaign'] ) ) {
 		$url = $url ?: (string) get_permalink( $p['campaign'] );
-		$btn = $btn ?: 'Kampanyayı incele';
+		$btn = $btn ?: pm_txt( 'pop_camp_btn' );
 	}
 	ob_start();
 	?>
 	<div class="pm-pop__card pm-pop--<?php echo esc_attr( $p['type'] ); ?><?php echo $p['image'] ? ' has-img' : ''; ?>" role="dialog" aria-modal="true" aria-labelledby="<?php echo esc_attr( $uid ); ?>-t" data-id="<?php echo (int) $p['id']; ?>">
-		<button type="button" class="pm-pop__x" data-pm-pop-close aria-label="Kapat"><?php echo pm_icon( 'x' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+		<button type="button" class="pm-pop__x" data-pm-pop-close aria-label="<?php echo esc_attr( pm_txt( 'pop_close' ) ); ?>"><?php echo pm_icon( 'x' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
 		<?php if ( $p['image'] && 'info' !== $p['type'] ) : ?>
 			<div class="pm-pop__img"><?php echo wp_get_attachment_image( $p['image'], 'large', false, array( 'loading' => 'eager', 'alt' => '' ) ); ?></div>
 		<?php endif; ?>
@@ -153,19 +153,19 @@ function pm_popup_html( array $p ): string {
 			<strong class="pm-pop__t" id="<?php echo esc_attr( $uid ); ?>-t"><?php echo esc_html( $p['title'] ); ?></strong>
 			<?php if ( '' !== $p['text'] ) : ?><p class="pm-pop__d"><?php echo nl2br( esc_html( (string) \Pivomart\Facts::text( $p['text'] ) ?: $p['text'] ) ); ?></p><?php endif; ?>
 			<?php if ( 'newsletter' === $p['type'] ) : ?>
-				<?php $kvkk = function_exists( 'pm_account_page_link' ) ? pm_account_page_link( 'kvkk_page', 'KVKK Aydınlatma Metni' ) : ''; ?>
+				<?php $kl = pm_txt( 'nl_kvkk_link' ); $kvkk = '' !== $kl && function_exists( 'pm_account_page_link' ) ? pm_account_page_link( 'kvkk_page', $kl ) : ''; ?>
 				<form class="pm-pop__f" data-pm-popnl novalidate>
 					<div class="pm-pop__row">
-						<label class="pm-sr" for="<?php echo esc_attr( $uid ); ?>-e">E-posta adresiniz</label>
-						<input id="<?php echo esc_attr( $uid ); ?>-e" type="email" name="email" required placeholder="E-posta adresiniz" autocomplete="email" inputmode="email">
-						<button type="submit" class="pm-btn pm-btn--primary"><?php echo esc_html( $btn ?: 'Abone ol' ); ?></button>
+						<label class="pm-sr" for="<?php echo esc_attr( $uid ); ?>-e"><?php echo esc_html( pm_txt( 'pop_email_label' ) ); ?></label>
+						<input id="<?php echo esc_attr( $uid ); ?>-e" type="email" name="email" required placeholder="<?php echo esc_attr( pm_txt( 'pop_email_ph' ) ); ?>" autocomplete="email" inputmode="email">
+						<button type="submit" class="pm-btn pm-btn--primary"><?php echo esc_html( $btn ?: pm_txt( 'pop_subscribe' ) ); ?></button>
 					</div>
 					<label class="pm-pop__hp" aria-hidden="true">Web sitesi<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-					<label class="pm-pop__consent"><input type="checkbox" name="consent" value="1" required> <span><?php echo esc_html( PM_NL_CONSENT ); ?><?php echo $kvkk ? ' ' . wp_kses_post( $kvkk ) : ''; ?></span></label>
+					<label class="pm-pop__consent"><input type="checkbox" name="consent" value="1" required> <span><?php echo esc_html( function_exists( 'pm_nl_consent' ) ? pm_nl_consent() : PM_NL_CONSENT ); ?><?php echo $kvkk ? ' ' . wp_kses_post( $kvkk ) : ''; ?></span></label>
 					<p class="pm-pop__msg" role="status" aria-live="polite"></p>
 				</form>
 			<?php elseif ( $url ) : ?>
-				<a class="pm-btn pm-btn--primary pm-pop__cta" href="<?php echo esc_url( $url ); ?>" data-pm-pop-click><?php echo esc_html( $btn ?: 'İncele' ); ?></a>
+				<a class="pm-btn pm-btn--primary pm-pop__cta" href="<?php echo esc_url( $url ); ?>" data-pm-pop-click><?php echo esc_html( $btn ?: pm_txt( 'pop_cta' ) ); ?></a>
 			<?php endif; ?>
 		</div>
 	</div>
@@ -246,7 +246,9 @@ function pm_popup_coupon( array $p, string $email ): string {
 	$cp->set_individual_use( true );
 	$cp->set_usage_limit( 1 );
 	$cp->set_usage_limit_per_user( 1 );
-	$cp->set_email_restrictions( array( $email ) );
+	// E-posta kısıtı WooCommerce'in kendi alanında değil (misafir sepette e-posta bilinmediği için kodu uygulayamazdı);
+	// kontrol aşağıda: e-posta bilindiği anda ve ödemede.
+	$cp->update_meta_data( '_pm_coupon_email', $email );
 	$cp->set_date_expires( time() + $c['days'] * DAY_IN_SECONDS );
 	if ( $c['min'] > 0 ) {
 		$cp->set_minimum_amount( $c['min'] );
@@ -255,6 +257,75 @@ function pm_popup_coupon( array $p, string $email ): string {
 	$cp->save();
 	return $code;
 }
+
+/** Kişiye özel kodun e-postası (yoksa ''). */
+function pm_coupon_owner( WC_Coupon $c ): string {
+	return strtolower( (string) $c->get_meta( '_pm_coupon_email' ) );
+}
+
+// Sepette: e-posta biliniyorsa (üye ya da ödeme formunda yazılmış) eşleşmeli; bilinmiyorsa ödemeye bırakılır.
+add_filter(
+	'woocommerce_coupon_is_valid',
+	static function ( $valid, $coupon, $discounts ) {
+		$owner = $coupon instanceof WC_Coupon ? pm_coupon_owner( $coupon ) : '';
+		if ( ! $valid || '' === $owner ) {
+			return $valid;
+		}
+		$obj   = is_object( $discounts ) && method_exists( $discounts, 'get_object' ) ? $discounts->get_object() : null;
+		$known = array( strtolower( (string) wp_get_current_user()->user_email ) );
+		if ( $obj instanceof WC_Cart ) {
+			$known[] = strtolower( (string) $obj->get_customer()->get_billing_email() );
+		} elseif ( $obj instanceof WC_Order ) {
+			$known[] = strtolower( (string) $obj->get_billing_email() );
+		}
+		$known = array_filter( $known );
+		if ( $known && ! in_array( $owner, $known, true ) ) {
+			throw new Exception( esc_html( pm_txt( 'coupon_not_yours' ) ), 100 );
+		}
+		return $valid;
+	},
+	10,
+	3
+);
+
+// Kişiye özel kod reddedilir/kaldırılırsa WooCommerce'in genel "geçersiz" mesajı yerine açıklayıcı mesaj.
+add_filter(
+	'woocommerce_coupon_error',
+	static function ( $msg, $code, $coupon ) {
+		$own = $coupon instanceof WC_Coupon && '' !== pm_coupon_owner( $coupon );
+		return $own && in_array( (int) $code, array( WC_Coupon::E_WC_COUPON_INVALID_FILTERED, WC_Coupon::E_WC_COUPON_INVALID_REMOVED ), true ) ? esc_html( pm_txt( 'coupon_not_yours' ) ) : $msg;
+	},
+	10,
+	3
+);
+
+// Ödemede kesin kontrol: fatura e-postası kodun sahibi olmalı.
+add_action(
+	'woocommerce_after_checkout_validation',
+	static function ( $data, $errors ) {
+		$mail = strtolower( sanitize_email( (string) ( $data['billing_email'] ?? '' ) ) );
+		foreach ( WC()->cart ? WC()->cart->get_applied_coupons() : array() as $code ) {
+			$owner = pm_coupon_owner( new WC_Coupon( $code ) );
+			if ( '' !== $owner && $owner !== $mail ) {
+				WC()->cart->remove_coupon( $code );
+				$errors->add( 'pm_coupon', esc_html( pm_txt( 'coupon_not_yours' ) ) );
+			}
+		}
+	},
+	10,
+	2
+);
+
+// Misafir sepette kişiye özel kodu uyguladığında: ödemede aynı e-postayı kullanması gerektiği hatırlatılır.
+add_action(
+	'woocommerce_applied_coupon',
+	static function ( $code ) {
+		$c = new WC_Coupon( $code );
+		if ( '' !== pm_coupon_owner( $c ) && ! is_user_logged_in() ) {
+			wc_add_notice( esc_html( pm_txt( 'coupon_use_same_email' ) ), 'notice' );
+		}
+	}
+);
 
 /* ───────────── Yönetim ───────────── */
 

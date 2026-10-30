@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
 </head>
 <body <?php body_class(); ?>>
 <?php wp_body_open(); ?>
-<a class="pm-skip pm-sr" href="#pm-main">İçeriğe geç</a>
+<a class="pm-skip pm-sr" href="#pm-main"><?php echo esc_html( pm_txt( 'hdr_skip' ) ); ?></a>
 <div class="pm-header-sentinel" aria-hidden="true"></div>
 <?php
 if ( ! pm_is_partial() ) {

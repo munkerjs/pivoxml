@@ -121,9 +121,10 @@ add_action(
 			exit;
 		}
 		header( 'Content-Type: text/html; charset=utf-8' );
-		$name = esc_html( wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) );
+		$site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$name = esc_html( $site );
 		$col  = esc_attr( (string) Settings::get( 'tokens.primary', '#df352e' ) );
-		echo '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bağlantı yok — ' . $name . '</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,-apple-system,sans-serif;color:#242424;background:#f5f6f8;padding:24px;box-sizing:border-box;text-align:center}main{max-width:360px}h1{font-size:22px;margin:0 0 8px}p{margin:0 0 20px;color:#6b6f76}button{font:inherit;font-weight:600;color:#fff;background:' . $col . ';border:0;border-radius:10px;padding:12px 22px;cursor:pointer}</style></head><body><main><h1>İnternet bağlantısı yok</h1><p>' . $name . ' sayfasını açamadık. Bağlantınız gelince tekrar deneyin.</p><button onclick="location.reload()">Tekrar dene</button></main></body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . esc_html( pm_txt( 'pwa_off_title', array( 'site' => $site ) ) ) . '</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,-apple-system,sans-serif;color:#242424;background:#f5f6f8;padding:24px;box-sizing:border-box;text-align:center}main{max-width:360px}h1{font-size:22px;margin:0 0 8px}p{margin:0 0 20px;color:#6b6f76}button{font:inherit;font-weight:600;color:#fff;background:' . $col . ';border:0;border-radius:10px;padding:12px 22px;cursor:pointer}</style></head><body><main><h1>' . esc_html( pm_txt( 'pwa_off_h' ) ) . '</h1><p>' . esc_html( pm_txt( 'pwa_off_text', array( 'site' => $site ) ) ) . '</p><button onclick="location.reload()">' . esc_html( pm_txt( 'pwa_off_btn' ) ) . '</button></main></body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		exit;
 	},
 	0

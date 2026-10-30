@@ -10,7 +10,7 @@ get_header();
 ?>
 <div class="pm-container pm-page">
 	<?php if ( is_home() || is_archive() || is_search() ) : ?>
-		<header class="pm-page__head"><h1 class="pm-page__title"><?php echo esc_html( is_search() ? sprintf( '“%s” için sonuçlar', get_search_query() ) : wp_strip_all_tags( get_the_archive_title() ?: single_post_title( '', false ) ) ); ?></h1></header>
+		<header class="pm-page__head"><h1 class="pm-page__title"><?php echo esc_html( is_search() ? pm_txt( 'search_title', array( 'arama' => get_search_query( false ) ) ) : wp_strip_all_tags( get_the_archive_title() ?: single_post_title( '', false ) ) ); ?></h1></header>
 	<?php endif; ?>
 	<?php if ( have_posts() ) : ?>
 		<div class="pm-posts">
@@ -29,7 +29,7 @@ get_header();
 		</div>
 		<?php the_posts_pagination( array( 'class' => 'pm-pagination' ) ); ?>
 	<?php else : ?>
-		<p class="pm-empty">Burada henüz bir şey yok.</p>
+		<p class="pm-empty"><?php echo esc_html( pm_txt( 'search_empty' ) ); ?></p>
 	<?php endif; ?>
 </div>
 <?php

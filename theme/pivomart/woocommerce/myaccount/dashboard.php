@@ -17,20 +17,23 @@ $pm_cards  = function_exists( 'pm_campaign_cards' ) ? array_slice( pm_campaign_c
 $pm_wish   = get_page_by_path( 'wishlist' );
 ?>
 <div class="pm-dash">
-	<p class="pm-dash__hi">Merhaba <b><?php echo esc_html( $current_user->first_name ? $current_user->first_name : $current_user->display_name ); ?></b> 👋</p>
+	<?php $pm_hi = pm_txt_html( 'acc_dash_hi', array( 'ad' => '<b>' . esc_html( $current_user->first_name ? $current_user->first_name : $current_user->display_name ) . '</b>' ) ); ?>
+	<?php if ( '' !== $pm_hi ) : ?>
+		<p class="pm-dash__hi"><?php echo $pm_hi; // phpcs:ignore WordPress.Security.EscapeOutput -- pm_txt_html ile. ?></p>
+	<?php endif; ?>
 
 	<div class="pm-dash__stats">
-		<a class="pm-dash__stat" href="<?php echo esc_url( wc_get_account_endpoint_url( 'orders' ) ); ?>"><span class="pm-dash__ic is-amber"><?php echo pm_icon( 'package' ); // phpcs:ignore ?></span><span><b><?php echo (int) count( $pm_active ); ?></b><small>Aktif sipariş</small></span></a>
-		<a class="pm-dash__stat" href="<?php echo esc_url( $pm_ship ? reset( $pm_ship )->get_view_order_url() : wc_get_account_endpoint_url( 'orders' ) ); ?>"><span class="pm-dash__ic is-sky"><?php echo pm_icon( 'truck' ); // phpcs:ignore ?></span><span><b><?php echo (int) count( $pm_ship ); ?></b><small>Kargoda</small></span></a>
+		<a class="pm-dash__stat" href="<?php echo esc_url( wc_get_account_endpoint_url( 'orders' ) ); ?>"><span class="pm-dash__ic is-amber"><?php echo pm_icon( 'package' ); // phpcs:ignore ?></span><span><b><?php echo (int) count( $pm_active ); ?></b><small><?php echo esc_html( pm_txt( 'acc_dash_active' ) ); ?></small></span></a>
+		<a class="pm-dash__stat" href="<?php echo esc_url( $pm_ship ? reset( $pm_ship )->get_view_order_url() : wc_get_account_endpoint_url( 'orders' ) ); ?>"><span class="pm-dash__ic is-sky"><?php echo pm_icon( 'truck' ); // phpcs:ignore ?></span><span><b><?php echo (int) count( $pm_ship ); ?></b><small><?php echo esc_html( pm_txt( 'acc_dash_shipped' ) ); ?></small></span></a>
 		<?php if ( $pm_wish ) : ?>
-			<a class="pm-dash__stat" href="<?php echo esc_url( get_permalink( $pm_wish ) ); ?>" data-pm-open="wishlist"><span class="pm-dash__ic is-rose"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?></span><span><b data-pm-count="wishlist" data-n="0">0</b><small>Favori</small></span></a>
+			<a class="pm-dash__stat" href="<?php echo esc_url( get_permalink( $pm_wish ) ); ?>" data-pm-open="wishlist"><span class="pm-dash__ic is-rose"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?></span><span><b data-pm-count="wishlist" data-n="0">0</b><small><?php echo esc_html( pm_txt( 'acc_dash_wish' ) ); ?></small></span></a>
 		<?php endif; ?>
-		<a class="pm-dash__stat" href="<?php echo esc_url( wc_get_account_endpoint_url( 'edit-address' ) ); ?>"><span class="pm-dash__ic is-mint"><?php echo pm_icon( 'map-pin' ); // phpcs:ignore ?></span><span><b>Adreslerim</b><small>Teslimat ve fatura</small></span></a>
+		<a class="pm-dash__stat" href="<?php echo esc_url( wc_get_account_endpoint_url( 'edit-address' ) ); ?>"><span class="pm-dash__ic is-mint"><?php echo pm_icon( 'map-pin' ); // phpcs:ignore ?></span><span><b><?php echo esc_html( pm_txt( 'acc_dash_address' ) ); ?></b><small><?php echo esc_html( pm_txt( 'acc_dash_address_s' ) ); ?></small></span></a>
 	</div>
 
 	<?php if ( $pm_orders ) : ?>
 		<section class="pm-dash__sec">
-			<div class="pm-dash__h"><h2>Son siparişlerin</h2><a href="<?php echo esc_url( wc_get_account_endpoint_url( 'orders' ) ); ?>">Tümü</a></div>
+			<div class="pm-dash__h"><h2><?php echo esc_html( pm_txt( 'acc_dash_orders' ) ); ?></h2><a href="<?php echo esc_url( wc_get_account_endpoint_url( 'orders' ) ); ?>"><?php echo esc_html( pm_txt( 'acc_dash_all' ) ); ?></a></div>
 			<ul class="pm-dash__orders">
 				<?php foreach ( array_slice( $pm_orders, 0, 3 ) as $o ) : ?>
 					<?php
@@ -53,22 +56,22 @@ $pm_wish   = get_page_by_path( 'wishlist' );
 			</ul>
 		</section>
 	<?php else : ?>
-		<section class="pm-dash__sec pm-dash__empty"><p>Henüz siparişin yok.</p><a class="pm-btn pm-btn--primary" href="<?php echo esc_url( wc_get_page_permalink( 'shop' ) ); ?>">Alışverişe başla</a></section>
+		<section class="pm-dash__sec pm-dash__empty"><p><?php echo esc_html( pm_txt( 'acc_dash_no_orders' ) ); ?></p><a class="pm-btn pm-btn--primary" href="<?php echo esc_url( wc_get_page_permalink( 'shop' ) ); ?>"><?php echo esc_html( pm_txt( 'acc_dash_shop' ) ); ?></a></section>
 	<?php endif; ?>
 
 	<?php if ( $pm_cards ) : ?>
 		<section class="pm-dash__sec">
-			<div class="pm-dash__h"><h2>Sana özel kampanyalar</h2><a href="<?php echo esc_url( (string) get_post_type_archive_link( 'pm_campaign' ) ); ?>">Tüm kampanyalar</a></div>
+			<div class="pm-dash__h"><h2><?php echo esc_html( pm_txt( 'acc_dash_camps' ) ); ?></h2><a href="<?php echo esc_url( (string) get_post_type_archive_link( 'pm_campaign' ) ); ?>"><?php echo esc_html( pm_txt( 'acc_dash_camps_all' ) ); ?></a></div>
 			<div class="pm-dash__camps">
 				<?php foreach ( $pm_cards as $c ) : ?>
-					<a class="pm-dash__camp pm-dash__camp--<?php echo esc_attr( $c['tone'] ); ?>" href="<?php echo esc_url( $c['url'] ); ?>"><b><?php echo esc_html( $c['title'] ); ?></b><?php if ( $c['until'] ) : ?><small><?php echo esc_html( $c['until'] ); ?> tarihine kadar</small><?php endif; ?></a>
+					<a class="pm-dash__camp pm-dash__camp--<?php echo esc_attr( $c['tone'] ); ?>" href="<?php echo esc_url( $c['url'] ); ?>"><b><?php echo esc_html( $c['title'] ); ?></b><?php if ( $c['until'] ) : ?><small><?php echo esc_html( pm_txt( 'camp_until', array( 'tarih' => $c['until'] ) ) ); ?></small><?php endif; ?></a>
 				<?php endforeach; ?>
 			</div>
 		</section>
 	<?php endif; ?>
 
 	<section class="pm-dash__sec pm-pd__recent" data-pm-c="recent" data-pm-eager data-current="0" data-url="<?php echo esc_url( rest_url( 'pivomart/v1/products' ) ); ?>" hidden>
-		<div class="pm-dash__h"><h2>Son gezdiğin ürünler</h2></div>
+		<div class="pm-dash__h"><h2><?php echo esc_html( pm_txt( 'acc_dash_recent' ) ); ?></h2></div>
 		<div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track"></ul></div>
 	</section>
 

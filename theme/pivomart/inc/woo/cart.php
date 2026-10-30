@@ -15,6 +15,29 @@ function pm_is_wc_ajax( string $endpoint ): bool {
 	return isset( $_GET['wc-ajax'] ) && $endpoint === $_GET['wc-ajax']; // phpcs:ignore WordPress.Security.NonceVerification
 }
 
+/**
+ * Kaçışlı panel metni + metindeki {yer}lere HTML parçası (kalın yazı, bağlantı). $html değerleri çağıranca
+ * kaçışlanmış/güvenli olmalı. Yönetici metni boşalttıysa ''.
+ */
+function pm_txt_html( string $key, array $html = array(), array $vars = array() ): string {
+	$mark = array();
+	foreach ( array_keys( $html ) as $k ) {
+		$mark[ $k ] = "\x01" . $k . "\x02";
+	}
+	$t = esc_html( pm_txt( $key, $vars + $mark ) );
+	foreach ( $html as $k => $h ) {
+		$t = str_replace( "\x01" . $k . "\x02", (string) $h, $t );
+	}
+	return $t;
+}
+
+/** Mağaza bilgisiyle doldurulan panel metni: bilgi eksikse null (öğe gizlenir), yönetici boşalttıysa ''. Kaçışsız. */
+function pm_txt_facts( string $key ): ?string {
+	$own = Settings::get( 'texts.' . $key );
+	$tpl = is_string( $own ) ? $own : (string) ( pm_texts()[ $key ]['d'] ?? '' );
+	return '' === $tpl ? '' : Facts::text( $tpl );
+}
+
 // Ürün formu AJAX ile gönderildiğinde Woo'nun form işleyicisi (wp_loaded) yönlendirme yapmasın; yanıtı biz döneriz.
 add_filter(
 	'woocommerce_add_to_cart_redirect',
@@ -134,7 +157,7 @@ add_filter(
 /* ───────────── Sepet ve ödeme sayfaları ───────────── */
 
 function pm_steps( int $active ): void {
-	$steps = array( 1 => 'Sepetim', 2 => 'Ödeme', 3 => 'Sipariş tamamlandı' );
+	$steps = array( 1 => pm_txt( 'cart_step_1' ), 2 => pm_txt( 'cart_step_2' ), 3 => pm_txt( 'cart_step_3' ) );
 	echo '<ol class="pm-steps">';
 	foreach ( $steps as $i => $label ) {
 		echo '<li class="' . ( $i < $active ? 'is-done' : ( $i === $active ? 'is-current' : '' ) ) . '"' . ( $i === $active ? ' aria-current="step"' : '' ) . '><span>' . (int) $i . '</span><em>' . esc_html( $label ) . '</em></li>';
@@ -147,7 +170,7 @@ function pm_free_ship_bar(): void {
 	if ( ! $p ) {
 		return;
 	}
-	$txt = 'free' === $p['state'] ? 'Tebrikler, kargonuz bedava!' : sprintf( 'Ücretsiz kargo için %s daha ekleyin', Facts::money( (float) $p['remaining'] ) );
+	$txt = 'free' === $p['state'] ? pm_txt( 'cart_free_done' ) : pm_txt( 'cart_free_left', array( 'kalan' => Facts::money( (float) $p['remaining'] ) ) );
 	echo '<div class="pm-fsbar' . ( 'free' === $p['state'] ? ' is-free' : '' ) . '" role="status">' . pm_icon( 'truck' ) . '<div class="pm-fsbar__in"><span>' . esc_html( $txt ) . '</span><span class="pm-fsbar__bar"><i style="width:' . (int) $p['percent'] . '%"></i></span></div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 }
 
@@ -166,9 +189,9 @@ add_action(
 			return;
 		}
 		$p    = Facts::cart_progress();
-		$head = $p && 'progress' === $p['state'] ? sprintf( 'Ücretsiz kargo için %s kaldı — bunları da ekleyebilirsin', Facts::money( (float) $p['remaining'] ) ) : 'Bunları da beğenebilirsin';
+		$head = $p && 'progress' === $p['state'] ? pm_txt( 'cart_suggest_free', array( 'kalan' => Facts::money( (float) $p['remaining'] ) ) ) : pm_txt( 'cart_suggest_title' );
 		pm_loop_begin( 'cart_suggest' );
-		echo '<section class="pm-pd__sec pm-cart-suggest"><div class="pm-sec-head"><h2 class="pm-sec-head__t">' . esc_html( $head ) . '</h2></div><ul class="products columns-6">';
+		echo '<section class="pm-pd__sec pm-cart-suggest">' . ( '' !== $head ? '<div class="pm-sec-head"><h2 class="pm-sec-head__t">' . esc_html( $head ) . '</h2></div>' : '' ) . '<ul class="products columns-6">'; // phpcs:ignore WordPress.Security.EscapeOutput
 		foreach ( $ids as $id ) {
 			echo \Pivomart\Render::structural( 'product-card', array( 'product' => wc_get_product( $id ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput
 		}
@@ -309,3 +332,46 @@ $pm_hide_country = static function ( $fields ) {
 };
 add_filter( 'woocommerce_billing_fields', $pm_hide_country, 30 );
 add_filter( 'woocommerce_shipping_fields', $pm_hide_country, 30 );
+
+/*
+ * WooCommerce'in sepet/ödemede en çok görünen metinleri panelden (Pivomart → Metinler → WooCommerce metinleri).
+ * Yalnız 'woocommerce' alan adı + sabit eşleme; yönetici değiştirmediyse WooCommerce çevirisi aynen kalır.
+ */
+add_filter(
+	'gettext_woocommerce',
+	static function ( $translation, $text ) {
+		static $map = array(
+			'Coupon code'                   => 'wc_coupon_code',
+			'Enter your coupon code'        => 'wc_coupon_enter',
+			'Apply coupon'                  => 'wc_apply_coupon',
+			'Have a coupon?'                => 'wc_have_coupon',
+			'Click here to enter your code' => 'wc_coupon_click',
+			'Update cart'                   => 'wc_update_cart',
+			'Proceed to checkout'           => 'wc_proceed_checkout',
+			'Cart totals'                   => 'wc_cart_totals',
+			'Your cart is currently empty.' => 'wc_cart_empty',
+			'Return to shop'                => 'wc_return_shop',
+			'Product'                       => 'wc_product',
+			'Price'                         => 'wc_price',
+			'Quantity'                      => 'wc_quantity',
+			'Subtotal'                      => 'wc_subtotal',
+			'Shipping'                      => 'wc_shipping',
+			'Total'                         => 'wc_total',
+			'Billing details'               => 'wc_billing_details',
+			'Ship to a different address?'  => 'wc_ship_different',
+			'Additional information'        => 'wc_additional_info',
+			'Place order'                   => 'wc_place_order',
+		);
+		static $busy = false;
+		if ( ! isset( $map[ $text ] ) || $busy || ( is_admin() && ! wp_doing_ajax() ) ) {
+			return $translation;
+		}
+		$busy = true;
+		$own  = Settings::get( 'texts.' . $map[ $text ] );
+		$out  = is_string( $own ) ? pm_txt( $map[ $text ] ) : $translation;
+		$busy = false;
+		return $out;
+	},
+	10,
+	2
+);

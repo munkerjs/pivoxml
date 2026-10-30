@@ -21,9 +21,9 @@ while ( have_posts() ) :
 	?>
 	<article class="pm-page pm-blog pm-article">
 		<header class="pm-article__head pm-container">
-			<nav class="pm-hero__bc" aria-label="Sayfa yolu"><a href="<?php echo esc_url( home_url( '/' ) ); ?>">Anasayfa</a><span aria-hidden="true">/</span><?php if ( $pm_blog ) : ?><a href="<?php echo esc_url( get_permalink( $pm_blog ) ); ?>"><?php echo esc_html( get_the_title( $pm_blog ) ); ?></a><span aria-hidden="true">/</span><?php endif; ?><?php if ( $pm_cat ) : ?><a href="<?php echo esc_url( get_category_link( $pm_cat ) ); ?>"><?php echo esc_html( $pm_cat->name ); ?></a><?php endif; ?></nav>
+			<nav class="pm-hero__bc" aria-label="<?php echo esc_attr( pm_txt( 'blog_bc_aria' ) ); ?>"><a href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php echo esc_html( pm_txt( 'blog_bc_home' ) ); ?></a><span aria-hidden="true">/</span><?php if ( $pm_blog ) : ?><a href="<?php echo esc_url( get_permalink( $pm_blog ) ); ?>"><?php echo esc_html( get_the_title( $pm_blog ) ); ?></a><span aria-hidden="true">/</span><?php endif; ?><?php if ( $pm_cat ) : ?><a href="<?php echo esc_url( get_category_link( $pm_cat ) ); ?>"><?php echo esc_html( $pm_cat->name ); ?></a><?php endif; ?></nav>
 			<h1 class="pm-article__t"><?php the_title(); ?></h1>
-			<p class="pm-article__meta"><time datetime="<?php echo esc_attr( get_the_date( 'c' ) ); ?>"><?php echo esc_html( get_the_date( 'j F Y' ) ); ?></time><?php if ( get_the_modified_date( 'Ymd' ) > get_the_date( 'Ymd' ) ) : ?> · Güncellendi: <?php echo esc_html( get_the_modified_date( 'j F Y' ) ); ?><?php endif; ?> · <?php echo esc_html( pm_reading_minutes( get_the_ID() ) ); ?> dk okuma</p>
+			<p class="pm-article__meta"><time datetime="<?php echo esc_attr( get_the_date( 'c' ) ); ?>"><?php echo esc_html( get_the_date( 'j F Y' ) ); ?></time><?php $pm_upd = get_the_modified_date( 'Ymd' ) > get_the_date( 'Ymd' ) ? pm_txt( 'blog_updated', array( 'tarih' => get_the_modified_date( 'j F Y' ) ) ) : ''; ?><?php if ( '' !== $pm_upd ) : ?> · <?php echo esc_html( $pm_upd ); ?><?php endif; ?><?php $pm_rd = pm_txt( 'blog_read', array( 'dk' => pm_reading_minutes( get_the_ID() ) ) ); ?><?php if ( '' !== $pm_rd ) : ?> · <?php echo esc_html( $pm_rd ); ?><?php endif; ?></p>
 		</header>
 		<?php if ( has_post_thumbnail() ) : ?>
 			<figure class="pm-article__img pm-container"><?php the_post_thumbnail( 'large', array( 'loading' => 'eager', 'fetchpriority' => 'high' ) ); ?></figure>
@@ -32,7 +32,7 @@ while ( have_posts() ) :
 			<div class="pm-content pm-article__body"><?php the_content(); ?></div>
 			<footer class="pm-article__foot">
 				<?php the_tags( '<p class="pm-article__tags">', '', '</p>' ); ?>
-				<button type="button" class="pm-btn pm-btn--sm" data-pm-share data-title="<?php echo esc_attr( get_the_title() ); ?>" data-url="<?php echo esc_url( get_permalink() ); ?>"><?php echo pm_icon( 'share' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Paylaş</button>
+				<button type="button" class="pm-btn pm-btn--sm" data-pm-share data-title="<?php echo esc_attr( get_the_title() ); ?>" data-url="<?php echo esc_url( get_permalink() ); ?>"><?php echo pm_icon( 'share' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pm_txt( 'blog_share' ) ); ?></button>
 			</footer>
 		</div>
 		<?php
@@ -44,7 +44,7 @@ while ( have_posts() ) :
 		if ( $pm_more ) :
 			?>
 			<section class="pm-container pm-article__more" aria-labelledby="pm-more-t">
-				<h2 class="pm-sec-head__t" id="pm-more-t">Diğer yazılar</h2>
+				<h2 class="pm-sec-head__t" id="pm-more-t"><?php echo esc_html( pm_txt( 'blog_more' ) ); ?></h2>
 				<div class="pm-blog__grid"><?php foreach ( $pm_more as $pm_id ) { pm_post_card( (int) $pm_id, false, 'h3' ); } ?></div>
 			</section>
 		<?php endif; ?>

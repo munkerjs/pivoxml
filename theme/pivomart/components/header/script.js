@@ -23,8 +23,8 @@
 			var node = data && data[i];
 			pane.textContent = '';
 			if (!node) return;
-			var all = PM.el('a', { class: 'pm-mega__all', href: node.u }, node.t + ' – tümünü gör');
-			pane.appendChild(all);
+			var allT = PM.t('hdr_mega_all', { kategori: node.t });
+			if (allT) pane.appendChild(PM.el('a', { class: 'pm-mega__all', href: node.u }, allT));
 			(node.c || []).forEach(function (g) {
 				var grp = PM.el('div', { class: 'pm-mega__grp' });
 				grp.appendChild(PM.el('a', { href: g.u }, g.t));

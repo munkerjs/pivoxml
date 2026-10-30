@@ -18,10 +18,10 @@
 		if (!bar) {
 			bar = PM.el('div', { class: 'pm-cbar', hidden: '' });
 			var t = PM.el('div', { class: 'pm-cbar__t' });
-			t.appendChild(PM.el('small', null, 'Toplam'));
+			t.appendChild(PM.el('small', null, PM.t('cart_bar_total')));
 			t.appendChild(PM.el('strong'));
 			bar.appendChild(t);
-			bar.appendChild(PM.el('a', { class: 'pm-btn pm-btn--primary' }, 'Ödemeye geç'));
+			bar.appendChild(PM.el('a', { class: 'pm-btn pm-btn--primary' }, PM.t('cart_bar_checkout')));
 			document.body.appendChild(bar);
 			var nav = document.querySelector('.pm-bnav');
 			if (nav && getComputedStyle(nav).display !== 'none') bar.style.bottom = nav.offsetHeight + 'px';
@@ -49,5 +49,5 @@
 document.addEventListener('click', function (e) {
 	var b = e.target.closest && e.target.closest('[data-pm-copy-iban]');
 	if (!b || !navigator.clipboard) return;
-	navigator.clipboard.writeText(b.getAttribute('data-pm-copy-iban')).then(function () { if (window.PM && PM.toast) PM.toast('IBAN kopyalandı'); });
+	navigator.clipboard.writeText(b.getAttribute('data-pm-copy-iban')).then(function () { if (window.PM && PM.toast) PM.toast(PM.t('bacs_iban_copied')); });
 });

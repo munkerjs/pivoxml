@@ -16,6 +16,12 @@ defined( 'ABSPATH' ) || exit;
 
 const PM_NL_CONSENT = 'Kampanya, indirim ve yeniliklerden e-posta ile haberdar olmak için ticari elektronik ileti almayı kabul ediyorum. Dilediğim zaman e-postalardaki bağlantıyla ayrılabilirim.';
 
+/** Onay kutusu metni (Pivomart → Metinler, nl_consent). Gösterilen metnin aynısı abonenin kaydına yazılır; boşsa varsayılan. */
+function pm_nl_consent(): string {
+	$t = trim( pm_txt( 'nl_consent' ) );
+	return '' !== $t ? $t : PM_NL_CONSENT;
+}
+
 /**
  * Aboneliği kaydeder ya da ayrılmış aboneliği yeniden açar.
  *
@@ -32,7 +38,7 @@ function pm_nl_subscribe( string $email, string $source ): string {
 	$data = array(
 		'status'       => 1,
 		'source'       => substr( sanitize_key( $source ), 0, 40 ),
-		'consent_text' => PM_NL_CONSENT,
+		'consent_text' => pm_nl_consent(),
 		'consent_at'   => time(),
 		'unsub_at'     => 0,
 	);
@@ -75,9 +81,9 @@ add_action(
 );
 
 function pm_nl_rest( WP_REST_Request $r ) {
-	$ok = array( 'ok' => true, 'message' => 'Teşekkürler! Kampanya ve fırsatlardan ilk siz haberdar olacaksınız.' );
+	$ok = array( 'ok' => true, 'message' => pm_txt( 'nl_ok' ) );
 	if ( ! pm_same_origin() ) {
-		return new WP_Error( 'pm_origin', 'Geçersiz istek.', array( 'status' => 403 ) );
+		return new WP_Error( 'pm_origin', pm_txt( 'nl_err_origin' ), array( 'status' => 403 ) );
 	}
 	if ( '' !== (string) $r->get_param( 'website' ) ) { // bal küpü
 		return rest_ensure_response( $ok );
@@ -86,18 +92,18 @@ function pm_nl_rest( WP_REST_Request $r ) {
 	$key = 'pm_nl_' . md5( $ip );
 	$n   = (int) get_transient( $key );
 	if ( $n >= 8 ) {
-		return new WP_Error( 'pm_rate', 'Çok fazla deneme yapıldı, lütfen daha sonra tekrar deneyin.', array( 'status' => 429 ) );
+		return new WP_Error( 'pm_rate', pm_txt( 'nl_err_rate' ), array( 'status' => 429 ) );
 	}
 	set_transient( $key, $n + 1, HOUR_IN_SECONDS );
 	if ( true !== $r->get_param( 'consent' ) ) {
-		return new WP_Error( 'pm_consent', 'Abonelik için onay kutusunu işaretleyin.', array( 'status' => 400 ) );
+		return new WP_Error( 'pm_consent', pm_txt( 'nl_err_consent' ), array( 'status' => 400 ) );
 	}
 	$email = (string) $r->get_param( 'email' );
 	$pid   = absint( $r->get_param( 'popup' ) );
 	$popup = $pid && function_exists( 'pm_popup' ) && PM_POPUP === get_post_type( $pid ) && 'publish' === get_post_status( $pid ) ? pm_popup( $pid ) : null;
 	$res   = pm_nl_subscribe( $email, $popup ? 'popup:' . $pid : (string) $r->get_param( 'source' ) );
 	if ( '' === $res ) {
-		return new WP_Error( 'pm_email', 'Geçerli bir e-posta adresi girin.', array( 'status' => 400 ) );
+		return new WP_Error( 'pm_email', pm_txt( 'nl_err_email' ), array( 'status' => 400 ) );
 	}
 	$code = '';
 	if ( $popup && 'exists' !== $res ) {
@@ -109,7 +115,7 @@ function pm_nl_rest( WP_REST_Request $r ) {
 		if ( 'new' === $res && ! pm_popup_known_customer( $clean ) ) {
 			$code = pm_popup_coupon( $popup, $clean );
 		} else {
-			$ok['message'] = 'Bu e-posta adresi zaten kayıtlı. Hoş geldin kodu yeni abonelere özeldir; kampanyalardan haberdar olmaya devam edeceksiniz.';
+			$ok['message'] = pm_txt( 'nl_exists_coupon' );
 		}
 	}
 	// Var olan abonelik için de aynı yanıt (listede kimin olduğu dışarıdan anlaşılmasın); e-posta yalnız yeni/yenilenen kayda.
@@ -118,30 +124,34 @@ function pm_nl_rest( WP_REST_Request $r ) {
 		$gift = '';
 		if ( $code ) {
 			$c    = $popup['coupon'];
-			$gift = sprintf(
-				"Hoş geldin hediyeniz: %s indirim kodu → %s\n(Yalnız bu e-posta adresiyle, bir kez, %s tarihine kadar geçerli%s.)\n\n",
-				'percent' === $c['kind'] ? '%' . wc_format_localized_decimal( (string) $c['amount'] ) : wp_strip_all_tags( wc_price( $c['amount'] ) ),
-				$code,
-				wp_date( 'd.m.Y', time() + $c['days'] * DAY_IN_SECONDS ),
-				$c['min'] > 0 ? '; en az ' . wp_strip_all_tags( wc_price( $c['min'] ) ) . ' sepette' : ''
+			$gift = pm_txt(
+				'nl_mail_gift',
+				array(
+					'indirim'   => 'percent' === $c['kind'] ? '%' . wc_format_localized_decimal( (string) $c['amount'] ) : wp_strip_all_tags( wc_price( $c['amount'] ) ),
+					'kod'       => $code,
+					'tarih'     => wp_date( 'd.m.Y', time() + $c['days'] * DAY_IN_SECONDS ),
+					'alt_sinir' => $c['min'] > 0 ? pm_txt( 'nl_mail_gift_min', array( 'tutar' => wp_strip_all_tags( wc_price( $c['min'] ) ) ) ) : '',
+				)
 			);
+			$gift = '' !== $gift ? $gift . "\n\n" : '';
 		}
-		wp_mail(
-			Newsletter::email( $email ),
-			sprintf( '%s bültenine hoş geldiniz', $site ),
-			sprintf(
-				"Merhaba,\n\n%s kampanya ve fırsat duyurularına abone oldunuz. Yeni kampanyaları ilk siz öğreneceksiniz.\n\n%sGüncel kampanyalar: %s\n\nBu aboneliği siz başlatmadıysanız ya da artık e-posta almak istemiyorsanız: %s\n\n%s",
-				$site,
-				$gift,
-				(string) get_post_type_archive_link( PM_CAMPAIGN ),
-				pm_nl_unsub_url( $email ),
-				$site
+		$body = pm_txt(
+			'nl_mail_body',
+			array(
+				'site'        => $site,
+				'hediye'      => $gift,
+				'kampanyalar' => (string) get_post_type_archive_link( PM_CAMPAIGN ),
+				'ayrilma'     => pm_nl_unsub_url( $email ),
 			)
 		);
+		if ( '' !== $body ) { // Yönetici metni boşalttıysa hoş geldin e-postası gönderilmez.
+			$subj = pm_txt( 'nl_mail_subject', array( 'site' => $site ) );
+			wp_mail( Newsletter::email( $email ), '' !== $subj ? $subj : $site, $body );
+		}
 	}
 	if ( $code ) {
 		$ok['coupon']  = $code;
-		$ok['message'] = 'Teşekkürler! Hoş geldin kodunuz aşağıda; ayrıca e-posta adresinize gönderdik.';
+		$ok['message'] = pm_txt( 'nl_ok_coupon' );
 	}
 	return rest_ensure_response( $ok );
 }
@@ -158,7 +168,7 @@ add_action(
 		if ( 32 === strlen( $token ) ) {
 			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}pm_subscribers SET status = 0, unsub_at = %d WHERE token = %s AND status = 1", time(), $token ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		}
-		wp_die( esc_html( 'Bülten aboneliğiniz sonlandırıldı. Artık kampanya e-postası almayacaksınız.' ), esc_html( get_bloginfo( 'name' ) ), array( 'response' => 200 ) );
+		wp_die( esc_html( pm_txt( 'nl_unsub_done' ) ), esc_html( get_bloginfo( 'name' ) ), array( 'response' => 200 ) );
 	}
 );
 

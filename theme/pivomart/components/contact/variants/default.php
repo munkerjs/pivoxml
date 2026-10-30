@@ -26,9 +26,9 @@ defined( 'ABSPATH' ) || exit;
 		</ul>
 		<?php if ( $unvan ) : ?>
 			<dl class="pm-contact__co">
-				<div><dt>Ticari ünvan</dt><dd><?php echo esc_html( $unvan ); ?></dd></div>
-				<?php if ( $mersis ) : ?><div><dt>MERSİS no</dt><dd><?php echo esc_html( $mersis ); ?></dd></div><?php endif; ?>
-				<?php if ( $vergi ) : ?><div><dt>Vergi dairesi / no</dt><dd><?php echo esc_html( $vergi ); ?></dd></div><?php endif; ?>
+				<div><dt><?php echo esc_html( pm_txt( 'cmp_ct_unvan' ) ); ?></dt><dd><?php echo esc_html( $unvan ); ?></dd></div>
+				<?php if ( $mersis ) : ?><div><dt><?php echo esc_html( pm_txt( 'cmp_ct_mersis' ) ); ?></dt><dd><?php echo esc_html( $mersis ); ?></dd></div><?php endif; ?>
+				<?php if ( $vergi ) : ?><div><dt><?php echo esc_html( pm_txt( 'cmp_ct_vergi' ) ); ?></dt><dd><?php echo esc_html( $vergi ); ?></dd></div><?php endif; ?>
 			</dl>
 		<?php endif; ?>
 		<?php
@@ -47,8 +47,8 @@ defined( 'ABSPATH' ) || exit;
 	<?php if ( $p['map'] && $addr ) : ?>
 		<div class="pm-contact__map" data-q="<?php echo esc_attr( $addr ); ?>">
 			<?php echo pm_icon( 'map-2', 'pm-ic pm-contact__map-ic' ); // phpcs:ignore ?>
-			<p>Harita, Google Haritalar'dan yalnız siz isteyince yüklenir.</p>
-			<button type="button" class="pm-btn pm-btn--dark">Haritayı göster</button>
+			<?php if ( '' !== pm_txt( 'cmp_ct_map_note' ) ) : ?><p><?php echo esc_html( pm_txt( 'cmp_ct_map_note' ) ); ?></p><?php endif; ?>
+			<button type="button" class="pm-btn pm-btn--dark"><?php echo esc_html( pm_txt( 'cmp_ct_map_btn' ) ); ?></button>
 		</div>
 	<?php endif; ?>
 </div>

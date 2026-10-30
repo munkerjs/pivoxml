@@ -43,7 +43,7 @@ foreach ( (array) $raw as $a ) {
 	$name = trim( (string) ( $a['bank_name'] ?? '' ) );
 	$known = $banks[ $code ] ?? null;
 	$accounts[] = array(
-		'bank'   => $name ? $name : ( $known ? $known[0] : 'Banka' ),
+		'bank'   => $name ? $name : ( $known ? $known[0] : pm_txt( 'cmp_bank_default' ) ),
 		'color'  => $known ? $known[1] : '',
 		'holder' => (string) ( $a['account_name'] ?? '' ),
 		'iban'   => $iban,

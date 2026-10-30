@@ -21,10 +21,10 @@
 				var mid = PM.el('div', { class: 'pm-wd__mid' });
 				mid.appendChild(PM.el('a', { class: 'pm-wd__name', href: it.url }, it.name));
 				mid.appendChild(PM.el('b', { class: 'pm-wd__price' }, it.price));
-				if (!it.stock) mid.appendChild(PM.el('small', { class: 'pm-wd__oos' }, 'Stokta yok'));
+				if (!it.stock) mid.appendChild(PM.el('small', { class: 'pm-wd__oos' }, PM.t('wish_oos')));
 				var acts = PM.el('div', { class: 'pm-wd__acts' });
 				if (it.ajax) {
-					var add = PM.el('button', { type: 'button', class: 'pm-btn pm-btn--sm pm-btn--primary' }, it.qty > 1 ? it.qty + ' adet ekle' : 'Sepete ekle');
+					var add = PM.el('button', { type: 'button', class: 'pm-btn pm-btn--sm pm-btn--primary' }, it.qty > 1 ? PM.t('wish_add_qty', { adet: it.qty }) : PM.t('wish_add'));
 					add.addEventListener('click', function () {
 						add.setAttribute('aria-busy', 'true');
 						PM.addItem(it.id, it.qty).then(function () { add.removeAttribute('aria-busy'); PM.emit('pm:added', { product: it.id }); })
@@ -32,9 +32,9 @@
 					});
 					acts.appendChild(add);
 				} else {
-					acts.appendChild(PM.el('a', { class: 'pm-btn pm-btn--sm', href: it.url }, it.stock ? 'Seçenekleri gör' : 'Ürüne git'));
+					acts.appendChild(PM.el('a', { class: 'pm-btn pm-btn--sm', href: it.url }, it.stock ? PM.t('wish_options') : PM.t('wish_go')));
 				}
-				var rm = PM.el('button', { type: 'button', class: 'pm-wd__rm', 'aria-label': 'Favorilerden çıkar' });
+				var rm = PM.el('button', { type: 'button', class: 'pm-wd__rm', 'aria-label': PM.t('wish_remove') });
 				rm.appendChild(PM.icon('trash'));
 				rm.addEventListener('click', function () { PM.wish.remove(it.id); });
 				acts.appendChild(rm);

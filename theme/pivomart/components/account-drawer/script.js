@@ -24,7 +24,7 @@
 				var on = inp.type === 'password';
 				inp.type = on ? 'text' : 'password';
 				eye.setAttribute('aria-pressed', on ? 'true' : 'false');
-				eye.setAttribute('aria-label', on ? 'Şifreyi gizle' : 'Şifreyi göster');
+				eye.setAttribute('aria-label', on ? PM.t('acc_pass_hide') : PM.t('acc_pass_show'));
 				eye.textContent = '';
 				eye.appendChild(PM.icon(on ? 'eye-off' : 'eye'));
 			}

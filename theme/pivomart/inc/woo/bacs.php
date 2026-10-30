@@ -61,13 +61,15 @@ add_filter(
 			return $desc;
 		}
 		$sel = isset( $_POST['customer_chosen_bank'] ) ? (string) absint( wp_unslash( $_POST['customer_chosen_bank'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- ödeme formu Woo nonce'u ile.
-		$h   = '<div class="pm-bacs-pick"><p class="pm-bacs-pick__t">Ödeme yapacağınız bankayı seçin</p><div class="pm-bacs-pick__l" role="radiogroup">';
+		$pt  = pm_txt( 'bacs_pick_title' );
+		$h   = '<div class="pm-bacs-pick">' . ( '' !== $pt ? '<p class="pm-bacs-pick__t">' . esc_html( $pt ) . '</p>' : '' ) . '<div class="pm-bacs-pick__l" role="radiogroup">';
 		foreach ( $acc as $i => $a ) {
 			$h .= '<label class="pm-bacs-pick__o"><input type="radio" name="customer_chosen_bank" value="' . (int) $i . '"' . checked( $sel, (string) $i, false ) . ' /><span><b>' . esc_html( $a['bank'] ) . '</b><small>' . esc_html( $a['pretty'] ) . '</small></span></label>';
 		}
 		$h .= '</div>';
 		$days = pm_bacs_cancel_days();
-		$h   .= '<p class="pm-bacs-pick__n">IBAN ve talimat sipariş sonrası gösterilir. Havale açıklamasına <b>sipariş numaranızı</b> yazmanız yeterli.' . ( $days ? ' Ödeme ' . (int) $days . ' gün içinde ulaşmazsa sipariş otomatik iptal edilir.' : '' ) . '</p></div>';
+		$note = trim( pm_txt_html( 'bacs_pick_note', array( 'kalin' => '<b>' . esc_html( pm_txt( 'bacs_pick_note_bold' ) ) . '</b>' ) ) . ( $days ? ' ' . esc_html( pm_txt( 'bacs_pick_cancel', array( 'gun' => (int) $days ) ) ) : '' ) );
+		$h   .= ( '' !== $note ? '<p class="pm-bacs-pick__n">' . $note . '</p>' : '' ) . '</div>';
 		return wp_kses_post( wpautop( $desc ) ) . $h;
 	},
 	10,
@@ -78,7 +80,7 @@ add_action(
 	static function () {
 		// phpcs:disable WordPress.Security.NonceVerification -- Woo ödeme işleyicisi nonce'u doğrular.
 		if ( 'bacs' === ( $_POST['payment_method'] ?? '' ) && pm_bacs_accounts() && ( ! isset( $_POST['customer_chosen_bank'] ) || ! isset( pm_bacs_accounts()[ absint( $_POST['customer_chosen_bank'] ) ] ) ) ) {
-			wc_add_notice( 'Lütfen havale yapacağınız bankayı seçin.', 'error' );
+			wc_add_notice( esc_html( pm_txt( 'bacs_pick_error' ) ), 'error' );
 		}
 		// phpcs:enable
 	}
@@ -125,14 +127,27 @@ function pm_bacs_box( WC_Order $o ): void {
 	$sent = $o->get_meta( '_pm_bacs_notice' );
 	?>
 	<section class="pm-bacs">
-		<h2 class="pm-bacs__t"><?php echo pm_icon( 'building-bank' ); // phpcs:ignore ?>Havale / EFT ile ödeme</h2>
-		<ol class="pm-bacs__steps">
-			<li>Aşağıdaki hesaba <b><?php echo wp_kses_post( $o->get_formatted_order_total() ); ?></b> gönderin.</li>
-			<li>Açıklama alanına yalnız sipariş numaranızı yazın: <b class="pm-bacs__no"><?php echo esc_html( $o->get_order_number() ); ?></b></li>
-			<li>Ödemeyi yaptıktan sonra aşağıdan bildirin; onaylanınca siparişiniz hazırlanmaya başlar.</li>
-		</ol>
-		<?php if ( $dl ) : ?>
-			<p class="pm-bacs__dl"><?php echo pm_icon( 'clock' ); // phpcs:ignore ?><span>Son ödeme tarihi: <b><?php echo esc_html( wp_date( 'd.m.Y H:i', $dl ) ); ?></b> — bu tarihe kadar ödeme ulaşmazsa sipariş otomatik iptal edilir.</span></p>
+		<h2 class="pm-bacs__t"><?php echo pm_icon( 'building-bank' ); // phpcs:ignore ?><?php echo esc_html( pm_txt( 'bacs_box_title' ) ); ?></h2>
+		<?php
+		$steps = array_filter(
+			array(
+				pm_txt_html( 'bacs_step_1', array( 'tutar' => '<b>' . wp_kses_post( $o->get_formatted_order_total() ) . '</b>' ) ),
+				pm_txt_html( 'bacs_step_2', array( 'siparis_no' => '<b class="pm-bacs__no">' . esc_html( $o->get_order_number() ) . '</b>' ) ),
+				esc_html( pm_txt( 'bacs_step_3' ) ),
+			),
+			static fn( $s ) => '' !== $s
+		);
+		?>
+		<?php if ( $steps ) : ?>
+			<ol class="pm-bacs__steps">
+				<?php foreach ( $steps as $step ) : ?>
+					<li><?php echo $step; // phpcs:ignore WordPress.Security.EscapeOutput -- pm_txt_html/esc_html ile. ?></li>
+				<?php endforeach; ?>
+			</ol>
+		<?php endif; ?>
+		<?php $dl_txt = $dl ? pm_txt_html( 'bacs_deadline', array( 'tarih' => '<b>' . esc_html( wp_date( 'd.m.Y H:i', $dl ) ) . '</b>' ) ) : ''; ?>
+		<?php if ( '' !== $dl_txt ) : ?>
+			<p class="pm-bacs__dl"><?php echo pm_icon( 'clock' ); // phpcs:ignore ?><span><?php echo $dl_txt; // phpcs:ignore WordPress.Security.EscapeOutput -- pm_txt_html ile. ?></span></p>
 		<?php endif; ?>
 		<div class="pm-bacs__acc">
 			<?php foreach ( $show as $a ) : ?>
@@ -140,23 +155,23 @@ function pm_bacs_box( WC_Order $o ): void {
 					<strong><?php echo esc_html( $a['bank'] ); ?></strong>
 					<?php if ( $a['holder'] ) : ?><small><?php echo esc_html( $a['holder'] ); ?></small><?php endif; ?>
 					<code><?php echo esc_html( $a['pretty'] ); ?></code>
-					<button type="button" class="pm-btn pm-btn--sm" data-pm-copy-iban="<?php echo esc_attr( $a['iban'] ); ?>"><?php echo pm_icon( 'copy' ); // phpcs:ignore ?>IBAN'ı kopyala</button>
+					<button type="button" class="pm-btn pm-btn--sm" data-pm-copy-iban="<?php echo esc_attr( $a['iban'] ); ?>"><?php echo pm_icon( 'copy' ); // phpcs:ignore ?><?php echo esc_html( pm_txt( 'bacs_copy_iban' ) ); ?></button>
 				</div>
 			<?php endforeach; ?>
 		</div>
 		<?php if ( $sent ) : ?>
-			<p class="pm-bacs__ok"><?php echo pm_icon( 'circle-check' ); // phpcs:ignore ?><span>Havale bildiriminiz alındı (<?php echo esc_html( wp_date( 'd.m.Y H:i', (int) $sent ) ); ?>). Ödemeniz kontrol edilince siparişiniz hazırlanmaya başlar.</span></p>
+			<p class="pm-bacs__ok"><?php echo pm_icon( 'circle-check' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'bacs_notice_done', array( 'tarih' => wp_date( 'd.m.Y H:i', (int) $sent ) ) ) ); ?></span></p>
 		<?php else : ?>
 			<form class="pm-bacs__form" method="post">
-				<p class="pm-bacs__ft">Havale bildirimi</p>
+				<?php if ( '' !== pm_txt( 'bacs_form_title' ) ) : ?><p class="pm-bacs__ft"><?php echo esc_html( pm_txt( 'bacs_form_title' ) ); ?></p><?php endif; ?>
 				<input type="hidden" name="pm_bacs_notice" value="1" />
 				<input type="hidden" name="order" value="<?php echo (int) $o->get_id(); ?>" />
 				<input type="hidden" name="key" value="<?php echo esc_attr( $o->get_order_key() ); ?>" />
 				<?php wp_nonce_field( 'pm_bacs_notice_' . $o->get_id() ); ?>
-				<label>Gönderen ad soyad / firma<input type="text" name="sender" maxlength="120" required value="<?php echo esc_attr( trim( $o->get_billing_first_name() . ' ' . $o->get_billing_last_name() ) ); ?>" /></label>
-				<label>Gönderilen banka<select name="bank"><?php foreach ( $acc as $k => $a ) : ?><option value="<?php echo (int) $k; ?>"<?php selected( (string) $i, (string) $k ); ?>><?php echo esc_html( $a['bank'] ); ?></option><?php endforeach; ?></select></label>
-				<label>Not (isteğe bağlı)<input type="text" name="note" maxlength="200" placeholder="ör. Saat 14:30'da gönderildi" /></label>
-				<button type="submit" class="pm-btn pm-btn--primary">Ödemeyi yaptım, bildir</button>
+				<label><?php echo esc_html( pm_txt( 'bacs_form_sender' ) ); ?><input type="text" name="sender" maxlength="120" required value="<?php echo esc_attr( trim( $o->get_billing_first_name() . ' ' . $o->get_billing_last_name() ) ); ?>" /></label>
+				<label><?php echo esc_html( pm_txt( 'bacs_form_bank' ) ); ?><select name="bank"><?php foreach ( $acc as $k => $a ) : ?><option value="<?php echo (int) $k; ?>"<?php selected( (string) $i, (string) $k ); ?>><?php echo esc_html( $a['bank'] ); ?></option><?php endforeach; ?></select></label>
+				<label><?php echo esc_html( pm_txt( 'bacs_form_note' ) ); ?><input type="text" name="note" maxlength="200" placeholder="<?php echo esc_attr( pm_txt( 'bacs_form_note_ph' ) ); ?>" /></label>
+				<button type="submit" class="pm-btn pm-btn--primary"><?php echo esc_html( pm_txt( 'bacs_form_submit' ) ); ?></button>
 			</form>
 		<?php endif; ?>
 	</section>
@@ -183,13 +198,13 @@ $pm_bacs_notice = static function () {
 	}
 	$id = absint( $_POST['order'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification
 	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ?? '' ) ), 'pm_bacs_notice_' . $id ) ) {
-		wc_add_notice( 'Oturum süresi doldu, lütfen sayfayı yenileyip tekrar deneyin.', 'error' );
+		wc_add_notice( esc_html( pm_txt( 'bacs_form_expired' ) ), 'error' );
 		return;
 	}
 	$o   = wc_get_order( $id );
 	$key = sanitize_text_field( wp_unslash( $_POST['key'] ?? '' ) );
 	if ( ! $o || ! hash_equals( $o->get_order_key(), $key ) || ( $o->get_customer_id() && get_current_user_id() !== $o->get_customer_id() ) ) {
-		wp_die( 'Geçersiz istek.', '', array( 'response' => 403 ) );
+		wp_die( esc_html( pm_txt( 'bacs_form_invalid' ) ), '', array( 'response' => 403 ) );
 	}
 	$back = is_user_logged_in() ? $o->get_view_order_url() : $o->get_checkout_order_received_url();
 	if ( 'bacs' !== $o->get_payment_method() || $o->get_meta( '_pm_bacs_notice' ) ) {

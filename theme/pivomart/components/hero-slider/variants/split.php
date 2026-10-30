@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
 			$pm_attrs = $s['link']['url'] ? ' href="' . esc_url( $s['link']['url'] ) . '"' . ( $s['link']['new_tab'] ? ' target="_blank" rel="noopener"' : '' ) : '';
 			$pm_img   = array( 'class' => 'pm-hero__img', 'alt' => $s['title'] ?: '', 'loading' => 0 === $i ? 'eager' : 'lazy', 'fetchpriority' => 0 === $i ? 'high' : 'auto', 'decoding' => 0 === $i ? 'sync' : 'async', 'sizes' => '100vw' );
 			?>
-			<<?php echo $pm_tag; // phpcs:ignore ?> class="pm-hero__slide pm-bgc-<?php echo esc_attr( $s['bg'] ); ?>"<?php echo $pm_attrs; // phpcs:ignore WordPress.Security.EscapeOutput -- yukarıda kaçışlı. ?> aria-roledescription="slayt" aria-label="<?php echo esc_attr( sprintf( '%d / %d', $i + 1, count( $slides ) ) ); ?>">
+			<<?php echo $pm_tag; // phpcs:ignore ?> class="pm-hero__slide pm-bgc-<?php echo esc_attr( $s['bg'] ); ?>"<?php echo $pm_attrs; // phpcs:ignore WordPress.Security.EscapeOutput -- yukarıda kaçışlı. ?> aria-roledescription="<?php echo esc_attr( pm_txt( 'cmp_slide_role' ) ); ?>" aria-label="<?php echo esc_attr( sprintf( '%d / %d', $i + 1, count( $slides ) ) ); ?>">
 				<?php if ( $s['image'] ) : ?>
 					<picture>
 						<?php if ( $s['image_mobile'] ) : ?>
@@ -33,11 +33,11 @@ defined( 'ABSPATH' ) || exit;
 		<?php endforeach; ?>
 	</div>
 	<?php if ( count( $slides ) > 1 ) : ?>
-		<button type="button" class="pm-hero__nav pm-hero__prev" aria-label="Önceki"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
-		<button type="button" class="pm-hero__nav pm-hero__next" aria-label="Sonraki"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
+		<button type="button" class="pm-hero__nav pm-hero__prev" aria-label="<?php echo esc_attr( pm_txt( 'cmp_prev' ) ); ?>"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
+		<button type="button" class="pm-hero__nav pm-hero__next" aria-label="<?php echo esc_attr( pm_txt( 'cmp_next' ) ); ?>"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
 		<div class="pm-hero__dots" role="tablist">
 			<?php foreach ( $slides as $i => $s ) : ?>
-				<button type="button" role="tab" aria-label="<?php echo esc_attr( sprintf( 'Slayt %d', $i + 1 ) ); ?>" aria-selected="<?php echo 0 === $i ? 'true' : 'false'; ?>" data-i="<?php echo (int) $i; ?>"></button>
+				<button type="button" role="tab" aria-label="<?php echo esc_attr( pm_txt( 'cmp_slide_n', array( 'n' => $i + 1 ) ) ); ?>" aria-selected="<?php echo 0 === $i ? 'true' : 'false'; ?>" data-i="<?php echo (int) $i; ?>"></button>
 			<?php endforeach; ?>
 		</div>
 	<?php endif; ?>

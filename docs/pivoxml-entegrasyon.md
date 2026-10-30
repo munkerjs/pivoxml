@@ -212,6 +212,25 @@ KVKK, Gizlilik, İade, Teslimat, Hakkımızda gibi sayfaların içeriği **her s
 akordeonlar, sekmeler, Woodmart metin blokları) yapılmıştır. Tema bunu kalıbı bilmeden taşıyacak aracı içerir.
 PivoXML geçiş akışında bu aracı aşağıdaki sırayla kullanmalıdır.
 
+### İş bölümü: sözleşmeler PivoXML'de, bilgi sayfaları temada
+
+Her sitenin sözleşmesi farklı olabileceği için **yasal sözleşmelerin tek sahibi PivoXML'dir**:
+
+| Sayfa | Sahibi | Nasıl |
+|---|---|---|
+| Mesafeli Satış Sözleşmesi, Ön Bilgilendirme Formu | **PivoXML** (sözleşme motoru) | Şablon `vst_contract_templates`; `{{satici_*}}`, `{{siparis_*}}` değişkenleri; ödeme sayfasında açılır pencere + onay kutusu; siparişte doldurulup e-postaya ek. Tema yalnız sayfayı gösterir (`the_content`), PivoXML'in `public_view` filtresi değişkenleri doldurur. |
+| `{{değişken}}` içeren her sayfa (ileride KVKK, İade vb. PivoXML'e alınırsa) | **PivoXML** | Tema taşıma aracı bu sayfaları **atlar** (`pm_migrate_pivoxml_owned()`: `{{…}}` içeren ya da `VST_Contracts::docs()` slug'ındaki sayfa). |
+| Diğer bilgi sayfaları (Hakkımızda, Teslimat, Yardım…) | Tema | Taşıma aracı + `[pm_bilgi]` kısa kodları. |
+
+**Satıcı kimliği tek kaynak:** ünvan, adres, telefon, e-posta, MERSİS, vergi dairesi/no PivoXML'de
+`vst_settings['seller']` içinde tutulur. Tema, kendi "Mağaza bilgileri" alanı **boşsa** bu değerleri oradan okur
+(`pm_facts` filtresi, `inc/compat/pivoxml.php`). Öneri: PivoXML kurulum sihirbazı satıcı bilgisini yalnız kendi
+ayarına yazsın, temada bu alanlar boş kalsın → site, sözleşme ve footer her zaman aynı bilgiyi gösterir.
+Not: "iade kargo" eşlenmez (temada *kim öder*, PivoXML'de *kargo firmaları*).
+
+PivoXML'den beklenen: sözleşme sayfa slug'ları (`mesafeli-satis-sozlesmesi`, `on-bilgilendirme`) değişirse
+`VST_Contracts::docs()` güncel kalsın (tema oradan okur); yeni sözleşme türleri eklenirse aynı listeye eklensin.
+
 ### Ön koşullar (sıra önemli)
 
 1. **Mağaza bilgileri dolu olmalı** (Pivomart → Mağaza bilgileri): ticari ünvan, açık adres, telefon, e-posta,

@@ -39,6 +39,7 @@ function pm_card_data( WC_Product $p ): array {
 			'new_days'  => (int) ( $cfg['new_days'] ?? 30 ),
 			'low_stock' => (int) ( $cfg['low_stock'] ?? 5 ),
 			'free_min'  => Facts::get( 'ucretsiz_kargo_esigi' ),
+			'labels'    => pm_badge_labels(),
 		)
 	);
 	return array(
@@ -51,6 +52,21 @@ function pm_card_data( WC_Product $p ): array {
 		'badges'    => (array) apply_filters( 'pm_card_badges', $badges, $p ),
 		'in_stock'  => $p->is_in_stock(),
 	);
+}
+
+/** Rozet etiketleri (Pivomart → Metinler → Rozetler); boş = o rozet gösterilmez. */
+function pm_badge_labels(): array {
+	static $l = null;
+	if ( null === $l ) {
+		$l = array();
+		foreach ( array_keys( Badges::LABELS ) as $type ) {
+			$l[ $type ] = pm_txt( 'badge_' . $type );
+		}
+		// {adet} Badges içinde doldurulur; pm_txt yer tutucuyu silmesin diye ham metin.
+		$own            = Settings::get( 'texts.badge_low_stock' );
+		$l['low_stock']    = is_string( $own ) ? $own : Badges::LABELS['low_stock'];
+	}
+	return $l;
 }
 
 /**
@@ -114,7 +130,7 @@ add_filter(
 		}
 		$q = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1, 'input_value' => 1 ), $product );
 		$n = max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
-		return $n > 1 ? sprintf( '%d adet ekle', $n ) : $text;
+		return $n > 1 ? pm_txt( 'card_add_n', array( 'adet' => $n ) ) : $text;
 	},
 	20,
 	2

@@ -14,8 +14,10 @@ $pm_tab = pm_auth_initial_tab();
 ?>
 <div class="pm-authpage">
 	<div class="pm-authpage__card">
-		<h1 class="pm-authpage__t"><?php echo 'register' === $pm_tab && pm_registration_enabled() ? 'Üye ol' : 'Giriş yap'; ?></h1>
-		<p class="pm-authpage__s">Hesabına giriş yap ya da birkaç saniyede üye ol.</p>
+		<h1 class="pm-authpage__t"><?php echo esc_html( 'register' === $pm_tab && pm_registration_enabled() ? pm_txt( 'acc_register' ) : pm_txt( 'acc_login' ) ); ?></h1>
+		<?php if ( '' !== pm_txt( 'acc_page_sub' ) ) : ?>
+			<p class="pm-authpage__s"><?php echo esc_html( pm_txt( 'acc_page_sub' ) ); ?></p>
+		<?php endif; ?>
 		<?php pm_auth_forms( 'page', $pm_tab ); ?>
 	</div>
 	<?php pm_auth_benefits(); ?>

@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 		<p class="pm-ftr__copy">© <?php echo esc_html( wp_date( 'Y' ) ); ?> <?php echo esc_html( $f['unvan'] ?: get_bloginfo( 'name' ) ); ?></p>
 		<?php echo $legal; // phpcs:ignore WordPress.Security.EscapeOutput -- pm_menu_links kaçışlı. ?>
 		<?php if ( $payments ) : ?>
-			<ul class="pm-ftr__pay" aria-label="Ödeme yöntemleri">
+			<ul class="pm-ftr__pay" aria-label="<?php echo esc_attr( pm_txt( 'ftr_pay_aria' ) ); ?>">
 				<?php foreach ( $payments as $pm_pay ) : ?>
 					<li><?php echo esc_html( $pm_pay ); ?></li>
 				<?php endforeach; ?>

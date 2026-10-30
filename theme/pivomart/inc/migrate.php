@@ -47,6 +47,8 @@ function pm_migrate_pages( array $opts = array() ): array {
 		$data = json_decode( (string) get_post_meta( $id, '_elementor_data', true ), true );
 		if ( in_array( (int) $id, $skip, true ) || Slots::get( 'page:' . $id ) ) {
 			$row['reason'] = 'Anasayfa/WooCommerce sayfası ya da tema düzeni var';
+		} elseif ( pm_migrate_pivoxml_owned( (int) $id ) ) {
+			$row['reason'] = 'PivoXML sözleşme motoru yönetiyor ({{değişkenli}} sözleşme) — dokunulmadı';
 		} elseif ( ! is_array( $data ) ) {
 			$row['reason'] = 'Elementor verisi yok';
 		} elseif ( ! $force && 'builder' !== get_post_meta( $id, '_elementor_edit_mode', true ) ) {
@@ -91,6 +93,21 @@ function pm_migrate_pages( array $opts = array() ): array {
 		Cache::bump( 'settings' );
 	}
 	return $out;
+}
+
+/**
+ * PivoXML'in yönettiği sözleşme sayfası mı? (Mesafeli Satış / Ön Bilgilendirme şablonları PivoXML'de tutulur;
+ * {{satici_*}} gibi değişken içeren her sayfa PivoXML'e aittir.)
+ */
+function pm_migrate_pivoxml_owned( int $id ): bool {
+	if ( preg_match( '/{{\s*[a-z][a-z0-9_]*\s*}}/', (string) get_post_field( 'post_content', $id ) ) ) {
+		return true;
+	}
+	if ( class_exists( 'VST_Contracts' ) && method_exists( 'VST_Contracts', 'docs' ) ) {
+		$slugs = array_column( ( new VST_Contracts() )->docs(), 'slug' );
+		return in_array( (string) get_post_field( 'post_name', $id ), $slugs, true );
+	}
+	return false;
 }
 
 /** Mağaza bilgilerinde (telefon, WhatsApp, e-posta, banka hesapları) olmayan iletişim bilgileri. */

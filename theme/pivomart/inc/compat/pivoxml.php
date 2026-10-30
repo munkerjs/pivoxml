@@ -48,3 +48,27 @@ add_action(
 	},
 	1
 );
+
+/**
+ * Tek kaynak: satıcı kimliği PivoXML ayarında (vst_settings['seller']) tutuluyorsa, temanın Mağaza bilgilerinde
+ * BOŞ bırakılan ünvan/adres/telefon/e-posta/MERSİS/vergi oradan alınır (sözleşmeler ve site aynı bilgiyi gösterir).
+ * Temada doldurulmuş alan önceliklidir. ("iade_kargo" eşlenmez: temada "kim öder", PivoXML'de "kargo firmaları".)
+ */
+add_filter(
+	'pm_facts',
+	static function ( array $f ): array {
+		$s = get_option( 'vst_settings', array() );
+		$s = is_array( $s ) && isset( $s['seller'] ) && is_array( $s['seller'] ) ? $s['seller'] : array();
+		if ( ! $s ) {
+			return $f;
+		}
+		$v    = static fn( string $k ): string => trim( (string) ( $s[ $k ] ?? '' ) );
+		$map  = array( 'unvan' => $v( 'unvan' ), 'adres' => $v( 'adres' ), 'telefon' => $v( 'telefon' ), 'eposta' => $v( 'eposta' ), 'mersis' => $v( 'mersis' ), 'vergi' => trim( $v( 'vergi_dairesi' ) . ( $v( 'vergi_dairesi' ) && $v( 'vergi_no' ) ? ' / ' : '' ) . $v( 'vergi_no' ) ) );
+		foreach ( $map as $k => $val ) {
+			if ( ( null === ( $f[ $k ] ?? null ) || '' === $f[ $k ] ) && '' !== $val ) {
+				$f[ $k ] = $val;
+			}
+		}
+		return $f;
+	}
+);

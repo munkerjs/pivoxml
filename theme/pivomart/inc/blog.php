@@ -37,7 +37,7 @@ function pm_post_card( int $id, bool $big = false, string $tag = 'h2' ): void {
 			<?php if ( $cat ) : ?><a class="pm-bcard__cat" href="<?php echo esc_url( get_category_link( $cat ) ); ?>"><?php echo esc_html( $cat->name ); ?></a><?php endif; ?>
 			<<?php echo $tag; // phpcs:ignore WordPress.Security.EscapeOutput -- sabit. ?> class="pm-bcard__t"><a href="<?php echo esc_url( get_permalink( $id ) ); ?>"><?php echo esc_html( get_the_title( $id ) ); ?></a></<?php echo $tag; // phpcs:ignore WordPress.Security.EscapeOutput ?>>
 			<p class="pm-bcard__ex"><?php echo esc_html( wp_trim_words( get_the_excerpt( $id ), $big ? 36 : 22, '…' ) ); ?></p>
-			<p class="pm-bcard__meta"><time datetime="<?php echo esc_attr( get_the_date( 'c', $id ) ); ?>"><?php echo esc_html( get_the_date( 'j F Y', $id ) ); ?></time> · <?php echo esc_html( pm_reading_minutes( $id ) ); ?> dk okuma</p>
+			<p class="pm-bcard__meta"><time datetime="<?php echo esc_attr( get_the_date( 'c', $id ) ); ?>"><?php echo esc_html( get_the_date( 'j F Y', $id ) ); ?></time><?php $pm_rd = pm_txt( 'blog_read', array( 'dk' => pm_reading_minutes( $id ) ) ); ?><?php if ( '' !== $pm_rd ) : ?> · <?php echo esc_html( $pm_rd ); ?><?php endif; ?></p>
 		</div>
 	</article>
 	<?php

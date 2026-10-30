@@ -31,7 +31,7 @@ while ( have_posts() ) :
 				<?php woocommerce_account_navigation(); ?>
 				<div class="woocommerce-MyAccount-content">
 					<div class="pm-wishpage" data-pm-c="wishlist-page" data-pm-eager data-url="<?php echo esc_url( rest_url( 'pivomart/v1/products' ) ); ?>">
-						<p class="pm-wishpage__empty" hidden>Favori listeniz boş. Beğendiğiniz ürünlerdeki kalp simgesine dokunarak buraya ekleyebilirsiniz.</p>
+						<p class="pm-wishpage__empty" hidden><?php echo esc_html( pm_txt( 'wish_page_empty' ) ); ?></p>
 						<ul class="products columns-4"></ul>
 					</div>
 				</div>
@@ -45,7 +45,7 @@ while ( have_posts() ) :
 		<div class="pm-container pm-page pm-page--wc">
 			<?php if ( is_checkout() && ! is_order_received_page() ) : // Ödeme: solda "Sepete dön", başlık ortada. ?>
 				<header class="pm-page__head pm-page__head--co">
-					<a class="pm-btn pm-btn--sm pm-co-back" href="<?php echo esc_url( wc_get_cart_url() ); ?>"><?php echo pm_icon( 'arrow-left' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Sepete dön</a>
+					<a class="pm-btn pm-btn--sm pm-co-back" href="<?php echo esc_url( wc_get_cart_url() ); ?>"><?php echo pm_icon( 'arrow-left' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pm_txt( 'checkout_back' ) ); ?></a>
 					<h1 class="pm-page__title"><?php the_title(); ?></h1>
 				</header>
 			<?php elseif ( ! ( is_account_page() && ! is_user_logged_in() ) ) : // Giriş/üye ol ekranı kendi başlığını taşır. ?>
@@ -72,7 +72,7 @@ while ( have_posts() ) :
 		<?php if ( $pm_wish ) : ?>
 			<div class="pm-container">
 				<div class="pm-wishpage" data-pm-c="wishlist-page" data-pm-eager data-url="<?php echo esc_url( rest_url( 'pivomart/v1/products' ) ); ?>">
-					<p class="pm-wishpage__empty" hidden>Favori listeniz boş. Beğendiğiniz ürünlerdeki kalp simgesine dokunarak buraya ekleyebilirsiniz.</p>
+					<p class="pm-wishpage__empty" hidden><?php echo esc_html( pm_txt( 'wish_page_empty' ) ); ?></p>
 					<ul class="products columns-5"></ul>
 				</div>
 			</div>

@@ -155,7 +155,7 @@ function pm_active_filters(): array {
 		$out[] = array( 'label' => trim( ( '' !== $mn ? wp_strip_all_tags( wc_price( (float) $mn, array( 'decimals' => 0 ) ) ) : '' ) . ' – ' . ( '' !== $mx ? wp_strip_all_tags( wc_price( (float) $mx, array( 'decimals' => 0 ) ) ) : '' ) ), 'url' => pm_filter_url( array(), array( 'min_price', 'max_price' ) ) );
 	}
 	if ( '1' === pm_get_param( 'pm_stock' ) ) {
-		$out[] = array( 'label' => 'Stokta olanlar', 'url' => pm_filter_url( array(), array( 'pm_stock' ) ) );
+		$out[] = array( 'label' => pm_txt( 'cat_active_stock' ), 'url' => pm_filter_url( array(), array( 'pm_stock' ) ) );
 	}
 	$quick = pm_quick_filters();
 	$q     = pm_get_param( 'pm_quick' );
@@ -168,14 +168,14 @@ function pm_active_filters(): array {
 /** Hızlı filtreler (çipler). "Kargo bedava" eşik yoksa görünmez. */
 function pm_quick_filters(): array {
 	$q = array(
-		'sale'   => array( 'label' => 'İndirimde', 'icon' => 'discount', 'tone' => 'rose' ),
-		'new'    => array( 'label' => 'Yeni gelenler', 'icon' => 'flame', 'tone' => 'amber' ),
-		'stock'  => array( 'label' => 'Stokta', 'icon' => 'circle-check', 'tone' => 'mint' ),
+		'sale'   => array( 'label' => pm_txt( 'cat_quick_sale' ), 'icon' => 'discount', 'tone' => 'rose' ),
+		'new'    => array( 'label' => pm_txt( 'cat_quick_new' ), 'icon' => 'flame', 'tone' => 'amber' ),
+		'stock'  => array( 'label' => pm_txt( 'cat_quick_stock' ), 'icon' => 'circle-check', 'tone' => 'mint' ),
 	);
 	if ( null !== Facts::get( 'ucretsiz_kargo_esigi' ) ) {
-		$q['freeship'] = array( 'label' => 'Kargo bedava', 'icon' => 'truck', 'tone' => 'sky' );
+		$q['freeship'] = array( 'label' => pm_txt( 'cat_quick_freeship' ), 'icon' => 'truck', 'tone' => 'sky' );
 	}
-	return $q;
+	return array_filter( $q, static fn( $x ) => '' !== $x['label'] ); // Panelde boş bırakılan çip gösterilmez.
 }
 
 /** Sorguya uygulama. */

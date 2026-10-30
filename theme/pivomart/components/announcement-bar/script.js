@@ -11,8 +11,8 @@
 			var d = e.detail && e.detail.data;
 			var p = d && d.progress;
 			if (!d || !d.count || !p) { t.textContent = original; el.classList.remove('is-free'); return; }
-			if (p.state === 'free') { t.textContent = 'Tebrikler, kargonuz bedava!'; el.classList.add('is-free'); }
-			else { t.textContent = 'Ücretsiz kargoya ' + p.remaining_text + ' kaldı'; el.classList.remove('is-free'); }
+			if (p.state === 'free') { t.textContent = PM.t('ann_free_done') || original; el.classList.add('is-free'); }
+			else { t.textContent = PM.t('ann_free_left', { kalan: p.remaining_text }) || original; el.classList.remove('is-free'); }
 		});
 	};
 })();

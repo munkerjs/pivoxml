@@ -15,6 +15,12 @@
 	var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 	var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
+	/* Panel metni (Pivomart → Metinler); kayıt yoksa eski metin, yönetici boşalttıysa ''. */
+	function tx(k, fb) {
+		var t = (window.PMCFG || {}).t;
+		return t && Object.prototype.hasOwnProperty.call(t, k) ? t[k] : fb;
+	}
+
 	function key(b64) {
 		var s = (b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
 		var raw = atob(s), out = new Uint8Array(raw.length);
@@ -60,7 +66,7 @@
 			var b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'pm-btn pm-btn--primary pm-btn--sm'; b1.textContent = yes;
 			b1.addEventListener('click', function () { close(); onYes(); }); row.appendChild(b1);
 		}
-		var x = document.createElement('button'); x.type = 'button'; x.className = 'pm-push__x'; x.setAttribute('aria-label', 'Kapat'); x.textContent = '×';
+		var x = document.createElement('button'); x.type = 'button'; x.className = 'pm-push__x'; x.setAttribute('aria-label', tx('pwa_close', 'Kapat')); x.textContent = '×';
 		x.addEventListener('click', later);
 		el.appendChild(x); el.appendChild(h); el.appendChild(p); el.appendChild(row);
 		document.body.appendChild(el);
@@ -72,9 +78,10 @@
 		var supported = 'Notification' in window && 'PushManager' in window;
 		if (!supported) {
 			// iPhone/iPad: bildirim yalnız ana ekrana eklenmiş uygulamada çalışır (Apple kuralı).
-			if (ios && !standalone && P.ios) {
+			var hint = tx('pwa_ios_hint', 'Bildirim almak için: Safari\'de Paylaş düğmesine dokunun → "Ana Ekrana Ekle". Uygulamayı açınca izin vermeniz yeterli.');
+			if (ios && !standalone && P.ios && hint) {
 				setTimeout(function () {
-					card(P.title, 'Bildirim almak için: Safari\'de Paylaş düğmesine dokunun → "Ana Ekrana Ekle". Uygulamayı açınca izin vermeniz yeterli.', '', 'Tamam', function () {});
+					card(P.title, hint, '', tx('pwa_ok', 'Tamam'), function () {});
 				}, P.delay * 1000);
 			}
 			return;
@@ -85,7 +92,7 @@
 			card(P.title, P.text, P.yes, P.no, function () {
 				Notification.requestPermission().then(function (perm) {
 					if (perm !== 'granted') { store.set('pm_push_no', String(Date.now())); return; }
-					subscribe(reg).then(function () { if (window.PM && PM.toast) PM.toast('Bildirimler açıldı'); }).catch(function () {});
+					subscribe(reg).then(function () { var m = tx('pwa_on_toast', 'Bildirimler açıldı'); if (m && window.PM && PM.toast) PM.toast(m); }).catch(function () {});
 				});
 			});
 		}, P.delay * 1000);

@@ -17,8 +17,9 @@ defined( 'ABSPATH' ) || exit;
 						<span class="pm-cats__img"><?php echo $c['img'] ? wp_get_attachment_image( $c['img'], PM_IMG, false, array( 'loading' => 'lazy', 'alt' => '', 'sizes' => '140px' ) ) : wc_placeholder_img( 'woocommerce_thumbnail' ); // phpcs:ignore ?></span>
 					<?php endif; ?>
 					<span class="pm-cats__name"><?php echo esc_html( $c['name'] ); ?></span>
-					<?php if ( $p['show_count'] ) : ?>
-						<small class="pm-cats__count"><?php echo esc_html( sprintf( '%s ürün', number_format_i18n( $c['count'] ) ) ); ?></small>
+					<?php $pm_cnt = $p['show_count'] ? pm_txt( 'cmp_cat_count', array( 'sayi' => number_format_i18n( $c['count'] ) ) ) : ''; ?>
+					<?php if ( '' !== $pm_cnt ) : ?>
+						<small class="pm-cats__count"><?php echo esc_html( $pm_cnt ); ?></small>
 					<?php endif; ?>
 				</a>
 			</li>

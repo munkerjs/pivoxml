@@ -150,7 +150,9 @@ add_action(
 		foreach ( pm_active_campaigns() as $c ) {
 			$d = CampaignRules::discount( $c, pm_campaign_lines( $cart, $c ) );
 			if ( $d > 0 ) {
-				$cart->add_fee( 'Kampanya: ' . wp_strip_all_tags( $c['title'] ), -round( $d / $ratio, 4 ), $tax > 0 );
+				$title = wp_strip_all_tags( $c['title'] );
+				$name  = pm_txt( 'camp_fee', array( 'baslik' => $title ) );
+				$cart->add_fee( '' !== $name ? $name : $title, -round( $d / $ratio, 4 ), $tax > 0 ); // Ücret satırının adı boş olamaz.
 			}
 		}
 	}
@@ -201,7 +203,7 @@ add_action(
 );
 add_filter(
 	'woocommerce_cart_item_quantity',
-	static fn( $html, $key, $ci ) => ! empty( $ci['pm_gift'] ) ? '<span class="pm-gift-q">1 · Hediye</span>' : $html,
+	static fn( $html, $key, $ci ) => ! empty( $ci['pm_gift'] ) ? '<span class="pm-gift-q">' . esc_html( pm_txt( 'camp_gift_qty' ) ) . '</span>' : $html,
 	20,
 	3
 );
@@ -211,7 +213,7 @@ add_filter(
 	'woocommerce_get_item_data',
 	static function ( $data, $ci ) {
 		if ( ! empty( $ci['pm_gift'] ) ) {
-			$data[] = array( 'key' => 'Hediye', 'value' => wp_strip_all_tags( get_the_title( (int) $ci['pm_gift'] ) ) );
+			$data[] = array( 'key' => wp_strip_all_tags( pm_txt( 'camp_gift_label' ) ), 'value' => wp_strip_all_tags( get_the_title( (int) $ci['pm_gift'] ) ) );
 		}
 		return $data;
 	},
@@ -222,7 +224,8 @@ add_action(
 	'woocommerce_checkout_create_order_line_item',
 	static function ( $item, $key, $values ) {
 		if ( ! empty( $values['pm_gift'] ) ) {
-			$item->add_meta_data( 'Hediye (kampanya)', wp_strip_all_tags( get_the_title( (int) $values['pm_gift'] ) ), true );
+			$label = pm_txt( 'camp_gift_meta' );
+			$item->add_meta_data( '' !== $label ? $label : 'Hediye (kampanya)', wp_strip_all_tags( get_the_title( (int) $values['pm_gift'] ) ), true ); // Meta adı boş olamaz.
 		}
 	},
 	10,
@@ -239,8 +242,9 @@ add_action(
 			return;
 		}
 		foreach ( pm_campaigns_for_product( $product ) as $c ) {
-			$label = 'product_discount' === $c['type'] ? sprintf( 'Sepette %%%s indirim', wc_format_localized_decimal( $c['percent'] ) ) : $c['title'];
-			$until = $c['end'] ? ' · ' . wp_date( 'd.m.Y', $c['end'] ) . ' tarihine kadar' : '';
+			$label = 'product_discount' === $c['type'] ? pm_txt( 'camp_note_percent', array( 'oran' => wc_format_localized_decimal( $c['percent'] ) ) ) : $c['title'];
+			$until = $c['end'] ? pm_txt( 'camp_until', array( 'tarih' => wp_date( 'd.m.Y', $c['end'] ) ) ) : '';
+			$until = '' !== $until ? ' · ' . $until : '';
 			echo '<a class="pm-camp-note" href="' . esc_url( get_permalink( $c['id'] ) ) . '">' . pm_icon( 'discount' ) . '<span><b>' . esc_html( $label ) . '</b>' . esc_html( $until ) . '</span>' . pm_icon( 'chevron-right' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 	},

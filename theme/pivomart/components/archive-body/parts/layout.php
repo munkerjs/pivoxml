@@ -49,7 +49,7 @@ $pm_cols = sprintf(
 			<?php if ( woocommerce_product_loop() || $active ) : ?>
 				<aside class="pm-archive__side" id="pm-drawer-filters" aria-label="Filtreler">
 					<div class="pm-archive__side-head">
-						<span class="pm-drawer__title">Filtrele</span>
+						<span class="pm-drawer__title"><?php echo esc_html( pm_txt( 'cat_filter_title' ) ); ?></span>
 						<button type="button" class="pm-icon-btn" data-pm-close aria-label="Kapat"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
 					</div>
 					<div class="pm-region pm-archive__side-body" data-pm-region="filters">
@@ -79,7 +79,7 @@ $pm_cols = sprintf(
 					} else {
 						do_action( 'woocommerce_no_products_found' );
 						if ( $active ) {
-							echo '<p class="pm-archive__reset"><a class="pm-btn" href="' . esc_url( pm_filter_url( array(), array( 'pm_brand', 'pm_stock', 'pm_quick', 'min_price', 'max_price' ) ) ) . '">Filtreleri temizle</a></p>';
+							echo '<p class="pm-archive__reset"><a class="pm-btn" href="' . esc_url( pm_filter_url( array(), array( 'pm_brand', 'pm_stock', 'pm_quick', 'min_price', 'max_price' ) ) ) . '">' . esc_html( pm_txt( 'cat_reset' ) ) . '</a></p>';
 						}
 					}
 					?>

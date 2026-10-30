@@ -183,12 +183,12 @@ function pm_campaign_chips(): array {
 	$cur  = isset( $_GET['kampanya'] ) ? sanitize_key( wp_unslash( $_GET['kampanya'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 	$out  = array();
 	$base = array(
-		''         => array( 'Tüm kampanyalar', 'discount' ),
-		'bundle'   => array( 'Çok Al Az Öde', 'package' ),
-		'freeship' => array( 'Ücretsiz Kargo', 'truck' ),
+		''         => array( pm_txt( 'list_camp_all' ), 'discount' ),
+		'bundle'   => array( pm_txt( 'list_camp_bundle' ), 'package' ),
+		'freeship' => array( pm_txt( 'list_camp_freeship' ), 'truck' ),
 	);
 	foreach ( $base as $k => $v ) {
-		if ( '' !== $k && ! pm_campaign_ids( $k ) ) {
+		if ( '' === $v[0] || ( '' !== $k && ! pm_campaign_ids( $k ) ) ) {
 			continue;
 		}
 		$out[] = array( 'label' => $v[0], 'icon' => $v[1], 'on' => $cur === $k, 'url' => '' === $k ? pm_filter_url( array(), array( 'kampanya' ) ) : pm_filter_url( array( 'kampanya' => $k ) ) );

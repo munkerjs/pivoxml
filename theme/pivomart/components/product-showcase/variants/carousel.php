@@ -38,8 +38,8 @@ $pm_main = $GLOBALS['product'] ?? null;
 				?>
 			</ul>
 			<?php if ( 'grid' !== $variant ) : ?>
-				<button type="button" class="pm-rail__nav pm-rail__prev" aria-label="Önceki"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
-				<button type="button" class="pm-rail__nav pm-rail__next" aria-label="Sonraki"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
+				<button type="button" class="pm-rail__nav pm-rail__prev" aria-label="<?php echo esc_attr( pm_txt( 'cmp_prev' ) ); ?>"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
+				<button type="button" class="pm-rail__nav pm-rail__next" aria-label="<?php echo esc_attr( pm_txt( 'cmp_next' ) ); ?>"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
 			<?php endif; ?>
 		</div>
 	<?php endforeach; ?>

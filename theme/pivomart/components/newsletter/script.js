@@ -8,8 +8,8 @@
 		var email = f.querySelector('[name="email"]').value.trim();
 		var btn = f.querySelector('button');
 		msg.className = 'pm-nl__msg is-err';
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg.textContent = 'Geçerli bir e-posta adresi girin.'; return; }
-		if (!f.querySelector('[name="consent"]').checked) { msg.textContent = 'Abonelik için onay kutusunu işaretleyin.'; return; }
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg.textContent = PM.t('nl_err_email') || 'Geçerli bir e-posta adresi girin.'; return; }
+		if (!f.querySelector('[name="consent"]').checked) { msg.textContent = PM.t('nl_err_consent') || 'Abonelik için onay kutusunu işaretleyin.'; return; }
 		btn.setAttribute('aria-busy', 'true');
 		btn.disabled = true;
 		fetch(f.getAttribute('data-pm-nl'), {

@@ -13,7 +13,7 @@ $pm_mx        = pm_get_param( 'max_price' );
 ?>
 <?php if ( $filters['children'] ) : ?>
 	<details class="pm-fbox" open>
-		<summary>Kategoriler</summary>
+		<summary><?php echo esc_html( pm_txt( 'cat_f_cats' ) ); ?></summary>
 		<ul class="pm-flist">
 			<?php foreach ( $filters['children'] as $c ) : ?>
 				<li><a href="<?php echo esc_url( $c['url'] ); ?>"><span><?php echo esc_html( $c['name'] ); ?></span><small><?php echo (int) $c['count']; ?></small></a></li>
@@ -24,9 +24,9 @@ $pm_mx        = pm_get_param( 'max_price' );
 
 <?php if ( count( $filters['brands'] ) > 1 || $pm_brands_on ) : ?>
 	<details class="pm-fbox" open>
-		<summary>Marka</summary>
+		<summary><?php echo esc_html( pm_txt( 'cat_f_brand' ) ); ?></summary>
 		<?php if ( count( $filters['brands'] ) > 8 ) : ?>
-			<input type="search" class="pm-fbox__find" placeholder="Marka ara…" aria-label="Marka ara" data-pm-find>
+			<input type="search" class="pm-fbox__find" placeholder="<?php echo esc_attr( pm_txt( 'cat_f_brand_find' ) ); ?>" aria-label="Marka ara" data-pm-find>
 		<?php endif; ?>
 		<?php $pm_cap = count( $filters['brands'] ) > 10; ?>
 		<ul class="pm-flist pm-flist--check<?php echo $pm_cap ? ' is-capped' : ''; ?>" data-pm-findable>
@@ -36,14 +36,14 @@ $pm_mx        = pm_get_param( 'max_price' );
 			<?php endforeach; ?>
 		</ul>
 		<?php if ( $pm_cap ) : ?>
-			<button type="button" class="pm-flist__more" data-pm-uncap><?php echo esc_html( sprintf( 'Tümünü göster (%d)', count( $filters['brands'] ) ) ); ?></button>
+			<button type="button" class="pm-flist__more" data-pm-uncap><?php echo esc_html( pm_txt( 'cat_f_show_all', array( 'adet' => count( $filters['brands'] ) ) ) ); ?></button>
 		<?php endif; ?>
 	</details>
 <?php endif; ?>
 
 <?php if ( $filters['price']['max'] > 0 ) : ?>
 	<details class="pm-fbox" open>
-		<summary>Fiyat</summary>
+		<summary><?php echo esc_html( pm_txt( 'cat_f_price' ) ); ?></summary>
 		<form class="pm-price" method="get" action="<?php echo esc_url( pm_filter_url( array(), array( 'min_price', 'max_price' ) ) ); ?>" data-pm-nav-form>
 			<?php
 			foreach ( $_GET as $pm_k => $pm_v ) { // phpcs:ignore WordPress.Security.NonceVerification
@@ -61,10 +61,10 @@ $pm_mx        = pm_get_param( 'max_price' );
 <?php endif; ?>
 
 <details class="pm-fbox" open>
-	<summary>Stok durumu</summary>
+	<summary><?php echo esc_html( pm_txt( 'cat_f_stock' ) ); ?></summary>
 	<ul class="pm-flist pm-flist--check">
 		<?php $pm_on = '1' === pm_get_param( 'pm_stock' ); ?>
-		<li><a rel="nofollow" href="<?php echo esc_url( $pm_on ? pm_filter_url( array(), array( 'pm_stock' ) ) : pm_filter_url( array( 'pm_stock' => '1' ) ) ); ?>" role="checkbox" aria-checked="<?php echo $pm_on ? 'true' : 'false'; ?>"><i class="pm-check" aria-hidden="true"></i><span>Yalnız stoktakiler</span></a></li>
+		<li><a rel="nofollow" href="<?php echo esc_url( $pm_on ? pm_filter_url( array(), array( 'pm_stock' ) ) : pm_filter_url( array( 'pm_stock' => '1' ) ) ); ?>" role="checkbox" aria-checked="<?php echo $pm_on ? 'true' : 'false'; ?>"><i class="pm-check" aria-hidden="true"></i><span><?php echo esc_html( pm_txt( 'cat_f_stock_only' ) ); ?></span></a></li>
 	</ul>
 </details>
 

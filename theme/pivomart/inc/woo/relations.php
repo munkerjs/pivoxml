@@ -84,10 +84,11 @@ add_action(
 function pm_related_groups( WC_Product $p ): array {
 	$pid = $p->get_parent_id() ? $p->get_parent_id() : $p->get_id();
 	$sku = (string) wc_get_product( $pid )->get_sku();
+	$def = pm_txt( 'rel_reverse_default' ); // Panelden değişirse önbellek anahtarı da değişir.
 	return Cache::remember(
-		'rel-' . $pid . '-' . Cache::vary_key( array( 'products' ) ),
+		'rel-' . $pid . '-' . substr( md5( $def ), 0, 6 ) . '-' . Cache::vary_key( array( 'products' ) ),
 		HOUR_IN_SECONDS,
-		static function () use ( $pid, $sku ) {
+		static function () use ( $pid, $sku, $def ) {
 			global $wpdb;
 			$t    = $wpdb->prefix . 'pm_relations';
 			$fwd  = $wpdb->get_results( $wpdb->prepare( "SELECT related_id, related_sku, label FROM {$t} WHERE product_id = %d ORDER BY pos", $pid ), ARRAY_A ); // phpcs:ignore WordPress.DB
@@ -105,7 +106,7 @@ function pm_related_groups( WC_Product $p ): array {
 				}
 			}
 			foreach ( $rev as $r ) {
-				$label              = '' !== $r['reverse_label'] ? $r['reverse_label'] : 'Bununla uyumlu ürünler';
+				$label              = '' !== $r['reverse_label'] ? $r['reverse_label'] : $def;
 				$groups[ $label ][] = (int) $r['product_id'];
 			}
 			$out = array();
@@ -154,7 +155,7 @@ function pm_part_relations(): void {
 	foreach ( $groups as $i => $g ) {
 		$n = count( $g['ids'] );
 		echo '<div class="pm-rel__panel" data-rel-panel="' . (int) $i . '"' . ( 0 === $i ? '' : ' hidden' ) . '>';
-		echo '<p class="pm-rel__t">' . pm_icon( 'git-compare' ) . '<span>' . esc_html( $g['label'] ) . '</span><small>' . (int) $n . ' ürün</small></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<p class="pm-rel__t">' . pm_icon( 'git-compare' ) . '<span>' . esc_html( $g['label'] ) . '</span><small>' . esc_html( pm_txt( 'rel_count', array( 'adet' => (int) $n ) ) ) . '</small></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '<ul class="pm-rel__list">';
 		foreach ( $g['ids'] as $k => $id ) {
 			$rp  = wc_get_product( $id );
@@ -162,7 +163,7 @@ function pm_part_relations(): void {
 			echo '<li class="pm-rel__item' . ( $k >= 4 ? ' is-more' : '' ) . ( $rp->is_in_stock() ? '' : ' is-oos' ) . '">';
 			echo '<a class="pm-rel__img" href="' . esc_url( $rp->get_permalink() ) . '" tabindex="-1" aria-hidden="true">' . wp_get_attachment_image( (int) $rp->get_image_id(), PM_IMG, false, array( 'loading' => 'lazy', 'alt' => '', 'sizes' => '64px' ) ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			echo '<div class="pm-rel__mid"><a class="pm-rel__n" href="' . esc_url( $rp->get_permalink() ) . '">' . esc_html( wp_strip_all_tags( $rp->get_name() ) ) . '</a>';
-			echo '<span class="pm-rel__p">' . ( $rp->is_in_stock() ? wp_kses_post( $rp->get_price_html() ) : 'Stokta yok' ) . '</span></div>';
+			echo '<span class="pm-rel__p">' . ( $rp->is_in_stock() ? wp_kses_post( $rp->get_price_html() ) : esc_html( pm_txt( 'rel_oos' ) ) ) . '</span></div>';
 			if ( $qty && $rp->is_in_stock() ) {
 				echo '<button type="button" class="pm-rel__add add_to_cart_button ajax_add_to_cart" data-product_id="' . (int) $id . '" data-quantity="' . (int) $qty['min'] . '" aria-label="' . esc_attr( sprintf( '%s sepete ekle', wp_strip_all_tags( $rp->get_name() ) ) ) . '">' . pm_icon( 'plus' ) . ( $qty['min'] > 1 ? '<small>' . (int) $qty['min'] . '</small>' : '' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			} else {
@@ -172,7 +173,7 @@ function pm_part_relations(): void {
 		}
 		echo '</ul>';
 		if ( $n > 4 ) {
-			echo '<button type="button" class="pm-rel__all" data-rel-all>' . esc_html( sprintf( 'Tümünü gör (%d)', $n ) ) . '</button>';
+			echo '<button type="button" class="pm-rel__all" data-rel-all>' . esc_html( pm_txt( 'rel_all', array( 'adet' => (int) $n ) ) ) . '</button>';
 		}
 		echo '</div>';
 	}

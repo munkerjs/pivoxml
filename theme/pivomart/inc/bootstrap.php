@@ -11,6 +11,7 @@ foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 
 	require_once PM_DIR . '/inc/core/' . $pm_class . '.php';
 }
 require_once PM_DIR . '/inc/core/template-tags.php';
+require_once PM_DIR . '/inc/texts.php';
 require_once PM_DIR . '/inc/setup.php';
 require_once PM_DIR . '/inc/migrate.php';
 require_once PM_DIR . '/inc/push.php';
@@ -52,4 +53,5 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 if ( is_admin() ) {
 	require_once PM_DIR . '/inc/admin/settings.php';
 	require_once PM_DIR . '/inc/admin/demos.php';
+	require_once PM_DIR . '/inc/admin/texts.php';
 }

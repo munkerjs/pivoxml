@@ -6,6 +6,15 @@
 	var PM = (window.PM = window.PM || {});
 	PM.c = PM.c || {};
 	PM.cfg = CFG;
+	/* Panelden değiştirilebilen metin (Pivomart → Metinler): PM.t('anahtar', {degisken: 'değer'}). Boşsa '' (gizli). */
+	PM.t = function (k, vars) {
+		var s = (CFG.t || {})[k];
+		if (s == null) return '';
+		if (vars) Object.keys(vars).forEach(function (v) { s = s.split('{' + v + '}').join(String(vars[v])); });
+		return s;
+	};
+	/* Metin kaydı yoksa (eski önbellekli sayfa) eski metin; yönetici boşalttıysa ''. */
+	var tx = function (k, fb) { return CFG.t && Object.prototype.hasOwnProperty.call(CFG.t, k) ? PM.t(k) : fb; };
 
 	PM.on = function (type, selector, fn, opts) {
 		document.addEventListener(type, function (e) {
@@ -231,7 +240,8 @@
 			var url = btn.getAttribute('href');
 			// Seçenek isteyen ürün vb.: ürün sayfasına git; diğer hatalarda Woo'nun mesajını göster.
 			if (url && url.indexOf('add-to-cart=') === -1 && url !== '#') { location.href = url; return; }
-			PM.toast(err && err.message && err.code ? PM.plain(err.message) : (CFG.i18n ? CFG.i18n.error : 'Hata'), 'error');
+			var em = err && err.message && err.code ? PM.plain(err.message) : tx('js_error', CFG.i18n ? CFG.i18n.error : 'Hata');
+			if (em) PM.toast(em, 'error');
 		});
 	});
 	// Ölçüm: sepete ekleme (GA4 add_to_cart) — en son eklenen ürün sepette en üstte (bkz. inc/woo/cart.php).
@@ -243,7 +253,9 @@
 		window.gtag('event', 'add_to_cart', { currency: (window.PMGT && PMGT.currency) || 'TRY', value: Math.round(item.price * q * 100) / 100, items: [item] });
 	});
 	document.addEventListener('pm:added', function () {
-		if (!document.getElementById('pm-drawer-cart') || !PM.open('cart')) PM.toast(CFG.i18n ? CFG.i18n.added : 'Sepete eklendi');
+		if (document.getElementById('pm-drawer-cart') && PM.open('cart')) return;
+		var m = tx('js_added', CFG.i18n ? CFG.i18n.added : 'Sepete eklendi');
+		if (m) PM.toast(m);
 	});
 
 	/* Önbellekli sayfadaki Woo form nonce'larını tazele (wc-ajax=pm_nonces; izin listesindeki alanlar). */
@@ -272,8 +284,8 @@
 				return b;
 			};
 			q.classList.add('pm-qty');
-			q.insertBefore(mk('minus', 'Azalt', -1), input);
-			q.appendChild(mk('plus', 'Artır', 1));
+			q.insertBefore(mk('minus', tx('js_qty_minus', 'Azalt'), -1), input);
+			q.appendChild(mk('plus', tx('js_qty_plus', 'Artır'), 1));
 		});
 	};
 
@@ -359,7 +371,10 @@
 		if (i > -1) ids.splice(i, 1); else ids.unshift(id);
 		write(ids.slice(0, 200));
 		sync();
-		if (PM.toast) PM.toast(i > -1 ? 'Favorilerden çıkarıldı' : 'Favorilere eklendi');
+		var wt = i > -1 ? ['js_wish_removed', 'Favorilerden çıkarıldı'] : ['js_wish_added', 'Favorilere eklendi'];
+		var wcfg = (window.PMCFG || {}).t;
+		var wm = wcfg && Object.prototype.hasOwnProperty.call(wcfg, wt[0]) ? PM.t(wt[0]) : wt[1];
+		if (PM.toast && wm) PM.toast(wm);
 		if (PM.emit) PM.emit('pm:wish', { id: id, added: i < 0 });
 	});
 	document.addEventListener('pm:region', function (e) { sync(e.detail && e.detail.root); });
