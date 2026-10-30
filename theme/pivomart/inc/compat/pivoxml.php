@@ -128,3 +128,37 @@ add_filter(
 	10,
 	4
 );
+
+/**
+ * Ters yön: PivoXML'in sözleşme motoru satıcıyı yalnız vst_settings['seller']'dan okur ({{satici_*}}). Orada BOŞ
+ * kalan alanlar temanın Mağaza bilgilerinden doldurulur (sözleşmede "—" görünmesin). PivoXML'de dolu alan önceliklidir.
+ * Temanın kendi kaydı okunur (Facts değil) → pm_facts köprüsüyle döngü olmaz. Vergi "Daire / No" biçiminde bölünür.
+ */
+add_filter(
+	'option_vst_settings',
+	static function ( $v ) {
+		$f = (array) \Pivomart\Settings::get( 'facts', array() );
+		if ( ! $f ) {
+			return $v;
+		}
+		$v      = is_array( $v ) ? $v : array();
+		$s      = isset( $v['seller'] ) && is_array( $v['seller'] ) ? $v['seller'] : array();
+		$t      = static fn( string $k ): string => trim( (string) ( $f[ $k ] ?? '' ) );
+		$vergi  = array_map( 'trim', explode( '/', $t( 'vergi' ), 2 ) );
+		$daire  = count( $vergi ) > 1 ? $vergi[0] : '';
+		$no     = count( $vergi ) > 1 ? $vergi[1] : ( preg_match( '/^\d{10,11}$/', $vergi[0] ) ? $vergi[0] : '' );
+		$daire  = '' === $daire && 1 === count( $vergi ) && '' === $no ? $vergi[0] : $daire;
+		$from   = array( 'unvan' => $t( 'unvan' ), 'adres' => $t( 'adres' ), 'telefon' => $t( 'telefon' ), 'eposta' => $t( 'eposta' ), 'mersis' => $t( 'mersis' ), 'vergi_dairesi' => $daire, 'vergi_no' => $no, 'iade_kargo' => $t( 'iade_firmalari' ) );
+		$change = false;
+		foreach ( $from as $k => $val ) {
+			if ( '' !== $val && '' === trim( (string) ( $s[ $k ] ?? '' ) ) ) {
+				$s[ $k ] = $val;
+				$change  = true;
+			}
+		}
+		if ( $change ) {
+			$v['seller'] = $s;
+		}
+		return $v;
+	}
+);

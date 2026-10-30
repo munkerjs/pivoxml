@@ -103,7 +103,7 @@ final class Facts {
 		}
 		$f    = (array) Settings::get( 'facts', array() );
 		$self = array();
-		foreach ( array( 'kesim_saati', 'hazirlik_gunu', 'iade_suresi', 'iade_kargo', 'unvan', 'adres', 'telefon', 'eposta', 'mersis', 'vergi', 'whatsapp', 'calisma_saatleri' ) as $k ) {
+		foreach ( array( 'kesim_saati', 'hazirlik_gunu', 'iade_suresi', 'iade_kargo', 'unvan', 'adres', 'telefon', 'eposta', 'mersis', 'vergi', 'whatsapp', 'calisma_saatleri', 'iade_firmalari' ) as $k ) {
 			$v          = $f[ $k ] ?? null;
 			$self[ $k ] = ( null === $v || '' === $v ) ? null : $v;
 		}

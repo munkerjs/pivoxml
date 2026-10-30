@@ -6,6 +6,7 @@
  */
 
 use Pivomart\Facts;
+use Pivomart\Maps;
 use Pivomart\Render;
 use Pivomart\Settings;
 
@@ -26,8 +27,10 @@ if ( $wa ) {
 if ( $mail && is_email( $mail ) ) {
 	$cards[] = array( 'icon' => 'mail', 'label' => pm_txt( 'cmp_ct_mail' ), 'value' => $mail, 'url' => 'mailto:' . $mail, 'sub' => '' );
 }
+// Harita: Pivomart → sayfa düzeni → İletişim bileşeni (adres / arama metni / koordinat / Google Haritalar bağlantısı).
+$map = $props['map'] ? Maps::build( (string) $props['map_mode'], $addr, (string) $props['map_query'], (string) $props['map_coords'], (string) $props['map_link'], (int) $props['map_zoom'] ) : null;
 if ( $addr ) {
-	$cards[] = array( 'icon' => 'map-pin', 'label' => pm_txt( 'cmp_ct_addr' ), 'value' => $addr, 'url' => 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $addr ), 'sub' => pm_txt( 'cmp_ct_addr_sub' ) );
+	$cards[] = array( 'icon' => 'map-pin', 'label' => pm_txt( 'cmp_ct_addr' ), 'value' => $addr, 'url' => $map ? $map['open'] : 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $addr ), 'sub' => pm_txt( 'cmp_ct_addr_sub' ) );
 }
 
 // Yalnız tek bir kısa kod kabul edilir (yönetici alanı; yine de serbest HTML çalıştırılmaz).
@@ -41,6 +44,7 @@ Render::variant(
 		'p'      => $props,
 		'cards'  => $cards,
 		'addr'   => $addr,
+		'map'    => $map,
 		'unvan'  => (string) Facts::get( 'unvan' ),
 		'mersis' => (string) Facts::get( 'mersis' ),
 		'vergi'  => (string) Facts::get( 'vergi' ),
