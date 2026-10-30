@@ -146,18 +146,37 @@ function pm_filters_data(): array {
 			}
 		}
 	}
-	$attrs = array();
+	// Kategori bağlamı olmayan mağaza/liste sayfalarında (Yeni ürünler, Çok satanlar…) kategori filtresi: seçince
+	// aynı listede kalır (pm_cat). Aramada sayılar sonuçlardan değil tüm katalogdan olacağı için gösterilmez.
+	$cats = array();
+	if ( ! $cat && ! is_tax() && ! is_search() ) {
+		$skip = (int) get_option( 'default_product_cat' );
+		foreach ( pm_facet_terms( 'product_cat', 0, 40 ) as $t ) {
+			if ( $t['id'] !== $skip ) {
+				$cats[] = $t;
+			}
+		}
+	}
+	$brands = taxonomy_exists( 'product_brand' ) ? pm_facet_terms( 'product_brand', $cat, 80 ) : array();
+	$attrs  = array();
+	$brandy = (bool) $brands; // Marka zaten varsa "Marka/Markalar/Brand" öznitelikleri ikinci-üçüncü marka kutusu olmasın.
 	foreach ( wc_get_attribute_taxonomies() as $a ) {
+		$is_brand = (bool) preg_match( '/^(marka|markalar|brand|brands|üretici|uretici)$/iu', trim( (string) $a->attribute_label ) ) || (bool) preg_match( '/^(marka|markalar|brand|brands|uretici)$/', (string) $a->attribute_name );
+		if ( $is_brand && $brandy ) {
+			continue;
+		}
 		$tax   = wc_attribute_taxonomy_name( $a->attribute_name );
 		$terms = pm_facet_terms( $tax, $cat, 40 );
 		if ( count( $terms ) > 1 ) {
 			$attrs[] = array( 'key' => 'filter_' . $a->attribute_name, 'label' => $a->attribute_label, 'terms' => $terms );
+			$brandy  = $brandy || $is_brand;
 		}
 	}
 	return array(
 		'cat'      => $cat,
 		'children' => $children,
-		'brands'   => taxonomy_exists( 'product_brand' ) ? pm_facet_terms( 'product_brand', $cat, 80 ) : array(),
+		'cats'     => $cats,
+		'brands'   => $brands,
 		'price'    => pm_price_range( $cat ),
 		'attrs'    => $attrs,
 	);
@@ -166,6 +185,10 @@ function pm_filters_data(): array {
 /** Aktif filtre çipleri: [label, kaldırma URL'si]. */
 function pm_active_filters(): array {
 	$out = array();
+	foreach ( pm_param_list( 'pm_cat' ) as $slug ) {
+		$t     = get_term_by( 'slug', $slug, 'product_cat' );
+		$out[] = array( 'label' => $t ? $t->name : $slug, 'url' => pm_toggle_list_url( 'pm_cat', $slug ) );
+	}
 	foreach ( pm_param_list( 'pm_brand' ) as $slug ) {
 		$t     = get_term_by( 'slug', $slug, 'product_brand' );
 		$out[] = array( 'label' => $t ? $t->name : $slug, 'url' => pm_toggle_list_url( 'pm_brand', $slug ) );
@@ -205,6 +228,42 @@ function pm_quick_filters(): array {
 	return array_filter( $q, static fn( $x ) => '' !== $x['label'] ); // Panelde boş bırakılan çip gösterilmez.
 }
 
+/**
+ * Hızlı çiplerin bu sayfada (kategori + liste kapsamı) en az bir ürünü var mı? Ürünü olmayan çip gösterilmez
+ * (tıklayınca boş sonuç). Seçili çip her zaman kalır (kaldırılabilsin).
+ */
+function pm_quick_available( int $cat ): array {
+	global $wpdb;
+	return (array) Cache::remember(
+		'quick-' . $cat . '-' . pm_scope_key() . Cache::version( 'products' ),
+		6 * HOUR_IN_SECONDS,
+		static function () use ( $wpdb, $cat ) {
+			$sub  = pm_cat_products_sql( $cat ); // Yalnız tamsayılardan kurulur.
+			$lk   = $wpdb->wc_product_meta_lookup;
+			$sale = array_map( 'intval', wc_get_product_ids_on_sale() );
+			$min  = Facts::get( 'ucretsiz_kargo_esigi' );
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$out = array(
+				'sale'  => $sale ? (bool) $wpdb->get_var( "SELECT 1 FROM {$wpdb->posts} WHERE ID IN ( {$sub} ) AND ID IN (" . implode( ',', $sale ) . ') LIMIT 1' ) : false,
+				'new'   => (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->posts} WHERE ID IN ( {$sub} ) AND post_date > %s LIMIT 1", wp_date( 'Y-m-d H:i:s', time() - 60 * DAY_IN_SECONDS ) ) ),
+				'stock' => (bool) $wpdb->get_var( "SELECT 1 FROM {$lk} WHERE product_id IN ( {$sub} ) AND stock_status = 'instock' LIMIT 1" ),
+			);
+			if ( null !== $min ) {
+				$out['freeship'] = (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$lk} WHERE product_id IN ( {$sub} ) AND max_price >= %f LIMIT 1", (float) $min ) );
+			}
+			// phpcs:enable
+			return $out;
+		}
+	);
+}
+
+/** Araç çubuğundaki çipler: ürünü olanlar + seçili olan. */
+function pm_quick_shown(): array {
+	$has = pm_quick_available( pm_archive_cat() );
+	$on  = pm_get_param( 'pm_quick' );
+	return array_filter( pm_quick_filters(), static fn( $q, $k ) => $k === $on || ! empty( $has[ $k ] ), ARRAY_FILTER_USE_BOTH );
+}
+
 /** Sorguya uygulama. */
 add_action(
 	'woocommerce_product_query',
@@ -213,6 +272,10 @@ add_action(
 		$brands = pm_param_list( 'pm_brand' );
 		if ( $brands && taxonomy_exists( 'product_brand' ) ) {
 			$tax[] = array( 'taxonomy' => 'product_brand', 'field' => 'slug', 'terms' => $brands, 'operator' => 'IN' );
+		}
+		$cats = pm_param_list( 'pm_cat' );
+		if ( $cats ) {
+			$tax[] = array( 'taxonomy' => 'product_cat', 'field' => 'slug', 'terms' => $cats, 'operator' => 'IN', 'include_children' => true );
 		}
 		$quick = pm_get_param( 'pm_quick' );
 		if ( '1' === pm_get_param( 'pm_stock' ) || 'stock' === $quick ) {

@@ -46,7 +46,7 @@ $pm_pp = (int) pm_get_param( 'per_page' );
 			<?php foreach ( $active as $a ) : ?>
 				<li><a class="pm-chip pm-chip--active" rel="nofollow" href="<?php echo esc_url( $a['url'] ); ?>"><?php echo esc_html( $a['label'] ); ?><?php echo pm_icon( 'x' ); // phpcs:ignore ?></a></li>
 			<?php endforeach; ?>
-			<li><a class="pm-chip pm-chip--clear" rel="nofollow" href="<?php echo esc_url( pm_filter_url( array(), array( 'pm_brand', 'pm_stock', 'pm_quick', 'min_price', 'max_price' ) ) ); ?>"><?php echo esc_html( pm_txt( 'cat_clear_all' ) ); ?></a></li>
+			<li><a class="pm-chip pm-chip--clear" rel="nofollow" href="<?php echo esc_url( pm_filter_url( array(), array( 'pm_cat', 'pm_brand', 'pm_stock', 'pm_quick', 'min_price', 'max_price' ) ) ); ?>"><?php echo esc_html( pm_txt( 'cat_clear_all' ) ); ?></a></li>
 		</ul>
 	<?php endif; ?>
 </div>

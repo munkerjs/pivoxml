@@ -26,6 +26,26 @@ $pm_mx        = pm_get_param( 'max_price' );
 	</details>
 <?php endif; ?>
 
+<?php $pm_cats_on = pm_param_list( 'pm_cat' ); ?>
+<?php if ( count( $filters['cats'] ?? array() ) > 1 || $pm_cats_on ) : ?>
+	<details class="pm-fbox" open>
+		<summary><?php echo esc_html( pm_txt( 'cat_f_cats' ) ); ?></summary>
+		<?php if ( count( $filters['cats'] ) > 8 ) : ?>
+			<input type="search" class="pm-fbox__find" placeholder="<?php echo esc_attr( pm_txt( 'cat_f_cat_find' ) ); ?>" aria-label="Kategori ara" data-pm-find>
+		<?php endif; ?>
+		<?php $pm_cap = count( $filters['cats'] ) > 10; ?>
+		<ul class="pm-flist pm-flist--check<?php echo $pm_cap ? ' is-capped' : ''; ?>" data-pm-findable>
+			<?php foreach ( $filters['cats'] as $c ) : ?>
+				<?php $pm_on = in_array( $c['slug'], $pm_cats_on, true ); ?>
+				<li><a rel="nofollow" href="<?php echo esc_url( pm_toggle_list_url( 'pm_cat', $c['slug'] ) ); ?>" aria-checked="<?php echo $pm_on ? 'true' : 'false'; ?>" role="checkbox"><i class="pm-check" aria-hidden="true"></i><span><?php echo esc_html( $c['name'] ); ?></span><small><?php echo (int) $c['count']; ?></small></a></li>
+			<?php endforeach; ?>
+		</ul>
+		<?php if ( $pm_cap ) : ?>
+			<button type="button" class="pm-flist__more" data-pm-uncap><?php echo esc_html( pm_txt( 'cat_f_show_all', array( 'adet' => count( $filters['cats'] ) ) ) ); ?></button>
+		<?php endif; ?>
+	</details>
+<?php endif; ?>
+
 <?php if ( count( $filters['brands'] ) > 1 || $pm_brands_on ) : ?>
 	<details class="pm-fbox" open>
 		<summary><?php echo esc_html( pm_txt( 'cat_f_brand' ) ); ?></summary>

@@ -112,6 +112,7 @@ return array(
 	'cat_filter_btn'        => array( 'g' => 'Kategori ve filtreler', 'l' => 'Araç çubuğu: filtre düğmesi', 'd' => 'Filtrele' ),
 	'cat_filter_title'      => array( 'g' => 'Kategori ve filtreler', 'l' => 'Filtre paneli başlığı', 'd' => 'Filtrele' ),
 	'cat_f_cats'            => array( 'g' => 'Kategori ve filtreler', 'l' => 'Filtre kutusu: alt kategoriler', 'd' => 'Kategoriler' ),
+	'cat_f_cat_find'        => array( 'g' => 'Kategori ve filtreler', 'l' => 'Kategori filtresi (liste sayfaları): arama kutusu ipucu', 'd' => 'Kategori ara…' ),
 	'cat_f_brand'           => array( 'g' => 'Kategori ve filtreler', 'l' => 'Filtre kutusu: marka', 'd' => 'Marka' ),
 	'cat_f_brand_find'      => array( 'g' => 'Kategori ve filtreler', 'l' => 'Filtre kutusu: marka arama kutusu', 'd' => 'Marka ara…' ),
 	'cat_f_show_all'        => array( 'g' => 'Kategori ve filtreler', 'l' => 'Filtre kutusu: uzun marka listesinde "Tümünü göster"', 'd' => 'Tümünü göster ({adet})' ),
