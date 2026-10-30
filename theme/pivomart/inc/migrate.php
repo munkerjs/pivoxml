@@ -56,12 +56,14 @@ function pm_migrate_pages( array $opts = array() ): array {
 		} elseif ( $w = pm_migrate_layout_widget( $data ) ) {
 			$row['reason'] = 'Ürün/vitrin parçacığı var (' . $w . '): metin sayfası değil, tema düzeniyle kurulmalı';
 		} else {
-			$raw = pm_migrate_render( (int) $id );
-			$row['via'] = '' !== $raw ? 'render' : 'data';
-			if ( '' === $raw ) {
-				$raw = pm_migrate_from_data( $data );
-			}
+			$raw  = pm_migrate_render( (int) $id );
 			$html = ContentClean::clean( $raw );
+			$row['via'] = 'render';
+			// Çizdirme boş/kısa kaldıysa (ör. Woodmart parçacıkları tema etkin değilken basılmaz) sayfa verisinden oku.
+			if ( mb_strlen( wp_strip_all_tags( $html ) ) < 80 ) {
+				$html       = ContentClean::clean( pm_migrate_from_data( $data ) );
+				$row['via'] = 'data';
+			}
 			if ( mb_strlen( wp_strip_all_tags( $html ) ) < 80 ) {
 				$row['reason'] = 'Metin bulunamadı ya da çok kısa';
 			} else {
