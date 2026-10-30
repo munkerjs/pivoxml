@@ -524,7 +524,7 @@ function pm_admin_layouts(): void {
 			},
 			(array) $c['fields']
 		);
-		$comps[ $id ] = array( 'title' => $c['title'], 'category' => $c['category'], 'variants' => $c['variants'], 'fields' => $fields );
+		$comps[ $id ] = array( 'title' => $c['title'], 'category' => $c['category'], 'description' => (string) ( $c['description'] ?? '' ), 'variants' => $c['variants'], 'fields' => $fields );
 	}
 	$terms = static function ( string $tax ): array {
 		if ( ! taxonomy_exists( $tax ) ) {
@@ -602,10 +602,8 @@ function pm_admin_layouts(): void {
 		<input type="hidden" name="action" value="pm_save_layout">
 		<input type="hidden" name="slot" value="<?php echo esc_attr( $slot ); ?>">
 		<?php wp_nonce_field( 'pm_save_layout' ); ?>
-		<p class="pm-le-top"><button type="button" class="button" data-pm-le-all="1">Tümünü aç</button> <button type="button" class="button" data-pm-le-all="0">Tümünü kapat</button></p>
-		<p class="description" style="max-width:860px"><b>Bannerlar</b> anasayfanın 1. bölümünde, <b>kategoriler</b> "Kategori vitrini" bölümünde. Bölümün adına tıklayınca açılır. Sayfa bölümlerden, bölümler bileşenlerden (banner, kategori vitrini, ürün vitrini…) oluşur. Bölümleri ↑ ↓ ile sıralayın, bileşen ekleyin ya da kaldırın. Görseller medya kütüphanesinden seçilir. Kaydettiğinizde site hemen güncellenir.</p>
 		<div id="pm-le" class="pm-le"><p>Düzenleyici yükleniyor…</p></div>
-		<p class="pm-le-bar"><button class="button button-primary button-large">Düzeni kaydet</button> <a class="button" target="_blank" rel="noopener" href="<?php echo esc_url( preg_match( '/^page:(\d+)$/', $slot, $pm_m ) ? (string) get_permalink( (int) $pm_m[1] ) : home_url( '/' ) ); ?>">Sitede gör</a></p>
+		<p class="pm-le-bar"><span class="pm-le-status" id="pm-le-status" aria-live="polite"></span><button class="button button-primary button-large">Düzeni kaydet</button> <a class="button" target="_blank" rel="noopener" href="<?php echo esc_url( preg_match( '/^page:(\d+)$/', $slot, $pm_m ) ? (string) get_permalink( (int) $pm_m[1] ) : home_url( '/' ) ); ?>">Sitede gör</a></p>
 		<details class="pm-le-raw"><summary>Gelişmiş: ham düzen verisi (JSON)</summary>
 			<textarea name="layout" id="pm-le-json" rows="20" class="large-text code" spellcheck="false"><?php echo esc_textarea( (string) $json ); ?></textarea>
 		</details>

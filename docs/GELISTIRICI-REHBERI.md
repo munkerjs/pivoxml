@@ -4,7 +4,7 @@ Bu belge, Pivomart temasını geliştirmeye devam edecek kişi ya da ajan içind
 oturumu). Depoyu ilk açan birinin mimariyi, komutları, kuralları, canlıya alma yolunu ve tuzakları tek yerden
 öğrenmesi amaçlanır. PivoXML ile veri alışverişinin ayrıntısı ayrı belgede: **`docs/pivoxml-entegrasyon.md`**.
 
-Durum: **0.2.12** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
+Durum: **0.2.13** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
 aşamasında.
 
 ---
@@ -153,8 +153,8 @@ Kurallar:
   `$f( 'yol.alt', 'tür', 'Etiket', array(...) )`. Yeni ayar = `defaults.php`'ye varsayılan + şemaya alan. Kayıt
   yalnız değişen anahtarı yazmalı (`Settings::save()` tüm diziyi yazar; önce okuyup birleştirin).
 - **Gizli alan** (`'secret' => true`): panelde parola kutusu; dışa aktarmada çıkarılır; içe aktarmada atlanır.
-- **Düzenler:** Pivomart → Anasayfa düzeni / Footer düzeni / Diğer sayfa düzenleri (form tabanlı düzenleyici,
-  `assets/admin/layout-editor.js`). `page:<ID>` düzeni olan sayfada Elementor içeriği gösterilmez (`page.php`).
+- **Düzenler:** Pivomart → Anasayfa düzeni / Footer düzeni / Diğer sayfa düzenleri — sürükle-bırak sayfa kurucu
+  (`assets/admin/layout-editor.js` + `.css`; tasarım `docs/superpowers/specs/2026-10-31-duzen-duzenleyici-v2-design.md`). `page:<ID>` düzeni olan sayfada Elementor içeriği gösterilmez (`page.php`).
 - **Metinler:** `inc/texts/*.php` → `'anahtar' => array( 'g' => grup, 'l' => açıklama, 'd' => varsayılan )`. PHP'de
   `pm_txt( 'anahtar', array( 'degisken' => … ) )`, JS'de `PM.t()`. Boş bırakılan metin = o öğe gizli. Yeni
   kullanıcıya görünen her metin buraya eklenir; koda sabit Türkçe metin gömülmez.
