@@ -168,6 +168,7 @@ function pm_google_finish( string $code, string $state ): void {
 	if ( $user && user_can( $user, 'edit_posts' ) ) {
 		pm_google_fail( 'staff' );
 	}
+	$created = false;
 	if ( ! $user ) {
 		if ( ! pm_registration_enabled() ) {
 			pm_google_fail( 'noreg' );
@@ -180,14 +181,19 @@ function pm_google_finish( string $code, string $state ): void {
 		if ( is_wp_error( $id ) ) {
 			pm_google_fail( 'err' );
 		}
-		$user = get_user_by( 'id', (int) $id );
+		$user    = get_user_by( 'id', (int) $id );
+		$created = true;
 	}
 	if ( $sub && ! get_user_meta( $user->ID, 'pm_google_sub', true ) ) {
 		update_user_meta( $user->ID, 'pm_google_sub', $sub );
 	}
 	wc_set_customer_auth_cookie( $user->ID );
 	do_action( 'wp_login', $user->user_login, $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- çekirdek kancası.
-	wp_safe_redirect( $data['r'] ? $data['r'] : wc_get_page_permalink( 'myaccount' ) );
+	// Karşılama bildirimi (ana sayfada toast; önbellekli sayfada da çalışsın diye kısa ömürlü çerez, JS okur ve siler).
+	setcookie( 'pm_flash', $created ? 'g_new' : 'g_in', array( 'expires' => time() + 120, 'path' => COOKIEPATH ? COOKIEPATH : '/', 'domain' => COOKIE_DOMAIN, 'secure' => is_ssl(), 'httponly' => false, 'samesite' => 'Lax' ) );
+	// Ana sayfaya; giriş ödeme sayfasından başlatıldıysa alışveriş yarıda kalmasın diye ödemeye döner.
+	$r = (string) ( $data['r'] ?? '' );
+	wp_safe_redirect( '' !== $r && function_exists( 'wc_get_checkout_url' ) && 0 === strpos( $r, wc_get_checkout_url() ) ? $r : home_url( '/' ) );
 	exit;
 }
 

@@ -43,6 +43,8 @@ Render::variant(
 		'account_url' => function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : wp_login_url(),
 		'wish_url'    => $wish_page ? get_permalink( $wish_page ) : '',
 		'logged_in'   => is_user_logged_in(),
+		// Masaüstü hesap açılır menüsü: Hesabım sayfasının menüsüyle aynı öğeler (kişiye özel bilgi yok).
+		'acc_menu'    => is_user_logged_in() && function_exists( 'wc_get_account_menu_items' ) ? wc_get_account_menu_items() : array(),
 		'variant'     => $variant,
 	)
 );

@@ -364,6 +364,13 @@
 		PM.scan();
 		initSticky();
 		initAnchors();
+		// Sunucudan tek seferlik bildirim (ör. Google ile giriş/üyelik sonrası): çerez okunur, silinir, toast gösterilir.
+		var fl = PM.cookie('pm_flash');
+		if (fl) {
+			document.cookie = 'pm_flash=; Max-Age=0; path=/';
+			var msg = { g_new: PM.t('acc_google_welcome_new'), g_in: PM.t('acc_google_welcome') }[fl];
+			if (msg) PM.toast(msg);
+		}
 		PM.refreshCart(false);
 	};
 	// Paketteki bileşen betikleri PM.c'ye kaydolduktan SONRA başlat.

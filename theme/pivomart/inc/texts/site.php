@@ -15,6 +15,7 @@ return array(
 	'hdr_acts_aria'     => array( 'g' => 'Header ve menü', 'l' => 'Ekran okuyucu: header\'daki hesap/favori/sepet ikon grubu', 'd' => 'Hesap ve sepet' ),
 	'hdr_promo'         => array( 'g' => 'Header ve menü', 'l' => 'Header kampanya düğmesi (düğme yazısı girilmemişse)', 'd' => 'Kampanyalar' ),
 	'hdr_acc_small_in'  => array( 'g' => 'Header ve menü', 'l' => 'Hesap ikonu üst küçük yazı (giriş yapmış müşteri)', 'd' => 'Hesabım' ),
+	'hdr_acc_menu_aria' => array( 'g' => 'Header ve menü', 'l' => 'Ekran okuyucu: hesap açılır menüsü', 'd' => 'Hesap menüsü' ),
 	'hdr_acc_in'        => array( 'g' => 'Header ve menü', 'l' => 'Hesap ikonu alt yazı (giriş yapmış müşteri)', 'd' => 'Siparişlerim' ),
 	'hdr_acc_small_out' => array( 'g' => 'Header ve menü', 'l' => 'Hesap ikonu üst küçük yazı (misafir)', 'd' => 'Giriş yap' ),
 	'hdr_acc_out'       => array( 'g' => 'Header ve menü', 'l' => 'Hesap ikonu alt yazı (misafir)', 'd' => 'Üye ol' ),

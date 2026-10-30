@@ -101,6 +101,8 @@ return array(
 	'acc_google_terms'      => array( 'g' => 'Hesabım ve giriş', 'l' => 'Üye ol: Google ile üyelikte sözleşme notu ({sozlesme} = sözleşme bağlantısı)', 'd' => 'Google ile devam ederek {sozlesme}’ni kabul etmiş olursunuz.' ),
 	'acc_google_err'        => array( 'g' => 'Hesabım ve giriş', 'l' => 'Google ile giriş başarısız', 'd' => 'Google ile giriş yapılamadı. Lütfen tekrar deneyin.' ),
 	'acc_google_staff'      => array( 'g' => 'Hesabım ve giriş', 'l' => 'Google ile giriş: yönetici hesabı', 'd' => 'Bu hesap Google ile giriş yapamaz. Lütfen e-posta ve şifrenizle giriş yapın.' ),
+	'acc_google_welcome_new' => array( 'g' => 'Hesabım ve giriş', 'l' => 'Google ile üye olunca ana sayfadaki bildirim (boş = gösterme)', 'd' => 'Üye olduğunuz için teşekkürler!', 'js' => true ),
+	'acc_google_welcome'    => array( 'g' => 'Hesabım ve giriş', 'l' => 'Google ile giriş yapınca ana sayfadaki bildirim (boş = gösterme)', 'd' => 'Hoş geldiniz, giriş yaptınız.', 'js' => true ),
 	'acc_google_noreg'      => array( 'g' => 'Hesabım ve giriş', 'l' => 'Google ile giriş: kayıtlı hesap yok (üyelik kapalı)', 'd' => 'Bu e-posta adresiyle kayıtlı bir hesap bulunamadı.' ),
 	'acc_pass_mail'         => array( 'g' => 'Hesabım ve giriş', 'l' => 'Üye ol formu: şifre e-postayla gelecekse not', 'd' => 'Şifre oluşturma bağlantısı e-posta adresine gönderilecek.' ),
 	'acc_help'              => array( 'g' => 'Hesabım ve giriş', 'l' => 'Üyelik avantajları kutusu: telefon satırı', 'd' => 'Yardıma mı ihtiyacın var?' ),

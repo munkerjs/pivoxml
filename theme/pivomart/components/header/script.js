@@ -3,7 +3,23 @@
 	'use strict';
 	window.PM = window.PM || {};
 	PM.c = PM.c || {};
+	/* Hesap açılır menüsü (masaüstü, giriş yapmış müşteri): tıklayınca ya da üzerine gelince açılır; dışarı tıklama /
+	   Esc kapatır. Dar ekranda bağlantı Hesabım sayfasına gider (menü açılmaz). JS yoksa bağlantı normal çalışır. */
+	function accountMenu(el) {
+		var box = el.querySelector('.pm-accdd');
+		if (!box) return;
+		var btn = box.querySelector('.pm-accdd__btn'), panel = box.querySelector('.pm-accdd__panel'), t;
+		var wide = function () { return window.matchMedia('(min-width: 1024px)').matches; };
+		var set = function (on) { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); box.classList.toggle('is-open', on); };
+		btn.addEventListener('click', function (e) { if (!wide()) return; e.preventDefault(); set(panel.hidden); });
+		box.addEventListener('mouseenter', function () { if (!wide()) return; clearTimeout(t); t = setTimeout(function () { set(true); }, 120); });
+		box.addEventListener('mouseleave', function () { clearTimeout(t); t = setTimeout(function () { set(false); }, 250); });
+		box.addEventListener('focusout', function (e) { if (!box.contains(e.relatedTarget)) set(false); });
+		document.addEventListener('click', function (e) { if (!panel.hidden && !box.contains(e.target)) set(false); });
+		document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { set(false); btn.focus(); } });
+	}
 	PM.c.header = function (el) {
+		accountMenu(el);
 		var mega = el.querySelector('.pm-mega');
 		if (!mega) return;
 		var btn = mega.querySelector('.pm-mega__btn');
