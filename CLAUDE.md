@@ -250,6 +250,12 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `theme_slug=pivomart` (+`switch_theme`). ZIP: `bash scripts/build-pivomart.sh` → public/wp/pivomart-<v>.zip, sürüm
   `PIVOMART_THEME_VERSION` (theme.ts) = style.css. Panel: Site > Tasarım > `PivomartCard`. Tema PivoXML'den şunları okur:
   `_pm_related` (uyumlu ürünler JSON; manual grupları KORU), `_pm_compat_models`, `_vst_brand`, `_vst_bundle`, `_vst_free_shipping`.
+  İç sayfa taşıma (eklenti ≥0.68.0 `POST /pivomart/migrate-pages`, temanın `pm_migrate_pages`; kartta "İç sayfaları taşı"): deneme →
+  seçili taşı; sözleşmeleri tema atlar (`VST_Contracts::docs()` slug'ları + `{{…}}` sayfalar — slug değişirse tema da etkilenir).
+  Tema `VST_Plugin::instance()->delivery` / `->authorized_seller` (36→15) özelliklerine güvenir; adlarını değiştirme. ZIP'i tema
+  repo'su ilerledikçe YENİDEN üret (sürüm aynı kalsa bile içerik değişir).
+- Sözleşme PDF (eklenti ≥0.68.0, dompdf `includes/lib/dompdf`): sipariş anında onaylanan metin `uploads/velocity-contracts` altında
+  PDF; e-postaya ek; panel Sipariş detayı > Sözleşmeler (`ContractsCard`, proxy `/api/channels/[id]/orders/[orderId]/contracts/[doc]`).
 - Uyumlu Ürünler (Ürünler > `/msc/compatibility`, 0178): saf motor `lib/compat/engine.ts` (yazıcı↔toner model kodu, etiket
   makinesi↔etiket ailesi, laminasyon↔film boyu, tahta kalemi↔mürekkep) → `compat_groups/_items` (öneri yenileme KARARLARI KORUR)
   → onaylı gruplar `lib/compat/push.ts` ile Woo meta `_pm_related` (Pivomart; `source:"manual"` gruplar korunur, ids+skus, yaz-doğrula).

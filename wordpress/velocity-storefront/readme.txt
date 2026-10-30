@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.67.0
+Stable tag: 0.68.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,11 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.68.0 =
+* Yeni: Sözleşmeler PDF — sipariş anında onaylanan Mesafeli Satış / Ön Bilgilendirme PDF olarak saklanır (dompdf 3.1.6, DejaVu Sans; eklentiyle gelir), sipariş e-postasına PDF eklenir; WP sipariş ekranında "Sözleşmeler" kutusu, Hesabım > Sipariş'te bağlantılar; REST GET /orders/<id>/contracts(+/<doc>) (PivoXML sipariş detayı).
+* Yeni: POST /pivomart/migrate-pages — Woodmart/Elementor iç sayfalarını Pivomart'a taşıma (temanın pm_migrate_pages aracı; deneme raporu, seçili taşıma, önizleme). Sözleşme sayfalarını tema atlar.
+* Pivomart sözleşmesi §4: sepet sayfasında adet güncellemesi min-adet/katı kuralıyla doğrulanır (woocommerce_update_cart_validation, açık hata mesajı).
 
 = 0.67.0 =
 * Yeni: Pivomart teması uzaktan yönetim — GET /pivomart (durum + ayarlar + tema şeması), PUT /pivomart/settings (temanın kendi doğrulamasıyla), POST /pivomart/flush, GET/PUT /pivomart/layout/<slot>; /status'ta pivomart + theme_version.

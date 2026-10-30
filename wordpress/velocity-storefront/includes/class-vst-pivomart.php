@@ -65,6 +65,7 @@ class VST_Pivomart {
 		register_rest_route( VST_REST_NS, '/pivomart', array( 'methods' => 'GET', 'callback' => array( $this, 'get' ), 'permission_callback' => $p ) );
 		register_rest_route( VST_REST_NS, '/pivomart/settings', array( 'methods' => 'PUT', 'callback' => array( $this, 'save' ), 'permission_callback' => $p ) );
 		register_rest_route( VST_REST_NS, '/pivomart/flush', array( 'methods' => 'POST', 'callback' => array( $this, 'flush' ), 'permission_callback' => $p ) );
+		register_rest_route( VST_REST_NS, '/pivomart/migrate-pages', array( 'methods' => 'POST', 'callback' => array( $this, 'migrate_pages' ), 'permission_callback' => $p ) );
 		register_rest_route(
 			VST_REST_NS,
 			'/pivomart/layout/(?P<slot>[a-z0-9_:\-]{1,64})',
@@ -272,5 +273,57 @@ class VST_Pivomart {
 		}
 		do_action( 'litespeed_purge_all' );
 		return rest_ensure_response( array( 'ok' => true, 'slot' => $slot ) );
+	}
+
+	/**
+	 * Woodmart/Elementor iç sayfalarını (Hakkımızda, Teslimat, KVKK…) Pivomart içeriğine taşı — temanın kendi aracı
+	 * `pm_migrate_pages` (inc/migrate.php). Sözleşmeleri ({{değişkenli}} / VST_Contracts::docs() slug'ları) tema atlar.
+	 * Gövde: { dry: bool (varsayılan true), ids?: int[], force?: bool, show?: int (tek sayfanın dönüşmüş HTML'i) }.
+	 * Yanıt: ön koşullar (satıcı bilgisi, Elementor/WoodMart Core) + satırlar (html yalnız show ile).
+	 */
+	public function migrate_pages( WP_REST_Request $r ) {
+		if ( self::SLUG !== get_option( 'template' ) || ! function_exists( 'pm_migrate_pages' ) ) {
+			return new WP_Error( 'vst_pivomart_migrate', 'Sayfa taşıma için Pivomart (sayfa taşıma aracını içeren sürüm) bu sitede aktif olmalı.', array( 'status' => 409 ) );
+		}
+		$dry  = false !== $r->get_param( 'dry' ); // açıkça false değilse DENEME — yanlışlıkla taşıma olmasın
+		$ids  = array_values( array_filter( array_map( 'intval', (array) ( $r->get_param( 'ids' ) ?: array() ) ) ) );
+		$show = (int) $r->get_param( 'show' );
+		if ( $show ) {
+			$ids = array( $show );
+			$dry = true;
+		}
+		if ( ! $dry && ! $ids ) {
+			return new WP_Error( 'vst_pivomart_migrate', 'Taşınacak sayfaları seçin (önce deneme raporu).', array( 'status' => 400 ) );
+		}
+		$rows = pm_migrate_pages( array( 'dry' => $dry, 'ids' => $ids, 'force' => (bool) $r->get_param( 'force' ) ) );
+		$out  = array();
+		foreach ( $rows as $row ) {
+			$row['link']  = get_permalink( (int) $row['id'] ) ?: '';
+			$row['title'] = html_entity_decode( (string) $row['title'], ENT_QUOTES, 'UTF-8' );
+			if ( ! $show ) {
+				unset( $row['html'] );
+			}
+			$out[] = $row;
+		}
+		if ( ! $dry ) {
+			do_action( 'litespeed_purge_all' );
+		}
+		$facts   = array( 'unvan' => 'Ticari ünvan', 'adres' => 'Adres', 'telefon' => 'Telefon', 'eposta' => 'E-posta', 'mersis' => 'MERSİS no', 'vergi' => 'Vergi dairesi / no' );
+		$missing = array();
+		foreach ( $facts as $k => $label ) {
+			$v = class_exists( '\\Pivomart\\Facts' ) ? \Pivomart\Facts::get( $k ) : null;
+			if ( null === $v || '' === trim( (string) $v ) ) {
+				$missing[] = $label;
+			}
+		}
+		return rest_ensure_response(
+			array(
+				'dry'            => $dry,
+				'rows'           => $out,
+				'missing_facts'  => $missing,
+				'elementor'      => did_action( 'elementor/loaded' ) > 0,
+				'woodmart_core'  => (bool) preg_grep( '#^woodmart-core/#', (array) get_option( 'active_plugins', array() ) ),
+			)
+		);
 	}
 }

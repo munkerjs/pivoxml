@@ -18,6 +18,7 @@ import {
   addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, fetchOrderProductSiteState, fetchMscMarginInfo, fetchMscByOrderNames, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress, type WooInvoiceInfo,
 } from "../../actions";
 import { AddressEditModal } from "./AddressEditModal";
+import { ContractsCard } from "./ContractsCard";
 import { trStateName } from "@/lib/tr-geo";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -362,6 +363,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
 
         <AddressCard title="Fatura Bilgileri" a={o.billing} invoice={o.invoice} onEdit={() => setAddrEdit("billing")} disabled={busy} />
         <AddressCard title="Teslimat Bilgileri" a={o.shipping} onEdit={() => setAddrEdit("shipping")} disabled={busy} />
+        <ContractsCard channelId={channelId} orderId={orderId} />
       </div>
 
       {o.customerNote && <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Müşteri Notu</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">{o.customerNote}</CardContent></Card>}

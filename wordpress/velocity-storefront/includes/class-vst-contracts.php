@@ -7,8 +7,9 @@
  * - Sipariş verilince: değişkenler GERÇEK sipariş verisiyle değiştirilir → yazdırılabilir belge üretilir →
  *   uploads/velocity-contracts/ altında HASH'li dosya olarak saklanır → MÜŞTERİ sipariş e-postasına EK yapılır.
  *
- * NOT (PDF): sunucuda composer/dompdf yok → şu an EK olarak yazdırılabilir HTML belge gönderilir (tarayıcıdan
- * PDF'e basılabilir). dompdf eklenirse write_file() PDF üretecek şekilde genişletilir (dosya adı/eki değişir).
+ * PDF: eklentiyle gelen dompdf (includes/lib/dompdf, DejaVu Sans — Türkçe karakter) ile sipariş oluşur oluşmaz PDF üretilir;
+ * dompdf yüklenemezse (dom/mbstring eksik) yazdırılabilir HTML'e düşülür. Belgeler: müşteri e-postasında EK, WP yönetim
+ * sipariş ekranında "Sözleşmeler" kutusu, müşterinin Hesabım > Sipariş sayfası ve PivoXML (REST /orders/<id>/contracts).
  *
  * @package VelocityStorefront
  */
@@ -40,6 +41,178 @@ class VST_Contracts {
         add_action('woocommerce_checkout_order_created',[$this,'capture_order'],1,1);
 		add_filter( 'woocommerce_email_attachments', array( $this, 'attach_contracts' ), 10, 3 );
 		add_filter( 'the_content', array( $this, 'public_view' ), 20 );
+		// İndirme: yönetici (sipariş düzenleme yetkisi) ya da sipariş anahtarını bilen müşteri. Dizin HTTP'ye kapalı.
+		add_action( 'admin_post_vst_contract', array( $this, 'download' ) );
+		add_action( 'admin_post_nopriv_vst_contract', array( $this, 'download' ) );
+		add_action( 'add_meta_boxes', array( $this, 'admin_box' ), 30 );
+		add_action( 'woocommerce_order_details_after_order_table', array( $this, 'customer_links' ), 20 );
+		add_action( 'rest_api_init', array( $this, 'routes' ) );
+	}
+
+	/* ---------------------------------------------------------------- PDF */
+
+	/** dompdf kullanılabilir mi (eklentiyle gelir; dom + mbstring eklentisi gerekir). */
+	public static function pdf_available() {
+		return extension_loaded( 'dom' ) && extension_loaded( 'mbstring' ) && is_readable( VST_DIR . 'includes/lib/dompdf/autoload.inc.php' );
+	}
+
+	/** HTML belgeyi PDF baytlarına çevir; olmazsa '' (çağıran HTML'e düşer). Uzak kaynak/JS kapalı. */
+	private function to_pdf( $html ) {
+		if ( ! self::pdf_available() ) {
+			return '';
+		}
+		try {
+			require_once VST_DIR . 'includes/lib/dompdf/autoload.inc.php';
+			$up    = wp_upload_dir();
+			$cache = trailingslashit( $up['basedir'] ) . self::SUBDIR . '/.fonts';
+			wp_mkdir_p( $cache );
+			$opt = new \Dompdf\Options();
+			$opt->set( 'isRemoteEnabled', false );
+			$opt->set( 'isJavascriptEnabled', false );
+			$opt->set( 'isPhpEnabled', false );
+			$opt->set( 'defaultFont', 'DejaVu Sans' );
+			$opt->set( 'fontDir', VST_DIR . 'includes/lib/dompdf/vendor/dompdf/dompdf/lib/fonts' );
+			$opt->set( 'fontCache', $cache );
+			$opt->set( 'tempDir', $cache );
+			$opt->set( 'chroot', array( VST_DIR . 'includes/lib/dompdf' ) );
+			$pdf = new \Dompdf\Dompdf( $opt );
+			$pdf->loadHtml( $html, 'UTF-8' );
+			$pdf->setPaper( 'A4', 'portrait' );
+			$pdf->render();
+			return (string) $pdf->output();
+		} catch ( \Throwable $e ) {
+			return '';
+		}
+	}
+
+	/* ---------------------------------------------------------------- erişim */
+
+	/** Siparişin sözleşme dosyaları: anahtar → { title, path, format }. Snapshot yoksa boş (eski/elle sipariş). */
+	public function files( WC_Order $order ) {
+		$snapshot = $order->get_meta( '_vst_contract_snapshot' );
+		$out      = array();
+		foreach ( $this->docs() as $key => $doc ) {
+			$html = is_array( $snapshot ) ? ( $snapshot['documents'][ $key ]['html'] ?? '' ) : '';
+			$path = $this->write_file( $order, $key, $doc['title'], $html, '' !== $html, is_array( $snapshot ) ? ( $snapshot['documents'][ $key ]['hash'] ?? '' ) : '' );
+			if ( $path ) {
+				$out[ $key ] = array( 'title' => $doc['title'], 'path' => $path, 'format' => '.pdf' === substr( $path, -4 ) ? 'pdf' : 'html' );
+			}
+		}
+		return $out;
+	}
+
+	/** İndirme bağlantısı (admin-post; müşteri için sipariş anahtarı imza yerine geçer). */
+	public function download_url( WC_Order $order, $key ) {
+		return add_query_arg( array( 'action' => 'vst_contract', 'order' => $order->get_id(), 'doc' => $key, 'k' => $order->get_order_key() ), admin_url( 'admin-post.php' ) );
+	}
+
+	private function stream( $path, $title, $order ) {
+		$pdf  = '.pdf' === substr( $path, -4 );
+		$name = sanitize_file_name( remove_accents( $title ) . '-' . $order->get_order_number() ) . ( $pdf ? '.pdf' : '.html' );
+		nocache_headers();
+		header( 'Content-Type: ' . ( $pdf ? 'application/pdf' : 'text/html; charset=utf-8' ) );
+		header( 'Content-Disposition: inline; filename="' . $name . '"' );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'Content-Length: ' . filesize( $path ) );
+		readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		exit;
+	}
+
+	/** admin-post: yönetici her siparişi, müşteri yalnız sipariş anahtarını bildiği siparişi görür. */
+	public function download() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- sipariş anahtarı (gizli) / yetki ile korunur
+		$order = wc_get_order( absint( $_GET['order'] ?? 0 ) );
+		$key   = sanitize_key( (string) ( $_GET['doc'] ?? '' ) );
+		$given = sanitize_text_field( wp_unslash( (string) ( $_GET['k'] ?? '' ) ) );
+		// phpcs:enable
+		if ( ! $order instanceof WC_Order || ! isset( $this->docs()[ $key ] ) ) {
+			wp_die( esc_html__( 'Belge bulunamadı.', 'velocity-storefront' ), '', array( 'response' => 404 ) );
+		}
+		$admin = current_user_can( 'edit_shop_orders' ) || current_user_can( 'manage_woocommerce' );
+		if ( ! $admin && ( '' === $given || ! hash_equals( (string) $order->get_order_key(), $given ) ) ) {
+			wp_die( esc_html__( 'Bu belgeyi görme yetkiniz yok.', 'velocity-storefront' ), '', array( 'response' => 403 ) );
+		}
+		$files = $this->files( $order );
+		if ( empty( $files[ $key ] ) ) {
+			wp_die( esc_html__( 'Bu sipariş için sözleşme kaydı yok.', 'velocity-storefront' ), '', array( 'response' => 404 ) );
+		}
+		$this->stream( $files[ $key ]['path'], $files[ $key ]['title'], $order );
+	}
+
+	/** WP yönetim > sipariş düzenleme: "Sözleşmeler" kutusu (HPOS + klasik). */
+	public function admin_box() {
+		$screens = array( 'shop_order' );
+		if ( function_exists( 'wc_get_page_screen_id' ) ) {
+			$screens[] = wc_get_page_screen_id( 'shop-order' );
+		}
+		foreach ( array_unique( $screens ) as $screen ) {
+			add_meta_box( 'vst-contracts', __( 'Sözleşmeler', 'velocity-storefront' ), array( $this, 'admin_box_render' ), $screen, 'side', 'default' );
+		}
+	}
+
+	public function admin_box_render( $post_or_order ) {
+		$order = $post_or_order instanceof WC_Order ? $post_or_order : wc_get_order( is_object( $post_or_order ) ? $post_or_order->ID : 0 );
+		if ( ! $order instanceof WC_Order ) {
+			return;
+		}
+		$files = $this->files( $order );
+		if ( ! $files ) {
+			echo '<p class="description">' . esc_html__( 'Bu sipariş için kayıtlı sözleşme yok (sözleşme onayı olmadan oluşturulmuş olabilir).', 'velocity-storefront' ) . '</p>';
+			return;
+		}
+		echo '<ul style="margin:0">';
+		foreach ( $files as $key => $f ) {
+			echo '<li><a href="' . esc_url( $this->download_url( $order, $key ) ) . '" target="_blank" rel="noopener">' . esc_html( $f['title'] ) . '</a> <span class="description">(' . esc_html( strtoupper( $f['format'] ) ) . ')</span></li>';
+		}
+		echo '</ul><p class="description">' . esc_html__( 'Sipariş anında onaylanan metin; müşteri e-postasına da eklenir.', 'velocity-storefront' ) . '</p>';
+	}
+
+	/** Müşteri > Hesabım > Sipariş (ve sipariş alındı sayfası): sözleşme bağlantıları. */
+	public function customer_links( $order ) {
+		if ( ! $order instanceof WC_Order || ! $order->get_meta( '_vst_contract_snapshot' ) ) {
+			return;
+		}
+		echo '<section class="vst-contract-links"><h2>' . esc_html__( 'Sözleşmeler', 'velocity-storefront' ) . '</h2><ul>';
+		foreach ( $this->docs() as $key => $doc ) {
+			echo '<li><a href="' . esc_url( $this->download_url( $order, $key ) ) . '" target="_blank" rel="noopener">' . esc_html( $doc['title'] ) . '</a></li>';
+		}
+		echo '</ul></section>';
+	}
+
+	/** PivoXML: sipariş sözleşmeleri listesi + belge (PDF baytları). Yetki: manage_options (App Password). */
+	public function routes() {
+		$perm = static function () {
+			return current_user_can( 'manage_options' ) || current_user_can( 'manage_woocommerce' );
+		};
+		register_rest_route( VST_REST_NS, '/orders/(?P<id>\d+)/contracts', array(
+			'methods'             => 'GET',
+			'permission_callback' => $perm,
+			'callback'            => function ( WP_REST_Request $r ) {
+				$order = wc_get_order( (int) $r['id'] );
+				if ( ! $order instanceof WC_Order ) {
+					return new WP_Error( 'vst_order', 'Sipariş bulunamadı.', array( 'status' => 404 ) );
+				}
+				$list = array();
+				foreach ( $this->files( $order ) as $key => $f ) {
+					$list[] = array( 'key' => $key, 'title' => $f['title'], 'format' => $f['format'], 'size' => (int) filesize( $f['path'] ) );
+				}
+				$snap = $order->get_meta( '_vst_contract_snapshot' );
+				return rest_ensure_response( array( 'documents' => $list, 'accepted_at' => is_array( $snap ) && ! empty( $snap['created_at'] ) ? gmdate( 'c', (int) $snap['created_at'] ) : null, 'pdf' => self::pdf_available() ) );
+			},
+		) );
+		register_rest_route( VST_REST_NS, '/orders/(?P<id>\d+)/contracts/(?P<doc>[a-z]+)', array(
+			'methods'             => 'GET',
+			'permission_callback' => $perm,
+			'callback'            => function ( WP_REST_Request $r ) {
+				$order = wc_get_order( (int) $r['id'] );
+				$key   = (string) $r['doc'];
+				$files = $order instanceof WC_Order ? $this->files( $order ) : array();
+				if ( empty( $files[ $key ] ) ) {
+					return new WP_Error( 'vst_contract', 'Belge bulunamadı.', array( 'status' => 404 ) );
+				}
+				$this->stream( $files[ $key ]['path'], $files[ $key ]['title'], $order ); // ham PDF; JSON değil
+			},
+		) );
 	}
 
 	/**
@@ -445,6 +618,8 @@ class VST_Contracts {
         }
         $order->update_meta_data('_vst_contract_snapshot',['created_at'=>$frozen['at'],'documents'=>$documents]);
         $order->save_meta_data();
+        // Belgeleri hemen üret (PDF): yönetim/PivoXML'de e-posta gitmeden de görünsün; e-posta aynı dosyayı ekler.
+        foreach($documents as $key=>$d){$this->write_file($order,$key,$d['title'],$d['html'],true,$d['hash']);}
     }
 
 	/** Belgeyi uploads/velocity-contracts/{...}-{hash}.html olarak yaz; yolu döndür (idempotent). */
@@ -466,18 +641,28 @@ class VST_Contracts {
 		}
 		// Tahmin edilemez hash: sipariş id + tür + sipariş anahtarı (gizli) → doğrudan URL ile tahmin edilemez.
 		$hash = substr( wp_hash( $order->get_id() . '|' . $key . '|' . $order->get_order_key() . ( $document_hash ? '|' . $document_hash : '' ) ), 0, 20 );
-		$name = sanitize_file_name( remove_accents( $title ) . '-' . $order->get_order_number() . '-' . $hash ) . '.html';
-		$path = $dir . '/' . $name;
-		if ( $create && ! file_exists( $path ) ) {
-			$doc = $this->wrap_html( $title, $body_html );
-			file_put_contents( $path, $doc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- kısa, güvenli, uploads içi.
+		$base = $dir . '/' . sanitize_file_name( remove_accents( $title ) . '-' . $order->get_order_number() . '-' . $hash );
+		// Önce PDF; daha önce (dompdf yokken) HTML üretilmişse ve PDF şimdi üretilebiliyorsa PDF de yazılır, PDF tercih edilir.
+		if ( file_exists( $base . '.pdf' ) ) {
+			return $base . '.pdf';
 		}
-		return file_exists( $path ) ? $path : '';
+		if ( $create && '' !== trim( (string) $body_html ) ) {
+			$doc = $this->wrap_html( $title, $body_html );
+			$pdf = $this->to_pdf( $doc );
+			if ( '' !== $pdf ) {
+				file_put_contents( $base . '.pdf', $pdf ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- uploads içi, HTTP'ye kapalı dizin.
+				return $base . '.pdf';
+			}
+			if ( ! file_exists( $base . '.html' ) ) {
+				file_put_contents( $base . '.html', $doc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- PDF üretilemedi: yazdırılabilir HTML.
+			}
+		}
+		return file_exists( $base . '.html' ) ? $base . '.html' : '';
 	}
 
 	/** Yazdırılabilir tam HTML belge (stil gömülü — tarayıcıdan PDF'e basılabilir). */
 	private function wrap_html( $title, $body ) {
-		$css = 'body{font-family:Arial,\'DejaVu Sans\',sans-serif;font-size:13px;line-height:1.6;color:#222;max-width:820px;margin:24px auto;padding:0 24px}h1{font-size:20px}h2{font-size:16px}h3{font-size:14px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left}ul{padding-left:18px}';
+		$css = '@page{margin:18mm 16mm}body{font-family:\'DejaVu Sans\',Arial,sans-serif;font-size:13px;line-height:1.6;color:#222;max-width:820px;margin:24px auto;padding:0 24px}h1{font-size:20px}h2{font-size:16px}h3{font-size:14px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left}ul{padding-left:18px}';
 		return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>' . esc_html( $title ) . '</title><style>' . $css . '</style></head><body><h1>' . esc_html( $title ) . '</h1>' . $body . '</body></html>';
 	}
 }

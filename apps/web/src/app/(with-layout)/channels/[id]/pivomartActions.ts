@@ -108,3 +108,27 @@ export async function installPivomart(channelId: string, activate: boolean): Pro
     return { ok: false, error: "Siteye bağlanılamadı." };
   }
 }
+
+export interface MigrateRow { id: number; title: string; status: "would" | "migrated" | "skipped"; reason: string; via: string; chars: number; facts: number; check: string[]; link: string; html?: string }
+export interface MigrateReport { ok: boolean; error?: string; dry?: boolean; rows?: MigrateRow[]; missingFacts?: string[]; elementor?: boolean; woodmartCore?: boolean }
+
+/**
+ * İç sayfa taşıma (Woodmart/Elementor → Pivomart; temanın `pm_migrate_pages` aracı, eklenti ≥0.68.0). dry = rapor
+ * (değişiklik yok); gerçek taşıma yalnız seçili ids ile. Sözleşmeleri (PivoXML şablonları) tema atlar. show = tek
+ * sayfanın dönüşmüş HTML'i (önizleme).
+ */
+export async function migratePivomartPages(channelId: string, opts: { dry: boolean; ids?: number[]; show?: number }): Promise<MigrateReport> {
+  const c = await credFor(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  const ids = (opts.ids ?? []).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
+  if (!opts.dry && !ids.length) return { ok: false, error: "Taşınacak sayfa seçilmedi." };
+  try {
+    const r = await vstRequest(c, "/pivomart/migrate-pages", { method: "POST", body: JSON.stringify({ dry: opts.dry, ids, ...(opts.show ? { show: opts.show } : {}) }) });
+    if (r.status === 404) return { ok: false, error: "Bu sitedeki eklenti sayfa taşımayı desteklemiyor — eklentiyi güncelleyin (≥0.68.0)." };
+    const j = (await r.json().catch(() => ({}))) as { message?: string; dry?: boolean; rows?: MigrateRow[]; missing_facts?: string[]; elementor?: boolean; woodmart_core?: boolean };
+    if (!r.ok) return { ok: false, error: j.message ?? `Site yanıtı HTTP ${r.status}` };
+    return { ok: true, dry: j.dry, rows: j.rows ?? [], missingFacts: j.missing_facts ?? [], elementor: !!j.elementor, woodmartCore: !!j.woodmart_core };
+  } catch {
+    return { ok: false, error: "Siteye bağlanılamadı." };
+  }
+}

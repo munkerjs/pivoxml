@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { confirmDialog } from "@/lib/confirm";
+import { PivomartMigrateButton } from "./PivomartMigrate";
 import { flushPivomartCache, getPivomartState, installPivomart, savePivomartSettings, type PivomartField, type PivomartState } from "./pivomartActions";
 
 const cmpVer = (a?: string | null, b?: string | null) => {
@@ -200,6 +201,7 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
             {st.active && st.manageable && (
               <Button size="sm" variant="ghost" disabled={!!busy} onClick={flush}>{busy === "flush" ? <Loader2 className="size-4 animate-spin" /> : <Eraser className="size-4" />} Önbelleği temizle</Button>
             )}
+            {st.active && st.supported && appPassword && <PivomartMigrateButton channelId={channelId} disabled={!!busy} />}
           </div>
         </div>
 

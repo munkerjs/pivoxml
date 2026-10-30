@@ -46,6 +46,7 @@ class VST_Bundle {
 		// Minimum adet.
 		add_filter( 'woocommerce_quantity_input_args', array( $this, 'min_qty_input' ), 10, 2 );
 		add_filter( 'woocommerce_add_to_cart_validation', array( $this, 'min_qty_validate' ), 10, 3 );
+		add_filter( 'woocommerce_update_cart_validation', array( $this, 'min_qty_validate_update' ), 10, 4 );
 
 		// Kategori/liste (loop): standart "Sepete Ekle" AJAX butonu KALIR ("Ürüne Git" kaldırıldı — bazı
 		// arşivlerde kart düzenini bozuyordu). Yalnız eklenecek adedi min'e çekeriz → min-adet doğrulaması
@@ -384,6 +385,23 @@ class VST_Bundle {
 		if ( $quantity < $min ) {
 			/* translators: %d: minimum adet */
 			wc_add_notice( sprintf( __( 'Bu ürün için en az %d adet almalısınız.', 'velocity-storefront' ), $min ), 'error' );
+			return false;
+		}
+		return $passed;
+	}
+
+	/**
+	 * Sepet sayfasında adet güncelleme: min-adetli üründe min'in altı ya da min'in katı olmayan adet açık hata
+	 * mesajıyla reddedilir (Pivomart sözleşmesi §4; sessiz düzeltme snap_min_qty'de kalır). Paket/hediye satırı hariç.
+	 */
+	public function min_qty_validate_update( $passed, $cart_item_key, $values, $quantity ) {
+		if ( ! $passed || ! empty( $values['vst_tier'] ) || ! empty( $values['vst_gift_for'] ) || (int) $quantity <= 0 ) {
+			return $passed; // 0 = satırı sil; ona karışma
+		}
+		$min = $this->get_min_qty( (int) ( $values['product_id'] ?? 0 ) );
+		if ( $min > 1 && ( (int) $quantity < $min || 0 !== (int) $quantity % $min ) ) {
+			/* translators: %d: minimum adet */
+			wc_add_notice( sprintf( __( 'Bu ürün %d adet ve katları halinde satılır.', 'velocity-storefront' ), $min ), 'error' );
 			return false;
 		}
 		return $passed;
