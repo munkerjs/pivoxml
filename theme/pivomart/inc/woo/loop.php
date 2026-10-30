@@ -101,6 +101,12 @@ function pm_display_brand( WC_Product $p ): ?array {
 	return array( 'name' => $name, 'url' => is_wp_error( $url ) ? '' : $url, 'logo' => $logo );
 }
 
+/** Sepete tek dokunuşla eklenecek adet: en az adet ve paket adımı (PivoXML "Çok Al Az Öde" vb.); yoksa 1. */
+function pm_min_add_qty( WC_Product $product ): int {
+	$q = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1, 'input_value' => 1 ), $product );
+	return max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
+}
+
 /*
  * Listeden sepete ekleme: ürünün en az / kat adedi (PivoXML paket kuralı vb.) varsa düğme o adetle ekler;
  * aksi halde WooCommerce API "adet 12'nin katı olmalı" diye reddeder.
@@ -109,8 +115,7 @@ add_filter(
 	'woocommerce_loop_add_to_cart_args',
 	static function ( $args, $product ) {
 		if ( $product instanceof WC_Product ) {
-			$q = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1, 'input_value' => 1 ), $product );
-			$n = max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
+			$n = pm_min_add_qty( $product );
 			if ( $n > 1 ) {
 				$args['quantity'] = $n;
 			}
@@ -128,8 +133,7 @@ add_filter(
 		if ( ! $product instanceof WC_Product || ! $product->is_type( 'simple' ) || ! $product->is_purchasable() || ! $product->is_in_stock() || \Pivomart\Settings::get( 'card.qty', true ) ) {
 			return $text; // Kartta adet kutusu varsa adet zaten görünür.
 		}
-		$q = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1, 'input_value' => 1 ), $product );
-		$n = max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
+		$n = pm_min_add_qty( $product );
 		return $n > 1 ? pm_txt( 'card_add_n', array( 'adet' => $n ) ) : $text;
 	},
 	20,

@@ -29,7 +29,7 @@ function pm_mini_cart_data(): array {
 		$items[] = array(
 			'key'   => (string) $key,
 			'id'    => (int) $p->get_id(),
-			'name'  => wp_strip_all_tags( $p->get_name() ),
+			'name'  => html_entity_decode( wp_strip_all_tags( $p->get_name() ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), // İstemcide textContent ile yazılır (&amp; → &).
 			'meta'  => wp_strip_all_tags( wc_get_formatted_cart_item_data( $ci, true ) ),
 			'qty'   => (int) $ci['quantity'],
 			'price' => wp_strip_all_tags( html_entity_decode( WC()->cart->get_product_price( $p ) ) ),

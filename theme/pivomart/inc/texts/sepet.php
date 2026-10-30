@@ -44,6 +44,8 @@ return array(
 	'drawer_qty_plus'       => array( 'g' => 'Sepet çekmecesi', 'l' => 'Adet artır düğmesi (ekran okuyucu)', 'd' => 'Artır', 'js' => true ),
 	'drawer_remove'         => array( 'g' => 'Sepet çekmecesi', 'l' => 'Ürünü sepetten çıkar düğmesi (ekran okuyucu)', 'd' => 'Sepetten çıkar', 'js' => true ),
 	'drawer_sug_add'        => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneride sepete ekle düğmesi (ekran okuyucu)', 'd' => 'Sepete ekle', 'js' => true ),
+	'drawer_sug_qty'        => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneri: en az adetli ürünün notu ({adet}, {toplam})', 'd' => '{adet} adet eklenir · {toplam}', 'js' => true ),
+	'drawer_sug_add_n'      => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneri: en az adetli ürünü ekle düğmesi (ekran okuyucu, {adet})', 'd' => '{adet} adet sepete ekle', 'js' => true ),
 	'drawer_sug_go'         => array( 'g' => 'Sepet çekmecesi', 'l' => 'Öneride ürüne git düğmesi (ekran okuyucu)', 'd' => 'Ürüne git', 'js' => true ),
 	'drawer_remind'         => array( 'g' => 'Sepet çekmecesi', 'l' => 'Geri dönen ziyaretçiye sepet hatırlatması ({adet} = ürün sayısı)', 'd' => 'Sepetinde {adet} ürün seni bekliyor', 'js' => true ),
 	'drawer_remind_btn'     => array( 'g' => 'Sepet çekmecesi', 'l' => 'Sepet hatırlatması düğmesi', 'd' => 'Sepeti gör', 'js' => true ),

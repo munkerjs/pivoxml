@@ -143,11 +143,13 @@ add_filter(
 			$img = wp_get_attachment_image_src( (int) $p->get_image_id(), PM_IMG );
 			$data['suggest'][] = array(
 				'id'    => $id,
-				'name'  => wp_strip_all_tags( $p->get_name() ),
+				'name'  => html_entity_decode( wp_strip_all_tags( $p->get_name() ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), // İstemcide textContent ile yazılır (&amp; → &).
 				'price' => Facts::money( pm_display_price( $p ) ),
 				'url'   => $p->get_permalink(),
 				'img'   => $img ? $img[0] : '',
 				'ajax'  => $p->is_type( 'simple' ),
+				'qty'   => pm_min_add_qty( $p ), // En az / paket adedi: + düğmesi bu adetle ekler.
+				'total' => Facts::money( pm_display_price( $p ) * pm_min_add_qty( $p ) ),
 			);
 		}
 		return $data;

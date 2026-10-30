@@ -43,3 +43,5 @@
 .pm-cd__clear:hover { color: var(--pm-danger, #d92d20); }
 .pm-cd__clear .pm-ic { width: 16px; height: 16px; }
 .pm-cd__foot[aria-busy="true"] { opacity: .6; pointer-events: none; }
+.pm-cd__sug-q { display: block; margin-top: 2px; font-size: 12px; color: var(--pm-muted); }
+.pm-cd__sug-add--n { display: flex; align-items: center; width: auto; padding-inline: 8px 10px; gap: 2px; border-radius: 999px; font-size: 13px; font-weight: 600; }
