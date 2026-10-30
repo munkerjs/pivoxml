@@ -9,6 +9,11 @@
 .pm-hero__img { object-fit: cover; }
 .pm-ratio-auto .pm-hero__img { height: auto; object-fit: contain; }
 .pm-ratio-auto .pm-hero__slide picture { height: auto; }
+/* Otomatik oran: ilk görselin oranı (render.php) — hepsi aynı yükseklikte, görsel kutuyu doldurur. */
+.pm-ratio-auto[style*="--pm-hero-ar"], .pm-ratio-auto[style*="--pm-hero-ar"] .pm-hero__track { height: auto; }
+.pm-ratio-auto[style*="--pm-hero-ar"] .pm-hero__slide { aspect-ratio: var(--pm-hero-ar); min-width: 0; width: 100%; height: auto; } /* Genişlik kutudan; yükseklik orandan (tersi değil). */
+.pm-ratio-auto[style*="--pm-hero-ar"] .pm-hero__slide picture, .pm-ratio-auto[style*="--pm-hero-ar"] .pm-hero__img { height: 100%; object-fit: cover; }
+@media (max-width: 767.98px) { .pm-ratio-auto[style*="--pm-hero-ar-m"] .pm-hero__slide { aspect-ratio: var(--pm-hero-ar-m); } }
 .pm-hero__txt { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 10px; padding: clamp(20px, 5vw, 64px); max-width: 60%; }
 .pm-hero__t { font-size: clamp(22px, 3.2vw, 46px); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
 .pm-hero__d { font-size: clamp(14px, 1.3vw, 18px); color: #4a4f57; }

@@ -155,7 +155,7 @@ html.pm-lock, html.pm-lock body { overflow: hidden; }
 .pm-page__head { margin-bottom: 20px; }
 .pm-page__title { margin: 0; }
 /* Sayfa başlığı: ortalı, yumuşak zemin */
-.pm-hero { margin-bottom: clamp(8px, 2vw, 20px); padding: clamp(24px, 5vw, 56px) 0 clamp(22px, 4vw, 44px); background: linear-gradient(180deg, var(--pm-surface2), #fff); text-align: center; }
+header.pm-hero { margin-bottom: clamp(8px, 2vw, 20px); padding: clamp(24px, 5vw, 56px) 0 clamp(22px, 4vw, 44px); background: linear-gradient(180deg, var(--pm-surface2), #fff); text-align: center; }
 .pm-hero__bc { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 13px; color: var(--pm-muted); }
 .pm-hero__bc a:hover { color: var(--pm-primary); }
 .pm-hero__t { margin: 0; font-size: clamp(26px, 4.4vw, 42px); line-height: 1.15; letter-spacing: -.01em; }

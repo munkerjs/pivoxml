@@ -5,7 +5,7 @@
 
 defined( 'ABSPATH' ) || exit;
 ?>
-<div class="pm-hero pm-hero--<?php echo esc_attr( $variant ); ?> pm-ratio-<?php echo esc_attr( $p['ratio'] ); ?>" data-pm-c="hero-slider" data-pm-eager data-autoplay="<?php echo $p['autoplay'] ? (int) $p['interval'] : 0; ?>">
+<div class="pm-hero pm-hero--<?php echo esc_attr( $variant ); ?> pm-ratio-<?php echo esc_attr( $p['ratio'] ); ?>"<?php echo $style ? ' style="' . esc_attr( $style ) . '"' : ''; ?> data-pm-c="hero-slider" data-pm-eager data-autoplay="<?php echo $p['autoplay'] ? (int) $p['interval'] : 0; ?>">
 	<div class="pm-hero__track">
 		<?php foreach ( $slides as $i => $s ) : ?>
 			<?php
