@@ -8,6 +8,12 @@
 defined( 'ABSPATH' ) || exit;
 
 return array(
+	'search_none_title'  => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: başlık ({arama} = aranan kelime)', 'd' => '“{arama}” için sonuç bulunamadı' ),
+	'search_none_text'   => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: açıklama', 'd' => 'Yazımı kontrol edin ya da daha genel bir kelime deneyin. Aşağıdaki kategorilere ve çok satan ürünlere de göz atabilirsiniz.' ),
+	'search_none_cats'   => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: kategori çiplerinin başlığı', 'd' => 'Popüler kategoriler' ),
+	'search_none_recent' => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: son görüntülenenler başlığı', 'd' => 'Son görüntülediğiniz ürünler' ),
+	'search_none_best'   => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: çok satanlar vitrini başlığı', 'd' => 'Çok satanlar' ),
+	'search_none_new'    => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: yeni ürünler vitrini başlığı', 'd' => 'Yeni ürünler' ),
 	/* ── Ürün sayfası ── */
 	'pd_brand_all'          => array( 'g' => 'Ürün sayfası', 'l' => 'Marka satırı: marka bağlantısının yanındaki yazı', 'd' => 'ürünlerini inceleyin' ),
 	'pd_sku'                => array( 'g' => 'Ürün sayfası', 'l' => 'Marka satırı: ürün kodunun önündeki yazı', 'd' => 'Ürün kodu:' ),

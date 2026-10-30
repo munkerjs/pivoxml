@@ -81,6 +81,24 @@ add_action(
 // Liste tanımları değişince adres kuralları yenilenir.
 add_action( 'pm_settings_saved', static fn() => add_action( 'shutdown', 'flush_rewrite_rules' ) );
 add_action( 'after_switch_theme', 'flush_rewrite_rules' );
+// Kendini onarma: tema etkinleştirilirken WordPress kuralları temanın kodu yüklenmeden yazar; listelerin kuralı
+// kayıtta yoksa (ya da liste adresleri değiştiyse) bir kez yenilenir. Yalnız tema gerçekten etkinken (önizlemede değil).
+add_action(
+	'init',
+	static function () {
+		$slugs = array_keys( pm_lists() );
+		$rules = (array) get_option( 'rewrite_rules', array() );
+		$sig   = md5( implode( ',', $slugs ) );
+		if ( ! $slugs || get_option( 'stylesheet' ) !== get_stylesheet() ) {
+			return;
+		}
+		if ( get_option( 'pm_rw_lists' ) !== $sig || ! isset( $rules[ '^' . preg_quote( $slugs[0], '/' ) . '/?$' ] ) ) {
+			update_option( 'pm_rw_lists', $sig, true );
+			add_action( 'shutdown', 'flush_rewrite_rules' );
+		}
+	},
+	99
+);
 
 // Sayfalama bağlantıları liste adresinde kalsın (/cok-satanlar/page/2/).
 add_filter(

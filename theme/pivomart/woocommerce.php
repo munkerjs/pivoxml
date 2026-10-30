@@ -19,6 +19,8 @@ if ( is_singular( 'product' ) ) {
 	}
 	do_action( 'woocommerce_after_main_content' );
 	echo '</div>';
+} elseif ( is_search() && ! have_posts() ) {
+	include PM_DIR . '/templates/search-empty.php'; // Sonuçsuz ürün araması: boş filtre paneli yerine öneriler.
 } else {
 	echo Render::structural( 'archive-body' ); // phpcs:ignore WordPress.Security.EscapeOutput -- bileşen kendi kaçışını yapar.
 }

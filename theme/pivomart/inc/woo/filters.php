@@ -249,3 +249,24 @@ add_filter(
 	2000,
 	2
 );
+
+// Marka sayfası: filtre sayıları yalnız o markanın ürünlerinden (başka marka seçip boş sonuç alınmasın; marka filtresi
+// tek seçenek kalınca kendiliğinden gizlenir, fiyat/öznitelik seçenekleri de bu markada gerçekten olanlar).
+add_filter(
+	'pm_scope_ids',
+	static function ( $ids ) {
+		if ( null !== $ids || ! taxonomy_exists( 'product_brand' ) || ! is_tax( 'product_brand' ) ) {
+			return $ids;
+		}
+		static $mem = null;
+		if ( null === $mem ) {
+			$t   = get_queried_object();
+			$mem = $t instanceof WP_Term ? array_map( 'intval', (array) get_objects_in_term( $t->term_id, 'product_brand' ) ) : array();
+			$mem = $mem ?: array( 0 );
+		}
+		return $mem;
+	}
+);
+
+// Sonuçsuz ürün araması: öneri vitrinlerinin varlıkları başlıktan önce bilinsin.
+add_filter( 'pm_request_components', static fn( array $ids ) => is_search() && ! have_posts() ? array_merge( $ids, array( 'product-showcase', 'product-card' ) ) : $ids );
