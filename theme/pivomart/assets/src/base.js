@@ -328,9 +328,34 @@
 		}).observe(sentinel);
 	};
 
+	/* Sayfa içi bağlantılar (#bölüm): hedef yapışkan header'ın altında kalmasın (başlığı görünsün), yumuşak kaysın. */
+	var initAnchors = function () {
+		document.addEventListener('click', function (e) {
+			var a = e.target.closest && e.target.closest('a[href^="#"]');
+			if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+			if (a.matches('.woocommerce-review-link, [data-pm-tab-open], [role="tab"]')) return; // Kendi işleyicileri var.
+			var id = a.getAttribute('href').slice(1);
+			var t = id && document.getElementById(id);
+			if (!t) return;
+			var wide = window.innerWidth >= 1024;
+			var hdr = document.querySelector(wide ? '.pm-hdr.is-sticky' : '.pm-mhdr');
+			var off = 12;
+			if (hdr) {
+				var bar = wide && hdr.querySelector('.pm-hdr__top'); // Üst şerit kayınca gizlenir.
+				off += hdr.offsetHeight - (bar ? bar.offsetHeight : 0);
+			}
+			if (document.body.classList.contains('admin-bar') && window.innerWidth > 600) off += window.innerWidth > 782 ? 32 : 46;
+			e.preventDefault();
+			var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			window.scrollTo({ top: t.getBoundingClientRect().top + window.pageYOffset - off, behavior: calm ? 'auto' : 'smooth' });
+			if (history.replaceState) history.replaceState(null, '', '#' + id);
+		});
+	};
+
 	var boot = function () {
 		PM.scan();
 		initSticky();
+		initAnchors();
 		PM.refreshCart(false);
 	};
 	// Paketteki bileşen betikleri PM.c'ye kaydolduktan SONRA başlat.
