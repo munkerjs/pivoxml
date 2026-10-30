@@ -61,7 +61,8 @@ add_action(
 	static function () {
 		add_rewrite_rule( '^pm-sw\.js$', 'index.php?pm_sw=1', 'top' );
 		add_rewrite_rule( '^manifest\.webmanifest$', 'index.php?pm_manifest=1', 'top' );
-		if ( 'push1' !== get_option( 'pm_rw_push' ) ) {
+		// Yalnız tema gerçekten etkinken (Canlı önizlemede değil): önizleme canlı sitenin adres kurallarını değiştirmesin.
+		if ( 'push1' !== get_option( 'pm_rw_push' ) && get_option( 'stylesheet' ) === get_stylesheet() ) {
 			update_option( 'pm_rw_push', 'push1', true );
 			add_action( 'shutdown', 'flush_rewrite_rules' );
 		}
