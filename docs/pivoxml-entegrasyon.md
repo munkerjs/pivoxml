@@ -201,12 +201,13 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
-**30.10.2026 itibarıyla:** Pivomart 0.1.0 (commit `23632ef`) liderkirtasiye.com.tr sunucusuna **yüklendi ama
-etkinleştirilmedi** (`wp-content/themes/pivomart`). Canlı site Woodmart ile çalışmaya devam ediyor. PivoXML ekibi
-temayı canlı veriyle Görünüm → Temalar → Pivomart → **Canlı önizle** ile görebilir (önizleme canlı sitenin adres
-kurallarını değiştirmez; yalnız temanın yeni tablolarını oluşturur, mevcut veriye dokunmaz).
+**30.10.2026 itibarıyla:** Pivomart 0.1.0 liderkirtasiye.com.tr'de **ETKİN** (Woodmart Child yerine). Elementor ve
+Pro Elements pasif (WoodMart Core zaten pasifti). Elementor'la yapılmış bilgi sayfaları (İade, Teslimat, Kullanım
+Koşulları, KVKK, Gizlilik) tema içeriğine taşındı; Mesafeli Satış ve Ön Bilgilendirme sayfaları **PivoXML'in sözleşme
+şablonunu** gösteriyor (tek kaynak: Velocity → Sözleşmeler). Geçiş öncesi tam yedek sunucuda:
+`/root/backup-pivomart-oncesi-20261030-1347`.
 
-Etkinleştirmeden önce PivoXML tarafında: canlıdaki eklentinin **0.64.0 → 0.66.0** yükseltmesi, satıcı bilgilerinin
+PivoXML tarafında şimdi yapılacaklar: canlıdaki eklentinin **0.64.0 → 0.66.0** yükseltmesi, satıcı bilgilerinin
 (`vst_settings['seller']`) dolu olduğunun kontrolü ve aşağıdaki 11. bölümdeki düzeltmeler.
 
 
