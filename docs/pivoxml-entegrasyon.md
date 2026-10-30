@@ -199,7 +199,16 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 `/kampanyalar/` sayfasında kart olarak gösterir. Eklenti aynı sepete ayrıca kampanya indirimi uygulayacaksa önce
 bizimle konuşun (üst üste binme kuralları).
 
-## 9. Sürüm
+## 9. Sürüm ve canlı durum
+
+**30.10.2026 itibarıyla:** Pivomart 0.1.0 (commit `23632ef`) liderkirtasiye.com.tr sunucusuna **yüklendi ama
+etkinleştirilmedi** (`wp-content/themes/pivomart`). Canlı site Woodmart ile çalışmaya devam ediyor. PivoXML ekibi
+temayı canlı veriyle Görünüm → Temalar → Pivomart → **Canlı önizle** ile görebilir (önizleme canlı sitenin adres
+kurallarını değiştirmez; yalnız temanın yeni tablolarını oluşturur, mevcut veriye dokunmaz).
+
+Etkinleştirmeden önce PivoXML tarafında: canlıdaki eklentinin **0.64.0 → 0.66.0** yükseltmesi, satıcı bilgilerinin
+(`vst_settings['seller']`) dolu olduğunun kontrolü ve aşağıdaki 11. bölümdeki düzeltmeler.
+
 
 Canlı sitede **0.64.0**, yerel geliştirmede **0.66.0** var. Tema 0.66.0 ile doğrulandı; canlı geçişten önce
 0.66.0'a yükseltilecek. Kanca adı/öncelik, meta anahtarı veya CSS sınıfı (`vst-auth*`, `vst-hidden-field`,
