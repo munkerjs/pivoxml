@@ -138,3 +138,34 @@ export async function migratePivomartPages(channelId: string, opts: { dry: boole
     return { ok: false, error: "Siteye bağlanılamadı." };
   }
 }
+
+export interface SitePlugin { file: string; name: string; version: string; author: string; active: boolean; role: "" | "builder" | "duplicate" | "measure"; hint: string; locked: string }
+
+/** Sitedeki eklentiler + Pivomart'a geçişteki rolleri (öneri) ve kilit nedeni (eklenti ≥0.68.0). */
+export async function listSitePlugins(channelId: string): Promise<{ ok: boolean; error?: string; plugins: SitePlugin[] }> {
+  const c = await credFor(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı.", plugins: [] };
+  try {
+    const r = await vstRequest(c, "/pivomart/plugins");
+    if (r.status === 404) return { ok: false, error: "Bu sitedeki eklenti, eklenti listesini desteklemiyor — eklentiyi güncelleyin (≥0.68.0).", plugins: [] };
+    const j = (await r.json().catch(() => ({}))) as { message?: string; plugins?: SitePlugin[] };
+    if (!r.ok) return { ok: false, error: j.message ?? `Site yanıtı HTTP ${r.status}`, plugins: [] };
+    return { ok: true, plugins: Array.isArray(j.plugins) ? j.plugins : [] };
+  } catch {
+    return { ok: false, error: "Siteye bağlanılamadı.", plugins: [] };
+  }
+}
+
+/** Tek eklentide işlem: deactivate | activate | delete (silme önce pasifler). Korumalı/kilitli eklentiyi site reddeder. */
+export async function manageSitePlugin(channelId: string, file: string, action: "deactivate" | "activate" | "delete"): Promise<{ ok: boolean; error?: string }> {
+  const c = await credFor(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (!file || file.length > 200 || !["deactivate", "activate", "delete"].includes(action)) return { ok: false, error: "Geçersiz istek." };
+  try {
+    const r = await vstRequest(c, "/pivomart/plugins", { method: "POST", body: JSON.stringify({ file, action }) });
+    const j = (await r.json().catch(() => ({}))) as { message?: string };
+    return r.ok ? { ok: true } : { ok: false, error: j.message ?? `Site yanıtı HTTP ${r.status}` };
+  } catch {
+    return { ok: false, error: "Siteye bağlanılamadı." };
+  }
+}

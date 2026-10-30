@@ -4,7 +4,7 @@
 // Yalnız değiştirilen alanlar gönderilir; doğrulama sitede temanın kendi kurallarıyla yapılır.
 import React from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, Puzzle, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { confirmDialog } from "@/lib/confirm";
 import { PivomartMigrateModal } from "./PivomartMigrate";
+import { PivomartPluginsModal } from "./PivomartPlugins";
 import { flushPivomartCache, getPivomartState, installPivomart, savePivomartSettings, type PivomartField, type PivomartState } from "./pivomartActions";
 
 const cmpVer = (a?: string | null, b?: string | null) => {
@@ -122,6 +123,8 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
   const [dirty, setDirty] = React.useState<Record<string, unknown>>({});
   // İç sayfa taşıma sihirbazı: "after" = etkinleştirmenin hemen ardından kendiliğinden açılır (taşınmayan sayfa bozuk görünür).
   const [migrate, setMigrate] = React.useState<null | "manual" | "after">(null);
+  // Eklenti listesi: "activate" = Pivomart'a geçiş (seçimler → tema etkinleşir → taşıma sihirbazı), "manage" = her zaman.
+  const [plugins, setPlugins] = React.useState<null | "manage" | "activate">(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -133,8 +136,9 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
   }, [channelId]);
   React.useEffect(() => { void load(); }, [load]);
 
-  const install = async (activate: boolean) => {
-    const live = activate
+  /** skipConfirm: onay eklenti/geçiş penceresinde zaten alındı. */
+  const install = async (activate: boolean, skipConfirm = false) => {
+    const live = skipConfirm ? true : activate
       ? await confirmDialog({
           title: "Pivomart aktif tema olsun mu?",
           text: "Sitenin görünümü HEMEN değişir: mevcut tema (ör. Woodmart) devre dışı kalır. Elementor ile yapılmış iç sayfalar (Hakkımızda, Teslimat, KVKK…) taşınana kadar bozuk görünür — etkinleştirme biter bitmez \"İç sayfaları taşı\" sihirbazı açılır, o adımı hemen tamamlayın. Geri dönmek için WordPress > Görünüm > Temalar'dan eski temayı etkinleştirebilirsiniz.",
@@ -197,13 +201,16 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
               </Button>
             )}
             {st.supported && appPassword && st.installed && !st.active && (
-              <Button size="sm" variant="outline" disabled={!!busy || !st.canMigrate} onClick={() => install(true)}
+              <Button size="sm" variant="outline" disabled={!!busy || !st.canMigrate} onClick={() => setPlugins("activate")}
                 title={st.canMigrate ? undefined : "Önce eklentiyi ≥0.68.0'a güncelleyin (iç sayfa taşıma)"}>
                 {busy === "activate" ? <Loader2 className="size-4 animate-spin" /> : <Power className="size-4" />} Etkinleştir
               </Button>
             )}
             {st.active && st.manageable && (
               <Button size="sm" variant="ghost" disabled={!!busy} onClick={flush}>{busy === "flush" ? <Loader2 className="size-4 animate-spin" /> : <Eraser className="size-4" />} Önbelleği temizle</Button>
+            )}
+            {st.canMigrate && appPassword && (
+              <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setPlugins("manage")}><Puzzle className="size-4" /> Eklentiler</Button>
             )}
             {st.active && st.canMigrate && appPassword && (
               <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setMigrate("manual")}><ArrowRightLeft className="size-4" /> İç sayfaları taşı</Button>
@@ -259,6 +266,8 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
         )}
         {st.active && st.manageable && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CheckCircle2 className="size-3.5 text-emerald-600" /> Ayarlar doğrudan sitedeki temaya yazılır (temanın kendi kurallarıyla doğrulanır); panelde ayrıca saklanmaz.</p>}
       </CardContent>
+      {plugins && <PivomartPluginsModal channelId={channelId} activate={plugins === "activate"} onClose={() => { setPlugins(null); void load(); }}
+        onActivate={() => install(true, true)} />}
       {migrate && <PivomartMigrateModal channelId={channelId} afterActivate={migrate === "after"} onClose={() => { setMigrate(null); void load(); }} />}
     </Card>
   );

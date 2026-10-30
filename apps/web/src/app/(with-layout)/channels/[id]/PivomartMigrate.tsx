@@ -129,7 +129,7 @@ export function PivomartMigrateModal({ channelId, afterActivate, onClose, onDone
             {checks.length
               ? <p className="text-amber-800 dark:text-amber-300"><b>{checks.length} sayfada kontrol gerekiyor</b> (mağaza bilgileriyle eşleşmeyen telefon/e-posta/IBAN/adres — çoğunlukla eski bilgi). Sayfaları açıp düzeltin; yasal metinler insan kontrolü ister.</p>
               : <p className="text-emerald-700 dark:text-emerald-400">Kontrol listesi temiz.</p>}
-            <p className="text-muted-foreground">Sonraki adım: kontrol listesi boşalınca WordPress &gt; Eklentiler&apos;den Elementor{rep?.woodmartCore ? " ve WoodMart Core" : ""} pasifleştirilebilir. Geri dönüş için sayfa eski içeriği sitede saklanır.</p>
+            <p className="text-muted-foreground">Sonraki adım: kontrol listesi boşalınca Pivomart kartı &gt; Eklentiler&apos;den Elementor{rep?.woodmartCore ? " ve WoodMart Core" : ""} pasifleştirilebilir (vitrin sayfaları da Pivomart düzeniyle kurulduysa). Geri dönüş için sayfa eski içeriği sitede saklanır.</p>
           </div>
         )}
 

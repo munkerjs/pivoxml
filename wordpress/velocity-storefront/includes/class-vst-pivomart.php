@@ -84,6 +84,14 @@ class VST_Pivomart {
 		register_rest_route( VST_REST_NS, '/pivomart', array( 'methods' => 'GET', 'callback' => array( $this, 'get' ), 'permission_callback' => $p ) );
 		register_rest_route( VST_REST_NS, '/pivomart/settings', array( 'methods' => 'PUT', 'callback' => array( $this, 'save' ), 'permission_callback' => $p ) );
 		register_rest_route( VST_REST_NS, '/pivomart/flush', array( 'methods' => 'POST', 'callback' => array( $this, 'flush' ), 'permission_callback' => $p ) );
+		register_rest_route(
+			VST_REST_NS,
+			'/pivomart/plugins',
+			array(
+				array( 'methods' => 'GET', 'callback' => array( $this, 'list_plugins' ), 'permission_callback' => $p ),
+				array( 'methods' => 'POST', 'callback' => array( $this, 'manage_plugin' ), 'permission_callback' => $p ),
+			)
+		);
 		register_rest_route( VST_REST_NS, '/pivomart/migrate-pages', array( 'methods' => 'POST', 'callback' => array( $this, 'migrate_pages' ), 'permission_callback' => $p ) );
 		register_rest_route(
 			VST_REST_NS,
@@ -377,5 +385,120 @@ class VST_Pivomart {
 				'woodmart_core'  => (bool) preg_grep( '#^woodmart-core/#', (array) get_option( 'active_plugins', array() ) ),
 			)
 		);
+	}
+
+	/* ------------------------------------------------------------- eklentiler (Pivomart'a geçiş) */
+
+	/** Asla kapatılamaz/silinemez: mağazanın kendisi. */
+	const PROTECTED_PLUGINS = array( 'velocity-storefront', 'woocommerce' );
+
+	/**
+	 * Eklentinin Pivomart'a geçişteki rolü (öneri; karar kullanıcının):
+	 *  builder   = sayfa kurucu / eski tema eklentisi — Pivomart etkin ve iç sayfalar taşınmadan KİLİTLİ (yoksa site bozulur)
+	 *  duplicate = Pivomart aynı özelliği kendisi sunuyor (kontrol edip kapatılabilir)
+	 *  measure   = ölçüm: Pivomart GA4/Ads'i kendisi kurar, ikisi birlikte açıkken çift sayım olur
+	 */
+	private static function plugin_role( $dir ) {
+		if ( preg_match( '/elementor|^woodmart|^js_composer$|^revslider$|^kirki$/', $dir ) ) {
+			return array( 'builder', 'Sayfa kurucu / eski tema eklentisi. Pivomart etkinleşip iç sayfalar taşındıktan (ve vitrin sayfaları Pivomart düzenleriyle kurulduktan) sonra kapatılabilir.' );
+		}
+		if ( preg_match( '/^yith-woocommerce-(wishlist|compare)|^ti-woocommerce-wishlist|^woo-smart-(wishlist|compare)/', $dir ) ) {
+			return array( 'duplicate', 'Pivomart\'ın kendi favori / karşılaştırma listesi var; sitede kontrol edip kapatabilirsiniz.' );
+		}
+		if ( preg_match( '/^duracelltomi-google-tag-manager|^google-site-kit$|^woocommerce-google-analytics|^pixelyoursite/', $dir ) ) {
+			return array( 'measure', 'Pivomart GA4 + Google Ads ölçümünü kendisi kurar; ikisi birlikte açıkken satışlar iki kez sayılır. Tema ölçümü doğrulanınca birini kapatın.' );
+		}
+		return array( '', '' );
+	}
+
+	/** builder eklentileri ne zaman kapatılabilir: Pivomart aktif + taşınmamış metin/vitrin sayfası yok. '' = serbest. */
+	private static function builder_lock() {
+		if ( self::SLUG !== get_option( 'template' ) ) {
+			return 'Mevcut tema bu eklentiyle çalışıyor — önce Pivomart\'ı etkinleştirip iç sayfaları taşıyın.';
+		}
+		$p = self::pages_pending();
+		if ( is_array( $p ) && ( $p['text'] > 0 || $p['layout'] > 0 ) ) {
+			return sprintf( 'Hâlâ Elementor düzeninde %d sayfa var — önce taşıyın / Pivomart düzeniyle kurun.', $p['text'] + $p['layout'] );
+		}
+		return '';
+	}
+
+	public function list_plugins() {
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$lock = null;
+		$out  = array();
+		foreach ( get_plugins() as $file => $d ) {
+			$dir = strtolower( dirname( $file ) === '.' ? basename( $file, '.php' ) : dirname( $file ) );
+			list( $role, $hint ) = self::plugin_role( $dir );
+			$locked = '';
+			if ( in_array( $dir, self::PROTECTED_PLUGINS, true ) ) {
+				$locked = 'Mağazanın çalışması için gerekli.';
+			} elseif ( is_multisite() && is_plugin_active_for_network( $file ) ) {
+				$locked = 'Ağ genelinde etkin — ağ yönetiminden değiştirilir.';
+			} elseif ( 'builder' === $role ) {
+				$lock   = null === $lock ? self::builder_lock() : $lock;
+				$locked = $lock;
+			}
+			$out[] = array(
+				'file'    => $file,
+				'name'    => html_entity_decode( wp_strip_all_tags( (string) $d['Name'] ), ENT_QUOTES, 'UTF-8' ),
+				'version' => (string) $d['Version'],
+				'author'  => html_entity_decode( wp_strip_all_tags( (string) $d['Author'] ), ENT_QUOTES, 'UTF-8' ),
+				'active'  => is_plugin_active( $file ),
+				'role'    => $role,
+				'hint'    => $hint,
+				'locked'  => $locked,
+			);
+		}
+		usort( $out, static fn( $a, $b ) => strcasecmp( $a['name'], $b['name'] ) );
+		return rest_ensure_response( array( 'plugins' => $out, 'pivomart_active' => self::SLUG === get_option( 'template' ) ) );
+	}
+
+	/** { file, action: deactivate | activate | delete } — silme önce pasifler; kilitli/korumalı eklenti reddedilir. */
+	public function manage_plugin( WP_REST_Request $r ) {
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$file   = (string) $r->get_param( 'file' );
+		$action = (string) $r->get_param( 'action' );
+		$all    = get_plugins();
+		if ( ! isset( $all[ $file ] ) || ! in_array( $action, array( 'deactivate', 'activate', 'delete' ), true ) ) {
+			return new WP_Error( 'vst_plugin', 'Eklenti ya da işlem geçersiz.', array( 'status' => 400 ) );
+		}
+		$dir = strtolower( dirname( $file ) === '.' ? basename( $file, '.php' ) : dirname( $file ) );
+		if ( 'activate' !== $action ) {
+			if ( in_array( $dir, self::PROTECTED_PLUGINS, true ) ) {
+				return new WP_Error( 'vst_plugin', 'Bu eklenti mağazanın çalışması için gerekli.', array( 'status' => 403 ) );
+			}
+			if ( is_multisite() && is_plugin_active_for_network( $file ) ) {
+				return new WP_Error( 'vst_plugin', 'Ağ genelinde etkin eklenti buradan değiştirilemez.', array( 'status' => 403 ) );
+			}
+			if ( 'builder' === self::plugin_role( $dir )[0] && '' !== ( $lock = self::builder_lock() ) ) {
+				return new WP_Error( 'vst_plugin', $lock, array( 'status' => 409 ) );
+			}
+		}
+		if ( 'activate' === $action ) {
+			$res = activate_plugin( $file );
+			if ( is_wp_error( $res ) ) {
+				return new WP_Error( 'vst_plugin', $res->get_error_message(), array( 'status' => 500 ) );
+			}
+		} else {
+			if ( is_plugin_active( $file ) ) {
+				deactivate_plugins( $file );
+			}
+			if ( 'delete' === $action ) {
+				require_once ABSPATH . 'wp-admin/includes/file.php';
+				$res = delete_plugins( array( $file ) );
+				if ( true !== $res ) {
+					$msg = is_wp_error( $res ) ? $res->get_error_message() : 'Dosyalar silinemedi.';
+					return new WP_Error( 'vst_plugin', 'Eklenti pasiflendi ama silinemedi: ' . $msg . ' (WordPress > Eklentiler\'den silebilirsiniz.)', array( 'status' => 500 ) );
+				}
+			}
+		}
+		delete_transient( 'vst_pm_pages_pending' );
+		do_action( 'litespeed_purge_all' );
+		return rest_ensure_response( array( 'ok' => true, 'file' => $file, 'action' => $action, 'active' => 'delete' !== $action && is_plugin_active( $file ) ) );
 	}
 }
