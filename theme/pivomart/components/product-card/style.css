@@ -49,7 +49,11 @@
 .pm-card__meta .star-rating { font-size: 12px; }
 .pm-card__meta .price { font-size: 17px; }
 .pm-card__buy { margin-top: auto; padding-top: 10px; }
-.pm-card__buy .button { width: 100%; }
+.pm-card__buy { display: flex; flex-wrap: wrap; gap: 6px; }
+.pm-card__buy .button { flex: 1 1 110px; width: auto; }
+.pm .pm-card__qty { flex: 1 1 96px; justify-content: space-between; min-height: 38px; }
+.pm .pm-card__qty .qty { width: 40px; min-height: 36px; }
+.pm .pm-card__qty .pm-qbtn { width: 30px; height: 36px; }
 .pm-card__buy .button.added::after { content: " ✓"; }
 .pm-card__buy .added_to_cart { display: none; }
 .pm .pm-card__cart.product_type_variable, .pm .pm-card__cart:not(.add_to_cart_button) { background: var(--pm-surface2); border-color: transparent; color: var(--pm-text); }

@@ -16,7 +16,16 @@ if ( is_product_taxonomy() ) {
 	$pm_desc = $pm_shop ? wc_format_content( wp_kses_post( $pm_shop->post_content ) ) : '';
 }
 ?>
-<div class="pm-archive pm-archive--<?php echo esc_attr( $variant ); ?>" data-pm-c="archive-body" data-pm-eager>
+<?php
+// Yan yana ürün sayısı cihaza göre (Pivomart → Ürün kartı ve liste).
+$pm_cols = sprintf(
+	'--cols-lg:%d;--cols-md:%d;--cols-sm:%d',
+	max( 2, min( 6, (int) \Pivomart\Settings::get( 'archive.columns', 4 ) ) ),
+	max( 2, min( 4, (int) \Pivomart\Settings::get( 'archive.columns_tablet', 3 ) ) ),
+	max( 1, min( 3, (int) \Pivomart\Settings::get( 'archive.columns_mobile', 2 ) ) )
+);
+?>
+<div class="pm-archive pm-archive--<?php echo esc_attr( $variant ); ?>" style="<?php echo esc_attr( $pm_cols ); ?>" data-pm-c="archive-body" data-pm-eager>
 	<div class="pm-container">
 		<div class="pm-region pm-archive__head" data-pm-region="head">
 			<?php do_action( 'woocommerce_before_main_content' ); ?>

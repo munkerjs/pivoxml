@@ -551,7 +551,7 @@ function pm_part_sticky(): bool {
 	?>
 	<div class="pm-sbar" data-pm-sbar hidden>
 		<div class="pm-container pm-sbar__in">
-			<?php echo wp_get_attachment_image( (int) $product->get_image_id(), 'woocommerce_gallery_thumbnail', false, array( 'class' => 'pm-sbar__img', 'loading' => 'lazy', 'alt' => '' ) ); ?>
+			<?php echo wp_get_attachment_image( (int) $product->get_image_id(), PM_IMG, false, array( 'class' => 'pm-sbar__img', 'loading' => 'lazy', 'alt' => '' ) ); ?>
 			<div class="pm-sbar__t"><span><?php echo esc_html( $product->get_name() ); ?></span><span class="price"><?php echo wp_kses_post( $product->get_price_html() ); ?></span></div>
 			<button type="button" class="pm-btn pm-btn--primary pm-sbar__btn" data-pm-sbar-buy><?php echo pm_icon( 'shopping-bag' ); // phpcs:ignore ?><?php echo esc_html( $product->is_type( 'variable' ) ? 'Seçenekleri gör' : $product->single_add_to_cart_text() ); ?></button>
 		</div>

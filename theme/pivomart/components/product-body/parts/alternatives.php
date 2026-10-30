@@ -28,7 +28,7 @@ $pm_oos = ! $main->is_in_stock();
 			?>
 			<li <?php wc_product_class( 'pm-alt', $product ); ?>>
 				<?php do_action( 'woocommerce_before_shop_loop_item' ); ?>
-				<a class="pm-alt__img" href="<?php echo esc_url( $product->get_permalink() ); ?>" tabindex="-1" aria-hidden="true"><?php echo $product->get_image( 'woocommerce_gallery_thumbnail', array( 'loading' => 'lazy' ) ); // phpcs:ignore ?></a>
+				<a class="pm-alt__img" href="<?php echo esc_url( $product->get_permalink() ); ?>" tabindex="-1" aria-hidden="true"><?php echo $product->get_image( PM_IMG, array( 'loading' => 'lazy' ) ); // phpcs:ignore ?></a>
 				<div class="pm-alt__body">
 					<?php if ( $pm_cat && ! is_wp_error( $pm_cat ) ) : ?>
 						<span class="pm-alt__cat"><?php echo pm_icon( 'tag' ); // phpcs:ignore ?><?php echo esc_html( $pm_cat->name ); ?></span>

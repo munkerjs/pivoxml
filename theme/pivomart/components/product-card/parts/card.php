@@ -19,12 +19,12 @@ $pm_sizes = 'list' === $mod ? '160px' : '(min-width:1280px) 300px, (min-width:76
 		<a class="pm-card__img" href="<?php echo esc_url( $d['url'] ); ?>" tabindex="-1" aria-hidden="true">
 			<?php
 			if ( $d['image'] ) {
-				echo wp_get_attachment_image( $d['image'], 'woocommerce_thumbnail', false, array( 'class' => 'pm-card__i1', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => $pm_sizes, 'alt' => $d['title'] ) );
+				echo wp_get_attachment_image( $d['image'], PM_IMG, false, array( 'class' => 'pm-card__i1', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => $pm_sizes, 'alt' => $d['title'] ) );
 			} else {
 				echo wc_placeholder_img( 'woocommerce_thumbnail', array( 'class' => 'pm-card__i1' ) ); // phpcs:ignore WordPress.Security.EscapeOutput
 			}
 			if ( $d['image2'] ) {
-				echo wp_get_attachment_image( $d['image2'], 'woocommerce_thumbnail', false, array( 'class' => 'pm-card__i2', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => $pm_sizes, 'alt' => '' ) );
+				echo wp_get_attachment_image( $d['image2'], PM_IMG, false, array( 'class' => 'pm-card__i2', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => $pm_sizes, 'alt' => '' ) );
 			}
 			?>
 		</a>
@@ -37,7 +37,9 @@ $pm_sizes = 'list' === $mod ? '160px' : '(min-width:1280px) 300px, (min-width:76
 		<?php endif; ?>
 		<div class="pm-card__acts">
 			<button type="button" class="pm-card__act" data-pm-wish="<?php echo esc_attr( $d['id'] ); ?>" aria-label="Favorilere ekle" aria-pressed="false"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?></button>
-			<button type="button" class="pm-card__act" data-pm-qv="<?php echo esc_attr( $d['id'] ); ?>" aria-label="Hızlı bak"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button>
+			<?php if ( \Pivomart\Settings::get( 'card.quick_view', false ) ) : ?>
+				<button type="button" class="pm-card__act" data-pm-qv="<?php echo esc_attr( $d['id'] ); ?>" aria-label="Hızlı bak"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button>
+			<?php endif; ?>
 		</div>
 		<?php do_action( 'woocommerce_before_shop_loop_item_title' ); ?>
 	</div>
@@ -55,6 +57,16 @@ $pm_sizes = 'list' === $mod ? '160px' : '(min-width:1280px) 300px, (min-width:76
 			<?php do_action( 'woocommerce_after_shop_loop_item_title' ); ?>
 		</div>
 		<div class="pm-card__buy">
+			<?php
+			// Adet seçici: yalnız sayfa yenilenmeden eklenebilen basit ürünlerde; en az adet ve artış adımı ürün kuralından (PivoXML paketi).
+			$pm_qty = pm_card_qty_args( $product );
+			if ( $pm_qty ) :
+				?>
+				<div class="quantity pm-card__qty">
+					<label class="pm-sr" for="pm-q-<?php echo (int) $d['id']; ?>">Adet</label>
+					<input type="number" id="pm-q-<?php echo (int) $d['id']; ?>" class="qty" inputmode="numeric" min="<?php echo (int) $pm_qty['min']; ?>" step="<?php echo (int) $pm_qty['step']; ?>"<?php echo $pm_qty['max'] > 0 ? ' max="' . (int) $pm_qty['max'] . '"' : ''; ?> value="<?php echo (int) $pm_qty['min']; ?>" />
+				</div>
+			<?php endif; ?>
 			<?php woocommerce_template_loop_add_to_cart( array( 'class' => implode( ' ', array_filter( array( 'button', 'pm-btn', 'pm-btn--sm', 'pm-card__cart', 'product_type_' . $product->get_type(), $product->is_purchasable() && $product->is_in_stock() ? 'add_to_cart_button' : '', $product->supports( 'ajax_add_to_cart' ) && $product->is_purchasable() && $product->is_in_stock() ? 'ajax_add_to_cart' : '' ) ) ) ) ); ?>
 		</div>
 	</div>

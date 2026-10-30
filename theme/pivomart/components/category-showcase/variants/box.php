@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 			<li>
 				<a class="pm-cats__item" href="<?php echo esc_url( $c['url'] ); ?>">
 					<?php if ( 'chips' !== $variant ) : ?>
-						<span class="pm-cats__img"><?php echo $c['img'] ? wp_get_attachment_image( $c['img'], 'woocommerce_thumbnail', false, array( 'loading' => 'lazy', 'alt' => '', 'sizes' => '140px' ) ) : wc_placeholder_img( 'woocommerce_thumbnail' ); // phpcs:ignore ?></span>
+						<span class="pm-cats__img"><?php echo $c['img'] ? wp_get_attachment_image( $c['img'], PM_IMG, false, array( 'loading' => 'lazy', 'alt' => '', 'sizes' => '140px' ) ) : wc_placeholder_img( 'woocommerce_thumbnail' ); // phpcs:ignore ?></span>
 					<?php endif; ?>
 					<span class="pm-cats__name"><?php echo esc_html( $c['name'] ); ?></span>
 					<?php if ( $p['show_count'] ) : ?>

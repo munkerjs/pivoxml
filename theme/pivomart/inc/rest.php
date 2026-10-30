@@ -33,7 +33,7 @@ add_action(
 						}
 						$out[] = $id;
 						if ( $rows ) {
-							$img  = wp_get_attachment_image_src( (int) $p->get_image_id(), 'woocommerce_gallery_thumbnail' );
+							$img  = wp_get_attachment_image_src( (int) $p->get_image_id(), PM_IMG );
 							$args = apply_filters( 'woocommerce_loop_add_to_cart_args', array( 'quantity' => 1 ), $p );
 							$data[] = array(
 								'id'    => $id,

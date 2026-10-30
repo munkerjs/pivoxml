@@ -25,7 +25,7 @@ function pm_mini_cart_data(): array {
 		if ( ! $p instanceof WC_Product ) {
 			continue;
 		}
-		$img     = wp_get_attachment_image_src( (int) $p->get_image_id(), 'woocommerce_gallery_thumbnail' );
+		$img     = wp_get_attachment_image_src( (int) $p->get_image_id(), PM_IMG );
 		$items[] = array(
 			'key'   => (string) $key,
 			'id'    => (int) $p->get_id(),

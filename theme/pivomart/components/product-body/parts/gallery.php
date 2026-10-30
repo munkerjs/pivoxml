@@ -54,7 +54,7 @@ $pm_n = count( $ids );
 		<div class="pm-gal__thumbs" role="tablist" aria-label="Görsel seç">
 			<?php foreach ( $ids as $i => $id ) : ?>
 				<button type="button" role="tab" class="pm-gal__thumb<?php echo 0 === $i ? ' is-active' : ''; ?>" data-i="<?php echo (int) $i; ?>" aria-selected="<?php echo 0 === $i ? 'true' : 'false'; ?>" aria-label="<?php echo esc_attr( sprintf( 'Görsel %d', $i + 1 ) ); ?>">
-					<?php echo wp_get_attachment_image( $id, 'woocommerce_gallery_thumbnail', false, array( 'loading' => 'lazy', 'alt' => '' ) ); ?>
+					<?php echo wp_get_attachment_image( $id, PM_IMG, false, array( 'loading' => 'lazy', 'alt' => '' ) ); ?>
 				</button>
 			<?php endforeach; ?>
 		</div>

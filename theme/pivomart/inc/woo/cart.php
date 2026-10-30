@@ -117,7 +117,7 @@ add_filter(
 		$data['suggest'] = array();
 		foreach ( pm_cart_suggest_ids( (int) Settings::get( 'cart.drawer_suggest', 4 ) ) as $id ) {
 			$p   = wc_get_product( $id );
-			$img = wp_get_attachment_image_src( (int) $p->get_image_id(), 'woocommerce_gallery_thumbnail' );
+			$img = wp_get_attachment_image_src( (int) $p->get_image_id(), PM_IMG );
 			$data['suggest'][] = array(
 				'id'    => $id,
 				'name'  => wp_strip_all_tags( $p->get_name() ),
@@ -237,7 +237,7 @@ add_filter(
 		if ( ! is_checkout() || is_wc_endpoint_url() || empty( $cart_item['data'] ) || ! $cart_item['data'] instanceof WC_Product ) {
 			return $name;
 		}
-		return '<span class="pm-co__thumb">' . $cart_item['data']->get_image( array( 56, 56 ) ) . '</span>' . $name;
+		return '<span class="pm-co__thumb">' . $cart_item['data']->get_image( PM_IMG ) . '</span>' . $name;
 	},
 	10,
 	2
@@ -254,4 +254,12 @@ add_filter(
 		}
 		return $ids;
 	}
+);
+
+// Sepet sayfası küçük görseli: kırpılmamış boyut (tedarikçi görselinin kenarı kesilmesin).
+add_filter(
+	'woocommerce_cart_item_thumbnail',
+	static fn( $html, $cart_item ) => ! empty( $cart_item['data'] ) && $cart_item['data'] instanceof WC_Product ? $cart_item['data']->get_image( PM_IMG ) : $html,
+	10,
+	2
 );

@@ -108,8 +108,8 @@ add_filter(
 add_filter(
 	'woocommerce_product_add_to_cart_text',
 	static function ( $text, $product ) {
-		if ( ! $product instanceof WC_Product || ! $product->is_type( 'simple' ) || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
-			return $text;
+		if ( ! $product instanceof WC_Product || ! $product->is_type( 'simple' ) || ! $product->is_purchasable() || ! $product->is_in_stock() || \Pivomart\Settings::get( 'card.qty', true ) ) {
+			return $text; // Kartta adet kutusu varsa adet zaten görünür.
 		}
 		$q = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1, 'input_value' => 1 ), $product );
 		$n = max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
@@ -118,3 +118,19 @@ add_filter(
 	20,
 	2
 );
+
+/**
+ * Kart adet seçicisinin kuralları (null = gösterme). En az ve artış adımı woocommerce_quantity_input_args'tan
+ * (PivoXML paket kuralı burada min=step=N verir); WooCommerce Store API de aynı kuralla doğrular.
+ *
+ * @return array{min:int,step:int,max:int}|null
+ */
+function pm_card_qty_args( WC_Product $p ): ?array {
+	if ( ! \Pivomart\Settings::get( 'card.qty', true ) || ! $p->is_type( 'simple' ) || ! $p->is_purchasable() || ! $p->is_in_stock() || $p->is_sold_individually() ) {
+		return null;
+	}
+	$q    = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1, 'max_value' => $p->get_max_purchase_quantity(), 'input_value' => 1 ), $p );
+	$step = max( 1, (int) ( $q['step'] ?? 1 ) );
+	$min  = max( 1, (int) ( $q['min_value'] ?? 1 ), $step > 1 ? $step : 1 );
+	return array( 'min' => $min, 'step' => $step, 'max' => (int) ( $q['max_value'] ?? -1 ) );
+}

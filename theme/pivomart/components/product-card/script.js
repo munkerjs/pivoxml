@@ -3,7 +3,22 @@
 	'use strict';
 	window.PM = window.PM || {};
 	PM.c = PM.c || {};
-	PM.c['product-card'] = function () { /* durum toplu senkronlanır */ };
+	// Kart adet kutusu: −/+ düğmeleri (adım = ürünün artış adedi); seçilen adet "Sepete ekle" düğmesine yazılır.
+	PM.c['product-card'] = function (card) {
+		var q = card.querySelector('.pm-card__qty');
+		if (!q) return;
+		PM.stepper(card);
+		var input = q.querySelector('.qty');
+		var btn = card.querySelector('.ajax_add_to_cart');
+		var sync = function () {
+			var step = Number(input.step) || 1, min = Number(input.min) || 1;
+			var v = Math.max(min, Math.round((Number(input.value) || min) / step) * step);
+			if (String(v) !== input.value) input.value = String(v);
+			if (btn) btn.setAttribute('data-quantity', String(v));
+		};
+		input.addEventListener('change', sync);
+		sync();
+	};
 })();
 
 /* Favoriler sayfası + hızlı bakış penceresi. Sunucu HTML'i yalnız kendi kaçışlı kart şablonlarımızdan gelir;

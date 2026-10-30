@@ -19,7 +19,7 @@ $pm_cur = get_woocommerce_currency_symbol();
 				<li class="pm-tog__item">
 					<label>
 						<input type="checkbox" checked data-id="<?php echo (int) $p->get_id(); ?>" data-price="<?php echo esc_attr( (string) $pm_price ); ?>"<?php echo 0 === $i ? ' disabled' : ''; ?>>
-						<?php echo $p->get_image( 'woocommerce_gallery_thumbnail', array( 'loading' => 'lazy', 'class' => 'pm-tog__img' ) ); // phpcs:ignore ?>
+						<?php echo $p->get_image( PM_IMG, array( 'loading' => 'lazy', 'class' => 'pm-tog__img' ) ); // phpcs:ignore ?>
 						<span class="pm-tog__t"><?php echo 0 === $i ? '<b>Bu ürün:</b> ' : ''; ?><?php echo esc_html( $p->get_name() ); ?></span>
 						<span class="price"><?php echo wp_kses_post( wc_price( $pm_price ) ); ?></span>
 					</label>

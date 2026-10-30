@@ -169,47 +169,6 @@ function pm_quick_filters(): array {
 	return $q;
 }
 
-/**
- * Sıralama çipleri: WooCommerce'in sıralama seçenekleri (woocommerce_catalog_orderby; mağaza ayarı/eklentiler
- * değiştirirse burası da değişir), kısa etiketlerle. Etkin olan: ?orderby yoksa varsayılan sıralama.
- */
-function pm_sort_chips(): array {
-	$short = array(
-		'menu_order' => 'Önerilen',
-		'popularity' => 'Çok satanlar',
-		'rating'     => 'En beğenilen',
-		'date'       => 'En yeni',
-		'price'      => 'Ucuzdan pahalıya',
-		'price-desc' => 'Pahalıdan ucuza',
-	);
-	$opts = (array) apply_filters(
-		'woocommerce_catalog_orderby',
-		array(
-			'menu_order' => '',
-			'popularity' => '',
-			'rating'     => '',
-			'date'       => '',
-			'price'      => '',
-			'price-desc' => '',
-		)
-	);
-	if ( 'no' === get_option( 'woocommerce_enable_review_rating' ) ) {
-		unset( $opts['rating'] );
-	}
-	$default = (string) apply_filters( 'woocommerce_default_catalog_orderby', get_option( 'woocommerce_default_catalog_orderby', 'menu_order' ) );
-	$cur     = (string) pm_get_param( 'orderby' );
-	$cur     = '' === $cur ? $default : $cur;
-	$out     = array();
-	foreach ( $opts as $k => $label ) {
-		$out[] = array(
-			'label' => $short[ $k ] ?? wp_strip_all_tags( (string) $label ),
-			'on'    => $cur === $k,
-			'url'   => pm_filter_url( $k === $default ? array() : array( 'orderby' => $k ), $k === $default ? array( 'orderby' ) : array() ),
-		);
-	}
-	return $out;
-}
-
 /** Sorguya uygulama. */
 add_action(
 	'woocommerce_product_query',
@@ -248,4 +207,36 @@ add_filter(
 		return in_array( $pp, PM_PER_PAGE, true ) ? $pp : $n;
 	},
 	30
+);
+
+/*
+ * Stokta olmayan ürünler (Pivomart → Ürün kartı ve liste). Boş = WooCommerce'in "Stokta olmayanları gizle"
+ * ayarı aynen geçerli. Seçilirse ön yüzde o ayarın yerine geçer: "Gizle" / "Normal göster" / "Listenin sonuna at"
+ * (kategori/arama/mağaza listelerinde stoktakiler önde; seçili sıralama kendi içinde korunur).
+ */
+add_filter(
+	'option_woocommerce_hide_out_of_stock_items',
+	static function ( $v ) {
+		$mode = (string) \Pivomart\Settings::get( 'archive.oos', '' );
+		return is_admin() || '' === $mode ? $v : ( 'hide' === $mode ? 'yes' : 'no' );
+	}
+);
+add_filter(
+	'posts_clauses',
+	static function ( $c, $q ) {
+		if ( is_admin() || ! $q->is_main_query() || 'last' !== \Pivomart\Settings::get( 'archive.oos', '' ) ) {
+			return $c;
+		}
+		if ( ! ( $q->is_post_type_archive( 'product' ) || $q->is_tax( get_object_taxonomies( 'product' ) ) || ( $q->is_search() && 'product' === $q->get( 'post_type' ) ) ) ) {
+			return $c;
+		}
+		global $wpdb;
+		if ( false === strpos( $c['join'], 'pm_oos' ) ) {
+			$c['join'] .= " LEFT JOIN {$wpdb->wc_product_meta_lookup} pm_oos ON pm_oos.product_id = {$wpdb->posts}.ID ";
+		}
+		$c['orderby'] = "( pm_oos.stock_status = 'outofstock' ) ASC" . ( $c['orderby'] ? ', ' . $c['orderby'] : '' );
+		return $c;
+	},
+	2000,
+	2
 );
