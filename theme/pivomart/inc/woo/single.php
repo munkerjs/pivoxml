@@ -608,6 +608,10 @@ add_filter(
 		if ( ! wc_tax_enabled() || 'incl' !== get_option( 'woocommerce_tax_display_shop' ) ) {
 			return $html;
 		}
+		// WooCommerce'in kendi fiyat son eki (Ayarlar → Vergi → "Fiyat görüntüleme son eki") varsa ikinci not ekleme.
+		if ( false !== strpos( $html, 'woocommerce-price-suffix' ) ) {
+			return $html;
+		}
 		return $html . ( '' !== pm_txt( 'price_tax_incl' ) ? ' <small class="pm-pd__tax">' . esc_html( pm_txt( 'price_tax_incl' ) ) . '</small>' : '' );
 	},
 	20,
