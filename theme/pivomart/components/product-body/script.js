@@ -160,7 +160,7 @@
 				if (d.checkout) { location.href = d.checkout; return; }
 				PM.setCart(d.cart);
 				if (window.jQuery) window.jQuery(document.body).trigger('added_to_cart', [{}, d.cart.hash, window.jQuery(sub)]);
-				PM.emit('pm:added', { product: fd.get('add-to-cart') });
+				PM.emit('pm:added', { product: fd.get('add-to-cart'), qty: Number(fd.get('quantity')) || 1 });
 			}).catch(function () {
 				btns.forEach(function (b) { b.removeAttribute('aria-busy'); });
 				form.classList.add('pm-no-ajax');

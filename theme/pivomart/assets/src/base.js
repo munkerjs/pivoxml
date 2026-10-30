@@ -225,7 +225,7 @@
 			btn.classList.add('added');
 			// GTM4WP vb. ölçüm eklentileri Woo'nun jQuery olayını dinler.
 			if (window.jQuery) window.jQuery(document.body).trigger('added_to_cart', [{}, PM.cookie('woocommerce_cart_hash'), window.jQuery(btn)]);
-			PM.emit('pm:added', { button: btn, product: id });
+			PM.emit('pm:added', { button: btn, product: id, qty: Number(btn.getAttribute('data-quantity')) || 1 });
 		}).catch(function (err) {
 			btn.removeAttribute('aria-busy');
 			var url = btn.getAttribute('href');
@@ -233,6 +233,14 @@
 			if (url && url.indexOf('add-to-cart=') === -1 && url !== '#') { location.href = url; return; }
 			PM.toast(err && err.message && err.code ? PM.plain(err.message) : (CFG.i18n ? CFG.i18n.error : 'Hata'), 'error');
 		});
+	});
+	// Ölçüm: sepete ekleme (GA4 add_to_cart) — en son eklenen ürün sepette en üstte (bkz. inc/woo/cart.php).
+	document.addEventListener('pm:added', function (e) {
+		var it = PM.cart && PM.cart.data && PM.cart.data.items && PM.cart.data.items[0];
+		if (!window.gtag || !it || !it.ga) return;
+		var q = Number(e.detail && e.detail.qty) || 1;
+		var item = Object.assign({}, it.ga, { quantity: q });
+		window.gtag('event', 'add_to_cart', { currency: (window.PMGT && PMGT.currency) || 'TRY', value: Math.round(item.price * q * 100) / 100, items: [item] });
 	});
 	document.addEventListener('pm:added', function () {
 		if (!document.getElementById('pm-drawer-cart') || !PM.open('cart')) PM.toast(CFG.i18n ? CFG.i18n.added : 'Sepete eklendi');

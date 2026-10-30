@@ -2,7 +2,7 @@
 	"id": "cookie-notice",
 	"title": "Çerez bildirimi",
 	"category": "layout",
-	"description": "İçeriği örtmeyen alt şerit (Merchant: içerik kapatan açılır pencere yok). Onay Consent Mode değildir; bilgi amaçlıdır.",
+	"description": "İçeriği örtmeyen alt şerit (Merchant: içerik kapatan açılır pencere yok). Kabul et / Yalnız gerekli seçimi Google İzin Modu v2'ye iletilir.",
 	"variants": [ { "id": "bar", "title": "Alt şerit" } ],
 	"fields": [
 		{ "key": "enabled", "type": "toggle", "label": "Göster", "default": true },

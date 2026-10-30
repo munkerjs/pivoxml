@@ -139,6 +139,17 @@ function pm_admin_schema(): array {
 				$f( 'cart.bacs_cancel_days', 'number', 'Ödenmeyen havale siparişini kaç gün sonra otomatik iptal et (0 = kapalı; yalnız ayar açıldıktan sonraki siparişler, ödeme bildirimi yapılanlar iptal edilmez)', array( 'min' => 0, 'max' => 30 ) ),
 			),
 		),
+		'tracking' => array(
+			'title'  => 'Ölçüm (Google)',
+			'intro'  => 'GTM olmadan GA4 e-ticaret olayları + Google Ads satın alma dönüşümü ve gelişmiş dönüşümler. GTM4WP gibi başka bir ölçüm eklentisi açıksa çift sayım olur — birini kapatın.',
+			'fields' => array(
+				$f( 'tracking.ga4', 'text', 'GA4 ölçüm kimliği (G-XXXXXXX)' ),
+				$f( 'tracking.ads', 'text', 'Google Ads dönüşüm kimliği (AW-XXXXXXXXX)' ),
+				$f( 'tracking.ads_label', 'text', 'Ads satın alma dönüşüm etiketi (AW-…/ sonrası kısım)' ),
+				$f( 'tracking.enhanced', 'toggle', 'Gelişmiş dönüşümler (e-posta/telefon SHA-256 ile özetlenip gönderilir)' ),
+				$f( 'tracking.consent', 'toggle', 'İzin Modu v2: çerez şeridinde "Kabul et" denene kadar reklam/analiz çerezleri kapalı' ),
+			),
+		),
 		'account' => array(
 			'title'  => 'Giriş ve üyelik',
 			'intro'  => 'Header\'daki hesap simgesi sağdan açılan giriş/üye ol panelini açar. Üye olmayı WooCommerce → Ayarlar → Hesaplar ve gizlilik\'ten açıp kapatabilirsiniz.',

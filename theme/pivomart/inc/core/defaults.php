@@ -122,6 +122,13 @@ return array(
 		'checkout_coupon_hidden' => true,
 		'bacs_cancel_days'       => 0,
 	),
+	'tracking'     => array(
+		'ga4'       => '',
+		'ads'       => '',
+		'ads_label' => '',
+		'consent'   => true,
+		'enhanced'  => true,
+	),
 	'account'      => array(
 		'terms_page' => 0,
 		'kvkk_page'  => 0,

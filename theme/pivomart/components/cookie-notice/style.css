@@ -2,3 +2,6 @@
 .pm-cookie p { margin: 0; flex: 1; }
 .pm-cookie a { color: #fff; text-decoration: underline; }
 @media (max-width: 1023.98px) { .pm-cookie { bottom: calc(68px + env(safe-area-inset-bottom)); } }
+.pm-cookie__b { display: flex; gap: 8px; flex: none; }
+.pm-cookie__b .pm-btn:not(.pm-btn--primary) { background: transparent; border-color: rgb(255 255 255 / 30%); color: #fff; }
+@media (max-width: 639.98px) { .pm-cookie { flex-wrap: wrap; } .pm-cookie__b { width: 100%; } .pm-cookie__b .pm-btn { flex: 1; } }

@@ -21,6 +21,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/filters.php';
 	require_once PM_DIR . '/inc/woo/lists.php';
 	require_once PM_DIR . '/inc/woo/campaigns.php';
+	require_once PM_DIR . '/inc/woo/tracking.php';
 	require_once PM_DIR . '/inc/woo/ajax.php';
 	require_once PM_DIR . '/inc/woo/store-api.php';
 	require_once PM_DIR . '/inc/woo/insights.php';
