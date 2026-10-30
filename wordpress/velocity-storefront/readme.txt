@@ -26,7 +26,7 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 
 = 0.68.0 =
 * Yeni: Sözleşmeler PDF — sipariş anında onaylanan Mesafeli Satış / Ön Bilgilendirme PDF olarak saklanır (dompdf 3.1.6, DejaVu Sans; eklentiyle gelir), sipariş e-postasına PDF eklenir; WP sipariş ekranında "Sözleşmeler" kutusu, Hesabım > Sipariş'te bağlantılar; REST GET /orders/<id>/contracts(+/<doc>) (PivoXML sipariş detayı).
-* Yeni: POST /pivomart/migrate-pages — Woodmart/Elementor iç sayfalarını Pivomart'a taşıma (temanın pm_migrate_pages aracı; deneme raporu, seçili taşıma, önizleme). Sözleşme sayfalarını tema atlar.
+* Yeni: POST /pivomart/migrate-pages — Woodmart/Elementor iç sayfalarını Pivomart'a taşıma (temanın pm_migrate_pages aracı; deneme raporu, seçili taşıma, önizleme). Sözleşme sayfalarını tema atlar. GET /pivomart artık `pages` (taşınmamış Elementor sayfası sayısı) + `migrate` bayrağı döner; Pivomart etkin ve taşınmamış sayfa varken WP yönetiminde uyarı gösterilir.
 * Pivomart sözleşmesi §4: sepet sayfasında adet güncellemesi min-adet/katı kuralıyla doğrulanır (woocommerce_update_cart_validation, açık hata mesajı).
 
 = 0.67.0 =

@@ -4,7 +4,7 @@
 // Yalnız değiştirilen alanlar gönderilir; doğrulama sitede temanın kendi kurallarıyla yapılır.
 import React from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { confirmDialog } from "@/lib/confirm";
-import { PivomartMigrateButton } from "./PivomartMigrate";
+import { PivomartMigrateModal } from "./PivomartMigrate";
 import { flushPivomartCache, getPivomartState, installPivomart, savePivomartSettings, type PivomartField, type PivomartState } from "./pivomartActions";
 
 const cmpVer = (a?: string | null, b?: string | null) => {
@@ -120,6 +120,8 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
   const [busy, setBusy] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<string>("");
   const [dirty, setDirty] = React.useState<Record<string, unknown>>({});
+  // İç sayfa taşıma sihirbazı: "after" = etkinleştirmenin hemen ardından kendiliğinden açılır (taşınmayan sayfa bozuk görünür).
+  const [migrate, setMigrate] = React.useState<null | "manual" | "after">(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -135,7 +137,7 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
     const live = activate
       ? await confirmDialog({
           title: "Pivomart aktif tema olsun mu?",
-          text: "Sitenin görünümü HEMEN değişir: mevcut tema (ör. Woodmart) devre dışı kalır, Elementor ile yapılmış sayfalar Pivomart'ın kendi düzeniyle gösterilir. Önce bir test/kopya sitede denemeniz önerilir. Geri dönmek için WordPress > Görünüm > Temalar'dan eski temayı etkinleştirebilirsiniz.",
+          text: "Sitenin görünümü HEMEN değişir: mevcut tema (ör. Woodmart) devre dışı kalır. Elementor ile yapılmış iç sayfalar (Hakkımızda, Teslimat, KVKK…) taşınana kadar bozuk görünür — etkinleştirme biter bitmez \"İç sayfaları taşı\" sihirbazı açılır, o adımı hemen tamamlayın. Geri dönmek için WordPress > Görünüm > Temalar'dan eski temayı etkinleştirebilirsiniz.",
           confirmText: "Evet, etkinleştir", danger: true,
         })
       : await confirmDialog({ title: st?.installed ? "Pivomart güncellensin mi?" : "Pivomart kurulsun mu?", text: "Tema dosyaları siteye yüklenir; aktif tema DEĞİŞMEZ (etkinleştirme ayrı adım).", confirmText: st?.installed ? "Güncelle" : "Kur" });
@@ -144,8 +146,9 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
     try {
       const r = await installPivomart(channelId, activate);
       if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
-      toast.success(r.switched ? `Pivomart v${r.version} aktif tema oldu.` : `Pivomart v${r.version} siteye kuruldu.`);
+      toast.success(r.switched ? `Pivomart v${r.version} aktif tema oldu — şimdi iç sayfaları taşıyın.` : `Pivomart v${r.version} siteye kuruldu.`);
       await load();
+      if (r.switched) setMigrate("after");
     } finally { setBusy(null); }
   };
 
@@ -194,21 +197,34 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
               </Button>
             )}
             {st.supported && appPassword && st.installed && !st.active && (
-              <Button size="sm" variant="outline" disabled={!!busy} onClick={() => install(true)}>
+              <Button size="sm" variant="outline" disabled={!!busy || !st.canMigrate} onClick={() => install(true)}
+                title={st.canMigrate ? undefined : "Önce eklentiyi ≥0.68.0'a güncelleyin (iç sayfa taşıma)"}>
                 {busy === "activate" ? <Loader2 className="size-4 animate-spin" /> : <Power className="size-4" />} Etkinleştir
               </Button>
             )}
             {st.active && st.manageable && (
               <Button size="sm" variant="ghost" disabled={!!busy} onClick={flush}>{busy === "flush" ? <Loader2 className="size-4 animate-spin" /> : <Eraser className="size-4" />} Önbelleği temizle</Button>
             )}
-            {st.active && st.supported && appPassword && <PivomartMigrateButton channelId={channelId} disabled={!!busy} />}
+            {st.active && st.canMigrate && appPassword && (
+              <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setMigrate("manual")}><ArrowRightLeft className="size-4" /> İç sayfaları taşı</Button>
+            )}
           </div>
         </div>
 
         {!st.ok && st.error && <p className="flex items-center gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300"><AlertTriangle className="size-4" /> {st.error}</p>}
         {!st.supported && st.ok && <p className="text-sm text-muted-foreground">Pivomart yönetimi Velocity eklentisi ≥0.67.0 ister — yukarıdaki &quot;Uzaktan Güncelle&quot; ile eklentiyi güncelleyin.</p>}
         {st.supported && !appPassword && <p className="text-sm text-muted-foreground">Tema kurulumu ve ayarları için site bağlantısı WordPress Uygulama Şifresi (App Password) ile olmalı.</p>}
-        {st.installed && !st.active && <p className="text-sm text-muted-foreground">Tema kurulu ama aktif değil. Ayarlar tema aktifken düzenlenir.</p>}
+        {st.installed && !st.active && <p className="text-sm text-muted-foreground">Tema kurulu ama aktif değil. Ayarlar tema aktifken düzenlenir.{st.supported && !st.canMigrate ? " Etkinleştirmeden önce eklentiyi ≥0.68.0'a güncelleyin — iç sayfa taşıma bu sürümle gelir; taşınmayan Elementor sayfaları yeni temada bozuk görünür." : ""}</p>}
+        {st.active && st.pages && (st.pages.text > 0 || st.pages.layout > 0) && (
+          <div className="flex flex-wrap items-start gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <div className="min-w-0 flex-1 space-y-0.5">
+              {st.pages.text > 0 && <p><b>{st.pages.text} iç sayfa hâlâ Elementor düzeninde</b> — Pivomart&apos;ta bozuk görünür. Taşıyınca sade, temaya uygun içerik olur.</p>}
+              {st.pages.layout > 0 && <p>{st.pages.layout} sayfa ürün/vitrin parçacığı içeriyor; bunlar metin değil — sitede Pivomart &gt; Sayfa düzenleri ile yeniden kurulmalı.</p>}
+            </div>
+            {st.pages.text > 0 && appPassword && <Button size="sm" disabled={!!busy} onClick={() => setMigrate("manual")}><ArrowRightLeft className="size-4" /> Şimdi taşı</Button>}
+          </div>
+        )}
         {st.active && !st.manageable && st.reason && <p className="text-sm text-muted-foreground">{st.reason}</p>}
 
         {st.active && st.manageable && current && (
@@ -243,6 +259,7 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
         )}
         {st.active && st.manageable && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CheckCircle2 className="size-3.5 text-emerald-600" /> Ayarlar doğrudan sitedeki temaya yazılır (temanın kendi kurallarıyla doğrulanır); panelde ayrıca saklanmaz.</p>}
       </CardContent>
+      {migrate && <PivomartMigrateModal channelId={channelId} afterActivate={migrate === "after"} onClose={() => { setMigrate(null); void load(); }} />}
     </Card>
   );
 }

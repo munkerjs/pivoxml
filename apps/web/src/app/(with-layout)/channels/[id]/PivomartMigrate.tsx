@@ -18,7 +18,8 @@ const STATUS: Record<MigrateRow["status"], { text: string; variant: "outline" | 
   skipped: { text: "Atlandı", variant: "outline" },
 };
 
-function MigrateModal({ channelId, onClose }: { channelId: string; onClose: () => void }) {
+/** afterActivate = tema az önce etkinleştirildi (sihirbaz kendiliğinden açıldı); onDone = taşıma bitti (kart durumu tazelenir). */
+export function PivomartMigrateModal({ channelId, afterActivate, onClose, onDone }: { channelId: string; afterActivate?: boolean; onClose: () => void; onDone?: () => void }) {
   const [rep, setRep] = React.useState<MigrateReport | null>(null);
   const [busy, setBusy] = React.useState<string | null>("dry");
   const [picked, setPicked] = React.useState<Set<number>>(new Set());
@@ -58,6 +59,7 @@ function MigrateModal({ channelId, onClose }: { channelId: string; onClose: () =
       if (!r.ok) { toast.error(r.error ?? "Taşınamadı"); return; }
       const rows = r.rows ?? [];
       setDone(rows);
+      onDone?.();
       toast.success(`${rows.filter((x) => x.status === "migrated").length} sayfa taşındı.`);
     } finally { setBusy(null); }
   };
@@ -68,6 +70,10 @@ function MigrateModal({ channelId, onClose }: { channelId: string; onClose: () =
   return (
     <Modal open onClose={() => !busy?.startsWith("run") && onClose()} title="İç sayfaları Pivomart'a taşı" className="max-w-4xl">
       <div className="space-y-4 text-sm">
+        {afterActivate && (
+          <p className="flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300"><AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span><b>Pivomart etkin. Son adım:</b> Elementor ile yapılmış iç sayfalar yeni temada bozuk görünür — aşağıdaki sayfaları şimdi taşıyın.</span></p>
+        )}
         <p className="text-muted-foreground">Woodmart/Elementor ile yapılmış bilgi sayfaları (Hakkımızda, Teslimat, KVKK…) sade içeriğe çevrilir; mağaza bilgileri
           (ünvan, adres, telefon…) metinde birebir geçiyorsa otomatik güncellenen kısa koda dönüşür. Ana sayfa, mağaza/sepet sayfaları, ürün vitrini içeren
           sayfalar ve <b>PivoXML sözleşmeleri</b> (Mesafeli Satış, Ön Bilgilendirme) atlanır.</p>
@@ -145,17 +151,5 @@ function MigrateModal({ channelId, onClose }: { channelId: string; onClose: () =
         </Modal>
       )}
     </Modal>
-  );
-}
-
-export function PivomartMigrateButton({ channelId, disabled }: { channelId: string; disabled?: boolean }) {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <>
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setOpen(true)} title="Woodmart/Elementor bilgi sayfalarını Pivomart'a taşı">
-        <ArrowRightLeft className="size-4" /> İç sayfaları taşı
-      </Button>
-      {open && <MigrateModal channelId={channelId} onClose={() => setOpen(false)} />}
-    </>
   );
 }

@@ -21,6 +21,10 @@ export interface PivomartState {
   installed: boolean; active: boolean; version: string | null; latest: string;
   manageable: boolean; reason?: string;
   schema: PivomartTab[]; values: Record<string, unknown>; images: Record<string, string>; slots: string[];
+  /** Eklenti iç sayfa taşımayı destekliyor mu (≥0.68.0) — etkinleştirme buna bağlı (taşınmayan Elementor sayfaları bozuk görünür). */
+  canMigrate: boolean;
+  /** Tema aktifken hâlâ Elementor düzeninde duran yayındaki sayfalar: text = taşınabilir, layout = tema düzeni gerekir. */
+  pages: { text: number; layout: number } | null;
 }
 
 async function credFor(channelId: string) {
@@ -30,7 +34,7 @@ async function credFor(channelId: string) {
 }
 
 const EMPTY = (latest: string): Omit<PivomartState, "ok"> => ({
-  supported: false, installed: false, active: false, version: null, latest, manageable: false, schema: [], values: {}, images: {}, slots: [],
+  supported: false, installed: false, active: false, version: null, latest, manageable: false, schema: [], values: {}, images: {}, slots: [], canMigrate: false, pages: null,
 });
 
 export async function getPivomartState(channelId: string): Promise<PivomartState> {
@@ -41,12 +45,14 @@ export async function getPivomartState(channelId: string): Promise<PivomartState
     if (r.status === 404) return { ok: true, ...EMPTY(PIVOMART_THEME_VERSION) }; // eski eklenti: uç yok
     if (r.status === 401 || r.status === 403) return { ok: false, error: "Site yetkisi yok — bağlantı WordPress Uygulama Şifresi (App Password) ile olmalı.", ...EMPTY(PIVOMART_THEME_VERSION) };
     if (!r.ok) return { ok: false, error: `Site yanıtı HTTP ${r.status}`, ...EMPTY(PIVOMART_THEME_VERSION) };
-    const j = (await r.json()) as Partial<PivomartState> & { version?: string | null };
+    const j = (await r.json()) as Partial<PivomartState> & { version?: string | null; migrate?: boolean; pages?: { text?: number; layout?: number } | null };
     return {
       ok: true, supported: true, latest: PIVOMART_THEME_VERSION,
       installed: !!j.installed, active: !!j.active, version: j.version ?? null,
       manageable: !!j.manageable, reason: j.reason,
       schema: Array.isArray(j.schema) ? j.schema : [], values: j.values ?? {}, images: j.images ?? {}, slots: Array.isArray(j.slots) ? j.slots : [],
+      canMigrate: !!j.migrate,
+      pages: j.pages ? { text: Number(j.pages.text ?? 0), layout: Number(j.pages.layout ?? 0) } : null,
     };
   } catch {
     return { ok: false, error: "Siteye bağlanılamadı.", ...EMPTY(PIVOMART_THEME_VERSION) };

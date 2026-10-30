@@ -30,6 +30,24 @@ class VST_Pivomart {
 
 	public function hooks() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
+		add_action( 'admin_notices', array( $this, 'pending_notice' ) );
+	}
+
+	/** WP yönetimi: Pivomart etkin ama iç sayfalar hâlâ Elementor düzeninde → bozuk görünür; taşıma adımını hatırlat. */
+	public function pending_notice() {
+		if ( self::SLUG !== get_option( 'template' ) || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$p = get_transient( 'vst_pm_pages_pending' );
+		if ( false === $p ) {
+			$p = self::pages_pending();
+			set_transient( 'vst_pm_pages_pending', $p ?: array( 'text' => 0, 'layout' => 0 ), 10 * MINUTE_IN_SECONDS );
+		}
+		if ( ! is_array( $p ) || empty( $p['text'] ) ) {
+			return;
+		}
+		echo '<div class="notice notice-warning"><p><strong>' . esc_html( sprintf( '%d iç sayfa hâlâ Elementor düzeninde', (int) $p['text'] ) ) . '</strong> — '
+			. esc_html( 'Pivomart temasında bozuk görünür. PivoXML > Site > Tasarım > Pivomart > "İç sayfaları taşı" ile taşıyın (önce deneme raporu gösterilir).' ) . '</p></div>';
 	}
 
 	public function permission() {
@@ -43,6 +61,7 @@ class VST_Pivomart {
 			'installed' => $theme->exists(),
 			'active'    => self::SLUG === get_option( 'template' ),
 			'version'   => $theme->exists() ? (string) $theme->get( 'Version' ) : null,
+			'migrate'   => true, // ≥0.68.0: /pivomart/migrate-pages var (panel etkinleştirmeyi buna bağlar)
 		);
 	}
 
@@ -135,9 +154,41 @@ class VST_Pivomart {
 				$slots[] = (string) get_post_meta( $p->ID, '_pm_slot', true );
 			}
 		}
-		$res = rest_ensure_response( array_merge( $base, array( 'manageable' => true, 'schema' => self::schema_out( $schema ), 'values' => $values, 'images' => $images, 'slots' => array_values( array_filter( $slots ) ) ) ) );
+		$res = rest_ensure_response( array_merge( $base, array( 'manageable' => true, 'schema' => self::schema_out( $schema ), 'values' => $values, 'images' => $images, 'slots' => array_values( array_filter( $slots ) ), 'pages' => self::pages_pending() ) ) );
 		$res->header( 'Cache-Control', 'no-store' );
 		return $res;
+	}
+
+	/**
+	 * Tema aktifken HÂLÂ Elementor düzeninde duran yayındaki sayfalar (Pivomart onları düzgün çizmez → bozuk görünür).
+	 * Sayfa çizdirmeden, temanın taşıma aracının atlama kurallarıyla sayar: text = taşınabilir metin sayfası,
+	 * layout = ürün/vitrin parçacıklı sayfa (tema "Sayfa düzenleri" ile kurulmalı). Araç yoksa null.
+	 */
+	private static function pages_pending() {
+		if ( ! function_exists( 'pm_migrate_layout_widget' ) || ! function_exists( 'pm_migrate_pivoxml_owned' ) ) {
+			return null;
+		}
+		$skip   = array_filter( array_map( 'intval', array( get_option( 'page_on_front' ), get_option( 'woocommerce_shop_page_id' ), get_option( 'woocommerce_cart_page_id' ), get_option( 'woocommerce_checkout_page_id' ), get_option( 'woocommerce_myaccount_page_id' ) ) ) );
+		$text   = 0;
+		$layout = 0;
+		$ids    = get_posts( array( 'post_type' => 'page', 'post_status' => 'publish', 'posts_per_page' => 500, 'fields' => 'ids', 'meta_key' => '_elementor_edit_mode', 'meta_value' => 'builder' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
+		foreach ( $ids as $id ) {
+			$id = (int) $id;
+			if ( in_array( $id, $skip, true ) || ( class_exists( '\\Pivomart\\Slots' ) && \Pivomart\Slots::get( 'page:' . $id ) ) || pm_migrate_pivoxml_owned( $id ) ) {
+				continue;
+			}
+			$data = json_decode( (string) get_post_meta( $id, '_elementor_data', true ), true );
+			if ( ! is_array( $data ) ) {
+				continue;
+			}
+			if ( '' !== pm_migrate_layout_widget( $data ) ) {
+				++$layout;
+			} elseif ( ! function_exists( 'pm_migrate_from_data' ) || ! class_exists( '\\Pivomart\\ContentClean' )
+				|| mb_strlen( wp_strip_all_tags( \Pivomart\ContentClean::clean( pm_migrate_from_data( $data ) ) ) ) >= 80 ) {
+				++$text; // araçla aynı eşik: metni olmayan sayfa taşınmaz, sayılmaz
+			}
+		}
+		return array( 'text' => $text, 'layout' => $layout );
 	}
 
 	/**
@@ -306,6 +357,7 @@ class VST_Pivomart {
 			$out[] = $row;
 		}
 		if ( ! $dry ) {
+			delete_transient( 'vst_pm_pages_pending' );
 			do_action( 'litespeed_purge_all' );
 		}
 		$facts   = array( 'unvan' => 'Ticari ünvan', 'adres' => 'Adres', 'telefon' => 'Telefon', 'eposta' => 'E-posta', 'mersis' => 'MERSİS no', 'vergi' => 'Vergi dairesi / no' );
