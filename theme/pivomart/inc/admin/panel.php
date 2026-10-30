@@ -315,6 +315,179 @@ function pm_panel_layouts(): array {
 	return $out;
 }
 
+/**
+ * Düzenlerdeki site kimliklerini (kategori/marka/etiket, görsel, menü, elle seçilen ürünler) bileşen şemasına göre gezer:
+ * $fn( tür, taksonomi, &değer ) — tür: term | image | menu | products.
+ */
+function pm_panel_walk_ids( array &$layouts, callable $fn ): void {
+	$taxes  = array( 'category' => 'product_cat', 'brand' => 'product_brand', 'tag' => 'product_tag' );
+	$fields = static function ( array $defs, array &$p ) use ( &$fields, $fn, $taxes ) {
+		foreach ( $defs as $f ) {
+			$k = (string) ( $f['key'] ?? '' );
+			if ( '' === $k || ! array_key_exists( $k, $p ) ) {
+				continue;
+			}
+			switch ( $f['type'] ?? '' ) {
+				case 'term':
+					$fn( 'term', (string) ( $f['taxonomy'] ?? 'product_cat' ), $p[ $k ] );
+					break;
+				case 'image':
+				case 'menu':
+					$fn( $f['type'], '', $p[ $k ] );
+					break;
+				case 'product_source':
+					if ( is_array( $p[ $k ] ) ) {
+						$tax = $taxes[ $p[ $k ]['type'] ?? '' ] ?? '';
+						if ( $tax && isset( $p[ $k ]['term'] ) ) {
+							$fn( 'term', $tax, $p[ $k ]['term'] );
+						} elseif ( 'ids' === ( $p[ $k ]['type'] ?? '' ) && isset( $p[ $k ]['ids'] ) ) {
+							$fn( 'products', '', $p[ $k ]['ids'] );
+						}
+					}
+					break;
+				case 'repeater':
+					if ( is_array( $p[ $k ] ) ) {
+						foreach ( $p[ $k ] as &$row ) {
+							if ( is_array( $row ) ) {
+								$fields( (array) ( $f['fields'] ?? array() ), $row );
+							}
+						}
+						unset( $row );
+					}
+					break;
+			}
+		}
+	};
+	foreach ( $layouts as &$l ) {
+		if ( ! is_array( $l ) || ! isset( $l['sections'] ) || ! is_array( $l['sections'] ) ) {
+			continue;
+		}
+		foreach ( $l['sections'] as &$sec ) {
+			if ( ! is_array( $sec ) || ! isset( $sec['items'] ) || ! is_array( $sec['items'] ) ) {
+				continue;
+			}
+			foreach ( $sec['items'] as &$it ) {
+				$c = is_array( $it ) ? Registry::get( (string) ( $it['c'] ?? '' ) ) : null;
+				if ( $c && isset( $it['p'] ) && is_array( $it['p'] ) ) {
+					$fields( (array) $c['fields'], $it['p'] );
+				}
+			}
+			unset( $it );
+		}
+		unset( $sec );
+	}
+	unset( $l );
+}
+
+/** Başka siteye taşınabilmesi için kimlik → adres haritası: kategori/marka slug'ı, sayfa yolu, ürün SKU'su. */
+function pm_panel_refs( array $settings, array $layouts ): array {
+	$refs = array( 'term' => array(), 'page' => array(), 'product' => array() );
+	pm_panel_walk_ids(
+		$layouts,
+		static function ( string $kind, string $tax, &$v ) use ( &$refs ) {
+			if ( 'term' === $kind && (int) $v > 0 ) {
+				$t = get_term( (int) $v, $tax );
+				if ( $t instanceof WP_Term ) {
+					$refs['term'][ $tax . ':' . (int) $v ] = $t->slug;
+				}
+			} elseif ( 'products' === $kind ) {
+				foreach ( (array) $v as $id ) {
+					$sku = (string) get_post_meta( (int) $id, '_sku', true );
+					if ( '' !== $sku ) {
+						$refs['product'][ (int) $id ] = $sku;
+					}
+				}
+			}
+		}
+	);
+	$pages = array_map( 'intval', array( $settings['account']['terms_page'] ?? 0, $settings['account']['kvkk_page'] ?? 0 ) );
+	foreach ( array_keys( $layouts ) as $slot ) {
+		if ( preg_match( '/^page:(\d+)$/', (string) $slot, $m ) ) {
+			$pages[] = (int) $m[1];
+		}
+	}
+	foreach ( array_filter( array_unique( $pages ) ) as $id ) {
+		$path = get_page_uri( $id );
+		if ( $path ) {
+			$refs['page'][ $id ] = $path;
+		}
+	}
+	return $refs;
+}
+
+/**
+ * Başka siteden gelen yedek: kimlikler o sitenin kimlikleri, burada başka şeylere denk gelir. Kategori/marka slug'la,
+ * sayfa yoluyla, ürün SKU'yla eşlenir; görseller ve menüler boşaltılır (siteye özgü). Bulunamayanlar rapora yazılır.
+ *
+ * @return array{0:array,1:array,2:array} [ayarlar, düzenler, rapor: missing[], images, pages_skipped[]]
+ */
+function pm_panel_localize( array $set, array $layouts, array $refs ): array {
+	$rep  = array( 'missing' => array(), 'images' => 0, 'pages_skipped' => array() );
+	$page = static function ( $id ) use ( $refs ) {
+		$path = $refs['page'][ (int) $id ] ?? ( $refs['page'][ (string) (int) $id ] ?? '' );
+		$p    = '' !== $path ? get_page_by_path( (string) $path ) : null;
+		return $p instanceof WP_Post ? (int) $p->ID : 0;
+	};
+	pm_panel_walk_ids(
+		$layouts,
+		static function ( string $kind, string $tax, &$v ) use ( $refs, &$rep ) {
+			if ( 'term' === $kind ) {
+				if ( (int) $v <= 0 ) {
+					return;
+				}
+				$slug = (string) ( $refs['term'][ $tax . ':' . (int) $v ] ?? '' );
+				$t    = '' !== $slug && taxonomy_exists( $tax ) ? get_term_by( 'slug', $slug, $tax ) : false;
+				if ( ! $t ) {
+					$rep['missing'][] = ( '' !== $slug ? $slug : '#' . (int) $v ) . ' (' . $tax . ')';
+				}
+				$v = $t ? (int) $t->term_id : 0;
+			} elseif ( 'image' === $kind || 'menu' === $kind ) {
+				if ( (int) $v > 0 && 'image' === $kind ) {
+					++$rep['images'];
+				}
+				$v = 0;
+			} elseif ( 'products' === $kind ) {
+				$out = array();
+				foreach ( (array) $v as $id ) {
+					$sku = (string) ( $refs['product'][ (int) $id ] ?? ( $refs['product'][ (string) (int) $id ] ?? '' ) );
+					$new = '' !== $sku && function_exists( 'wc_get_product_id_by_sku' ) ? (int) wc_get_product_id_by_sku( $sku ) : 0;
+					if ( $new ) {
+						$out[] = $new;
+					} else {
+						$rep['missing'][] = ( '' !== $sku ? 'SKU ' . $sku : '#' . (int) $id ) . ' (ürün)';
+					}
+				}
+				$v = $out;
+			}
+		}
+	);
+	$out = array();
+	foreach ( $layouts as $slot => $l ) {
+		if ( preg_match( '/^page:(\d+)$/', (string) $slot, $m ) ) {
+			$id = $page( $m[1] );
+			if ( ! $id ) {
+				$rep['pages_skipped'][] = (string) ( $refs['page'][ (int) $m[1] ] ?? $slot );
+				continue;
+			}
+			$slot = 'page:' . $id;
+		}
+		$out[ $slot ] = $l;
+	}
+	foreach ( array( 'terms_page', 'kvkk_page' ) as $k ) {
+		if ( ! empty( $set['account'][ $k ] ) ) {
+			$set['account'][ $k ] = (string) $page( $set['account'][ $k ] );
+		}
+	}
+	foreach ( array( 'brand.logo', 'push.icon' ) as $path ) { // Görsel kimlikleri bu sitede başka dosyalar.
+		list( $a, $b ) = explode( '.', $path );
+		if ( isset( $set[ $a ][ $b ] ) ) {
+			unset( $set[ $a ][ $b ] );
+		}
+	}
+	$rep['missing'] = array_values( array_unique( $rep['missing'] ) );
+	return array( $set, $out, $rep );
+}
+
 /** Dışa aktarılan ayarlardan gizli alanları (ör. Google gizli anahtarı) çıkarır. */
 function pm_panel_strip_secrets( array $saved ): array {
 	foreach ( pm_admin_schema() as $tab ) {
@@ -351,9 +524,11 @@ add_action(
 			'date'     => gmdate( 'c' ),
 			'settings' => (object) pm_panel_strip_secrets( pm_admin_saved() ),
 		);
-		if ( ! empty( $_POST['layouts'] ) ) {
-			$data['layouts'] = (object) pm_panel_layouts();
+		$layouts = ! empty( $_POST['layouts'] ) ? pm_panel_layouts() : array();
+		if ( $layouts ) {
+			$data['layouts'] = (object) $layouts;
 		}
+		$data['refs'] = pm_panel_refs( pm_admin_saved(), $layouts ); // Başka siteye içe aktarırken kimlik eşleme.
 		$host = sanitize_title( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		nocache_headers();
 		header( 'Content-Type: application/json; charset=utf-8' );
@@ -481,7 +656,13 @@ add_action(
 		// Panelin yedek dosyası ya da doğrudan pm_settings içeriği.
 		$set     = isset( $data['pivomart'] ) ? ( isset( $data['settings'] ) && is_array( $data['settings'] ) ? $data['settings'] : array() ) : $data;
 		$layouts = ! empty( $_POST['layouts'] ) && isset( $data['layouts'] ) && is_array( $data['layouts'] ) ? $data['layouts'] : null;
-		$rep     = pm_panel_import( $set, $layouts );
+		$local   = null;
+		if ( isset( $data['site'], $data['refs'] ) && is_array( $data['refs'] ) && untrailingslashit( (string) $data['site'] ) !== untrailingslashit( home_url( '/' ) ) ) {
+			list( $set, $layouts, $local ) = pm_panel_localize( $set, (array) $layouts, $data['refs'] + array( 'term' => array(), 'page' => array(), 'product' => array() ) );
+			$layouts                       = ! empty( $_POST['layouts'] ) ? $layouts : null;
+		}
+		$rep          = pm_panel_import( $set, $layouts );
+		$rep['local'] = $local;
 		if ( ! $rep['changed'] && ! $rep['same'] && ! $rep['invalid'] && ! $rep['known'] && ! $rep['layouts'] ) {
 			$back( 'imperr', 'empty' );
 		}
@@ -542,6 +723,25 @@ function pm_panel_backup_view(): void {
 						<li><?php echo esc_html( $l ); ?></li>
 					<?php endforeach; ?>
 				</ul></details>
+			<?php endif; ?>
+			<?php $pm_loc = $rep['local'] ?? null; ?>
+			<?php if ( is_array( $pm_loc ) ) : ?>
+				<p><strong>Başka siteden alındı:</strong> kategori, marka ve sayfalar bu sitede aynı adresle eşlendi.
+					<?php if ( $pm_loc['images'] ) : ?><?php echo esc_html( (int) $pm_loc['images'] . ' görsel (banner, logo) boş bırakıldı — Anasayfa düzeni ve Marka ayarlarından bu sitenin görsellerini seçin.' ); ?><?php endif; ?></p>
+				<?php if ( $pm_loc['missing'] ) : ?>
+					<details open><summary>Bu sitede bulunamayanlar (o alanlar boş kaldı; düzende yeniden seçin)</summary><ul class="pm-p-report__list">
+						<?php foreach ( $pm_loc['missing'] as $l ) : ?>
+							<li><?php echo esc_html( $l ); ?></li>
+						<?php endforeach; ?>
+					</ul></details>
+				<?php endif; ?>
+				<?php if ( $pm_loc['pages_skipped'] ) : ?>
+					<details open><summary>Bu sitede olmayan sayfaların düzeni alınmadı</summary><ul class="pm-p-report__list">
+						<?php foreach ( $pm_loc['pages_skipped'] as $l ) : ?>
+							<li><?php echo esc_html( '/' . $l . '/' ); ?></li>
+						<?php endforeach; ?>
+					</ul></details>
+				<?php endif; ?>
 			<?php endif; ?>
 		</div>
 	<?php endif; ?>
