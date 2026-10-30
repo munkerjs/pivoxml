@@ -13,7 +13,7 @@
 @media (min-width: 1024px) { .pm-archive__subcats { flex-wrap: wrap; overflow: visible; } }
 
 .pm-archive__wrap { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1024px) { .pm-archive--sidebar-left .pm-archive__wrap { grid-template-columns: 270px minmax(0, 1fr); } }
+@media (min-width: 1024px) { .pm-archive--sidebar-left .pm-archive__wrap:not(.pm-archive__wrap--full) { grid-template-columns: 270px minmax(0, 1fr); } }
 
 /* Filtre paneli: masaüstü kenar çubuğu, mobilde (ve offcanvas/top varyantında) soldan çekmece */
 .pm-archive__side-head { display: none; }

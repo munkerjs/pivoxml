@@ -128,6 +128,10 @@ function pm_filters_data(): array {
 	$children = array();
 	if ( $cat ) {
 		foreach ( get_terms( array( 'taxonomy' => 'product_cat', 'parent' => $cat, 'hide_empty' => true ) ) as $t ) {
+			// hide_empty ham sayıya bakar (gizli/stoksuz ürünler dahil); Woo'nun görünür sayısı 0 ise çip boş sayfaya götürür.
+			if ( (int) $t->count < 1 ) {
+				continue;
+			}
 			$children[] = array( 'name' => $t->name, 'url' => get_term_link( $t ), 'count' => (int) $t->count );
 		}
 	} elseif ( taxonomy_exists( 'product_brand' ) && is_tax( 'product_brand' ) ) {

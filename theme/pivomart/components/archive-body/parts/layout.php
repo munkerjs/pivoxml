@@ -45,8 +45,9 @@ $pm_cols = sprintf(
 			<?php endif; ?>
 		</div>
 
-		<div class="pm-archive__wrap">
-			<?php if ( woocommerce_product_loop() || $active ) : ?>
+		<?php $pm_side = woocommerce_product_loop() || $active; // Ürün yoksa (filtresiz) yan sütun ve araç çubuğu çizilmez. ?>
+		<div class="pm-archive__wrap<?php echo $pm_side ? '' : ' pm-archive__wrap--full'; ?>">
+			<?php if ( $pm_side ) : ?>
 				<aside class="pm-archive__side" id="pm-drawer-filters" aria-label="Filtreler">
 					<div class="pm-archive__side-head">
 						<span class="pm-drawer__title"><?php echo esc_html( pm_txt( 'cat_filter_title' ) ); ?></span>
@@ -60,7 +61,11 @@ $pm_cols = sprintf(
 
 			<div class="pm-archive__main">
 				<div class="pm-region" data-pm-region="toolbar">
-					<?php include __DIR__ . '/toolbar.php'; ?>
+					<?php
+					if ( $pm_side ) {
+						include __DIR__ . '/toolbar.php';
+					}
+					?>
 				</div>
 				<div class="pm-region" data-pm-region="products">
 					<?php
