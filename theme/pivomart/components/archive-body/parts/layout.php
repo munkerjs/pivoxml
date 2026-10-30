@@ -81,6 +81,8 @@ $pm_cols = sprintf(
 						}
 						woocommerce_product_loop_end();
 						do_action( 'woocommerce_after_shop_loop' );
+					} elseif ( ! $active ) {
+						include __DIR__ . '/empty.php';
 					} else {
 						do_action( 'woocommerce_no_products_found' );
 						if ( $active ) {

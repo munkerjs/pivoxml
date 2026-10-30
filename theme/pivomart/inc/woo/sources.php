@@ -38,6 +38,15 @@ function pm_source_ids( array $s, ?WC_Product $ctx = null ): array {
 					$args['orderby']  = 'meta_value_num';
 					$args['meta_key'] = 'total_sales'; // phpcs:ignore WordPress.DB.SlowDBQuery
 					break;
+				case 'most_viewed':
+					// PivoXML'in günlük ürün istatistiği (son 30 gün, tekil ziyaretçi). Veri yoksa boş (vitrin/sekme gizlenir).
+					$ids = pm_most_viewed_ids( $limit * 4 );
+					if ( ! $ids ) {
+						return array();
+					}
+					$args['include'] = $ids;
+					$args['orderby'] = 'include';
+					break;
 				case 'on_sale':
 					$ids             = wc_get_product_ids_on_sale();
 					$args['include'] = $ids ? $ids : array( 0 );
@@ -95,6 +104,23 @@ function pm_source_ids( array $s, ?WC_Product $ctx = null ): array {
 			return array_map( 'intval', $ids );
 		}
 	);
+}
+
+/** Son 30 günde en çok tekil ziyaretçi alan ürünler (PivoXML performans tablosu; yoksa boş). @return int[] */
+function pm_most_viewed_ids( int $n ): array {
+	global $wpdb;
+	$t = $wpdb->prefix . 'vst_performance_daily';
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $t ) ) !== $t ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return array();
+	}
+	$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->prepare(
+			"SELECT dimension FROM {$t} WHERE kind = 'product' AND is_admin = 0 AND day >= %s GROUP BY dimension ORDER BY SUM(visitors) DESC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tablo adı önekten.
+			gmdate( 'Y-m-d', time() - 30 * DAY_IN_SECONDS ),
+			$n
+		)
+	);
+	return array_values( array_filter( array_map( 'intval', (array) $ids ) ) );
 }
 
 /** Kaynağın "tümünü gör" bağlantısı. */

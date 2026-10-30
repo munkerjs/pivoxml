@@ -144,3 +144,5 @@
 .pm-snone__cats a { padding: 8px 14px; border-radius: 999px; background: var(--pm-surface2); font-size: 14px; font-weight: 500; color: var(--pm-text); }
 .pm-snone__cats a:hover { background: color-mix(in srgb, var(--pm-primary) 10%, var(--pm-surface2)); color: var(--pm-primary); }
 .pm-snone__recent { margin-bottom: 8px; }
+.pm-cnone { padding-block: 4px 0; }
+.pm-cnone .pm-show { margin-top: clamp(20px, 3vw, 32px); }

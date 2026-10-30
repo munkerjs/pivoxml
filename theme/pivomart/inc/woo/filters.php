@@ -296,4 +296,4 @@ add_filter(
 );
 
 // Sonuçsuz ürün araması: öneri vitrinlerinin varlıkları başlıktan önce bilinsin.
-add_filter( 'pm_request_components', static fn( array $ids ) => is_search() && ! have_posts() ? array_merge( $ids, array( 'product-showcase', 'product-card' ) ) : $ids );
+add_filter( 'pm_request_components', static fn( array $ids ) => ( is_search() || is_product_taxonomy() ) && ! have_posts() ? array_merge( $ids, array( 'product-showcase', 'product-card' ) ) : $ids );

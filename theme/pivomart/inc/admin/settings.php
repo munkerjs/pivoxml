@@ -564,7 +564,7 @@ function pm_admin_layouts(): void {
 		'menus'   => array_map( static fn( $m ) => array( (int) $m->term_id, $m->name ), wp_get_nav_menus() ),
 		'icons'   => Icons::names(),
 		'imgs'    => $imgs,
-		'sources' => array( 'latest' => 'En yeniler', 'best_selling' => 'Çok satanlar', 'on_sale' => 'İndirimdekiler', 'featured' => 'Öne çıkanlar', 'category' => 'Bir kategoriden', 'brand' => 'Bir markadan', 'tag' => 'Bir etiketten', 'ids' => 'Elle seçilen ürünler (kimlik)', 'related' => 'Benzer ürünler', 'upsells' => 'Yukarı satış', 'cross_sells' => 'Çapraz satış' ),
+		'sources' => array( 'latest' => 'En yeniler', 'best_selling' => 'Çok satanlar', 'most_viewed' => 'Çok ziyaret edilenler (son 30 gün)', 'on_sale' => 'İndirimdekiler', 'featured' => 'Öne çıkanlar', 'category' => 'Bir kategoriden', 'brand' => 'Bir markadan', 'tag' => 'Bir etiketten', 'ids' => 'Elle seçilen ürünler (kimlik)', 'related' => 'Benzer ürünler', 'upsells' => 'Yukarı satış', 'cross_sells' => 'Çapraz satış' ),
 	);
 	wp_enqueue_media();
 	$ver = PM_VERSION . '.' . (int) @filemtime( PM_DIR . '/assets/admin/layout-editor.js' );
