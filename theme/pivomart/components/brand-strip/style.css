@@ -1,4 +1,4 @@
-.pm-brands__list { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(130px, 1fr); gap: 12px; overflow-x: auto; scrollbar-width: none; }
+.pm-brands__list { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(130px, 1fr); gap: 12px; overflow-x: auto; scrollbar-width: none; padding-block: 5px; } /* 5px: kart gölgeleri kesilmesin */
 .pm-brands__list::-webkit-scrollbar { display: none; }
 .pm-brands__list a { display: grid; place-items: center; height: 76px; padding: 12px; box-shadow: var(--pm-card-shadow); border-radius: var(--pm-radius-lg); background: #fff; font-weight: 700; color: #4a4f57; text-align: center; transition: box-shadow .2s, border-color .2s; }
 .pm-brands__list a:hover { box-shadow: var(--pm-card-shadow-hover); color: var(--pm-primary); }
