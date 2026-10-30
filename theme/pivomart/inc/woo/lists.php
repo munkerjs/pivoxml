@@ -7,6 +7,7 @@
  *  - best:     tüm ürünler, varsayılan sıralama çok satanlar
  *  - new:      tüm ürünler, varsayılan sıralama en yeni
  *  - sale:     indirimdeki ürünler
+ *  - bundle / freeship: yalnız "Çok Al Az Öde" ya da yalnız "Ücretsiz Kargo" ürünleri (Kampanyalar sayfasındaki kartlar)
  *  - campaign: PivoXML kampanyaları — "Çok Al Az Öde" (adet paketi teklifi, _vst_bundle) ve
  *              "Ücretsiz Kargo" (_vst_free_shipping = yes) işaretli ürünler
  *
@@ -24,7 +25,7 @@ function pm_lists(): array {
 	foreach ( (array) Settings::get( 'archive.lists', array() ) as $l ) {
 		$slug = sanitize_title( (string) ( $l['slug'] ?? '' ) );
 		$type = (string) ( $l['type'] ?? '' );
-		if ( '' !== $slug && in_array( $type, array( 'best', 'new', 'sale', 'campaign' ), true ) ) {
+		if ( '' !== $slug && in_array( $type, array( 'best', 'new', 'sale', 'campaign', 'bundle', 'freeship' ), true ) ) {
 			$out[ $slug ] = array( 'slug' => $slug, 'title' => (string) ( $l['title'] ?? $slug ), 'type' => $type, 'text' => (string) ( $l['text'] ?? '' ) );
 		}
 	}
@@ -116,6 +117,8 @@ add_action(
 		} elseif ( 'campaign' === $l['type'] ) {
 			$kind = isset( $_GET['kampanya'] ) ? sanitize_key( wp_unslash( $_GET['kampanya'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 			$ids  = pm_campaign_ids( in_array( $kind, array( 'bundle', 'freeship' ), true ) ? $kind : '' );
+		} elseif ( in_array( $l['type'], array( 'bundle', 'freeship' ), true ) ) {
+			$ids = pm_campaign_ids( $l['type'] );
 		}
 		if ( null !== $ids ) {
 			$cur = (array) $q->get( 'post__in' );
@@ -139,6 +142,9 @@ add_filter(
 		}
 		if ( 'campaign' === $l['type'] ) {
 			return pm_campaign_ids() ?: array( 0 );
+		}
+		if ( in_array( $l['type'], array( 'bundle', 'freeship' ), true ) ) {
+			return pm_campaign_ids( $l['type'] ) ?: array( 0 );
 		}
 		return $ids;
 	}

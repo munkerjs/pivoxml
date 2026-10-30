@@ -317,3 +317,5 @@
 .pm-oi__n { flex: 1; min-width: 0; }
 .pm .woocommerce-table--order-details td.product-name .wc-item-meta { flex-basis: 100%; }
 .pm-co > .woocommerce-NoticeGroup, .pm-co > .woocommerce-notices-wrapper { grid-column: 1 / -1; }
+
+.pm-gift-q { font-size: 13px; font-weight: 700; color: var(--pm-success); }

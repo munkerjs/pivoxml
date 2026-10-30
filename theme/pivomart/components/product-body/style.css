@@ -243,3 +243,10 @@ a.pm-rel__add { background: var(--pm-surface2); color: var(--pm-text); }
 .pm-pd__more { position: absolute; left: 0; bottom: 0; z-index: 1; padding: 2px 0; background: #fff; font-size: 14px; font-weight: 600; color: var(--pm-secondary); }
 .pm-pd__more:hover { text-decoration: underline; }
 .pm-pd__summary > .price .pm-pd__tax { order: 9; }
+
+/* Ürün sayfasındaki kampanya notu */
+.pm-camp-note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--pm-radius); background: #fff1f6; color: #9d174d; font-size: 14px; }
+.pm-camp-note > .pm-ic:first-child { flex: none; width: 20px; height: 20px; }
+.pm-camp-note span { flex: 1; }
+.pm-camp-note > .pm-ic:last-child { width: 16px; height: 16px; }
+.pm-camp-note:hover { color: #c2185b; }

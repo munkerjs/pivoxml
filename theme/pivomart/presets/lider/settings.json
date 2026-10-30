@@ -57,10 +57,16 @@
 				"text": "İndirimdeki ürünler."
 			},
 			{
-				"slug": "kampanyalar",
-				"title": "Kampanyalar",
-				"type": "campaign",
-				"text": "Çok Al Az Öde paketleri ve ücretsiz kargolu ürünler."
+				"slug": "cok-al-az-ode",
+				"title": "Çok Al Az Öde",
+				"type": "bundle",
+				"text": "Adet arttıkça birim fiyatı düşen paket teklifleri."
+			},
+			{
+				"slug": "ucretsiz-kargo-urunleri",
+				"title": "Ücretsiz Kargo",
+				"type": "freeship",
+				"text": "Sepet tutarından bağımsız, kargosu bedava ürünler."
 			}
 		]
 	},

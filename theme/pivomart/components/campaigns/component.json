@@ -1,0 +1,10 @@
+{
+	"id": "campaigns",
+	"title": "Kampanya sayfaları",
+	"category": "shop",
+	"description": "/kampanyalar/ kart ızgarası (6/12) ve kampanya detayı (banner, şartlar, ürünler). İçerik Pivomart → Kampanyalar'dan.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true }
+}

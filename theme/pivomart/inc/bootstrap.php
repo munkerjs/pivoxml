@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 'Facts', 'Icons', 'Menu', 'Assets', 'Render', 'Badges', 'Pricing', 'Alternatives', 'Cutoff', 'Slots', 'Relations' ) as $pm_class ) {
+foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 'Facts', 'Icons', 'Menu', 'Assets', 'Render', 'Badges', 'Pricing', 'Alternatives', 'Cutoff', 'Slots', 'Relations', 'CampaignRules' ) as $pm_class ) {
 	require_once PM_DIR . '/inc/core/' . $pm_class . '.php';
 }
 require_once PM_DIR . '/inc/core/template-tags.php';
@@ -20,6 +20,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/sources.php';
 	require_once PM_DIR . '/inc/woo/filters.php';
 	require_once PM_DIR . '/inc/woo/lists.php';
+	require_once PM_DIR . '/inc/woo/campaigns.php';
 	require_once PM_DIR . '/inc/woo/ajax.php';
 	require_once PM_DIR . '/inc/woo/store-api.php';
 	require_once PM_DIR . '/inc/woo/insights.php';
