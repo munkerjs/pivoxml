@@ -126,7 +126,7 @@ function pm_admin_schema(): array {
 				$f( 'product.bulk.url', 'text', 'Toplu alım bağlantısı (boş = WhatsApp numarası kullanılır)' ),
 				$f( 'product.compat_attr', 'text', 'Uyumlu modeller özniteliği (ör. pa_uyumlu-model; boş = ürün kutusu)' ),
 				$f( 'product.delivery_tab', 'textarea', '"Teslimat ve iade" sekmesi (her satır ayrı; bilgisi eksik satır gizlenir)' ),
-				$f( 'product.trust', 'repeater', 'Güven kutuları', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ) ) ) ),
+				$f( 'product.trust', 'repeater', 'Güven kutuları (ürün sayfası, sepet ve ödeme). {ucretsiz_kargo_esigi}, {kargo_firmasi}, {iade_suresi} gibi yer tutucular mağaza bilgilerinden dolar', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ) ) ) ),
 			),
 		),
 		'cart'    => array(
@@ -176,7 +176,27 @@ add_action(
 	'admin_menu',
 	static function () {
 		add_menu_page( 'Pivomart', 'Pivomart', 'edit_theme_options', 'pivomart', 'pm_admin_page', 'dashicons-store', 59 );
-	}
+		// Sekmeler sol menüde de görünsün (Pivomart → Mağaza bilgileri, Marka ve renkler…).
+		global $submenu;
+		$tabs = array_map( static fn( $t ) => $t['title'], pm_admin_schema() ) + array( 'layouts' => 'Sayfa düzenleri' );
+		$submenu['pivomart'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- kendi menümüz.
+		foreach ( $tabs as $k => $title ) {
+			$submenu['pivomart'][] = array( $title, 'edit_theme_options', 'admin.php?page=pivomart&tab=' . $k ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+		}
+	},
+	5
+);
+// Açık sekme sol menüde seçili görünsün.
+add_filter(
+	'submenu_file',
+	static function ( $file, $parent ) {
+		if ( 'pivomart' === $parent && isset( $_GET['page'] ) && 'pivomart' === $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification
+			return 'admin.php?page=pivomart&tab=' . ( isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'facts' ); // phpcs:ignore WordPress.Security.NonceVerification
+		}
+		return $file;
+	},
+	10,
+	2
 );
 
 function pm_get_path( array $a, string $path ) {

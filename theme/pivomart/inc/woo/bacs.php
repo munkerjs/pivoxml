@@ -201,6 +201,7 @@ $pm_bacs_notice = static function () {
 	$sender = sanitize_text_field( wp_unslash( $_POST['sender'] ?? '' ) );
 	$note   = sanitize_text_field( wp_unslash( $_POST['note'] ?? '' ) );
 	$o->update_meta_data( '_pm_bacs_notice', time() );
+	$o->update_meta_data( '_pm_bacs_notice_data', array( 'sender' => $sender, 'bank' => $bank, 'note' => $note ) );
 	$o->save();
 	$o->add_order_note( sprintf( 'Müşteri havale bildirimi: %s → %s%s', $sender, $bank, $note ? ' — ' . $note : '' ) );
 	wp_mail( get_option( 'admin_email' ), sprintf( 'Havale bildirimi: Sipariş #%s', $o->get_order_number() ), sprintf( "Gönderen: %s\nBanka: %s\nTutar: %s\nNot: %s\n\n%s", $sender, $bank, wp_strip_all_tags( $o->get_formatted_order_total() ), $note, $o->get_edit_order_url() ) );
@@ -254,3 +255,109 @@ add_action(
 		}
 	}
 );
+
+/* ───── Yönetim: WooCommerce → Havale Bildirimleri + sipariş listesinde etiket ───── */
+
+/** Havale bildirimi gönderilmiş, onay bekleyen (Beklemede) siparişler. */
+function pm_bacs_pending_notices( int $limit = -1, bool $all = false ): array {
+	return wc_get_orders(
+		array(
+			'limit'          => $limit,
+			'payment_method' => 'bacs',
+			'status'         => $all ? array_keys( wc_get_order_statuses() ) : array( 'wc-on-hold' ),
+			'meta_query'     => array( array( 'key' => '_pm_bacs_notice', 'compare' => 'EXISTS' ) ), // phpcs:ignore WordPress.DB.SlowDBQuery
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+		)
+	);
+}
+
+add_action(
+	'admin_menu',
+	static function () {
+		$n = count( pm_bacs_pending_notices( 99, false ) );
+		add_submenu_page( 'woocommerce', 'Havale Bildirimleri', 'Havale Bildirimleri' . ( $n ? ' <span class="awaiting-mod">' . (int) $n . '</span>' : '' ), 'edit_shop_orders', 'pm-bacs-notices', 'pm_bacs_notices_page' );
+	},
+	60
+);
+
+function pm_bacs_notices_page(): void {
+	if ( ! current_user_can( 'edit_shop_orders' ) ) {
+		return;
+	}
+	$all    = ! empty( $_GET['all'] ); // phpcs:ignore WordPress.Security.NonceVerification
+	$orders = pm_bacs_pending_notices( 200, $all );
+	$base   = admin_url( 'admin.php?page=pm-bacs-notices' );
+	?>
+	<div class="wrap">
+		<h1>Havale Bildirimleri</h1>
+		<p class="description">Müşterinin "Havale yaptım" bildirimi gönderdiği siparişler. Ödemeyi banka hesabında görünce siparişi açıp durumunu <b>Hazırlanıyor</b> yapın; müşteriye e-posta gider.</p>
+		<ul class="subsubsub">
+			<li><a href="<?php echo esc_url( $base ); ?>"<?php echo $all ? '' : ' class="current"'; ?>>Onay bekleyenler</a> |</li>
+			<li><a href="<?php echo esc_url( add_query_arg( 'all', 1, $base ) ); ?>"<?php echo $all ? ' class="current"' : ''; ?>>Tümü</a></li>
+		</ul>
+		<table class="widefat striped" style="clear:both;margin-top:12px">
+			<thead><tr><th>Sipariş</th><th>Müşteri</th><th>Tutar</th><th>Gönderen</th><th>Banka</th><th>Not</th><th>Bildirim</th><th>Durum</th></tr></thead>
+			<tbody>
+			<?php if ( ! $orders ) : ?>
+				<tr><td colspan="8"><?php echo $all ? 'Henüz havale bildirimi yok.' : 'Onay bekleyen havale bildirimi yok.'; ?></td></tr>
+			<?php endif; ?>
+			<?php foreach ( $orders as $o ) : ?>
+				<?php $d = (array) $o->get_meta( '_pm_bacs_notice_data' ); ?>
+				<tr>
+					<td><a href="<?php echo esc_url( $o->get_edit_order_url() ); ?>"><b>#<?php echo esc_html( $o->get_order_number() ); ?></b></a></td>
+					<td><?php echo esc_html( $o->get_formatted_billing_full_name() ); ?></td>
+					<td><?php echo wp_kses_post( $o->get_formatted_order_total() ); ?></td>
+					<td><?php echo esc_html( $d['sender'] ?? '' ); ?></td>
+					<td><?php echo esc_html( $d['bank'] ?? (string) $o->get_meta( '_chosen_bank_name' ) ); ?></td>
+					<td><?php echo esc_html( $d['note'] ?? '' ); ?></td>
+					<td><?php echo esc_html( wp_date( 'd.m.Y H:i', (int) $o->get_meta( '_pm_bacs_notice' ) ) ); ?></td>
+					<td><?php echo esc_html( wc_get_order_status_name( $o->get_status() ) ); ?></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+	</div>
+	<?php
+}
+
+// Sipariş listesi: Beklemedeki havale siparişinde bildirim varsa "Havale bildirimi var" etiketi (HPOS + eski liste).
+$pm_bacs_col = static function ( array $cols ): array {
+	$out = array();
+	foreach ( $cols as $k => $v ) {
+		$out[ $k ] = $v;
+		if ( 'order_status' === $k ) {
+			$out['pm_bacs'] = 'Havale';
+		}
+	}
+	return $out;
+};
+$pm_bacs_cell = static function ( $col, $order ) {
+	if ( 'pm_bacs' !== $col ) {
+		return;
+	}
+	$o = $order instanceof WC_Order ? $order : wc_get_order( $order );
+	if ( ! $o || 'bacs' !== $o->get_payment_method() ) {
+		return;
+	}
+	if ( $o->get_meta( '_pm_bacs_notice' ) ) {
+		echo $o->has_status( 'on-hold' ) ? '<mark class="pm-bacs-flag">Havale bildirimi var</mark>' : '<span class="pm-bacs-flag is-done">Bildirildi</span>';
+	} elseif ( $o->has_status( 'on-hold' ) ) {
+		echo '<span class="pm-bacs-flag is-wait">Bildirim yok</span>';
+	}
+};
+add_filter( 'manage_woocommerce_page_wc-orders_columns', $pm_bacs_col, 20 );
+add_action( 'manage_woocommerce_page_wc-orders_custom_column', $pm_bacs_cell, 10, 2 );
+add_filter( 'manage_edit-shop_order_columns', $pm_bacs_col, 20 );
+add_action( 'manage_shop_order_posts_custom_column', $pm_bacs_cell, 10, 2 );
+add_action(
+	'admin_head',
+	static function () {
+		$sc = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $sc || ! in_array( $sc->id, array( 'woocommerce_page_wc-orders', 'edit-shop_order' ), true ) ) {
+			return;
+		}
+		echo '<style>.pm-bacs-flag{display:inline-block;padding:3px 8px;border-radius:4px;font-size:12px;line-height:1.4;font-weight:600;background:#fcf0d4;color:#8a5a00;white-space:nowrap}.pm-bacs-flag.is-done{background:#e6f4ea;color:#1e6b34;font-weight:500}.pm-bacs-flag.is-wait{background:transparent;color:#8c8f94;font-weight:400;padding:0}.column-pm_bacs{width:150px}</style>';
+	}
+);
+
