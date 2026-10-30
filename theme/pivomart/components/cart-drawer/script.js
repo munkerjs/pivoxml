@@ -19,6 +19,16 @@
 				if (li) li.removeAttribute('aria-busy');
 			});
 		};
+		// Sepeti boşalt: Store API DELETE cart/items (tüm satırlar), ardından sepet yeniden okunur.
+		var clear = root.querySelector('.pm-cd__clear');
+		if (clear) clear.addEventListener('pm:confirmed', function () {
+			foot.setAttribute('aria-busy', 'true');
+			PM.store('cart/items', 'DELETE').then(function () { return PM.store('cart'); }).then(function (c) {
+				PM.setCart(c); PM.toast(PM.t('cart_emptied'));
+			}).catch(function (e) {
+				PM.toast(e && e.code ? PM.plain(e.message) : PM.cfg.i18n.error, 'error');
+			}).then(function () { foot.removeAttribute('aria-busy'); });
+		});
 		var render = function (d) {
 			list.textContent = '';
 			var has = d && d.count > 0;

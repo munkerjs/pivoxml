@@ -9,7 +9,7 @@ use Pivomart\Render;
 
 defined( 'ABSPATH' ) || exit;
 
-$page = get_page_by_path( 'wishlist' );
+$page = pm_wishlist_page();
 Render::variant(
 	$component,
 	$variant,

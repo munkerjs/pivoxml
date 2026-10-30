@@ -253,7 +253,7 @@ add_filter(
 		if ( isset( $items['downloads'] ) && ! wc_get_customer_available_downloads( get_current_user_id() ) ) {
 			unset( $items['downloads'] );
 		}
-		$wish = get_page_by_path( 'wishlist' );
+		$wish = pm_wishlist_page();
 		if ( $wish ) {
 			$out = array();
 			foreach ( $items as $k => $label ) {
@@ -271,7 +271,7 @@ add_filter(
 add_filter(
 	'woocommerce_account_menu_item_classes',
 	static function ( $classes, $endpoint ) {
-		$wish = get_page_by_path( 'wishlist' );
+		$wish = pm_wishlist_page();
 		if ( 'pm-wishlist' === $endpoint && $wish && is_page( $wish->ID ) ) {
 			$classes[] = 'is-active';
 		}
@@ -287,7 +287,7 @@ add_filter(
 	'woocommerce_get_endpoint_url',
 	static function ( $url, $endpoint ) {
 		if ( 'pm-wishlist' === $endpoint ) {
-			$wish = get_page_by_path( 'wishlist' );
+			$wish = pm_wishlist_page();
 			return $wish ? get_permalink( $wish ) : $url;
 		}
 		return $url;

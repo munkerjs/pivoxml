@@ -39,3 +39,7 @@
 .pm-remind__x { display: grid; place-items: center; width: 28px; height: 28px; color: var(--pm-muted); }
 .pm-remind__x .pm-ic { width: 16px; height: 16px; }
 @media (max-width: 1023.98px) { .pm-remind { left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); } }
+.pm-cd__clear { display: inline-flex; align-items: center; gap: 6px; margin: -2px 0 8px; padding: 2px 0; border: 0; background: none; color: var(--pm-muted); font-size: 13px; cursor: pointer; }
+.pm-cd__clear:hover { color: var(--pm-danger, #d92d20); }
+.pm-cd__clear .pm-ic { width: 16px; height: 16px; }
+.pm-cd__foot[aria-busy="true"] { opacity: .6; pointer-events: none; }

@@ -36,3 +36,11 @@ function test_facts_yontem_okuma() {
 	$r4 = Facts::from_methods( array( array( 'id' => 'flat_rate', 'enabled' => true, 'settings' => array( 'title' => 'X', 'cost' => '10 * [qty]' ) ) ) );
 	t_eq( null, $r4['kargo_ucreti'], 'formüllü ücret → null (uydurma yok)' );
 }
+
+function test_facts_kargo_vergi_durumu() {
+	$m = fn( $tax ) => array( array( 'id' => 'flat_rate', 'enabled' => true, 'settings' => array_merge( array( 'title' => 'Hepsijet', 'cost' => '115' ), null === $tax ? array() : array( 'tax_status' => $tax ) ) ) );
+	t_eq( false, Facts::from_methods( $m( 'none' ) )['kargo_vergili'], 'vergilendirilmez → olduğu gibi' );
+	t_eq( true, Facts::from_methods( $m( 'taxable' ) )['kargo_vergili'] );
+	t_eq( true, Facts::from_methods( $m( null ) )['kargo_vergili'], 'ayar yoksa Woo varsayılanı vergilendirilir' );
+	t_eq( false, Facts::from_methods( array() )['kargo_vergili'] );
+}

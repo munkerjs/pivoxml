@@ -61,7 +61,7 @@ final class Facts {
 	 * Kargo yöntemlerinden değerler (saf). $methods: [{id, enabled, settings}]
 	 */
 	public static function from_methods( array $methods ): array {
-		$out = array( 'ucretsiz_kargo_esigi' => null, 'ucretsiz_kargo_indirim_sonrasi' => true, 'kargo_ucreti' => null, 'kargo_firmasi' => null );
+		$out = array( 'ucretsiz_kargo_esigi' => null, 'ucretsiz_kargo_indirim_sonrasi' => true, 'kargo_ucreti' => null, 'kargo_firmasi' => null, 'kargo_vergili' => false );
 		foreach ( $methods as $m ) {
 			if ( empty( $m['enabled'] ) ) {
 				continue;
@@ -75,6 +75,7 @@ final class Facts {
 				$cost                 = trim( (string) ( $s['cost'] ?? '' ) );
 				$out['kargo_ucreti']  = is_numeric( str_replace( ',', '.', $cost ) ) ? (float) str_replace( ',', '.', $cost ) : null;
 				$out['kargo_firmasi'] = '' !== trim( (string) ( $s['title'] ?? '' ) ) ? trim( (string) $s['title'] ) : null;
+				$out['kargo_vergili'] = 'taxable' === ( $s['tax_status'] ?? 'taxable' ); // Woo varsayılanı: vergilendirilir.
 			}
 		}
 		return $out;
@@ -106,7 +107,13 @@ final class Facts {
 			$v          = $f[ $k ] ?? null;
 			$self[ $k ] = ( null === $v || '' === $v ) ? null : $v;
 		}
-		self::$cache = apply_filters( 'pm_facts', array_merge( self::from_methods( $methods ), $self ) );
+		$ship = self::from_methods( $methods );
+		// Kargo yöntemi "vergilendirilir" ve fiyatlar KDV dahil gösteriliyorsa ücret, müşterinin ödeyeceği KDV dahil tutar.
+		if ( $ship['kargo_vergili'] && null !== $ship['kargo_ucreti'] && function_exists( 'wc_tax_enabled' ) && wc_tax_enabled() && 'incl' === get_option( 'woocommerce_tax_display_cart' ) && class_exists( '\WC_Tax' ) ) {
+			$rates = array_filter( \WC_Tax::get_base_tax_rates( '' ), static fn( $r ) => 'yes' === ( $r['shipping'] ?? 'no' ) );
+			$ship['kargo_ucreti'] = round( $ship['kargo_ucreti'] + array_sum( \WC_Tax::calc_tax( $ship['kargo_ucreti'], $rates, false ) ), 2 );
+		}
+		self::$cache = apply_filters( 'pm_facts', array_merge( $ship, $self ) );
 		return self::$cache;
 	}
 

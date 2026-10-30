@@ -88,7 +88,7 @@ function pm_same_origin(): bool {
 add_filter(
 	'pm_request_components',
 	static function ( array $ids ) {
-		if ( is_page( 'wishlist' ) ) {
+		if ( pm_wishlist_page() && is_page( pm_wishlist_page()->ID ) ) {
 			$ids[] = 'product-card';
 		}
 		return $ids;

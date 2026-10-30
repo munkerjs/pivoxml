@@ -557,14 +557,35 @@ function pm_admin_layouts(): void {
 			}
 		}
 	);
+	// Elle seçilen ürünlerin adı/görseli (seçim çiplerinde gösterilir).
+	$prods = array();
+	$walk = static function ( $a ) use ( &$walk, &$prods ) {
+		if ( ! is_array( $a ) ) {
+			return;
+		}
+		if ( 'ids' === ( $a['type'] ?? '' ) && is_array( $a['ids'] ?? null ) ) {
+			foreach ( array_slice( $a['ids'], 0, 48 ) as $id ) {
+				$p = function_exists( 'wc_get_product' ) ? wc_get_product( (int) $id ) : null;
+				if ( $p ) {
+					$prods[ (int) $id ] = array( wp_strip_all_tags( $p->get_name() ), (string) wp_get_attachment_image_url( $p->get_image_id(), 'thumbnail' ), 'instock' === $p->get_stock_status() );
+				}
+			}
+		}
+		foreach ( $a as $v ) {
+			$walk( $v );
+		}
+	};
+	$walk( $layout );
 	$data = array(
 		'layout'  => $layout,
+		'prods'   => (object) $prods,
+		'search'  => rest_url( 'wc/store/v1/products' ),
 		'comps'   => $comps,
 		'terms'   => array( 'product_cat' => $terms( 'product_cat' ), 'product_brand' => $terms( 'product_brand' ) ),
 		'menus'   => array_map( static fn( $m ) => array( (int) $m->term_id, $m->name ), wp_get_nav_menus() ),
 		'icons'   => Icons::names(),
 		'imgs'    => $imgs,
-		'sources' => array( 'latest' => 'En yeniler', 'best_selling' => 'Çok satanlar', 'most_viewed' => 'Çok ziyaret edilenler (son 30 gün)', 'on_sale' => 'İndirimdekiler', 'featured' => 'Öne çıkanlar', 'category' => 'Bir kategoriden', 'brand' => 'Bir markadan', 'tag' => 'Bir etiketten', 'ids' => 'Elle seçilen ürünler (kimlik)', 'related' => 'Benzer ürünler', 'upsells' => 'Yukarı satış', 'cross_sells' => 'Çapraz satış' ),
+		'sources' => array( 'latest' => 'En yeniler', 'best_selling' => 'Çok satanlar', 'most_viewed' => 'Çok ziyaret edilenler (son 30 gün)', 'on_sale' => 'İndirimdekiler', 'featured' => 'Öne çıkanlar', 'category' => 'Bir kategoriden', 'brand' => 'Bir markadan', 'tag' => 'Bir etiketten', 'ids' => 'Elle seçilen ürünler', 'related' => 'Benzer ürünler', 'upsells' => 'Yukarı satış', 'cross_sells' => 'Çapraz satış' ),
 	);
 	wp_enqueue_media();
 	$ver = PM_VERSION . '.' . (int) @filemtime( PM_DIR . '/assets/admin/layout-editor.js' );

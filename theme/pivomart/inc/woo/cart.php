@@ -182,8 +182,11 @@ add_action( 'woocommerce_review_order_before_payment', 'pm_free_ship_bar', 5 );
 
 // Sepet sayfası: "Ücretsiz kargo için şunları da ekleyebilirsin" / "Bunları da beğenebilirsin".
 add_action(
-	'woocommerce_after_cart',
+	'pm_after_wc_content',
 	static function () {
+		if ( ! is_cart() || ! WC()->cart || WC()->cart->is_empty() ) {
+			return;
+		}
 		$ids = pm_cart_suggest_ids( (int) Settings::get( 'cart.page_suggest', 4 ) );
 		if ( ! $ids ) {
 			return;
@@ -191,13 +194,14 @@ add_action(
 		$p    = Facts::cart_progress();
 		$head = $p && 'progress' === $p['state'] ? pm_txt( 'cart_suggest_free', array( 'kalan' => Facts::money( (float) $p['remaining'] ) ) ) : pm_txt( 'cart_suggest_title' );
 		pm_loop_begin( 'cart_suggest' );
-		echo '<section class="pm-pd__sec pm-cart-suggest">' . ( '' !== $head ? '<div class="pm-sec-head"><h2 class="pm-sec-head__t">' . esc_html( $head ) . '</h2></div>' : '' ) . '<ul class="products columns-6">'; // phpcs:ignore WordPress.Security.EscapeOutput
+		// Sütun sayısı = önerilen ürün sayısı (en çok 6): 4 ürün tüm genişliğe yayılır, köşeye sıkışmaz.
+		$cols = min( 6, count( $ids ) );
+		echo '<section class="pm-pd__sec pm-cart-suggest" style="--pm-sug-lg:' . (int) $cols . ';--pm-sug-md:' . (int) min( 3, $cols ) . '">' . ( '' !== $head ? '<div class="pm-sec-head"><h2 class="pm-sec-head__t">' . esc_html( $head ) . '</h2></div>' : '' ) . '<ul class="products">'; // phpcs:ignore WordPress.Security.EscapeOutput
 		foreach ( $ids as $id ) {
 			echo \Pivomart\Render::structural( 'product-card', array( 'product' => wc_get_product( $id ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 		echo '</ul></section>';
-	},
-	20
+	}
 );
 
 /*
@@ -282,7 +286,7 @@ add_filter( 'woocommerce_enqueue_styles', '__return_empty_array', 20 );
 add_filter(
 	'pm_request_components',
 	static function ( array $ids ) {
-		if ( is_cart() || is_checkout() || is_account_page() || is_page( 'wishlist' ) ) {
+		if ( is_cart() || is_checkout() || is_account_page() || ( pm_wishlist_page() && is_page( pm_wishlist_page()->ID ) ) ) {
 			$ids[] = 'cart-pages';
 			$ids[] = 'product-card';
 		}
@@ -374,4 +378,47 @@ add_filter(
 	},
 	10,
 	2
+);
+
+/*
+ * Ara toplam KDV dahil: sepet ve ödeme sayfasında tutarın yanında "(KDV dahil)" (fiyatlar KDV dahil girildiğinde
+ * WooCommerce bu notu kendisi eklemez). Çekmece (Store API) kendi etiketini taşır, orada eklenmez.
+ */
+add_filter(
+	'woocommerce_cart_subtotal',
+	static function ( $html, $compound, $cart ) {
+		$note = pm_txt( 'cart_vat_incl' );
+		if ( '' === $note || ! wc_tax_enabled() || ! $cart || ! $cart->display_prices_including_tax() || WC()->is_rest_api_request() || false !== strpos( (string) $html, 'tax_label' ) ) {
+			return $html;
+		}
+		return $html . ' <small class="tax_label">' . esc_html( $note ) . '</small>';
+	},
+	10,
+	3
+);
+
+// Sepeti boşalt: sepet formundaki düğme (Woo'nun sepet nonce'u ile), Woo'nun güncelleme işleyicisinden önce.
+add_action(
+	'woocommerce_cart_actions',
+	static function () {
+		if ( '' !== pm_txt( 'cart_empty_all' ) ) {
+			echo '<button type="submit" class="pm-btn pm-btn--sm pm-btn--ghost pm-cart-empty" name="pm_empty_cart" value="1" formnovalidate data-pm-confirm="' . esc_attr( pm_txt( 'cart_empty_confirm' ) ) . '">' . pm_icon( 'trash' ) . esc_html( pm_txt( 'cart_empty_all' ) ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput -- ikon sabit SVG.
+		}
+	}
+);
+add_action(
+	'wp_loaded',
+	static function () {
+		if ( empty( $_POST['pm_empty_cart'] ) || ! function_exists( 'WC' ) || ! WC()->cart ) { // phpcs:ignore WordPress.Security.NonceVerification
+			return;
+		}
+		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['woocommerce-cart-nonce'] ?? '' ) ), 'woocommerce-cart' ) ) {
+			return;
+		}
+		WC()->cart->empty_cart();
+		wc_add_notice( pm_txt( 'cart_emptied' ) );
+		wp_safe_redirect( wc_get_cart_url() );
+		exit;
+	},
+	19
 );

@@ -17,7 +17,7 @@
 
 /* Filtre paneli: masaüstü kenar çubuğu, mobilde (ve offcanvas/top varyantında) soldan çekmece */
 .pm-archive__side-head { display: none; }
-.pm-archive--sidebar-left .pm-archive__side { align-self: start; }
+@media (min-width: 1024px) { .pm-archive--sidebar-left .pm-archive__side { align-self: start; } } /* Mobilde çekmece ekran boyu kalsın: konumlu kutuda align-self içerik boyuna küçültür, uzun filtre kesilir. */
 @media (max-width: 1023.98px) {
 	.pm-archive--sidebar-left .pm-archive__side { position: fixed; max-height: none; }
 }

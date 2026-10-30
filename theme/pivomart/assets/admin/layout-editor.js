@@ -41,6 +41,87 @@
 	function btn(label, title, fn, cls) {
 		return el('button', { type: 'button', 'class': 'button ' + (cls || ''), title: title, 'aria-label': title, on: { click: fn } }, [label]);
 	}
+	/* Uzun kategori/marka listesi: üstte arama kutusu, yazdıkça seçenekler daralır (Türkçe büyük/küçük harf duyarsız). */
+	function norm(t) { return String(t).toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i'); }
+	function termSelect(list, cur, onchange) {
+		var all = [[0, '— Seçilmedi —']].concat(list || []);
+		var s = select(all, cur, onchange, 'pm-le-term');
+		var q = el('input', { type: 'search', placeholder: 'Kategori ara…', 'class': 'pm-le-q', 'aria-label': 'Listede ara' });
+		q.addEventListener('input', function () {
+			var n = norm(q.value.trim()), keep = s.value;
+			s.innerHTML = '';
+			all.forEach(function (o, i) {
+				if (i && n && norm(o[1]).indexOf(n) === -1 && String(o[0]) !== String(keep)) return;
+				var op = el('option', { value: String(o[0]), text: String(o[1]) });
+				if (String(o[0]) === String(keep)) op.selected = true;
+				s.appendChild(op);
+			});
+			// Tek eşleşme varsa doğrudan seç (seçili olan + boş seçenek dışında).
+			var hits = [].filter.call(s.options, function (op) { return op.value !== '0' && op.value !== String(keep); });
+			if (n && hits.length === 1) { s.value = hits[0].value; onchange(s.value); }
+		});
+		return el('div', { 'class': 'pm-le-search' }, [q, s]);
+	}
+	/* Elle ürün seçimi: ada göre ara (WooCommerce Store API — yalnız yayımlanmış ürünler), sıralı çipler. */
+	function productPicker(v) {
+		v.ids = Array.isArray(v.ids) ? v.ids.map(Number).filter(Boolean) : [];
+		var D2 = D.prods || (D.prods = {});
+		var wrap = el('div', { 'class': 'pm-le-pp' });
+		var chips = el('ol', { 'class': 'pm-le-pp__chips' });
+		var q = el('input', { type: 'search', placeholder: 'Ürün adı ya da kodu yazın…', 'class': 'regular-text', 'aria-label': 'Ürün ara' });
+		var res = el('ul', { 'class': 'pm-le-pp__res', hidden: true });
+		function chipsPaint() {
+			chips.innerHTML = '';
+			if (!v.ids.length) chips.appendChild(el('li', { 'class': 'pm-le-pp__empty', text: 'Henüz ürün seçilmedi.' }));
+			v.ids.forEach(function (id, i) {
+				var d = D2[id] || ['#' + id, '', true];
+				chips.appendChild(el('li', { 'class': 'pm-le-pp__chip' + (d[2] ? '' : ' is-out') }, [
+					d[1] ? el('img', { src: d[1], alt: '' }) : null,
+					el('span', { text: d[0] + (d[2] ? '' : ' — stokta yok (gösterilmez)') }),
+					btn('↑', 'Yukarı taşı', function () { if (i) { v.ids.splice(i - 1, 0, v.ids.splice(i, 1)[0]); chipsPaint(); } }),
+					btn('↓', 'Aşağı taşı', function () { if (i < v.ids.length - 1) { v.ids.splice(i + 1, 0, v.ids.splice(i, 1)[0]); chipsPaint(); } }),
+					btn('×', 'Kaldır', function () { v.ids.splice(i, 1); chipsPaint(); }, 'button-link-delete')
+				]));
+			});
+		}
+		var t, seq = 0;
+		q.addEventListener('input', function () {
+			clearTimeout(t);
+			var term = q.value.trim();
+			if (term.length < 2) { res.hidden = true; return; }
+			t = setTimeout(function () {
+				var my = ++seq;
+				res.hidden = false; res.innerHTML = ''; res.appendChild(el('li', { text: 'Aranıyor…' }));
+				fetch(D.search + (D.search.indexOf('?') > -1 ? '&' : '?') + 'per_page=12&search=' + encodeURIComponent(term), { credentials: 'same-origin' })
+					.then(function (r) { return r.json(); })
+					.then(function (list) {
+						if (my !== seq) return;
+						res.innerHTML = '';
+						if (!Array.isArray(list) || !list.length) { res.appendChild(el('li', { text: 'Sonuç yok.' })); return; }
+						list.forEach(function (p) {
+							var name = el('span', {}); name.innerHTML = p.name; // Store API adı HTML-kaçışlı döner → metne çevir.
+							var label = name.textContent;
+							var thumb = p.images && p.images[0] ? (p.images[0].thumbnail || p.images[0].src) : '';
+							var ok = !!p.is_in_stock && !(p.stock_availability && /out|tukendi/i.test(p.stock_availability.class || ''));
+							var b = el('button', { type: 'button', 'class': 'pm-le-pp__hit', disabled: !ok || v.ids.indexOf(p.id) > -1 }, [
+								thumb ? el('img', { src: thumb, alt: '' }) : null,
+								el('span', { text: label + (p.sku ? ' · ' + p.sku : '') + (ok ? '' : ' — stokta yok') })
+							]);
+							b.addEventListener('click', function () {
+								D2[p.id] = [label, thumb, ok]; v.ids.push(p.id); chipsPaint(); b.disabled = true;
+							});
+							res.appendChild(el('li', {}, [b]));
+						});
+					})
+					.catch(function () { if (my === seq) { res.innerHTML = ''; res.appendChild(el('li', { text: 'Arama yapılamadı.' })); } });
+			}, 300);
+		});
+		chipsPaint();
+		wrap.appendChild(chips);
+		wrap.appendChild(q);
+		wrap.appendChild(res);
+		return wrap;
+	}
 	function move(arr, i, d) { var j = i + d; if (j < 0 || j >= arr.length) return; var t = arr[i]; arr[i] = arr[j]; arr[j] = t; render(); }
 	function def(f) {
 		if (f.default !== undefined) return clone(f.default);
@@ -79,7 +160,7 @@
 				w = select([[0, '— Seçilmedi —']].concat(D.menus), v, function (x) { set(Number(x)); });
 				break;
 			case 'term':
-				w = select([[0, '— Seçilmedi —']].concat(D.terms[f.taxonomy || 'product_cat'] || []), v, function (x) { set(Number(x)); }, 'pm-le-term');
+				w = termSelect(D.terms[f.taxonomy || 'product_cat'] || [], v, function (x) { set(Number(x)); });
 				break;
 			case 'image':
 				w = image(v, set);
@@ -139,13 +220,10 @@
 			wrap.appendChild(select(types, v.type, function (x) { v.type = x; v.term = 0; paint(); }));
 			if (v.type === 'category' || v.type === 'brand') {
 				var tax = v.type === 'category' ? 'product_cat' : 'product_brand';
-				wrap.appendChild(select([[0, '— Seçin —']].concat(D.terms[tax] || []), v.term || 0, function (x) { v.term = Number(x); }, 'pm-le-term'));
+				wrap.appendChild(termSelect(D.terms[tax] || [], v.term || 0, function (x) { v.term = Number(x); }));
 			}
 			if (v.type === 'ids') {
-				var ids = el('input', { type: 'text', placeholder: 'Ürün kimlikleri: 123, 456', 'class': 'regular-text' });
-				ids.value = (v.ids || []).join(', ');
-				ids.addEventListener('input', function () { v.ids = ids.value.split(/[^0-9]+/).filter(Boolean).map(Number); });
-				wrap.appendChild(ids);
+				wrap.appendChild(productPicker(v));
 			}
 			var lim = el('input', { type: 'number', min: 1, max: 24, style: 'width:80px', title: 'En fazla ürün' }); lim.value = v.limit || 8;
 			lim.addEventListener('input', function () { v.limit = Number(lim.value) || 8; });

@@ -15,7 +15,7 @@ $pm_elementor = class_exists( '\Elementor\Plugin' ) && \Elementor\Plugin::$insta
 $pm_built     = 'builder' === get_post_meta( $pm_id, '_elementor_edit_mode', true );
 $pm_wc_page   = function_exists( 'is_cart' ) && ( is_cart() || is_checkout() || is_account_page() );
 $pm_slot      = \Pivomart\Slots::render( 'page:' . $pm_id );
-$pm_wish      = 'wishlist' === get_post_field( 'post_name', $pm_id );
+$pm_wish      = pm_wishlist_page() && pm_wishlist_page()->ID === $pm_id;
 while ( have_posts() ) :
 	the_post();
 	// Elementor'la yapılmış sayfa olduğu gibi; ama sepet/ödeme/hesap ve PivoXML sözleşmeleri her zaman tema düzeninde.
@@ -54,6 +54,7 @@ while ( have_posts() ) :
 				<header class="pm-page__head<?php echo is_cart() || is_order_received_page() ? ' pm-page__head--center' : ''; ?>"><h1 class="pm-page__title"><?php the_title(); ?></h1></header>
 			<?php endif; ?>
 			<div class="pm-wc"><?php the_content(); ?></div>
+			<?php do_action( 'pm_after_wc_content' ); // Woo bölümünün dışında (ör. sepet önerileri: yapışkan özet kutusu üstüne binmesin). ?>
 		</div>
 		<?php
 		continue;

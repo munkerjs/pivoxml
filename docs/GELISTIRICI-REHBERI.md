@@ -4,7 +4,7 @@ Bu belge, Pivomart temasını geliştirmeye devam edecek kişi ya da ajan içind
 oturumu). Depoyu ilk açan birinin mimariyi, komutları, kuralları, canlıya alma yolunu ve tuzakları tek yerden
 öğrenmesi amaçlanır. PivoXML ile veri alışverişinin ayrıntısı ayrı belgede: **`docs/pivoxml-entegrasyon.md`**.
 
-Durum: **0.2.1** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
+Durum: **0.2.2** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
 aşamasında.
 
 ---

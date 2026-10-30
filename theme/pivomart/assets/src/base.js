@@ -112,6 +112,14 @@
 		setTimeout(function () { t.remove(); }, 3200);
 	};
 
+	/* Onaylı işlem: [data-pm-confirm="soru"] önce sorar. Gönder düğmesi onaylanınca normal gönderir; diğerleri
+	   öğede 'pm:confirmed' olayı yayar (bileşen dinler). */
+	PM.on('click', '[data-pm-confirm]', function (e, el) {
+		var m = el.getAttribute('data-pm-confirm');
+		if (m && !window.confirm(m)) { e.preventDefault(); return; }
+		if (!(el.tagName === 'BUTTON' && el.type === 'submit')) el.dispatchEvent(new CustomEvent('pm:confirmed'));
+	});
+
 	/* Çekmeceler: [data-pm-open="id"] açar, [data-pm-close] kapatır; Esc, kaplama, odak tuzağı. */
 	var openDrawer = null, lastFocus = null;
 	var overlay = function () {

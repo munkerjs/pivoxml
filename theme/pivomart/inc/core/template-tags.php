@@ -61,3 +61,19 @@ function pm_menu_title( string $location ): string {
 	$m  = $id ? wp_get_nav_menu_object( $id ) : null;
 	return $m ? (string) $m->name : '';
 }
+
+/** Favoriler sayfası: Lider'de 'wishlist', Woodmart'tan gelen Türkçe sitelerde 'favoriler' — hangisi yayındaysa. */
+function pm_wishlist_page(): ?WP_Post {
+	static $page = false;
+	if ( false === $page ) {
+		$page = null;
+		foreach ( (array) apply_filters( 'pm_wishlist_slugs', array( 'wishlist', 'favoriler', 'favorilerim' ) ) as $slug ) {
+			$p = get_page_by_path( (string) $slug );
+			if ( $p instanceof WP_Post && 'publish' === $p->post_status ) {
+				$page = $p;
+				break;
+			}
+		}
+	}
+	return $page;
+}

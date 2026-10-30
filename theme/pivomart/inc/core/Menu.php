@@ -126,6 +126,10 @@ final class Menu {
 				return '';
 			}
 		}
-		return $up['baseurl'] . '/pivomart/cache/' . $name;
+		$url = $up['baseurl'] . '/pivomart/cache/' . $name;
+		// Header parça önbelleğe girer: tam adres (http/https) içine donar ve https sayfada "karışık içerik" diye
+		// engellenir → menü boş kalır. Aynı alan adındaysa göreli yol yazılır (her protokolde çalışır).
+		$host = wp_parse_url( $url, PHP_URL_HOST );
+		return ( ! $host || wp_parse_url( home_url(), PHP_URL_HOST ) === $host ) ? (string) wp_make_link_relative( $url ) : $url;
 	}
 }

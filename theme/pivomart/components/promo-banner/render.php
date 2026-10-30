@@ -28,7 +28,7 @@ if ( $want > 0 && function_exists( 'pm_source_ids' ) ) {
 	$src['limit'] = max( 12, $want * 4 );
 	foreach ( pm_source_ids( $src ) as $id ) {
 		$p = wc_get_product( $id );
-		if ( $p && $p->get_image_id() && $p->is_in_stock() && $p->is_visible() ) {
+		if ( $p && $p->get_image_id() && 'instock' === $p->get_stock_status() && $p->is_visible() ) { // Ön siparişe açık/tükenen ürün bannerda gösterilmez.
 			$imgs[] = array( 'id' => (int) $p->get_image_id(), 'alt' => wp_strip_all_tags( $p->get_name() ) );
 			if ( count( $imgs ) >= $want ) {
 				break;

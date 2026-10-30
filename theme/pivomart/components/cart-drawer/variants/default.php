@@ -25,6 +25,9 @@ defined( 'ABSPATH' ) || exit;
 	</div>
 	<div class="pm-drawer__foot pm-cd__foot" hidden>
 		<div class="pm-cd__row"><span><?php echo esc_html( pm_txt( 'drawer_subtotal' ) ); ?></span><strong class="pm-cd__sub"></strong></div>
+		<?php if ( '' !== pm_txt( 'cart_empty_all' ) ) : ?>
+			<button type="button" class="pm-cd__clear" data-pm-confirm="<?php echo esc_attr( pm_txt( 'cart_empty_confirm' ) ); ?>"><?php echo pm_icon( 'trash' ); // phpcs:ignore ?><?php echo esc_html( pm_txt( 'cart_empty_all' ) ); ?></button>
+		<?php endif; ?>
 		<?php if ( $ship_note ) : ?>
 			<p class="pm-cd__ship" data-default="<?php echo esc_attr( $ship_note ); ?>"><?php echo esc_html( $ship_note ); ?></p>
 		<?php endif; ?>
