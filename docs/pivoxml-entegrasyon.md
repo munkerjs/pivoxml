@@ -126,6 +126,8 @@ Content-Type: application/json
 | Adet paketi / Çok Al Az Öde (`_vst_bundle`, JSON, `"enabled":true`) | Ürün | `/cok-al-az-ode/` listesi ve Kampanyalar sayfası bu metadan beslenir. |
 | `_vst_free_shipping` = `yes` | Ürün | `/ucretsiz-kargo-urunleri/` listesi. |
 | `VST_Free_Shipping::badged()` | Eklenti | Ürün sayfası kargo rozeti. |
+| "Fiyat Sorunuz" (`_vst_ask_price_when_out_of_stock` = `yes`, `VST_Ask_Price`, fiyat filtresi öncelik 100) | Ürün | Tükenmiş üründe fiyat yerine "Fiyat Sorunuz"; tema fiyat filtreleri (15, 20) daha önce çalışır, eklentinin çıktısı son sözü söyler. Yerelde doğrulandı. |
+| Stok durumu (`_stock`, `_stock_status`) | Ürün | Ürün stoğa girince tema "Stoğa girince haber ver" listesindekilere e-posta atar (`woocommerce_product_set_stock_status`). |
 | İletişim formu (`.vst-cf`) | Kısa kod | Tema İletişim sayfasında biçimlendirir. |
 | Banka seçimi: `_chosen_bank_index`, `_chosen_bank_name` (sipariş meta) | Sipariş | Tema ödeme ekranında banka seçtirir ve **aynı anahtarlara** yazar; eklenti bu anahtarları okuyorsa değiştirmeyin. |
 
@@ -165,6 +167,14 @@ kaldırılır; eklenti bunları geri eklemesin.
 - Sadece indirim göstermek için `_regular_price`'ı yapay olarak yükseltmeyin; tema bunu zaten "indirim" saymaz
   ama yönetmelik açısından risklidir.
 - Toplu güncelleme sonrası `wc_delete_product_transients( $id )` çağrılsın.
+
+### Stok güncellemesi
+
+- Stok adedi/durumu **`wc_update_product_stock()`** ya da `WC_Product::set_stock_quantity()` /
+  `set_stock_status()` + `save()` ile yazılsın. Tema "Stoğa girince haber ver" e-postalarını
+  `woocommerce_product_set_stock_status` kancasıyla tetikler; ham SQL ile yazılan stok bu e-postaları **göndermez**.
+- Stok takibi açık üründe yalnız durumu `instock` yapmak yetmez: Woo, adet ≤ 0 ise durumu kayıtta yeniden
+  `outofstock` yapar. Adet de güncellenmeli.
 
 ## 6. Hız (PageSpeed ≥ 95)
 
