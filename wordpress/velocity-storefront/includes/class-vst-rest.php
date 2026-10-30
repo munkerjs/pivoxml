@@ -105,6 +105,10 @@ class VST_REST {
 				'elementor_active'     => defined( 'ELEMENTOR_VERSION' ),
 				'elementor_pro_active' => defined( 'ELEMENTOR_PRO_VERSION' ),
 				'theme'                => get_option( 'stylesheet' ),
+				'theme_version'        => (string) wp_get_theme()->get( 'Version' ),
+				// Pivomart teması: kurulu/aktif/sürüm + uzaktan ayar API'si (eklenti ≥0.67.0).
+				'pivomart'             => class_exists( 'VST_Pivomart' ) ? VST_Pivomart::describe() : null,
+				'pivomart_api_v1'      => class_exists( 'VST_Pivomart' ),
 				'is_block_theme'       => function_exists( 'wp_is_block_theme' ) ? wp_is_block_theme() : false,
 				'elementor_meta_rest'  => true, // bu eklenti Elementor meta'sını REST'e açar
 			)

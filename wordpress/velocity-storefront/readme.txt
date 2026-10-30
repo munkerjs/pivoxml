@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.66.0
+Stable tag: 0.67.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,13 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.67.0 =
+* Yeni: Pivomart teması uzaktan yönetim — GET /pivomart (durum + ayarlar + tema şeması), PUT /pivomart/settings (temanın kendi doğrulamasıyla), POST /pivomart/flush, GET/PUT /pivomart/layout/<slot>; /status'ta pivomart + theme_version.
+* /self-update: theme_slug (velocity-theme | pivomart) + isteğe bağlı switch_theme.
+* Hesabım > Adresler: il → ilçe bağlı seçim (ödeme sayfasıyla aynı), tek ülkede ülke gizli, kayıtta şehir = ilçe.
+* Hız: Canlı Alışveriş dosyaları yalnız özellik açıkken, Growth dosyaları yalnız kampanya gösterilecek sayfada, ask-price.js yalnız varyasyonlu ürün sayfasında yüklenir.
+* GTIN: WooCommerce iç meta anahtarı _global_unique_id artık get_meta ile okunmaz (WP_DEBUG uyarısı giderildi).
 
 = 0.66.0 =
 * Yeni: Theme Builder ürün sayfası + mağaza/kategori sayfası şablonları (template_include; atanmazsa temanın sayfası).

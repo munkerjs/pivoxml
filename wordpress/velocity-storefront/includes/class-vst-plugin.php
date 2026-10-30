@@ -167,6 +167,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-carousel.php';
 		require_once VST_DIR . 'includes/class-vst-blocks.php';
 		require_once VST_DIR . 'includes/class-vst-theme-builder.php';
+		require_once VST_DIR . 'includes/class-vst-pivomart.php';
 		require_once VST_DIR . 'includes/elementor/class-vst-elementor.php';
 
 		$this->elementor_meta = new VST_Elementor_Meta();
@@ -195,6 +196,7 @@ final class VST_Plugin {
 		$this->carousel       = new VST_Carousel();
 		$this->blocks         = new VST_Blocks();
 		new VST_Theme_Builder();
+		( new VST_Pivomart() )->hooks(); // Pivomart teması uzaktan yönetim (Site > Tasarım)
 		$this->elementor      = new VST_Elementor();
 
 		// Modüle bağlı olanlar kapalıysa yalnız REST uçları (pivoxml bağlantısı) kayıtlı kalır.

@@ -27,6 +27,10 @@ class VST_Checkout {
 
 	public function hooks() {
 		add_filter( 'woocommerce_checkout_fields', array( $this, 'modify_fields' ) );
+		// Hesabım > Adresler formu: ödeme sayfasıyla aynı İl → İlçe bağlı seçim (tema ekibi isteği; Pivomart uyumu).
+		add_filter( 'woocommerce_billing_fields', array( $this, 'account_billing_fields' ), 20 );
+		add_filter( 'woocommerce_shipping_fields', array( $this, 'account_shipping_fields' ), 20 );
+		add_action( 'woocommerce_customer_save_address', array( $this, 'account_save_address' ), 10, 2 );
 		add_filter( 'woocommerce_states', array( $this, 'reorder_tr_states' ) );
 		add_filter( 'default_checkout_billing_country', array( $this, 'default_tr_country' ) );
 		add_filter( 'default_checkout_shipping_country', array( $this, 'default_tr_country' ) );
@@ -321,7 +325,85 @@ class VST_Checkout {
 	}
 
 	/** Checkout JS + il/ilçe verisi. */
+	/** Hesabım > Adres düzenleme ekranında mıyız (form gösterimi + kaydetme POST'u). */
+	private function is_edit_address() {
+		return function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'edit-address' );
+	}
+
+	public function account_billing_fields( $fields ) {
+		return $this->is_edit_address() ? $this->account_address_fields( $fields, 'billing' ) : $fields;
+	}
+
+	public function account_shipping_fields( $fields ) {
+		return $this->is_edit_address() ? $this->account_address_fields( $fields, 'shipping' ) : $fields;
+	}
+
+	/**
+	 * Hesabım > Adresler: İl (WooCommerce TR eyaleti) + İlçe (bağlı açılır liste) + gizli şehir; tek ülkeye satışta
+	 * ülke gizlenir. İlçe listesi sunucuda kayıtlı ile göre de doldurulur (JS yokken de seçilebilsin); il değişince
+	 * checkout.js yeniler. Kayıtta şehir = ilçe (sipariş kaydıyla aynı — save()).
+	 */
+	private function account_address_fields( $fields, $prefix ) {
+		if ( ! isset( $fields[ $prefix . '_state' ] ) ) {
+			return $fields;
+		}
+		$fields[ $prefix . '_state' ]['label']    = __( 'İl', 'velocity-storefront' );
+		$fields[ $prefix . '_state' ]['priority'] = 40;
+		$fields[ $prefix . '_state' ]['class']    = array( 'form-row-wide', 'address-field' );
+
+		$options = array( '' => __( 'İlçe seçin…', 'velocity-storefront' ) );
+		$user    = get_current_user_id();
+		$code    = $user ? (string) get_user_meta( $user, $prefix . '_state', true ) : '';
+		$states  = function_exists( 'WC' ) && WC()->countries ? WC()->countries->get_states( 'TR' ) : array();
+		$il      = ( $code && is_array( $states ) && isset( $states[ $code ] ) ) ? $states[ $code ] : '';
+		$list    = $il ? ( $this->provinces()[ $il ] ?? array() ) : array();
+		foreach ( $list as $d ) {
+			$options[ $d ] = $d;
+		}
+		$saved = $user ? (string) get_user_meta( $user, $prefix . '_ilce', true ) : '';
+		if ( '' !== $saved && ! isset( $options[ $saved ] ) ) {
+			$options[ $saved ] = $saved; // eski/elle yazılmış ilçe kaybolmasın
+		}
+		$fields[ $prefix . '_ilce' ] = array(
+			'type'     => 'select',
+			'label'    => __( 'İlçe', 'velocity-storefront' ),
+			'required' => true,
+			'class'    => array( 'form-row-wide', 'address-field' ),
+			'priority' => 45,
+			'options'  => $options,
+		);
+		if ( isset( $fields[ $prefix . '_city' ] ) ) {
+			$fields[ $prefix . '_city' ]['required'] = false;
+			$fields[ $prefix . '_city' ]['priority'] = 46;
+			$fields[ $prefix . '_city' ]['class']    = array( 'form-row-wide', 'vst-hidden-field' );
+		}
+		if ( isset( $fields[ $prefix . '_address_1' ] ) ) {
+			$fields[ $prefix . '_address_1' ]['label']       = __( 'Açık Adres', 'velocity-storefront' );
+			$fields[ $prefix . '_address_1' ]['placeholder'] = __( 'Mahalle, cadde/sokak, bina/daire no', 'velocity-storefront' );
+		}
+		$allowed = function_exists( 'WC' ) && WC()->countries ? WC()->countries->get_allowed_countries() : array();
+		if ( isset( $fields[ $prefix . '_country' ] ) && is_array( $allowed ) && 1 === count( $allowed ) ) {
+			$fields[ $prefix . '_country' ]['class'] = array( 'form-row-wide', 'vst-hidden-field' );
+		}
+		return $fields;
+	}
+
+	/** Hesabım > Adres kaydı: şehir alanına ilçe yazılır (sipariş adresiyle aynı biçim). */
+	public function account_save_address( $user_id, $load_address ) {
+		if ( ! in_array( $load_address, array( 'billing', 'shipping' ), true ) ) {
+			return;
+		}
+		$ilce = (string) get_user_meta( $user_id, $load_address . '_ilce', true );
+		if ( '' !== $ilce ) {
+			update_user_meta( $user_id, $load_address . '_city', $ilce );
+		}
+	}
+
 	public function enqueue() {
+		if ( $this->is_edit_address() ) {
+			$this->enqueue_account();
+			return;
+		}
 		if ( ! function_exists( 'is_checkout' ) || ! is_checkout() ) {
 			return;
 		}
@@ -369,6 +451,28 @@ class VST_Checkout {
 				// sepet + girilen fatura + seçili ödeme ile taze HTML döner (statik sayfa-yükü değil).
 				'ajax_url'      => admin_url( 'admin-ajax.php' ),
 				'doc_nonce'     => wp_create_nonce( 'vst_doc_preview' ),
+			)
+		);
+	}
+
+	/** Hesabım > Adresler: yalnız İl → İlçe bağlı seçim + gizli alan kuralı (ödeme sayfasının sözleşme/sıralama işleri yok). */
+	private function enqueue_account() {
+		wp_enqueue_script( 'vst-checkout', VST_URL . 'assets/checkout.js', array( 'jquery' ), VST_VERSION, true );
+		wp_register_style( 'vst-account-address', false, array(), VST_VERSION );
+		wp_enqueue_style( 'vst-account-address' );
+		wp_add_inline_style( 'vst-account-address', '.woocommerce-account .vst-hidden-field{display:none!important}.woocommerce-account .form-row select{width:100%;box-sizing:border-box}' );
+		$user = get_current_user_id();
+		wp_localize_script(
+			'vst-checkout',
+			'VST_CHECKOUT',
+			array(
+				'districts'              => $this->provinces(),
+				'selected_ilce'          => $user ? (string) get_user_meta( $user, 'billing_ilce', true ) : '',
+				'selected_ilce_shipping' => $user ? (string) get_user_meta( $user, 'shipping_ilce', true ) : '',
+				'i18n_pick'              => __( 'İlçe seçin…', 'velocity-storefront' ),
+				'order'                  => array(),
+				'ajax_url'               => admin_url( 'admin-ajax.php' ),
+				'doc_nonce'              => '',
 			)
 		);
 	}

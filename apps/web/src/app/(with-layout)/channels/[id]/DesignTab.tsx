@@ -13,6 +13,7 @@ import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
 import { getDesignInfo, saveBrandKit, selfUpdatePluginAction } from "./actions";
 import { StoreManageCard } from "./StoreManageCard";
+import { PivomartCard } from "./PivomartCard";
 import { FONT_PAIRS } from "@/lib/storefront/design";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
@@ -120,6 +121,9 @@ export function DesignTab({ channelId }: { channelId: string }) {
 
       {/* Kurulum sonrası yönetim: sağlık kontrolü + kayıtlı plandan yeniden uygulama (Mağaza Kurucu). */}
       {plugin?.installed && appPassword && <StoreManageCard channelId={channelId} />}
+
+      {/* Pivomart teması: durum, uzaktan kur/güncelle/etkinleştir, ayarlar (eklenti ≥0.67.0). */}
+      {plugin?.installed && <PivomartCard channelId={channelId} appPassword={appPassword} />}
 
       {/* Eklenti indirme — pivoxml sunucusundan HER ZAMAN en güncel sürüm (velocityPluginZipUrl ile aynı yol). */}
       <Card className={outdated ? "border-primary/40 bg-primary/5" : undefined}>

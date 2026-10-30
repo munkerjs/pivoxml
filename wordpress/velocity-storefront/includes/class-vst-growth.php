@@ -64,12 +64,21 @@ class VST_Growth {
     public static function get($r){$key=self::key($r['id']);$row=$key?get_option($key):false;return $row?self::response($r['id'],$row):self::error('Kampanya bulunamadı.',404);}
     public static function put($r){$key=self::key($r['id']);if(!$key)return self::error('Geçersiz kampanya kimliği.');$spec=self::normalize($r->get_json_params());if(is_wp_error($spec))return $spec;$row=['spec'=>$spec];update_option($key,$row,false);return self::response($r['id'],$row);}
     public static function stop($r){$key=self::key($r['id']);if(!$key)return self::error('Geçersiz kampanya kimliği.');$row=get_option($key);if(!$row)return self::error('Kampanya bulunamadı.',404);$row['spec']['enabled']=false;update_option($key,$row,false);return self::response($r['id'],$row);}
-    public static function assets(){if(is_admin())return;wp_enqueue_style('vst-growth',VST_URL.'assets/growth.css',[],VST_VERSION);wp_enqueue_script('vst-growth',VST_URL.'assets/growth.js',[],VST_VERSION,true);}
-    public static function shortcode($atts){$id=$atts['id']??'';if(!self::key($id))return '';return self::placeholder($id);}
+    /** Ön yüz dosyaları YALNIZ bu sayfada gösterilecek kampanya varsa (otomatik yerleşim) — kısa kod kendi çağrısında
+     *  yükler. Eskiden her sayfada yükleniyordu (PageSpeed — Pivomart ekibi raporu). */
+    public static function assets(){if(is_admin())return;if(self::automatic_ids())self::enqueue();}
+    public static function enqueue(){wp_enqueue_style('vst-growth',VST_URL.'assets/growth.css',[],VST_VERSION);wp_enqueue_script('vst-growth',VST_URL.'assets/growth.js',[],VST_VERSION,true);}
+    public static function shortcode($atts){$id=$atts['id']??'';if(!self::key($id))return '';self::enqueue();return self::placeholder($id);}
     private static function placeholder($id){return '<div class="vst-growth-slot" data-endpoint="'.esc_url(rest_url('velocity/v1/growth/campaigns/'.strtolower($id).'/display')).'"></div>';}
-    public static function automatic(){
+    /** Bu sayfada otomatik gösterilecek etkin kampanyalar (istek başına tek sorgu; assets + footer paylaşır). */
+    private static function automatic_ids(){
+        static $ids=null;if($ids!==null)return $ids;$ids=[];
         global $wpdb;$rows=$wpdb->get_results($wpdb->prepare("SELECT option_name,option_value FROM {$wpdb->options} WHERE option_name LIKE %s AND CHAR_LENGTH(option_name)=47 ORDER BY option_id DESC LIMIT 500",$wpdb->esc_like(self::PREFIX).'%'));
-        foreach($rows as $r){$id=substr($r->option_name,strlen(self::PREFIX));if(!self::key($id))continue;$row=maybe_unserialize($r->option_value);if(!self::active($row))continue;$p=$row['spec']['placement'];if($p==='site'||($p==='product'&&is_product())||($p==='cart'&&is_cart()))echo self::placeholder($id);}
+        foreach($rows as $r){$id=substr($r->option_name,strlen(self::PREFIX));if(!self::key($id))continue;$row=maybe_unserialize($r->option_value);if(!self::active($row))continue;$p=$row['spec']['placement'];if($p==='site'||($p==='product'&&function_exists('is_product')&&is_product())||($p==='cart'&&function_exists('is_cart')&&is_cart()))$ids[]=$id;}
+        return $ids;
+    }
+    public static function automatic(){
+        foreach(self::automatic_ids() as $id)echo self::placeholder($id);
     }
     public static function display($r){
         $key=self::key($r['id']);$row=$key?get_option($key):false;$response=['active'=>false];

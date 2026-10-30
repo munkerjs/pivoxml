@@ -829,12 +829,19 @@ class VST_Merchant {
 	 * için 8/12/13/14 hane dışındakiler ELENİR.
 	 */
 	private static function gtin( WC_Product $product ) {
-		$gtin = '';
-		if ( is_callable( array( $product, 'get_global_unique_id' ) ) ) {
+		$gtin   = '';
+		$native = is_callable( array( $product, 'get_global_unique_id' ) );
+		if ( $native ) {
 			$gtin = (string) $product->get_global_unique_id();
 		}
 		if ( '' === trim( $gtin ) ) {
-			$gtin = self::first_meta( $product, array( '_wc_gtin', '_global_unique_id', 'hwp_var_gtin', '_vst_gtin', 'gtin', '_gtin', 'barcode', '_barcode' ) );
+			// `_global_unique_id` WooCommerce 9.2+'da İÇ meta anahtarıdır: get_meta ile okumak WP_DEBUG'da uyarı verir
+			// (Pivomart ekibi raporu). Yerleşik alan varsa zaten yukarıda okundu; yalnız eski WooCommerce'te meta'dan oku.
+			$keys = array( '_wc_gtin', 'hwp_var_gtin', '_vst_gtin', 'gtin', '_gtin', 'barcode', '_barcode' );
+			if ( ! $native ) {
+				array_splice( $keys, 1, 0, array( '_global_unique_id' ) );
+			}
+			$gtin = self::first_meta( $product, $keys );
 		}
 		$gtin = preg_replace( '/[^0-9]/', '', (string) $gtin );
 		return in_array( strlen( $gtin ), array( 8, 12, 13, 14 ), true ) ? $gtin : '';

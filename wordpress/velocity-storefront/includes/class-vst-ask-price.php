@@ -21,6 +21,11 @@ class VST_Ask_Price {
   return $data;
  }
  public static function assets() {
+  // Yalnız varyasyonlu ürün sayfasında gerekir (seçili stok dışı varyasyonda fiyatı gizler) — her sayfada
+  // wc-add-to-cart-variation bağımlılığını yüklemek PageSpeed'i düşürüyordu (Pivomart ekibi raporu).
+  if ( ! function_exists( 'is_product' ) || ! is_product() ) { return; }
+  $product = wc_get_product( get_queried_object_id() );
+  if ( ! $product || ! $product->is_type( 'variable' ) ) { return; }
   wp_enqueue_script( 'vst-ask-price', VST_URL . 'assets/ask-price.js', array( 'jquery', 'wc-add-to-cart-variation' ), VST_VERSION, true );
  }
  public static function hooks() {

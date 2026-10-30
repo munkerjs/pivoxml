@@ -14,7 +14,12 @@ export const VELOCITY_THEME_NAME = "Velocity Storefront";
 
 /** Velocity companion EKLENTİSİ — kendini SaaS zip'inden güncelleyebilir (bkz. VST_Provision /self-update). */
 export const VELOCITY_PLUGIN_SLUG = "velocity-storefront";
-export const VELOCITY_PLUGIN_VERSION = "0.66.0";
+export const VELOCITY_PLUGIN_VERSION = "0.67.0";
+
+/** Pivomart teması (Woodmart + Elementor yerine hafif tema; ayrı repo ~/Projects/pivomart). ZIP: `bash scripts/build-pivomart.sh`
+ *  → apps/web/public/wp/pivomart-<sürüm>.zip. Sürüm theme/pivomart/style.css ile AYNI olmalı (betik denetler). */
+export const PIVOMART_THEME_SLUG = "pivomart";
+export const PIVOMART_THEME_VERSION = "0.1.0";
 
 /** Sihirbazdaki tema seçimi. */
 export type StoreThemeChoice = "velocity" | "astra";
@@ -33,6 +38,12 @@ function appHttpsBase(): string | null {
 export function velocityThemeZipUrl(): string | null {
   const base = appHttpsBase();
   return base ? `${base}/wp/velocity-theme-${VELOCITY_THEME_VERSION}.zip` : null;
+}
+
+/** Pivomart temasının indirilebilir ZIP adresi (Site > Tasarım > Pivomart kur/güncelle). */
+export function pivomartZipUrl(): string | null {
+  const base = appHttpsBase();
+  return base ? `${base}/wp/pivomart-${PIVOMART_THEME_VERSION}.zip` : null;
 }
 
 /** Eklentinin indirilebilir ZIP adresi (tema ile aynı mantık) — /self-update için. */

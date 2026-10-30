@@ -1,0 +1,246 @@
+"use client";
+// Site > Tasarım > Pivomart: tema durumu (kurulu/aktif/sürüm), uzaktan kur/güncelle/etkinleştir, önbellek ve ayarlar.
+// Ayar formu TEMANIN şemasından üretilir (eklenti /pivomart) — tema yeni ayar ekledikçe panel kendiliğinden gösterir.
+// Yalnız değiştirilen alanlar gönderilir; doğrulama sitede temanın kendi kurallarıyla yapılır.
+import React from "react";
+import { toast } from "sonner";
+import { AlertTriangle, CheckCircle2, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { confirmDialog } from "@/lib/confirm";
+import { flushPivomartCache, getPivomartState, installPivomart, savePivomartSettings, type PivomartField, type PivomartState } from "./pivomartActions";
+
+const cmpVer = (a?: string | null, b?: string | null) => {
+  const pa = String(a ?? "0").split(".").map(Number), pb = String(b ?? "0").split(".").map(Number);
+  for (let i = 0; i < 3; i++) { const d = (pa[i] ?? 0) - (pb[i] ?? 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+};
+const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
+type Link = { url: string; label: string; new_tab: boolean };
+const asLink = (v: unknown): Link => {
+  const o = (v && typeof v === "object" ? v : {}) as Partial<Link>;
+  return { url: String(o.url ?? ""), label: String(o.label ?? ""), new_tab: !!o.new_tab };
+};
+
+function LinkInput({ value, onChange }: { value: unknown; onChange: (v: Link) => void }) {
+  const l = asLink(value);
+  return (
+    <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+      <Input placeholder="/kampanyalar/ ya da https://…" value={l.url} onChange={(e) => onChange({ ...l, url: e.target.value })} />
+      <Input placeholder="Yazı" value={l.label} onChange={(e) => onChange({ ...l, label: e.target.value })} />
+      <label className="flex items-center gap-2 whitespace-nowrap text-xs"><Switch checked={l.new_tab} onCheckedChange={(c) => onChange({ ...l, new_tab: c })} /> Yeni sekme</label>
+    </div>
+  );
+}
+
+function RepeaterInput({ field, value, onChange }: { field: PivomartField & { fields?: { key: string; type: string; label: string; options?: string[]; default?: unknown }[]; max?: number }; value: unknown; onChange: (v: Record<string, unknown>[]) => void }) {
+  const rows = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+  const sub = field.fields ?? [];
+  const max = field.max ?? 20;
+  const set = (i: number, k: string, v: unknown) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  return (
+    <div className="space-y-2">
+      {rows.map((r, i) => (
+        <div key={i} className="flex flex-wrap items-start gap-2 rounded-md border p-2">
+          {sub.map((sf) => (
+            <div key={sf.key} className="min-w-[140px] flex-1">
+              <div className="mb-1 text-[11px] text-muted-foreground">{sf.label}</div>
+              {sf.type === "select" && sf.options ? (
+                <select className={sel} value={String(r[sf.key] ?? sf.default ?? "")} onChange={(e) => set(i, sf.key, e.target.value)}>
+                  {sf.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              ) : sf.type === "link" ? (
+                <LinkInput value={r[sf.key]} onChange={(v) => set(i, sf.key, v)} />
+              ) : (
+                <Input value={String(r[sf.key] ?? "")} onChange={(e) => set(i, sf.key, e.target.value)} />
+              )}
+            </div>
+          ))}
+          <Button type="button" variant="ghost" size="icon" className="mt-5 size-8" title="Satırı sil" onClick={() => onChange(rows.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
+        </div>
+      ))}
+      <Button type="button" variant="outline" size="sm" disabled={rows.length >= max}
+        onClick={() => onChange([...rows, Object.fromEntries(sub.map((sf) => [sf.key, sf.default ?? (sf.type === "link" ? { url: "", label: "", new_tab: false } : "")]))])}>
+        <Plus className="size-4" /> Satır ekle
+      </Button>
+    </div>
+  );
+}
+
+function FieldInput({ field, value, image, onChange }: { field: PivomartField; value: unknown; image?: string; onChange: (v: unknown) => void }) {
+  switch (field.type) {
+    case "textarea":
+      return <textarea className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />;
+    case "number":
+      return <Input type="number" className="w-40" min={field.min} max={field.max} step={field.step ?? "any"} value={value === null || value === undefined ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} />;
+    case "toggle":
+      return <Switch checked={!!value && value !== "0"} onCheckedChange={(c) => onChange(c)} />;
+    case "color": {
+      const v = typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "#000000";
+      return (
+        <div className="flex items-center gap-2">
+          <input type="color" className="h-9 w-12 cursor-pointer rounded border" value={v} onChange={(e) => onChange(e.target.value)} />
+          <Input className="w-32 font-mono" value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
+        </div>
+      );
+    }
+    case "select":
+      return (
+        <select className={sel} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
+          {(field.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      );
+    case "image": {
+      const pending = value && typeof value === "object" ? String((value as { url?: string }).url ?? "") : "";
+      return (
+        <div className="space-y-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {(pending || image) && <img src={pending || image} alt="" className="max-h-14 rounded border bg-white p-1" />}
+          <Input placeholder="Yeni görsel adresi (https://…) — kaydedince sitenin medyasına yüklenir" value={pending} onChange={(e) => onChange(e.target.value ? { url: e.target.value } : undefined)} />
+        </div>
+      );
+    }
+    case "link":
+      return <LinkInput value={value} onChange={onChange} />;
+    case "repeater":
+      return <RepeaterInput field={field} value={value} onChange={onChange} />;
+    default:
+      return <Input value={String(value ?? "")} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+export function PivomartCard({ channelId, appPassword }: { channelId: string; appPassword: boolean }) {
+  const [st, setSt] = React.useState<PivomartState | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [tab, setTab] = React.useState<string>("");
+  const [dirty, setDirty] = React.useState<Record<string, unknown>>({});
+
+  const load = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const s = await getPivomartState(channelId);
+      setSt(s); setDirty({});
+      setTab((t) => t || s.schema[0]?.tab || "");
+    } finally { setLoading(false); }
+  }, [channelId]);
+  React.useEffect(() => { void load(); }, [load]);
+
+  const install = async (activate: boolean) => {
+    const live = activate
+      ? await confirmDialog({
+          title: "Pivomart aktif tema olsun mu?",
+          text: "Sitenin görünümü HEMEN değişir: mevcut tema (ör. Woodmart) devre dışı kalır, Elementor ile yapılmış sayfalar Pivomart'ın kendi düzeniyle gösterilir. Önce bir test/kopya sitede denemeniz önerilir. Geri dönmek için WordPress > Görünüm > Temalar'dan eski temayı etkinleştirebilirsiniz.",
+          confirmText: "Evet, etkinleştir", danger: true,
+        })
+      : await confirmDialog({ title: st?.installed ? "Pivomart güncellensin mi?" : "Pivomart kurulsun mu?", text: "Tema dosyaları siteye yüklenir; aktif tema DEĞİŞMEZ (etkinleştirme ayrı adım).", confirmText: st?.installed ? "Güncelle" : "Kur" });
+    if (!live) return;
+    setBusy(activate ? "activate" : "install");
+    try {
+      const r = await installPivomart(channelId, activate);
+      if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
+      toast.success(r.switched ? `Pivomart v${r.version} aktif tema oldu.` : `Pivomart v${r.version} siteye kuruldu.`);
+      await load();
+    } finally { setBusy(null); }
+  };
+
+  const save = async () => {
+    setBusy("save");
+    try {
+      const r = await savePivomartSettings(channelId, dirty);
+      if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi"); return; }
+      toast.success(`${r.saved?.length ?? 0} ayar siteye kaydedildi${r.ignored?.length ? ` · ${r.ignored.length} alan tanınmadı` : ""}.`);
+      await load();
+    } finally { setBusy(null); }
+  };
+
+  const flush = async () => {
+    setBusy("flush");
+    try {
+      const r = await flushPivomartCache(channelId);
+      if (r.ok) toast.success("Pivomart önbelleği temizlendi."); else toast.error(r.error ?? "Temizlenemedi");
+    } finally { setBusy(null); }
+  };
+
+  if (loading) return <Card><CardContent className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Pivomart durumu kontrol ediliyor…</CardContent></Card>;
+  if (!st) return null;
+
+  const outdated = st.installed && cmpVer(st.version, st.latest) < 0;
+  const current = st.schema.find((t) => t.tab === tab) ?? st.schema[0];
+  const val = (path: string) => (path in dirty ? dirty[path] : st.values[path]);
+  const dirtyCount = Object.keys(dirty).length;
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Store className="size-5 text-[var(--link)]" />
+          <div className="font-medium">Pivomart teması</div>
+          {!st.supported ? <Badge variant="outline">eklenti güncel değil</Badge>
+            : !st.installed ? <Badge variant="outline">kurulu değil</Badge>
+            : st.active ? <Badge variant="success">aktif · v{st.version}</Badge>
+            : <Badge variant="secondary">kurulu (pasif) · v{st.version}</Badge>}
+          {outdated && <Badge variant="outline">v{st.latest} mevcut</Badge>}
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" onClick={() => void load()} disabled={!!busy}><RefreshCw className="size-4" /> Yenile</Button>
+            {st.supported && appPassword && (!st.installed || outdated) && (
+              <Button size="sm" variant="outline" disabled={!!busy} onClick={() => install(false)}>
+                {busy === "install" ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} {st.installed ? `Güncelle (v${st.latest})` : "Siteye kur"}
+              </Button>
+            )}
+            {st.supported && appPassword && st.installed && !st.active && (
+              <Button size="sm" variant="outline" disabled={!!busy} onClick={() => install(true)}>
+                {busy === "activate" ? <Loader2 className="size-4 animate-spin" /> : <Power className="size-4" />} Etkinleştir
+              </Button>
+            )}
+            {st.active && st.manageable && (
+              <Button size="sm" variant="ghost" disabled={!!busy} onClick={flush}>{busy === "flush" ? <Loader2 className="size-4 animate-spin" /> : <Eraser className="size-4" />} Önbelleği temizle</Button>
+            )}
+          </div>
+        </div>
+
+        {!st.ok && st.error && <p className="flex items-center gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300"><AlertTriangle className="size-4" /> {st.error}</p>}
+        {!st.supported && st.ok && <p className="text-sm text-muted-foreground">Pivomart yönetimi Velocity eklentisi ≥0.67.0 ister — yukarıdaki &quot;Uzaktan Güncelle&quot; ile eklentiyi güncelleyin.</p>}
+        {st.supported && !appPassword && <p className="text-sm text-muted-foreground">Tema kurulumu ve ayarları için site bağlantısı WordPress Uygulama Şifresi (App Password) ile olmalı.</p>}
+        {st.installed && !st.active && <p className="text-sm text-muted-foreground">Tema kurulu ama aktif değil. Ayarlar tema aktifken düzenlenir.</p>}
+        {st.active && !st.manageable && st.reason && <p className="text-sm text-muted-foreground">{st.reason}</p>}
+
+        {st.active && st.manageable && current && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-1 border-b">
+              {st.schema.map((t) => (
+                <button key={t.tab} type="button" onClick={() => setTab(t.tab)}
+                  className={`border-b-2 px-3 py-2 text-sm ${t.tab === current.tab ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+                  {t.title}{t.fields.some((f) => f.path in dirty) ? " •" : ""}
+                </button>
+              ))}
+            </div>
+            {current.intro && <p className="text-xs text-muted-foreground">{current.intro}</p>}
+            <div className="grid gap-4 md:grid-cols-2">
+              {current.fields.map((f) => (
+                <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "textarea" || f.type === "link" ? "md:col-span-2" : ""}`}>
+                  <Label className="text-sm">{f.label}</Label>
+                  <FieldInput field={f} value={val(f.path)} image={st.images[f.path]} onChange={(v) => setDirty((d) => {
+                    const next = { ...d };
+                    if (v === undefined) delete next[f.path]; else next[f.path] = v;
+                    return next;
+                  })} />
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t pt-3">
+              {dirtyCount > 0 && <span className="text-xs text-muted-foreground">{dirtyCount} değişiklik</span>}
+              <Button variant="outline" size="sm" disabled={!dirtyCount || !!busy} onClick={() => setDirty({})}>Vazgeç</Button>
+              <Button size="sm" disabled={!dirtyCount || !!busy} onClick={save}>{busy === "save" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Siteye kaydet</Button>
+            </div>
+          </div>
+        )}
+        {st.active && st.manageable && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CheckCircle2 className="size-3.5 text-emerald-600" /> Ayarlar doğrudan sitedeki temaya yazılır (temanın kendi kurallarıyla doğrulanır); panelde ayrıca saklanmaz.</p>}
+      </CardContent>
+    </Card>
+  );
+}

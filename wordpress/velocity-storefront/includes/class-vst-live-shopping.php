@@ -37,7 +37,8 @@ class VST_Live_Shopping {
         if (!wp_next_scheduled('vst_live_cleanup')) { wp_schedule_event(time()+HOUR_IN_SECONDS,'daily','vst_live_cleanup'); }
     }
     public static function assets() {
-        if (!function_exists('WC') || is_admin()) { return; }
+        // Canlı Alışveriş kapalıysa ön yüze hiçbir dosya yükleme (PageSpeed — Pivomart ekibi raporu).
+        if (!function_exists('WC') || is_admin() || !self::settings()['enabled']) { return; }
         wp_enqueue_style('vst-live-design',VST_URL.'assets/live-shopping-design.css',[],VST_VERSION);
         wp_enqueue_script('vst-live-design',VST_URL.'assets/live-shopping-design.js',[],VST_VERSION,true);
         wp_enqueue_style('vst-live',VST_URL.'assets/live-shopping.css',['vst-live-design'],VST_VERSION);
