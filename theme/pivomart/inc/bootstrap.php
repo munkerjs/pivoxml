@@ -53,6 +53,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 }
 if ( is_admin() ) {
 	require_once PM_DIR . '/inc/admin/settings.php';
+	require_once PM_DIR . '/inc/admin/panel.php';
 	require_once PM_DIR . '/inc/admin/demos.php';
 	require_once PM_DIR . '/inc/admin/texts.php';
 }

@@ -70,7 +70,7 @@ function pm_admin_schema(): array {
 		'header'  => array(
 			'title'  => 'Header ve duyuru',
 			'fields' => array(
-				$f( 'header.variant', 'select', 'Header stili', array( 'options' => $variants( 'header' ) ) ),
+				$f( 'header.variant', 'select', 'Header stili', array( 'options' => $variants( 'header' ), 'cards' => 'header' ) ),
 				$f( 'header.props.sticky', 'toggle', 'Kaydırınca sabit kalsın' ),
 				$f( 'header.props.search_cats', 'toggle', 'Aramada kategori seçici' ),
 				$f( 'header.props.search_ph', 'text', 'Arama kutusu ipucu' ),
@@ -86,14 +86,14 @@ function pm_admin_schema(): array {
 		'catalog' => array(
 			'title'  => 'Ürün kartı ve liste',
 			'fields' => array(
-				$f( 'card.variant', 'select', 'Kart stili', array( 'options' => $variants( 'product-card' ) ) ),
+				$f( 'card.variant', 'select', 'Kart stili', array( 'options' => $variants( 'product-card' ), 'cards' => 'product-card' ) ),
 				$f( 'card.second_image', 'toggle', 'Üzerine gelince ikinci görsel' ),
 				$f( 'card.show_brand', 'toggle', 'Marka göster' ),
 				$f( 'card.quick_view', 'toggle', 'Hızlı bakış (göz) düğmesi' ),
 				$f( 'card.qty', 'toggle', 'Kartta adet seçici (paketli üründe paket adediyle artar)' ),
 				$f( 'card.new_days', 'number', '"Yeni" rozeti (gün)', array( 'min' => 0, 'max' => 365 ) ),
 				$f( 'card.low_stock', 'number', '"Son N ürün" eşiği', array( 'min' => 0, 'max' => 50 ) ),
-				$f( 'archive.variant', 'select', 'Filtre yerleşimi', array( 'options' => $variants( 'archive-body' ) ) ),
+				$f( 'archive.variant', 'select', 'Filtre yerleşimi', array( 'options' => $variants( 'archive-body' ), 'cards' => 'archive-body' ) ),
 				$f( 'archive.per_page', 'number', 'Sayfa başına ürün', array( 'min' => 8, 'max' => 96 ) ),
 				$f( 'archive.columns', 'number', 'Yan yana ürün — masaüstü', array( 'min' => 2, 'max' => 6 ) ),
 				$f( 'archive.columns_tablet', 'number', 'Yan yana ürün — tablet', array( 'min' => 2, 'max' => 4 ) ),
@@ -107,7 +107,7 @@ function pm_admin_schema(): array {
 		'product' => array(
 			'title'  => 'Ürün sayfası',
 			'fields' => array(
-				$f( 'product.variant', 'select', 'Galeri', array( 'options' => $variants( 'product-body' ) ) ),
+				$f( 'product.variant', 'select', 'Galeri', array( 'options' => $variants( 'product-body' ), 'cards' => 'product-body' ) ),
 				$f( 'product.gallery_max', 'number', 'Galeri en fazla genişlik (px, masaüstü; 0 = sütunu doldurur)', array( 'min' => 0, 'max' => 1200 ) ),
 				$f( 'product.gallery_pad', 'number', 'Görselin etrafındaki boşluk (%)', array( 'min' => 0, 'max' => 15 ) ),
 				$f( 'product.gallery_upscale', 'toggle', 'Küçük fotoğrafları kutuyu dolduracak kadar büyüt (kapalıysa kendi boyutunda, net gösterilir)' ),
@@ -185,9 +185,9 @@ function pm_admin_schema(): array {
 			),
 		),
 		'footer'  => array(
-			'title'  => 'Footer',
+			'title'  => 'Footer stili',
 			'fields' => array(
-				$f( 'footer.variant', 'select', 'Footer stili', array( 'options' => $variants( 'footer' ) ) ),
+				$f( 'footer.variant', 'select', 'Footer stili', array( 'options' => $variants( 'footer' ), 'cards' => 'footer' ) ),
 				$f( 'footer.props.about', 'textarea', 'Kısa tanıtım' ),
 				$f( 'footer.props.payments', 'text', 'Ödeme yöntemleri (virgülle)' ),
 				$f( 'footer.props.social', 'repeater', 'Sosyal bağlantılar', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'select', 'options' => array( 'brand-instagram', 'brand-facebook', 'brand-youtube', 'brand-x', 'brand-linkedin', 'brand-whatsapp' ), 'default' => 'brand-instagram' ), array( 'key' => 'url', 'type' => 'link' ) ) ) ),
@@ -209,7 +209,7 @@ add_action(
 			array( 'Footer düzeni', 'edit_theme_options', 'admin.php?page=pivomart&tab=layouts&slot=footer' ),
 		);
 		foreach ( $tabs as $k => $title ) {
-			$submenu['pivomart'][] = array( $title, 'edit_theme_options', 'admin.php?page=pivomart&tab=' . $k ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+			$submenu['pivomart'][] = array( $title, 'edit_theme_options', 'admin.php?page=pivomart&tab=' . $k . ( 'layouts' === $k ? '&slot=other' : '' ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
 		}
 	},
 	5
@@ -221,8 +221,8 @@ add_filter(
 		if ( 'pivomart' === $parent && isset( $_GET['page'] ) && 'pivomart' === $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification
 			$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'facts'; // phpcs:ignore WordPress.Security.NonceVerification
 			$slot = isset( $_GET['slot'] ) ? sanitize_text_field( wp_unslash( $_GET['slot'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-			if ( 'layouts' === $tab && in_array( $slot, array( '', 'home', 'footer' ), true ) ) {
-				return 'admin.php?page=pivomart&tab=layouts&slot=' . ( '' === $slot ? 'home' : $slot );
+			if ( 'layouts' === $tab ) {
+				return 'admin.php?page=pivomart&tab=layouts&slot=' . ( in_array( $slot, array( '', 'home', 'footer' ), true ) ? ( '' === $slot ? 'home' : $slot ) : 'other' );
 			}
 			return 'admin.php?page=pivomart&tab=' . $tab;
 		}
@@ -253,111 +253,175 @@ function pm_set_path( array &$a, string $path, $value ): void {
 	$ref = $value;
 }
 
+/** Ayar ekranının görünümü: şema sekmesi, layouts, backup ya da cache. */
+function pm_admin_view(): string {
+	$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'facts'; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( in_array( $tab, array( 'layouts', 'backup', 'cache' ), true ) || isset( pm_admin_schema()[ $tab ] ) ) {
+		return $tab;
+	}
+	return 'facts';
+}
+
+/** Tüm sekmelerin alanları: path → array( tab, fd ). */
+function pm_admin_fields( ?array $schema = null ): array {
+	$out = array();
+	foreach ( $schema ?? pm_admin_schema() as $tab => $t ) {
+		foreach ( $t['fields'] as $fd ) {
+			$out[ $fd['path'] ] = array( 'tab' => $tab, 'fd' => $fd );
+		}
+	}
+	return $out;
+}
+
+/** Alanın varsayılanı (defaults.php; orada yoksa türün boş değeri — Schema ile aynı). */
+function pm_admin_default( array $fd ) {
+	$d = pm_get_path( Settings::defaults(), $fd['path'] );
+	if ( null !== $d ) {
+		return $d;
+	}
+	switch ( $fd['type'] ) {
+		case 'number':
+			return isset( $fd['min'] ) ? max( 0, $fd['min'] ) : 0;
+		case 'toggle':
+			return false;
+		case 'image':
+			return 0;
+		case 'link':
+			return array( 'url' => '', 'label' => '', 'new_tab' => false );
+		case 'repeater':
+			return array();
+		default:
+			return '';
+	}
+}
+
+/**
+ * Tek alanın temizlenmiş değeri — eski form (POST), panelden kayıt (AJAX) ve içe aktarma aynı kuralı kullanır.
+ * Tekrarlayıcı eski formda JSON metni olarak gelir; panelden dizi olarak.
+ */
+function pm_admin_clean( array $fd, $v ) {
+	if ( 'repeater' === $fd['type'] && ! is_array( $v ) ) {
+		$v = json_decode( is_scalar( $v ) ? (string) $v : '', true );
+		$v = is_array( $v ) ? $v : array();
+	}
+	if ( 'select' === $fd['type'] ) {
+		$fd['options'] = array_map( static fn( $o ) => is_array( $o ) ? $o['value'] : $o, (array) $fd['options'] );
+	}
+	$clean = Schema::sanitize( array( $fd ), array( 'v' => $v ), Schema::wp_ctx() );
+	$val   = $clean['v'] ?? null;
+	if ( 'facts.kesim_saati' === $fd['path'] && '' !== $val && ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', (string) $val ) ) {
+		$val = '';
+	}
+	return $val;
+}
+
+/** Girdideki bilinen yolları temizleyip $saved'e yazar; yazılan yolları döndürür. Bilinmeyen yollar yok sayılır. */
+function pm_admin_apply( array &$saved, array $input, array $fields ): array {
+	$done = array();
+	foreach ( $input as $path => $v ) {
+		$path = (string) $path;
+		if ( ! isset( $fields[ $path ] ) ) {
+			continue;
+		}
+		pm_set_path( $saved, $path, pm_admin_clean( $fields[ $path ]['fd'], $v ) );
+		$done[] = $path;
+	}
+	return $done;
+}
+
+/** Kayıt + önbellek: pm_settings_saved (Settings::save), Cache::bump, LiteSpeed temizliği. */
+function pm_admin_commit( array $saved ): void {
+	Settings::save( $saved );
+	Cache::bump( 'settings' );
+	do_action( 'litespeed_purge_all' );
+}
+
+/** Kayıtlı (ham) ayar seçeneği. */
+function pm_admin_saved(): array {
+	$saved = get_option( Settings::OPTION, array() );
+	return is_array( $saved ) ? $saved : array();
+}
+
+/** Google Merchant için ünvan/adres/telefon dolu mu. */
+function pm_admin_merchant_ok(): bool {
+	return Settings::get( 'facts.unvan' ) && Settings::get( 'facts.adres' ) && Settings::get( 'facts.telefon' );
+}
+
+/** Panelin istemci tarafı değerleri: path → güncel değer (varsayılanlarla birleşik). */
+function pm_admin_values( array $fields ): array {
+	$all = Settings::all();
+	$out = array();
+	foreach ( $fields as $path => $x ) {
+		$v = pm_get_path( $all, $path );
+		$out[ $path ] = null === $v ? pm_admin_default( $x['fd'] ) : $v;
+	}
+	return $out;
+}
+
 function pm_admin_page(): void {
 	if ( ! current_user_can( 'edit_theme_options' ) ) {
 		return;
 	}
 	$schema = pm_admin_schema();
-	$tab    = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'facts'; // phpcs:ignore WordPress.Security.NonceVerification
+	$view   = pm_admin_view();
 	$msg    = isset( $_GET['pm_msg'] ) ? sanitize_key( wp_unslash( $_GET['pm_msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-	$all    = Settings::all();
-	wp_enqueue_media();
+	$slot   = isset( $_GET['slot'] ) ? sanitize_text_field( wp_unslash( $_GET['slot'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+	$titles = array(
+		'layouts' => 'home' === $slot || '' === $slot ? 'Anasayfa düzeni' : ( 'footer' === $slot ? 'Footer düzeni' : 'Diğer sayfa düzenleri' ),
+		'backup'  => 'Yedekle / taşı',
+		'cache'   => 'Önbellek',
+	);
+	$title  = $titles[ $view ] ?? $schema[ $view ]['title'];
+	$is_set = isset( $schema[ $view ] );
+	$msgs   = array(
+		'ok'      => array( 'success', 'Kaydedildi. Sitedeki tüm sayfalar güncellendi.' ),
+		'err'     => array( 'error', 'Düzen kaydedilemedi: geçerli bir JSON değil.' ),
+		'flushed' => array( 'success', 'Önbellek temizlendi. Site bir sonraki ziyarette yeniden oluşturulur.' ),
+	);
 	?>
-	<div class="wrap pm-admin">
-		<h1>Pivomart</h1>
-		<?php if ( $msg ) : ?>
-			<div class="notice notice-<?php echo 'err' === $msg ? 'error' : 'success'; ?> is-dismissible"><p><?php echo esc_html( 'err' === $msg ? 'Düzen kaydedilemedi: geçerli bir JSON değil.' : 'Kaydedildi. Sitedeki tüm sayfalar güncellendi.' ); ?></p></div>
+	<div class="wrap pm-p" id="pm-p">
+		<div class="pm-p-bar" id="pm-p-bar">
+			<h1 class="pm-p-bar__t" id="pm-p-title"><?php echo esc_html( $title ); ?></h1>
+			<a class="button pm-p-bar__site" href="<?php echo esc_url( home_url( '/' ) ); ?>" target="_blank" rel="noopener" title="Siteyi yeni sekmede aç"><span class="dashicons dashicons-external" aria-hidden="true"></span> Siteyi aç</a>
+			<?php if ( $is_set ) : ?>
+				<span class="pm-p-bar__st" id="pm-p-status" aria-live="polite"></span>
+				<button type="button" class="button" id="pm-p-discard" hidden>Vazgeç</button>
+				<button type="button" class="button button-primary" id="pm-p-save" disabled>Kaydet</button>
+			<?php elseif ( 'layouts' === $view && 'other' !== $slot ) : ?>
+				<button type="button" class="button button-primary" data-pm-submit="pm-le-form">Düzeni kaydet</button>
+			<?php endif; ?>
+		</div>
+		<hr class="wp-header-end">
+		<?php if ( isset( $msgs[ $msg ] ) ) : ?>
+			<div class="notice notice-<?php echo esc_attr( $msgs[ $msg ][0] ); ?> is-dismissible"><p><?php echo esc_html( $msgs[ $msg ][1] ); ?></p></div>
 		<?php endif; ?>
 		<?php foreach ( Registry::errors() as $e ) : ?>
 			<div class="notice notice-warning"><p><?php echo esc_html( 'Bileşen yüklenemedi — ' . $e ); ?></p></div>
 		<?php endforeach; ?>
-		<?php if ( ! Settings::get( 'facts.unvan' ) || ! Settings::get( 'facts.adres' ) || ! Settings::get( 'facts.telefon' ) ) : ?>
-			<div class="notice notice-warning"><p>Google Merchant uyumu için ticari ünvan, adres ve telefon "Mağaza bilgileri" sekmesinde dolu olmalı.</p></div>
-		<?php endif; ?>
-		<nav class="nav-tab-wrapper">
-			<?php foreach ( $schema as $k => $t ) : ?>
-				<a class="nav-tab<?php echo $k === $tab ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( array( 'page' => 'pivomart', 'tab' => $k ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html( $t['title'] ); ?></a>
-			<?php endforeach; ?>
-			<a class="nav-tab<?php echo 'layouts' === $tab ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( array( 'page' => 'pivomart', 'tab' => 'layouts' ), admin_url( 'admin.php' ) ) ); ?>">Sayfa düzenleri</a>
-		</nav>
-		<?php if ( 'layouts' === $tab ) : ?>
+		<div class="notice notice-warning pm-p-merchant" id="pm-p-merchant"<?php echo pm_admin_merchant_ok() ? ' style="display:none"' : ''; ?>><p>Google Merchant uyumu için ticari ünvan, adres ve telefon "Mağaza bilgileri" bölümünde dolu olmalı.</p></div>
+		<?php if ( $is_set ) : ?>
+			<div id="pm-p-sections" class="pm-p-secs" data-view="<?php echo esc_attr( $view ); ?>"><p class="pm-p-loading">Ayarlar yükleniyor…</p></div>
+			<noscript><div class="notice notice-error"><p>Bu ekran JavaScript gerektirir.</p></div></noscript>
+		<?php elseif ( 'layouts' === $view ) : ?>
 			<?php pm_admin_layouts(); ?>
-		<?php elseif ( isset( $schema[ $tab ] ) ) : ?>
-			<?php if ( ! empty( $schema[ $tab ]['intro'] ) ) : ?>
-				<p class="description" style="max-width:780px"><?php echo esc_html( $schema[ $tab ]['intro'] ); ?></p>
-			<?php endif; ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="pm_save_settings">
-				<input type="hidden" name="tab" value="<?php echo esc_attr( $tab ); ?>">
-				<?php wp_nonce_field( 'pm_save_settings' ); ?>
-				<table class="form-table" role="presentation"><tbody>
-					<?php foreach ( $schema[ $tab ]['fields'] as $i => $fd ) : ?>
-						<?php pm_admin_field( $fd, pm_get_path( $all, $fd['path'] ), 'f' . $i ); ?>
-					<?php endforeach; ?>
-				</tbody></table>
-				<?php submit_button( 'Kaydet' ); ?>
-			</form>
+		<?php elseif ( 'backup' === $view ) : ?>
+			<?php pm_panel_backup_view(); ?>
+		<?php else : ?>
+			<div class="pm-p-card">
+				<h2>Pivomart önbelleği</h2>
+				<p>Tema, sayfaların bazı parçalarını (menüler, vitrinler, kategori listeleri) hızlı açılsın diye saklar. Ayar kaydettiğinizde ilgili parçalar zaten kendiliğinden yenilenir. Bir değişiklik sitede görünmüyorsa buradan tüm önbelleği temizleyebilirsiniz; LiteSpeed önbelleği de birlikte temizlenir.</p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="pm_flush">
+					<?php wp_nonce_field( 'pm_flush' ); ?>
+					<?php submit_button( 'Önbelleği temizle', 'primary', 'submit', false ); ?>
+				</form>
+			</div>
 		<?php endif; ?>
-		<hr>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-			<input type="hidden" name="action" value="pm_flush">
-			<?php wp_nonce_field( 'pm_flush' ); ?>
-			<?php submit_button( 'Pivomart önbelleğini temizle', 'secondary', 'submit', false ); ?>
-		</form>
 	</div>
-	<script>
-	document.addEventListener('click', function (e) {
-		var b = e.target.closest('[data-pm-media]');
-		if (!b || !window.wp || !wp.media) return;
-		e.preventDefault();
-		var input = document.getElementById(b.getAttribute('data-pm-media'));
-		var frame = wp.media({ title: 'Görsel seç', multiple: false, library: { type: 'image' } });
-		frame.on('select', function () { var a = frame.state().get('selection').first().toJSON(); input.value = a.id; var p = b.parentNode.querySelector('img'); if (p) p.src = a.url; });
-		frame.open();
-	});
-	</script>
 	<?php
 }
 
-function pm_admin_field( array $fd, $value, string $id ): void {
-	$name = 'pm[' . $fd['path'] . ']';
-	echo '<tr><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( $fd['label'] ) . '</label></th><td>';
-	switch ( $fd['type'] ) {
-		case 'textarea':
-			echo '<textarea id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" rows="4" class="large-text">' . esc_textarea( (string) $value ) . '</textarea>';
-			break;
-		case 'number':
-			echo '<input type="number" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $value ) . '" class="small-text">';
-			break;
-		case 'toggle':
-			echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="0"><label><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . checked( ! empty( $value ), true, false ) . '> Açık</label>';
-			break;
-		case 'select':
-			echo '<select id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '">';
-			foreach ( (array) $fd['options'] as $o ) {
-				$v = is_array( $o ) ? (string) $o['value'] : (string) $o;
-				$l = is_array( $o ) ? (string) $o['label'] : (string) $o;
-				echo '<option value="' . esc_attr( $v ) . '"' . selected( (string) $value, $v, false ) . '>' . esc_html( $l ) . '</option>';
-			}
-			echo '</select>';
-			break;
-		case 'color':
-			echo '<input type="color" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) ( Schema::color( $value ) ?? '#000000' ) ) . '">';
-			break;
-		case 'image':
-			$url = $value ? wp_get_attachment_image_url( (int) $value, 'medium' ) : '';
-			echo '<img src="' . esc_url( (string) $url ) . '" alt="" style="max-height:60px;display:block;margin-bottom:6px">';
-			echo '<input type="number" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $value ) . '" class="small-text"> <button type="button" class="button" data-pm-media="' . esc_attr( $id ) . '">Medyadan seç</button>';
-			break;
-		case 'repeater':
-			echo '<textarea id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" rows="8" class="large-text code">' . esc_textarea( (string) wp_json_encode( is_array( $value ) ? $value : array(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) . '</textarea><p class="description">JSON listesi. Sürükle-bırak düzenleyici (Parça 2) gelince görsel olarak düzenlenecek.</p>';
-			break;
-		default:
-			echo '<input type="text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $value ) . '" class="regular-text">';
-	}
-	echo '</td></tr>';
-}
-
+/* Eski form kaydı (admin-post). Panel AJAX ile kaydeder; bu uç geriye dönük uyumluluk için duruyor ve aynı temizliği kullanır. */
 add_action(
 	'admin_post_pm_save_settings',
 	static function () {
@@ -370,31 +434,10 @@ add_action(
 		if ( ! isset( $schema[ $tab ] ) ) {
 			wp_die( 'Geçersiz sekme.' );
 		}
-		$raw   = isset( $_POST['pm'] ) && is_array( $_POST['pm'] ) ? wp_unslash( $_POST['pm'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- aşağıda Schema ile temizlenir.
-		$saved = get_option( Settings::OPTION, array() );
-		$saved = is_array( $saved ) ? $saved : array();
-		foreach ( $schema[ $tab ]['fields'] as $fd ) {
-			if ( ! array_key_exists( $fd['path'], $raw ) ) {
-				continue;
-			}
-			$v = $raw[ $fd['path'] ];
-			if ( 'repeater' === $fd['type'] ) {
-				$v = json_decode( (string) $v, true );
-				$v = is_array( $v ) ? $v : array();
-			}
-			if ( 'select' === $fd['type'] ) {
-				$fd['options'] = array_map( static fn( $o ) => is_array( $o ) ? $o['value'] : $o, (array) $fd['options'] );
-			}
-			$clean = Schema::sanitize( array( $fd ), array( 'v' => $v ), Schema::wp_ctx() );
-			$val   = $clean['v'] ?? null;
-			if ( 'facts.kesim_saati' === $fd['path'] && '' !== $val && ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', (string) $val ) ) {
-				$val = '';
-			}
-			pm_set_path( $saved, $fd['path'], $val );
-		}
-		Settings::save( $saved );
-		Cache::bump( 'settings' );
-		do_action( 'litespeed_purge_all' );
+		$raw   = isset( $_POST['pm'] ) && is_array( $_POST['pm'] ) ? wp_unslash( $_POST['pm'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- pm_admin_clean ile temizlenir.
+		$saved = pm_admin_saved();
+		pm_admin_apply( $saved, $raw, pm_admin_fields( array( $tab => $schema[ $tab ] ) ) );
+		pm_admin_commit( $saved );
 		wp_safe_redirect( add_query_arg( array( 'page' => 'pivomart', 'tab' => $tab, 'pm_msg' => 'ok' ), admin_url( 'admin.php' ) ) );
 		exit;
 	}
@@ -405,32 +448,60 @@ add_action(
  * Kaydetme pm_save_layout ile (Layout::validate + çizimde Schema temizliği). Ham JSON "Gelişmiş" altında durur.
  */
 function pm_admin_layouts(): void {
-	$slot = isset( $_GET['slot'] ) ? sanitize_text_field( wp_unslash( $_GET['slot'] ) ) : 'home'; // phpcs:ignore WordPress.Security.NonceVerification
-	if ( ! Slots::valid_slot( $slot ) ) {
+	$slot  = isset( $_GET['slot'] ) ? sanitize_text_field( wp_unslash( $_GET['slot'] ) ) : 'home'; // phpcs:ignore WordPress.Security.NonceVerification
+	$other = 'other' === $slot;
+	if ( ! $other && ! Slots::valid_slot( $slot ) ) {
 		$slot = 'home';
 	}
 	$name  = static function ( string $s ): string {
-		if ( 'home' === $s ) {
-			return 'Anasayfa';
+		$fixed = array( 'home' => 'Anasayfa', 'footer' => 'Footer', 'archive_top' => 'Kategori sayfası üstü', 'archive_bottom' => 'Kategori sayfası altı', 'product_bottom' => 'Ürün sayfası altı' );
+		if ( isset( $fixed[ $s ] ) ) {
+			return $fixed[ $s ];
 		}
-		if ( 'footer' === $s ) {
-			return 'Footer';
+		if ( preg_match( '/^campaign:(.+)$/', $s, $m ) ) {
+			return 'Kampanya: ' . $m[1];
 		}
 		return preg_match( '/^page:(\d+)$/', $s, $m ) ? 'Sayfa: ' . get_the_title( (int) $m[1] ) : $s;
 	};
-	$slots = array();
-	foreach ( get_posts( array( 'post_type' => Slots::TYPE, 'post_status' => 'publish', 'posts_per_page' => 50 ) ) as $p ) {
-		$s = (string) get_post_meta( $p->ID, '_pm_slot', true );
-		if ( Slots::valid_slot( $s ) ) {
-			$slots[ $s ] = $name( $s );
+	// Anasayfa ve footer sol menüde; burada yalnız diğer düzenler (sayfalar, kategori/ürün sayfası ekleri) listelenir.
+	if ( $other || ! in_array( $slot, array( 'home', 'footer' ), true ) ) {
+		$slots = array();
+		$used  = array();
+		foreach ( get_posts( array( 'post_type' => Slots::TYPE, 'post_status' => 'publish', 'posts_per_page' => 100 ) ) as $p ) {
+			$s = (string) get_post_meta( $p->ID, '_pm_slot', true );
+			if ( Slots::valid_slot( $s ) && ! in_array( $s, array( 'home', 'footer' ), true ) ) {
+				$slots[ $s ] = $name( $s );
+				if ( preg_match( '/^page:(\d+)$/', $s, $m ) ) {
+					$used[] = (int) $m[1];
+				}
+			}
 		}
+		asort( $slots, SORT_LOCALE_STRING );
+		echo '<div class="pm-p-card pm-le-other"><p class="description">Bir sayfanın içeriğini bölümlerle (banner, vitrin, metin…) kurmak için düzenini seçin. Düzeni olan sayfalarda bu düzen sayfa içeriğinin yerine gösterilir.</p>';
+		if ( $slots ) {
+			echo '<p class="pm-le-slots">';
+			foreach ( $slots as $s => $label ) {
+				echo '<a class="button' . ( $s === $slot ? ' button-primary' : '' ) . '" href="' . esc_url( add_query_arg( array( 'page' => 'pivomart', 'tab' => 'layouts', 'slot' => $s ), admin_url( 'admin.php' ) ) ) . '">' . esc_html( $label ) . '</a> ';
+			}
+			echo '</p>';
+		} else {
+			echo '<p>Henüz başka sayfa düzeni yok.</p>';
+		}
+		$pages = get_pages( array( 'sort_column' => 'post_title', 'exclude' => $used ) );
+		if ( $pages ) {
+			echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '" class="pm-le-new"><input type="hidden" name="page" value="pivomart"><input type="hidden" name="tab" value="layouts">';
+			echo '<label for="pm-le-newpage">Yeni sayfa düzeni: </label><select id="pm-le-newpage" name="slot">';
+			foreach ( $pages as $pg ) {
+				echo '<option value="' . esc_attr( 'page:' . $pg->ID ) . '">' . esc_html( $pg->post_title ) . '</option>';
+			}
+			echo '</select> <button class="button">Düzeni oluştur</button></form>';
+		}
+		echo '</div>';
+		if ( $other ) {
+			return;
+		}
+		echo '<h2 class="pm-le-cur">' . esc_html( $name( $slot ) ) . '</h2>';
 	}
-	$slots += array( 'home' => 'Anasayfa', 'footer' => 'Footer' );
-	echo '<p class="pm-le-slots">';
-	foreach ( $slots as $s => $label ) {
-		echo '<a class="button' . ( $s === $slot ? ' button-primary' : '' ) . '" href="' . esc_url( add_query_arg( array( 'page' => 'pivomart', 'tab' => 'layouts', 'slot' => $s ), admin_url( 'admin.php' ) ) ) . '">' . esc_html( $label ) . '</a> ';
-	}
-	echo '</p>';
 	$layout = Slots::get( $slot ) ?? array( 'schema' => 1, 'sections' => array() );
 	$lists  = Registry::lists();
 	$comps  = array();
@@ -506,7 +577,7 @@ function pm_admin_layouts(): void {
 		<p class="pm-le-top"><button type="button" class="button" data-pm-le-all="1">Tümünü aç</button> <button type="button" class="button" data-pm-le-all="0">Tümünü kapat</button></p>
 		<p class="description" style="max-width:860px"><b>Bannerlar</b> anasayfanın 1. bölümünde, <b>kategoriler</b> "Kategori vitrini" bölümünde. Bölümün adına tıklayınca açılır. Sayfa bölümlerden, bölümler bileşenlerden (banner, kategori vitrini, ürün vitrini…) oluşur. Bölümleri ↑ ↓ ile sıralayın, bileşen ekleyin ya da kaldırın. Görseller medya kütüphanesinden seçilir. Kaydettiğinizde site hemen güncellenir.</p>
 		<div id="pm-le" class="pm-le"><p>Düzenleyici yükleniyor…</p></div>
-		<p class="pm-le-bar"><button class="button button-primary button-large">Düzeni kaydet</button> <a class="button" target="_blank" rel="noopener" href="<?php echo esc_url( 'home' === $slot || 'footer' === $slot ? home_url( '/' ) : (string) get_permalink( (int) substr( $slot, 5 ) ) ); ?>">Sitede gör</a></p>
+		<p class="pm-le-bar"><button class="button button-primary button-large">Düzeni kaydet</button> <a class="button" target="_blank" rel="noopener" href="<?php echo esc_url( preg_match( '/^page:(\d+)$/', $slot, $pm_m ) ? (string) get_permalink( (int) $pm_m[1] ) : home_url( '/' ) ); ?>">Sitede gör</a></p>
 		<details class="pm-le-raw"><summary>Gelişmiş: ham düzen verisi (JSON)</summary>
 			<textarea name="layout" id="pm-le-json" rows="20" class="large-text code" spellcheck="false"><?php echo esc_textarea( (string) $json ); ?></textarea>
 		</details>
@@ -545,7 +616,7 @@ add_action(
 		}
 		wp_cache_flush();
 		do_action( 'litespeed_purge_all' );
-		wp_safe_redirect( add_query_arg( array( 'page' => 'pivomart', 'pm_msg' => 'ok' ), admin_url( 'admin.php' ) ) );
+		wp_safe_redirect( add_query_arg( array( 'page' => 'pivomart', 'tab' => 'cache', 'pm_msg' => 'flushed' ), admin_url( 'admin.php' ) ) );
 		exit;
 	}
 );
