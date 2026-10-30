@@ -283,3 +283,23 @@
 	};
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
+
+/* Uyumlu ürünler kutusu: sekmeler + "Tümünü gör". Sepete ekleme base.js'deki Store API düğmesiyle. */
+(function () {
+	'use strict';
+	window.PM = window.PM || {};
+	PM.c = PM.c || {};
+	PM.c.relations = function (root) {
+		root.addEventListener('click', function (e) {
+			var tab = e.target.closest('[data-rel-tab]');
+			if (tab) {
+				var i = tab.getAttribute('data-rel-tab');
+				root.querySelectorAll('[data-rel-tab]').forEach(function (b) { b.setAttribute('aria-selected', b === tab ? 'true' : 'false'); });
+				root.querySelectorAll('[data-rel-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-rel-panel') !== i; });
+				return;
+			}
+			var all = e.target.closest('[data-rel-all]');
+			if (all) { all.closest('.pm-rel__panel').classList.add('is-all'); all.remove(); }
+		});
+	};
+})();

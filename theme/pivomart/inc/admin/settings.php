@@ -106,6 +106,8 @@ function pm_admin_schema(): array {
 				$f( 'product.variant', 'select', 'Galeri', array( 'options' => $variants( 'product-body' ) ) ),
 				$f( 'product.sticky_bar', 'toggle', 'Yapışkan satın alma çubuğu' ),
 				$f( 'product.buy_now', 'toggle', '"Hemen Al" düğmesi' ),
+				$f( 'product.ship_line', 'toggle', 'Fiyat altında ücretsiz kargo satırı' ),
+				$f( 'product.payment_line', 'toggle', 'Fiyat altında "Ödeme seçenekleri" satırı' ),
 				$f( 'product.social_min', 'number', '"Son 30 günde N adet satıldı" alt sınırı', array( 'min' => 1, 'max' => 1000 ) ),
 				$f( 'product.low_stock', 'number', '"Son N ürün" eşiği', array( 'min' => 0, 'max' => 50 ) ),
 				$f( 'product.campaign.text', 'text', 'Kampanya kutusu metni (boş = gizli)' ),

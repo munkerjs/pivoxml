@@ -90,6 +90,8 @@ return array(
 		'variant'      => 'thumbs-bottom',
 		'sticky_bar'   => true,
 		'buy_now'      => true,
+		'ship_line'    => true,
+		'payment_line' => true,
 		'social_min'   => 5,
 		'stock_bar_max'=> 20,
 		'low_stock'    => 5,

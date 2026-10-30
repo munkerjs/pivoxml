@@ -123,6 +123,24 @@ WP_CLI::add_command(
 		}
 
 		/**
+		 * Uyumlu ürün tablosunu ürün metalarından (_pm_related) yeniden kurar: wp pivomart relations rebuild
+		 *
+		 * @param array $args Argümanlar.
+		 */
+		public function relations( $args ) {
+			if ( 'rebuild' !== ( $args[0] ?? '' ) ) {
+				WP_CLI::error( 'Kullanım: wp pivomart relations rebuild' );
+			}
+			global $wpdb;
+			$wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}pm_relations" ); // phpcs:ignore WordPress.DB
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", \Pivomart\Relations::META ) ); // phpcs:ignore WordPress.DB
+			foreach ( $ids as $id ) {
+				pm_relations_sync( (int) $id );
+			}
+			WP_CLI::success( sprintf( '%d ürünün bağlantıları yeniden kuruldu.', count( $ids ) ) );
+		}
+
+		/**
 		 * Önbellek: wp pivomart cache flush
 		 *
 		 * @param array $args Argümanlar.

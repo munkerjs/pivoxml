@@ -11,7 +11,7 @@ use Pivomart\Pricing;
 
 defined( 'ABSPATH' ) || exit;
 
-const PM_DB_VERSION = '1';
+const PM_DB_VERSION = '2';
 
 /** Tema tabloları (fiyat geçmişi + stok uyarıları). */
 function pm_install_tables(): void {
@@ -41,6 +41,23 @@ function pm_install_tables(): void {
 			PRIMARY KEY  (id),
 			UNIQUE KEY product_email (product_id, email),
 			KEY token (token)
+		) $c;"
+	);
+	// Uyumlu / bağlantılı ürünler (kaynak: ürün meta _pm_related; bu tablo iki yönlü hızlı okuma içindir).
+	dbDelta(
+		"CREATE TABLE {$wpdb->prefix}pm_relations (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			product_id bigint(20) unsigned NOT NULL,
+			related_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			related_sku varchar(100) NOT NULL DEFAULT '',
+			grp varchar(40) NOT NULL DEFAULT '',
+			label varchar(120) NOT NULL DEFAULT '',
+			reverse_label varchar(120) NOT NULL DEFAULT '',
+			pos smallint(5) unsigned NOT NULL DEFAULT 0,
+			PRIMARY KEY  (id),
+			KEY product_id (product_id),
+			KEY related_id (related_id),
+			KEY related_sku (related_sku)
 		) $c;"
 	);
 	update_option( 'pm_db_version', PM_DB_VERSION, true );

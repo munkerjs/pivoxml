@@ -36,7 +36,9 @@
 	"product": {
 		"variant": "thumbs-bottom",
 		"sticky_bar": true,
-		"buy_now": true
+		"buy_now": true,
+		"ship_line": false,
+		"payment_line": false
 	},
 	"footer": {
 		"variant": "columns",

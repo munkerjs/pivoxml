@@ -125,15 +125,12 @@ function pm_part_price_ext(): void {
 			$out[] = '<span class="pm-pd__ends" data-pm-countdown="' . esc_attr( (string) $to->getTimestamp() ) . '">' . pm_icon( 'clock' ) . '<span>İndirimin bitmesine <b></b></span></span>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 	}
-	if ( wc_tax_enabled() && 'incl' === get_option( 'woocommerce_tax_display_shop' ) ) {
-		$out[] = '<span class="pm-pd__tax">KDV dahil</span>';
-	}
 	if ( $out ) {
 		echo '<div class="pm-pd__priceext">' . implode( '', $out ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	// Ücretsiz kargo: ürün tek başına eşiği geçiyorsa ya da PivoXML ürün bazlı bayrağı varsa. Sepete göre kalan tutar istemcide.
 	$min = Facts::get( 'ucretsiz_kargo_esigi' );
-	if ( null === $min ) {
+	if ( null === $min || ! Settings::get( 'product.ship_line', true ) ) {
 		return;
 	}
 	$free = 'yes' === $product->get_meta( '_vst_free_shipping' ) || pm_display_price( $product ) >= (float) $min;
@@ -148,7 +145,7 @@ function pm_part_price_ext(): void {
 /** Ödeme seçenekleri (etkin ödeme yöntemlerinden — gerçek veri) + kampanya kutusu (ayar + geçerli kupon). */
 function pm_part_payment(): void {
 	$titles = array();
-	if ( function_exists( 'WC' ) && WC()->payment_gateways() ) {
+	if ( Settings::get( 'product.payment_line', true ) && function_exists( 'WC' ) && WC()->payment_gateways() ) {
 		foreach ( WC()->payment_gateways()->get_available_payment_gateways() as $g ) {
 			$titles[] = wp_strip_all_tags( $g->get_title() );
 		}
@@ -583,4 +580,20 @@ add_action(
 			$p->update_meta_data( '_pm_compat_models', sanitize_textarea_field( wp_unslash( $_POST['_pm_compat_models'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		}
 	}
+);
+
+/* Ana ürün fiyatının yanında küçük "KDV dahil" (fiyatlar KDV dahil gösteriliyorsa; liste/ilgili ürünlerde yok). */
+add_filter(
+	'woocommerce_get_price_html',
+	static function ( $html, $product ) {
+		if ( '' === $html || ! is_product() || get_queried_object_id() !== $product->get_id() || ! doing_action( 'woocommerce_single_product_summary' ) ) {
+			return $html;
+		}
+		if ( ! wc_tax_enabled() || 'incl' !== get_option( 'woocommerce_tax_display_shop' ) ) {
+			return $html;
+		}
+		return $html . ' <small class="pm-pd__tax">KDV dahil</small>';
+	},
+	20,
+	2
 );
