@@ -1,0 +1,10 @@
+{
+	"id": "popup",
+	"title": "Popup",
+	"category": "system",
+	"description": "Pivomart → Popup'lar. Yalnız bu sayfaya uyan popup varsa betik yüklenir; görünüm (CSS) ve içerik tetiklenince gelir.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": false, "js": true }
+}

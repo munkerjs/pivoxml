@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 'Facts', 'Icons', 'Menu', 'Assets', 'Render', 'Badges', 'Pricing', 'Alternatives', 'Cutoff', 'Slots', 'Relations', 'CampaignRules', 'Newsletter', 'ContentClean', 'WebPush' ) as $pm_class ) {
+foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 'Facts', 'Icons', 'Menu', 'Assets', 'Render', 'Badges', 'Pricing', 'Alternatives', 'Cutoff', 'Slots', 'Relations', 'CampaignRules', 'Newsletter', 'ContentClean', 'WebPush', 'PopupRules' ) as $pm_class ) {
 	require_once PM_DIR . '/inc/core/' . $pm_class . '.php';
 }
 require_once PM_DIR . '/inc/core/template-tags.php';
@@ -31,6 +31,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/insights.php';
 	require_once PM_DIR . '/inc/woo/stock-alerts.php';
 	require_once PM_DIR . '/inc/woo/newsletter.php';
+	require_once PM_DIR . '/inc/woo/popups.php';
 	require_once PM_DIR . '/inc/woo/single.php';
 	require_once PM_DIR . '/inc/woo/relations.php';
 	require_once PM_DIR . '/inc/woo/cart.php';

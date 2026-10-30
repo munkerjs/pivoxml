@@ -93,24 +93,55 @@ function pm_nl_rest( WP_REST_Request $r ) {
 		return new WP_Error( 'pm_consent', 'Abonelik için onay kutusunu işaretleyin.', array( 'status' => 400 ) );
 	}
 	$email = (string) $r->get_param( 'email' );
-	$res   = pm_nl_subscribe( $email, (string) $r->get_param( 'source' ) );
+	$pid   = absint( $r->get_param( 'popup' ) );
+	$popup = $pid && function_exists( 'pm_popup' ) && PM_POPUP === get_post_type( $pid ) && 'publish' === get_post_status( $pid ) ? pm_popup( $pid ) : null;
+	$res   = pm_nl_subscribe( $email, $popup ? 'popup:' . $pid : (string) $r->get_param( 'source' ) );
 	if ( '' === $res ) {
 		return new WP_Error( 'pm_email', 'Geçerli bir e-posta adresi girin.', array( 'status' => 400 ) );
+	}
+	$code = '';
+	if ( $popup && 'exists' !== $res ) {
+		pm_popup_count( $pid, 'signups' );
+	}
+	// Hoş geldin kuponu: yalnız yeni abone + hesabı/siparişi olmayan e-posta (bülten popup'ında açıksa).
+	if ( $popup && 'newsletter' === $popup['type'] && $popup['coupon']['on'] ) {
+		$clean = Newsletter::email( $email );
+		if ( 'new' === $res && ! pm_popup_known_customer( $clean ) ) {
+			$code = pm_popup_coupon( $popup, $clean );
+		} else {
+			$ok['message'] = 'Bu e-posta adresi zaten kayıtlı. Hoş geldin kodu yeni abonelere özeldir; kampanyalardan haberdar olmaya devam edeceksiniz.';
+		}
 	}
 	// Var olan abonelik için de aynı yanıt (listede kimin olduğu dışarıdan anlaşılmasın); e-posta yalnız yeni/yenilenen kayda.
 	if ( 'exists' !== $res ) {
 		$site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$gift = '';
+		if ( $code ) {
+			$c    = $popup['coupon'];
+			$gift = sprintf(
+				"Hoş geldin hediyeniz: %s indirim kodu → %s\n(Yalnız bu e-posta adresiyle, bir kez, %s tarihine kadar geçerli%s.)\n\n",
+				'percent' === $c['kind'] ? '%' . wc_format_localized_decimal( (string) $c['amount'] ) : wp_strip_all_tags( wc_price( $c['amount'] ) ),
+				$code,
+				wp_date( 'd.m.Y', time() + $c['days'] * DAY_IN_SECONDS ),
+				$c['min'] > 0 ? '; en az ' . wp_strip_all_tags( wc_price( $c['min'] ) ) . ' sepette' : ''
+			);
+		}
 		wp_mail(
 			Newsletter::email( $email ),
 			sprintf( '%s bültenine hoş geldiniz', $site ),
 			sprintf(
-				"Merhaba,\n\n%s kampanya ve fırsat duyurularına abone oldunuz. Yeni kampanyaları ilk siz öğreneceksiniz.\n\nGüncel kampanyalar: %s\n\nBu aboneliği siz başlatmadıysanız ya da artık e-posta almak istemiyorsanız: %s\n\n%s",
+				"Merhaba,\n\n%s kampanya ve fırsat duyurularına abone oldunuz. Yeni kampanyaları ilk siz öğreneceksiniz.\n\n%sGüncel kampanyalar: %s\n\nBu aboneliği siz başlatmadıysanız ya da artık e-posta almak istemiyorsanız: %s\n\n%s",
 				$site,
+				$gift,
 				(string) get_post_type_archive_link( PM_CAMPAIGN ),
 				pm_nl_unsub_url( $email ),
 				$site
 			)
 		);
+	}
+	if ( $code ) {
+		$ok['coupon']  = $code;
+		$ok['message'] = 'Teşekkürler! Hoş geldin kodunuz aşağıda; ayrıca e-posta adresinize gönderdik.';
 	}
 	return rest_ensure_response( $ok );
 }

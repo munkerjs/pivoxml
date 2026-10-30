@@ -64,7 +64,7 @@
 		x.addEventListener('click', later);
 		el.appendChild(x); el.appendChild(h); el.appendChild(p); el.appendChild(row);
 		document.body.appendChild(el);
-		requestAnimationFrame(function () { el.classList.add('is-in'); });
+		void el.offsetWidth; el.classList.add('is-in');
 	}
 
 	function ask(reg) {
