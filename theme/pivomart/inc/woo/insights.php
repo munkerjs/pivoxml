@@ -182,11 +182,15 @@ function pm_price_dropped( WC_Product $p ): bool {
 	);
 }
 
-/** Son 30 günde satılan adet (tamamlanan/işlenen siparişler). */
+/**
+ * Son 30 günde satılan adet. Ödenmemiş/iptal/iade/başarısız/taslak dışındaki TÜM durumlar sayılır: eklentilerin
+ * "Kargoya verildi", "Üretimde", "Hezarfen kargoda" gibi özel durumları da gerçek satıştır (yalnız processing/completed
+ * sayılınca Lider'de satışların çoğu görünmüyordu).
+ */
 function pm_sales_30d( int $product_id ): int {
 	global $wpdb;
 	return (int) Cache::remember(
-		'sales30-' . $product_id,
+		'sales30b-' . $product_id,
 		6 * HOUR_IN_SECONDS,
 		static function () use ( $wpdb, $product_id ) {
 			$table = $wpdb->prefix . 'wc_order_product_lookup';
@@ -197,7 +201,7 @@ function pm_sales_30d( int $product_id ): int {
 			return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 				$wpdb->prepare(
 					"SELECT COALESCE(SUM(l.product_qty),0) FROM {$table} l JOIN {$stats} s ON s.order_id = l.order_id
-					WHERE l.product_id = %d AND l.date_created >= %s AND s.status IN ('wc-completed','wc-processing')",
+					WHERE l.product_id = %d AND l.date_created >= %s AND s.status NOT IN ('wc-pending','wc-failed','wc-cancelled','wc-refunded','wc-checkout-draft','wc-on-hold','wc-trash','trash','auto-draft')",
 					$product_id,
 					gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS )
 				)
