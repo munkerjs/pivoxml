@@ -107,6 +107,26 @@ function pm_min_add_qty( WC_Product $product ): int {
 	return max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
 }
 
+/**
+ * Paket fiyatı ayarı açıksa (Mağaza modu → "Paketli ürünlerde paket fiyatını göster") en az satılan adet; değilse 1.
+ * Sitede, JSON-LD'de ve Google beslemesinde AYNI sayı kullanılır (Google: "tek adet satılamıyorsa tek adet fiyatı
+ * gönderme"). "Çok Al Az Öde" kademeli ürün hariç. Stok en az adetten azsa stok kadar (Qty::cap_min) — PivoXML yönetim/REST bağlamında da aynı sonuç.
+ */
+function pm_pack_qty( WC_Product $p ): int {
+	if ( ! \Pivomart\Settings::get( 'shop.pack_price', false ) || ! $p->is_type( 'simple' ) || '' === (string) $p->get_price() ) {
+		return 1;
+	}
+	$bundle = json_decode( (string) $p->get_meta( '_vst_bundle' ), true );
+	if ( is_array( $bundle ) && ! empty( $bundle['enabled'] ) ) {
+		return 1; // PivoXML "Çok Al Az Öde" kademeleri kendi paket fiyatlarını gösterir; kademe fiyatıyla çelişmesin.
+	}
+	$n = pm_min_add_qty( $p );
+	if ( $n > 1 && $p->managing_stock() ) {
+		$n = \Pivomart\Qty::cap_min( $n, null === $p->get_stock_quantity() ? null : (int) $p->get_stock_quantity(), $p->backorders_allowed() );
+	}
+	return max( 1, $n );
+}
+
 /*
  * Listeden sepete ekleme: ürünün en az / kat adedi (PivoXML paket kuralı vb.) varsa düğme o adetle ekler;
  * aksi halde WooCommerce API "adet 12'nin katı olmalı" diye reddeder.

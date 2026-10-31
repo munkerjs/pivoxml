@@ -92,6 +92,9 @@ return array(
 	'price_low30_note'      => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: indirimli fiyatın altındaki açıklama', 'd' => 'Üstü çizili fiyat: indirimden önceki son 30 günün en düşük fiyatı' ),
 	'price_sale_ends'       => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: indirim bitiş sayacının önündeki yazı', 'd' => 'İndirimin bitmesine' ),
 	'price_tax_incl'        => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: fiyatın yanındaki KDV notu', 'd' => 'KDV dahil' ),
+	'pack_note'             => array( 'g' => 'Fiyat', 'l' => 'Paket fiyatı açıkken kart/listede fiyatın altındaki not ({paket} = 10\'lu, {adet} = 10, {birim} = adet fiyatı)', 'd' => '{paket} paket · Adet fiyatı {birim}' ),
+	'pack_note_pd'          => array( 'g' => 'Fiyat', 'l' => 'Paket fiyatı açıkken ürün sayfasında fiyatın altındaki not ({paket}, {adet}, {birim})', 'd' => 'Bu ürün {paket} paket olarak satılır · Adet fiyatı {birim}' ),
+	'pack_title'            => array( 'g' => 'Fiyat', 'l' => 'Paket fiyatı açıkken Google ürün başlığının sonuna eklenen ek ({paket}, {adet}; boş = eklenmez)', 'd' => '{paket} Paket' ),
 	'price_ref_sr'          => array( 'g' => 'Fiyat', 'l' => 'İndirimli fiyatta ekran okuyucunun okuduğu referans fiyat açıklaması ({fiyat} = üstü çizili fiyat)', 'd' => 'İndirimden önceki 30 günün en düşük fiyatı: {fiyat}.' ),
 
 	/* ── Stok bildirimi ── */

@@ -66,6 +66,7 @@ function pm_panel_nav(): array {
 			'title' => 'Pazarlama',
 			'items' => array(
 				$cpt( 'pm_campaign', 'campaigns', 'Kampanyalar', 'dashicons-megaphone', 'indirim kupon fırsat' ),
+				$tab( 'camp_page', 'dashicons-flag', 'kampanyalar sayfası seo başlık meta açıklama bülten formu' ),
 				$cpt( 'pm_popup', 'popups', "Popup'lar", 'dashicons-format-chat', 'açılır pencere' ),
 				function_exists( 'pm_nl_admin_page' ) ? $page( 'subscribers', 'Bülten aboneleri', 'dashicons-email-alt', admin_url( 'admin.php?page=pm-subscribers' ), 'e-posta bülten abone', 'manage_woocommerce' ) : null,
 				$tab( 'push', 'dashicons-smartphone', 'pwa uygulama bildirim' ),

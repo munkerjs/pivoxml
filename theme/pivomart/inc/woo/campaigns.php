@@ -269,6 +269,31 @@ add_filter(
 );
 add_filter( 'pm_request_components', static fn( $ids ) => is_post_type_archive( PM_CAMPAIGN ) || is_singular( PM_CAMPAIGN ) ? array_merge( $ids, array( 'campaigns', 'product-card' ), is_post_type_archive( PM_CAMPAIGN ) ? array( 'newsletter' ) : array() ) : $ids );
 
+/*
+ * Kampanyalar sayfası SEO başlığı / meta açıklaması (Pivomart → Kampanyalar sayfası). Boş alan dokunulmaz.
+ * SEOPress / Yoast / Rank Math varsa onların süzgeçleriyle (tek etiket basılır), yoksa tema kendisi basar.
+ */
+function pm_camp_seo( string $k ): string {
+	return is_post_type_archive( PM_CAMPAIGN ) ? trim( wp_strip_all_tags( (string) \Pivomart\Settings::get( 'camp_page.' . $k, '' ) ) ) : '';
+}
+add_filter( 'pre_get_document_title', static fn( $t ) => '' !== pm_camp_seo( 'seo_title' ) ? pm_camp_seo( 'seo_title' ) : $t, 99 );
+foreach ( array( 'seopress_titles_title', 'wpseo_title', 'rank_math/frontend/title' ) as $pm_hook ) {
+	add_filter( $pm_hook, static fn( $t ) => '' !== pm_camp_seo( 'seo_title' ) ? pm_camp_seo( 'seo_title' ) : $t, 99 );
+}
+foreach ( array( 'seopress_titles_desc', 'wpseo_metadesc', 'rank_math/frontend/description' ) as $pm_hook ) {
+	add_filter( $pm_hook, static fn( $d ) => '' !== pm_camp_seo( 'seo_desc' ) ? pm_camp_seo( 'seo_desc' ) : $d, 99 );
+}
+add_action(
+	'wp_head',
+	static function () {
+		if ( '' === pm_camp_seo( 'seo_desc' ) || defined( 'SEOPRESS_VERSION' ) || defined( 'WPSEO_VERSION' ) || class_exists( 'RankMath' ) ) {
+			return;
+		}
+		echo '<meta name="description" content="' . esc_attr( pm_camp_seo( 'seo_desc' ) ) . '">' . "\n";
+	},
+	1
+);
+
 /**
  * Kampanya kartları: yayındaki geçerli + yaklaşan kampanyalar ve (ürünü varsa) "Çok Al Az Öde" /
  * "Ücretsiz Kargo" liste kartları.

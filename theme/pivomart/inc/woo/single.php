@@ -152,11 +152,12 @@ function pm_part_price_ext(): void {
 	if ( null === $min || ! Settings::get( 'product.ship_line', true ) ) {
 		return;
 	}
-	$free = 'yes' === $product->get_meta( '_vst_free_shipping' ) || pm_display_price( $product ) >= (float) $min;
+	$pm_pk = pm_display_price( $product ) * pm_pack_qty( $product ); // Paket fiyatı açıksa sepete giren tutar.
+	$free  = 'yes' === $product->get_meta( '_vst_free_shipping' ) || $pm_pk >= (float) $min;
 	if ( class_exists( 'VST_Free_Shipping' ) && VST_Free_Shipping::badged( $product->get_id() ) ) {
 		return; // PivoXML rozeti (öncelik 11) zaten bastı — çift gösterme.
 	}
-	echo '<div class="pm-pd__ship" data-pm-ship="' . esc_attr( $free ? 'free' : (string) $min ) . '" data-pm-price="' . esc_attr( (string) pm_display_price( $product ) ) . '">';
+	echo '<div class="pm-pd__ship" data-pm-ship="' . esc_attr( $free ? 'free' : (string) $min ) . '" data-pm-price="' . esc_attr( (string) $pm_pk ) . '">';
 	echo pm_icon( 'truck' ); // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '<span>' . esc_html( pm_txt( $free ? 'pd_ship_free' : 'pd_ship_min' ) ) . '</span></div>';
 }

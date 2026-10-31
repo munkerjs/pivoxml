@@ -158,6 +158,9 @@
 .pm-tog__sum { display: grid; gap: 8px; padding: 16px; border-radius: var(--pm-radius); background: var(--pm-surface2); text-align: center; }
 .pm-tog__total { font-size: 24px; }
 
+/* Sekmeler/akordeon diğer bloklar gibi kart içinde: uzun açıklamada sayfa zemininde kaybolmaz. */
+.pm-tabs { padding: 0 16px; border-radius: var(--pm-radius-lg); background: #fff; box-shadow: var(--pm-card-shadow); }
+.pm-tabs__panel:last-of-type { border-bottom: 0; }
 .pm-tabs__nav { display: none; gap: 4px; border-bottom: 1px solid var(--pm-border); overflow-x: auto; }
 .pm-tabs__nav button { padding: 14px 18px; font-weight: 600; color: var(--pm-muted); border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .pm-tabs__nav button[aria-selected="true"] { color: var(--pm-text); border-bottom-color: var(--pm-primary); }
@@ -168,9 +171,10 @@
 .pm-tabs__panel[open] > summary::after { transform: rotate(-135deg); }
 .pm-tabs__body { padding: 4px 2px 20px; max-width: none; }
 .pm-tabs__body.is-clamped { max-height: 420px; overflow: hidden; position: relative; }
-.pm-tabs__body.is-clamped::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: linear-gradient(transparent, var(--pm-surface)); }
+.pm-tabs__body.is-clamped::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: linear-gradient(rgb(255 255 255 / 0%), #fff); }
 .pm-tabs__more { margin: -8px 0 16px; font-weight: 600; color: var(--pm-secondary); }
 @media (min-width: 1024px) {
+	.pm-tabs.is-tabs { padding: 4px 28px 8px; }
 	.pm-tabs.is-tabs .pm-tabs__nav { display: flex; }
 	.pm-tabs.is-tabs .pm-tabs__panel { border: 0; }
 	.pm-tabs.is-tabs .pm-tabs__panel > summary { display: none; }
@@ -272,3 +276,4 @@ a.pm-rel__add { background: var(--pm-surface2); color: var(--pm-text); }
 .pm-pd__rating { margin-top: -4px; }
 .pm-pd__rating a, .pm-pd__rating span { color: var(--pm-muted); }
 .pm-pd__rating a:hover { color: var(--pm-primary); text-decoration: underline; }
+.pm-sbar .pm-pack { display: none; }

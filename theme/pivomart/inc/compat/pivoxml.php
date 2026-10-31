@@ -85,6 +85,20 @@ add_filter(
 		if ( ! empty( $d['price_valid_until'] ) && (string) $d['price_valid_until'] < gmdate( 'Y-m-d' ) ) {
 			$d['price_valid_until'] = gmdate( 'Y-m-d', time() + YEAR_IN_SECONDS );
 		}
+		// Paket fiyatı (Mağaza modu ayarı): Google "tek adet satılamıyorsa en az adedin toplam fiyatını gönder" der.
+		// Sayfadaki fiyat, JSON-LD ve besleme aynı toplamı taşır; başlığa "10'lu Paket" eklenir (çoklu paket önerisi).
+		$n = function_exists( 'pm_pack_qty' ) && '' !== (string) ( $d['price'] ?? '' ) ? pm_pack_qty( $product ) : 1;
+		if ( $n > 1 ) {
+			foreach ( array( 'price', 'sale_price' ) as $k ) {
+				if ( '' !== (string) ( $d[ $k ] ?? '' ) ) {
+					$d[ $k ] = number_format( round( (float) $d[ $k ] * $n, 2 ), 2, '.', '' );
+				}
+			}
+			$suffix = pm_txt( 'pack_title', array( 'paket' => \Pivomart\Qty::pack_label( $n ), 'adet' => $n ) );
+			if ( '' !== $suffix && isset( $d['title'] ) && false === mb_stripos( (string) $d['title'], $suffix ) ) {
+				$d['title'] = mb_substr( rtrim( (string) $d['title'] ), 0, 150 - mb_strlen( $suffix ) - 3 ) . ' - ' . $suffix;
+			}
+		}
 		return $d;
 	},
 	10,

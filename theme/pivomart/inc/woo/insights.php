@@ -275,6 +275,21 @@ function pm_discount_percent( WC_Product $p ): int {
 	return $ref ? (int) round( ( $ref - pm_display_price( $p ) ) / $ref * 100 ) : 0;
 }
 
+/**
+ * Fiyat işaretlemesi: [%N] referans fiyat (üstü çizili) → güncel fiyat; $n > 1 ise paket toplamı (adet fiyatı × n).
+ * Kanıtlanamayan indirim gösterilmez.
+ */
+function pm_price_markup( WC_Product $p, int $n = 1 ): string {
+	$cur = pm_display_price( $p ) * $n;
+	$ref = $p->is_on_sale() ? pm_reference_price( $p ) : null;
+	if ( ! $ref ) {
+		return wc_price( $cur ) . $p->get_price_suffix();
+	}
+	$ref *= $n;
+	$pct  = (int) round( ( $ref - $cur ) / $ref * 100 );
+	return '<span class="pm-disc">%' . $pct . '</span><del aria-hidden="true">' . wc_price( $ref ) . '</del> <span class="screen-reader-text">' . esc_html( pm_txt( 'price_ref_sr', array( 'fiyat' => wp_strip_all_tags( wc_price( $ref ) ) ) ) ) . '</span><ins>' . wc_price( $cur ) . '</ins>' . $p->get_price_suffix();
+}
+
 // Fiyat HTML'i (kart, ürün sayfası, vitrinler): [%N] referans fiyat (üstü çizili) → güncel fiyat.
 add_filter(
 	'woocommerce_get_price_html',
@@ -282,15 +297,31 @@ add_filter(
 		if ( ! $p instanceof WC_Product || ! $p->is_on_sale() || $p->is_type( 'variable' ) || is_admin() ) {
 			return $html;
 		}
-		$cur = pm_display_price( $p );
-		$ref = pm_reference_price( $p );
-		if ( ! $ref ) {
-			return wc_price( $cur ) . $p->get_price_suffix(); // Kanıtlanamayan indirim gösterilmez.
-		}
-		$pct = (int) round( ( $ref - $cur ) / $ref * 100 );
-		return '<span class="pm-disc">%' . $pct . '</span><del aria-hidden="true">' . wc_price( $ref ) . '</del> <span class="screen-reader-text">' . esc_html( pm_txt( 'price_ref_sr', array( 'fiyat' => wp_strip_all_tags( wc_price( $ref ) ) ) ) ) . '</span><ins>' . wc_price( $cur ) . '</ins>' . $p->get_price_suffix();
+		return pm_price_markup( $p );
 	},
 	15,
+	2
+);
+
+/*
+ * Paketli ürün (ayar açıkken): her yerde paket toplamı gösterilir — sepete eklenen tutar budur ve Google'a giden
+ * fiyatla aynıdır. Altında "10'lu paket · Adet fiyatı 19,56 ₺" notu. Ürün sayfasında "KDV dahil" (20) bunun ardından gelir.
+ */
+add_filter(
+	'woocommerce_get_price_html',
+	static function ( $html, $p ) {
+		if ( '' === $html || ! $p instanceof WC_Product || ( is_admin() && ! wp_doing_ajax() ) ) {
+			return $html;
+		}
+		$n = pm_pack_qty( $p );
+		if ( $n < 2 ) {
+			return $html;
+		}
+		$main = is_product() && get_queried_object_id() === $p->get_id() && doing_action( 'woocommerce_single_product_summary' );
+		$note = pm_txt( $main ? 'pack_note_pd' : 'pack_note', array( 'paket' => \Pivomart\Qty::pack_label( $n ), 'adet' => $n, 'birim' => wp_strip_all_tags( wc_price( pm_display_price( $p ) ) ) ) );
+		return pm_price_markup( $p, $n ) . ( '' !== $note ? ' <small class="pm-pack">' . esc_html( $note ) . '</small>' : '' );
+	},
+	18,
 	2
 );
 

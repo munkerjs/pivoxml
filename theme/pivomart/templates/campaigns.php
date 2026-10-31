@@ -8,6 +8,9 @@
 defined( 'ABSPATH' ) || exit;
 get_header();
 $pm_cards = pm_campaign_cards();
+$pm_form  = (string) \Pivomart\Settings::get( 'camp_page.form', 'top' );
+// Bülten kutusu (kayıtlar Pivomart → Bülten aboneleri); yeri/görünürlüğü Kampanyalar sayfası ayarından.
+$pm_nl = 'off' === $pm_form ? '' : \Pivomart\Render::component( array( 'id' => 'campaigns-nl', 'c' => 'newsletter', 'p' => array( 'source' => 'kampanyalar' ) ) );
 ?>
 <div class="pm-page">
 	<header class="pm-hero">
@@ -20,10 +23,7 @@ $pm_cards = pm_campaign_cards();
 		</div>
 	</header>
 	<div class="pm-container">
-		<?php
-		// Bülten kutusu (kayıtlar Pivomart → Bülten aboneleri).
-		echo \Pivomart\Render::component( array( 'id' => 'campaigns-nl', 'c' => 'newsletter', 'p' => array( 'source' => 'kampanyalar' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- bileşen kendi kaçışını yapar.
-		?>
+		<?php echo 'bottom' !== $pm_form ? $pm_nl : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- bileşen kendi kaçışını yapar. ?>
 		<?php if ( $pm_cards ) : ?>
 			<ul class="pm-campgrid">
 				<?php foreach ( $pm_cards as $i => $c ) : ?>
@@ -49,6 +49,9 @@ $pm_cards = pm_campaign_cards();
 			</ul>
 		<?php else : ?>
 			<p class="pm-campgrid__none"><?php echo esc_html( pm_txt( 'camp_none' ) ); ?></p>
+		<?php endif; ?>
+		<?php if ( 'bottom' === $pm_form && '' !== $pm_nl ) : ?>
+			<div class="pm-campnl--bottom"><?php echo $pm_nl; // phpcs:ignore WordPress.Security.EscapeOutput ?></div>
 		<?php endif; ?>
 	</div>
 </div>

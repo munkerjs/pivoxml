@@ -111,6 +111,12 @@ return array(
 		'catalog_text' => '',
 		'login_prices' => false,
 		'login_text'   => 'Fiyatları görmek için üye girişi yapın.',
+		'pack_price'   => false,
+	),
+	'camp_page'    => array(
+		'form'      => 'top',
+		'seo_title' => '',
+		'seo_desc'  => '',
 	),
 	'compare'      => array(
 		'enabled' => false,

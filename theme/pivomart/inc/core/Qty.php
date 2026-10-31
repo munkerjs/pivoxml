@@ -25,4 +25,25 @@ final class Qty {
 		}
 		return min( $min, $stock );
 	}
+
+	/**
+	 * "10'lu", "12'li", "6'lı", "3'lü": sayının okunuşundaki son kelimenin ünlüsüne göre ek (büyük ünlü uyumu).
+	 */
+	public static function pack_label( int $n ): string {
+		$ones = array( 1 => 'li', 'li', 'lü', 'lü', 'li', 'lı', 'li', 'li', 'lu' );
+		$tens = array( 1 => 'lu', 'li', 'lu', 'lı', 'li', 'lı', 'li', 'li', 'lı' );
+		$n    = max( 1, $n );
+		if ( $n % 10 ) {
+			$suffix = $ones[ $n % 10 ];
+		} elseif ( $n % 100 ) {
+			$suffix = $tens[ intdiv( $n % 100, 10 ) ];
+		} elseif ( $n % 1000 ) {
+			$suffix = 'lü'; // yüz
+		} elseif ( $n % 1000000 ) {
+			$suffix = 'li'; // bin
+		} else {
+			$suffix = 'lu'; // milyon
+		}
+		return $n . "'" . $suffix;
+	}
 }
