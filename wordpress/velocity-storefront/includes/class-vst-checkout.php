@@ -267,7 +267,8 @@ class VST_Checkout {
 		$b['billing_tckn'] = array(
 			'type'              => 'text',
 			'label'             => __( 'TC Kimlik No', 'velocity-storefront' ),
-			'required'          => false,
+			'required'          => false, // bireyselde zorunlu — validate()'te (WC-required kurumsalı kırar)
+			'description'       => __( 'Fatura için zorunludur. TC Kimlik No paylaşmak istemiyorsanız 11111111111 yazabilirsiniz.', 'velocity-storefront' ),
 			'class'             => array( 'form-row-wide', 'vst-bireysel' ),
 			'priority'          => 62,
 			'custom_attributes' => array( 'maxlength' => '11', 'inputmode' => 'numeric' ),
@@ -418,7 +419,7 @@ class VST_Checkout {
 		// (1) İlçe (ve tüm checkout) select'i tam form-control: %100 genişlik + kutu modeli.
 		$css .= '.woocommerce-checkout #billing_ilce_field select,.woocommerce-checkout .form-row select{width:100%;box-sizing:border-box}';
 		// (4) Kurumsal alanlara görsel zorunlu * (sunucu kurumsalda zorunlu tutar; WC-required yapılırsa bireysel kırılır).
-		$css .= '.woocommerce-checkout #billing_firma_field label::after,.woocommerce-checkout #billing_vergi_dairesi_field label::after,.woocommerce-checkout #billing_vergi_no_field label::after{content:" *";color:#e2401c}';
+		$css .= '.woocommerce-checkout #billing_firma_field label::after,.woocommerce-checkout #billing_vergi_dairesi_field label::after,.woocommerce-checkout #billing_vergi_no_field label::after,.woocommerce-checkout #billing_tckn_field label::after{content:" *";color:#e2401c}';
 		// (Vergi Dairesi + Vergi No genişlik dayatması KALDIRILDI — temanın kendi form-row düzeni geçerli.)
 		// Vergi çiftinden SONRAKİ tam-genişlik alanlar yeni satıra insin (float temizle).
 		$css .= '.woocommerce-checkout #billing_address_1_field,.woocommerce-checkout #billing_fatura_tipi_field,.woocommerce-checkout #shipping_address_1_field{clear:both!important}';
@@ -591,14 +592,14 @@ class VST_Checkout {
 			}
 		} else {
 			$tc = isset( $_POST['billing_tckn'] ) ? preg_replace( '/\D/', '', (string) wp_unslash( $_POST['billing_tckn'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-			// TC opsiyonel (istek): yalnız GİRİLDİYSE doğrula; boşsa geç. Uzunluk ile sağlama hatasını AYIR
-			// (11 hane girip yine "11 hane" uyarısı almak kafa karıştırıyordu → geçersizse "kontrol edin").
-			if ( '' !== $tc ) {
-				if ( 11 !== strlen( $tc ) ) {
-					wc_add_notice( __( 'TC Kimlik No 11 haneli olmalıdır ya da alanı boş bırakın.', 'velocity-storefront' ), 'error' );
-				} elseif ( ! $this->valid_tckn( $tc ) ) {
-					wc_add_notice( __( 'Girdiğiniz TC Kimlik No geçersiz görünüyor; lütfen kontrol edin ya da alanı boş bırakın.', 'velocity-storefront' ), 'error' );
-				}
+			// TC bireysel faturada ZORUNLU; paylaşmak istemeyen 11111111111 yazar (e-Arşiv'in kimliksiz fatura değeri,
+			// sağlamadan geçmez → ayrıca kabul). Uzunluk ile sağlama hatası AYRI mesaj.
+			if ( '' === $tc ) {
+				wc_add_notice( __( 'TC Kimlik No zorunludur. Paylaşmak istemiyorsanız 11111111111 yazabilirsiniz.', 'velocity-storefront' ), 'error' );
+			} elseif ( 11 !== strlen( $tc ) ) {
+				wc_add_notice( __( 'TC Kimlik No 11 haneli olmalıdır (paylaşmak istemiyorsanız 11111111111 yazın).', 'velocity-storefront' ), 'error' );
+			} elseif ( '11111111111' !== $tc && ! $this->valid_tckn( $tc ) ) {
+				wc_add_notice( __( 'Girdiğiniz TC Kimlik No geçersiz görünüyor; lütfen kontrol edin (paylaşmak istemiyorsanız 11111111111 yazın).', 'velocity-storefront' ), 'error' );
 			}
 		}
 

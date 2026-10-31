@@ -156,7 +156,8 @@
 		if ( ! $h.length ) { $h = $( '<small class="vst-tckn-hint"></small>' ).appendTo( $row ); }
 		var n = ( $f.val() || '' ).replace( /\D/g, '' );
 		if ( 0 === n.length ) { $h.hide(); return; }
-		if ( 11 === n.length && tcknValid( n ) ) { $h.text( 'TC Kimlik No doğrulandı.' ).css( 'color', '#15803d' ).show(); }
+		if ( '11111111111' === n ) { $h.text( 'TC Kimlik No paylaşılmadan fatura kesilir.' ).css( 'color', '#6b7280' ).show(); }
+		else if ( 11 === n.length && tcknValid( n ) ) { $h.text( 'TC Kimlik No doğrulandı.' ).css( 'color', '#15803d' ).show(); }
 		else if ( 11 === n.length ) { $h.text( 'TC Kimlik No geçersiz görünüyor, kontrol edin.' ).css( 'color', '#dc2626' ).show(); }
 		else { $h.text( n.length + '/11 hane' ).css( 'color', '#6b7280' ).show(); }
 	}

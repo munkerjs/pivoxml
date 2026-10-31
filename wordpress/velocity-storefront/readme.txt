@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.68.1
+Stable tag: 0.68.2
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,9 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.68.2 =
+* Ödeme: bireysel faturada TC Kimlik No artık zorunlu. Paylaşmak istemeyen müşteri 11111111111 yazabilir (alan altında açıklama; sağlama kontrolünden muaf).
 
 = 0.68.1 =
 * Kurumsal siparişlerde vergi bilgisi standart meta anahtarlarıyla da yazılır: _billing_taxoffice (Vergi Dairesi), _billing_taxnumber (Vergi No) — pazaryeri/e-fatura entegrasyonları (ör. Prapazar) bunları okur. Türkçe anahtarlar aynen kalır. Güncellemeden sonra ilk yönetici girişinde son 90 günün kurumsal siparişlerine de bir kez yazılır.
