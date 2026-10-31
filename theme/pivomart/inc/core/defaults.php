@@ -241,6 +241,9 @@ return array(
 		'checkout_coupon_hidden' => true,
 		'bacs_cancel_days'       => 0,
 		'empty_button'           => true,
+		'pop'                    => false, // Sepette ilgi mesajları (gerçek veri; inc/woo/popularity.php)
+		'pop_min'                => 3,
+		'pop_low'                => 10,
 		'empty_text'             => '',
 		'drawer_freebar'         => true,
 	),

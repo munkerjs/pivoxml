@@ -32,6 +32,21 @@
 				var mid = PM.el('div');
 				mid.appendChild(PM.el('a', { class: 'pm-cd__name', href: it.url || '#' }, it.name));
 				if (it.meta) mid.appendChild(PM.el('div', { class: 'pm-cd__meta' }, it.meta));
+				// İlgi mesajları (gerçek veri; sunucu eşiği uygular): dönen tek satır — işaretleme PHP pm_pop_html ile aynı.
+				var pop = (it.pop || []).slice(0, 4);
+				if (pop.length) {
+					var inner = PM.el('span', { class: 'pm-pop__in' });
+					pop.concat(pop.length > 1 ? [pop[0]] : []).forEach(function (t, i) {
+						var l = PM.el('span', { class: 'pm-pop__l' });
+						if (i === pop.length) l.setAttribute('aria-hidden', 'true');
+						l.appendChild(PM.icon('flame'));
+						l.appendChild(PM.el('span', null, t));
+						inner.appendChild(l);
+					});
+					var box = PM.el('span', { class: 'pm-pop', 'data-n': String(pop.length) });
+					box.appendChild(inner);
+					mid.appendChild(box);
+				}
 				var q = PM.el('div', { class: 'pm-cd__qty' });
 				var minus = btn('', 'minus', PM.t('drawer_qty_minus')), plus = btn('', 'plus', PM.t('drawer_qty_plus'));
 				// Store API adet kuralları: en az, en çok, katları (ör. 12'li paket). Store API sınırları gelmeyen

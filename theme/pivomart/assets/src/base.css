@@ -283,3 +283,19 @@ header.pm-hero { margin-bottom: clamp(8px, 2vw, 20px); padding: clamp(24px, 5vw,
 .pm-price-login { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--pm-secondary); }
 .pm-price-login .pm-ic { width: 16px; height: 16px; }
 .pm-price-login:hover { color: var(--pm-primary); text-decoration: underline; }
+
+/* Sepette ilgi mesajları (inc/woo/popularity.php): satırlar yukarı doğru döner; üzerine gelince durur. */
+.pm-pop { display: block; height: 1.5em; margin-top: 4px; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: #b45309; }
+.pm-pop__in { display: flex; flex-direction: column; }
+.pm-pop__l { display: flex; align-items: center; gap: 5px; height: 1.5em; white-space: nowrap; }
+.pm-pop__l > span { overflow: hidden; text-overflow: ellipsis; }
+.pm-pop__l .pm-ic { flex: none; width: 14px; height: 14px; }
+.pm-pop[data-n="2"] .pm-pop__in { animation: pm-pop2 7s infinite; }
+.pm-pop[data-n="3"] .pm-pop__in { animation: pm-pop3 10s infinite; }
+.pm-pop[data-n="4"] .pm-pop__in { animation: pm-pop4 13s infinite; }
+.pm-pop:hover .pm-pop__in { animation-play-state: paused; }
+@keyframes pm-pop2 { 0%, 42% { transform: none; } 50%, 92% { transform: translateY(-33.3333%); } 100% { transform: translateY(-66.6667%); } }
+@keyframes pm-pop3 { 0%, 28% { transform: none; } 33.3%, 61% { transform: translateY(-25%); } 66.6%, 94% { transform: translateY(-50%); } 100% { transform: translateY(-75%); } }
+@keyframes pm-pop4 { 0%, 21% { transform: none; } 25%, 46% { transform: translateY(-20%); } 50%, 71% { transform: translateY(-40%); } 75%, 96% { transform: translateY(-60%); } 100% { transform: translateY(-80%); } }
+@media (prefers-reduced-motion: reduce) { .pm-pop .pm-pop__in { animation: none; } }
+.pm table.cart .product-price .pm-pop { font-size: 13px; }

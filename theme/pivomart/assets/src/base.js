@@ -416,6 +416,9 @@
 		var wm = wcfg && Object.prototype.hasOwnProperty.call(wcfg, wt[0]) ? PM.t(wt[0]) : wt[1];
 		if (PM.toast && wm) PM.toast(wm);
 		if (PM.emit) PM.emit('pm:wish', { id: id, added: i < 0 });
+		// Sepetteki "N kişi favorilerine ekledi" için isimsiz sayaç (yalnız özellik açıkken; ziyaretçi başına bir kez sayılır).
+		var pw = (window.PMCFG || {}).popWish;
+		if (i < 0 && pw) fetch(pw, { method: 'POST', credentials: 'omit', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id }) }).catch(function () {});
 	});
 	document.addEventListener('pm:region', function (e) { sync(e.detail && e.detail.root); });
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { sync(); }); else sync();

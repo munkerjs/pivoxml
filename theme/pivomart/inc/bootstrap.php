@@ -42,6 +42,7 @@ if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/cart.php';
 	require_once PM_DIR . '/inc/woo/shopmode.php';
 	require_once PM_DIR . '/inc/woo/compare.php';
+	require_once PM_DIR . '/inc/woo/popularity.php';
 	require_once PM_DIR . '/inc/woo/auth.php';
 	require_once PM_DIR . '/inc/woo/google-login.php';
 	require_once PM_DIR . '/inc/woo/bacs.php';
