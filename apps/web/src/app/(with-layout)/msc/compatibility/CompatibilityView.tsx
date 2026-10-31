@@ -18,6 +18,10 @@ import { KIND_META, type CompatKind } from "@/lib/compat/engine";
 import { MscPickerModal, type PickedMsc } from "../MscPickerModal";
 import { CompatCopyModal, type CompatCopyGroup } from "../[id]/CompatTab";
 import { createManualCompat, fetchCompatGroup, fetchCompatGroups, pushAllCompat, refreshCompatSuggestions, saveCompatDecision } from "./actions";
+import { AiPanel } from "./AiPanel";
+
+/** Tür başlığı: kural türleri sabit adla; yapay zeka türleri (ai-…) grubun kutu başlığıyla. */
+const kindTitle = (kind: string, label: string) => KIND_META[kind as CompatKind]?.title ?? label;
 
 type Tab = "pending" | "approved" | "rejected" | "all";
 const TABS: { id: Tab; label: string }[] = [
@@ -94,7 +98,7 @@ function GroupModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
             <Thumb src={d.group.anchorImage} />
             <div className="min-w-0 flex-1">
               <Link href={`/msc/${d.group.anchorMscId}`} className="block truncate font-medium hover:underline">{d.group.anchorName}</Link>
-              <div className="text-xs text-muted-foreground">{KIND_META[d.group.kind as CompatKind]?.title ?? d.group.kind}{d.group.anchorSku ? ` · SKU ${d.group.anchorSku}` : ""}</div>
+              <div className="text-xs text-muted-foreground">{kindTitle(d.group.kind, d.group.label)}{d.group.anchorSku ? ` · SKU ${d.group.anchorSku}` : ""}</div>
             </div>
             {STATUS_BADGE[d.group.status]}
           </div>
@@ -121,7 +125,7 @@ function GroupModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
                   <Thumb src={i.image} />
                   <div className="min-w-0 flex-1">
                     <Link href={`/msc/${i.targetMscId}`} className="block truncate text-sm hover:underline">{i.name}</Link>
-                    <div className="text-xs text-muted-foreground">{i.sku ? `SKU ${i.sku}` : "SKU yok — sitede gösterilemez"} · stok {i.stock}{i.reason ? ` · ${i.reason}` : ""}{i.source === "manual" ? " · elle" : ""}</div>
+                    <div className="text-xs text-muted-foreground">{i.sku ? `SKU ${i.sku}` : "SKU yok — sitede gösterilemez"} · stok {i.stock}{i.reason ? ` · ${i.reason}` : ""}{i.source === "manual" ? " · elle" : i.source === "ai" ? ` · yapay zeka (güven %${i.score})` : ""}</div>
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <Button size="sm" variant={st === "rejected" ? "outline" : "default"} className="h-7 px-2 text-xs" onClick={() => setItems((m) => ({ ...m, [i.targetMscId]: "approved" }))}>Uygun</Button>
@@ -202,20 +206,22 @@ function ManualModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
 }
 
 export function CompatibilityView({ initialCounts }: { initialCounts: Record<string, number> }) {
+  const [view, setView] = React.useState<"groups" | "ai">("groups");
   const [tab, setTab] = React.useState<Tab>("pending");
   const [kind, setKind] = React.useState<string>("");
+  const [source, setSource] = React.useState<"" | "auto" | "ai" | "manual">("");
   const [counts, setCounts] = React.useState(initialCounts);
   const [reload, setReload] = React.useState(0);
   const [open, setOpen] = React.useState<string | null>(null);
   const [manual, setManual] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
-  const refreshGrid = () => setReload((k) => k + 1);
+  const refreshGrid = React.useCallback(() => setReload((k) => k + 1), []);
 
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
-    const r = await fetchCompatGroups({ pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter, status: tab === "all" ? undefined : tab, kind: kind || undefined, sort: q.sorting[0] });
+    const r = await fetchCompatGroups({ pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter, status: tab === "all" ? undefined : tab, kind: kind || undefined, source: source || undefined, sort: q.sorting[0] });
     setCounts(r.counts);
     return { rows: r.rows, total: r.total };
-  }, [tab, kind]);
+  }, [tab, kind, source]);
 
   const runSuggest = async () => {
     setBusy("suggest");
@@ -244,10 +250,10 @@ export function CompatibilityView({ initialCounts }: { initialCounts: Record<str
         <div className="min-w-0"><div className="truncate font-medium">{row.original.anchorName}</div><div className="text-xs text-muted-foreground">{row.original.anchorSku ?? "—"}</div></div>
       </div>
     ) },
-    { id: "kind", header: "Tür", enableSorting: true, cell: ({ row }) => <span className="whitespace-nowrap text-sm">{KIND_META[row.original.kind as CompatKind]?.title ?? row.original.kind}</span> },
+    { id: "kind", header: "Tür", enableSorting: true, cell: ({ row }) => <span className="whitespace-nowrap text-sm">{kindTitle(row.original.kind, row.original.label)}</span> },
     { id: "suggested", header: "Öneri", enableSorting: true, cell: ({ row }) => row.original.suggested ? <Badge variant="outline">{row.original.suggested}</Badge> : <span className="text-muted-foreground">—</span> },
     { id: "approved", header: "Onaylı", enableSorting: true, cell: ({ row }) => row.original.approved ? <Badge variant="success">{row.original.approved}</Badge> : <span className="text-muted-foreground">—</span> },
-    { id: "status", header: "Durum", enableSorting: true, cell: ({ row }) => <span className="flex items-center gap-1.5">{STATUS_BADGE[row.original.status]}{row.original.source === "manual" && <Badge variant="secondary">elle</Badge>}</span> },
+    { id: "status", header: "Durum", enableSorting: true, cell: ({ row }) => <span className="flex items-center gap-1.5">{STATUS_BADGE[row.original.status]}{row.original.source === "manual" && <Badge variant="secondary">elle</Badge>}{row.original.source === "ai" && <Badge variant="secondary">yapay zeka</Badge>}</span> },
     { id: "pushed", header: "Site", enableSorting: false, cell: ({ row }) => row.original.pushError
       ? <span className="text-xs text-amber-700 dark:text-amber-400" title={row.original.pushError}>Hata</span>
       : row.original.pushedAt ? <span className="whitespace-nowrap text-xs text-muted-foreground">{new Date(row.original.pushedAt).toLocaleString("tr-TR")}</span> : <span className="text-xs text-muted-foreground">—</span> },
@@ -255,10 +261,20 @@ export function CompatibilityView({ initialCounts }: { initialCounts: Record<str
 
   return (
     <div className="space-y-4">
+      <div className="flex gap-1 border-b">
+        {([["groups", "Uyumlu ürün grupları"], ["ai", "Yapay zeka eşleştirme"]] as const).map(([id, l]) => (
+          <button key={id} type="button" onClick={() => setView(id)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${view === id ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+            {id === "ai" && <Sparkles className="mr-1 inline size-4" />}{l}
+          </button>
+        ))}
+      </div>
+      {view === "ai" ? <AiPanel onSuggestionsChanged={refreshGrid} /> : (<>
       <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
         PivoXML yazıcı ↔ toner/kartuş (model kodu), etiket makinesi ↔ etiket (Dymo D1/LetraTag/LabelWriter, Brother TZe/DK, Casio XR), laminasyon
         makinesi ↔ film (boyut/mikron) ve tahta kalemi ↔ dolum mürekkebi (marka) eşleşmelerini önerir. Onayladıklarınız ürün sayfasında
-        <b> &quot;Uyumlu ürünler&quot;</b> kutusu olarak görünür (Pivomart teması); tema ilişkiyi iki yönlü gösterir.
+        <b> &quot;Uyumlu ürünler&quot;</b> kutusu olarak görünür (Pivomart teması); tema ilişkiyi iki yönlü gösterir. Diğer ürün türleri için
+        <b> Yapay zeka eşleştirme</b> sekmesini kullanın.
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1">
@@ -272,6 +288,12 @@ export function CompatibilityView({ initialCounts }: { initialCounts: Record<str
           <option value="">Tüm türler</option>
           {KINDS.map(([k, m]) => <option key={k} value={k}>{m.title}</option>)}
         </select>
+        <select className={sel} value={source} onChange={(e) => { setSource(e.target.value as typeof source); refreshGrid(); }} aria-label="Kaynak">
+          <option value="">Tüm kaynaklar</option>
+          <option value="auto">Kural motoru</option>
+          <option value="ai">Yapay zeka</option>
+          <option value="manual">Elle</option>
+        </select>
         <div className="ml-auto flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!!busy} onClick={runSuggest}>{busy === "suggest" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Önerileri yenile</Button>
           <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setManual(true)}><Plus className="size-4" /> Elle grup</Button>
@@ -283,6 +305,7 @@ export function CompatibilityView({ initialCounts }: { initialCounts: Record<str
         defaultSort={[{ id: "updatedAt", desc: true }]} onRowClick={(r) => setOpen(r.id)} enableColumnToggle={false} />
       {open && <GroupModal id={open} onClose={() => setOpen(null)} onChanged={refreshGrid} />}
       {manual && <ManualModal onClose={() => setManual(false)} onDone={refreshGrid} />}
+      </>)}
     </div>
   );
 }

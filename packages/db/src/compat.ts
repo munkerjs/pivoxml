@@ -81,7 +81,7 @@ export interface CompatGroupRow {
   suggested: number; approved: number; rejected: number;
   pushedAt: Date | null; pushError: string | null; updatedAt: Date;
 }
-export interface CompatListQuery { pageIndex: number; pageSize: number; search?: string; status?: CompatStatus | "pending"; kind?: string; sort?: { id: string; desc: boolean } }
+export interface CompatListQuery { pageIndex: number; pageSize: number; search?: string; status?: CompatStatus | "pending"; kind?: string; source?: "auto" | "ai" | "manual"; sort?: { id: string; desc: boolean } }
 
 export async function listCompatGroups(tenantId: string, q: CompatListQuery): Promise<{ rows: CompatGroupRow[]; total: number; counts: Record<string, number> }> {
   return withTenant(tenantId, async (tx) => {
@@ -89,6 +89,8 @@ export async function listCompatGroups(tenantId: string, q: CompatListQuery): Pr
     const cnt = (st: string) => sql<number>`(select count(*)::int from compat_group_items i where i.group_id = ${g.id} and i.status = ${st})`;
     const conds: SQL[] = [eq(g.tenantId, tenantId)];
     if (q.kind) conds.push(eq(g.kind, q.kind));
+    // Kaynak: grubun açılış kaynağı ya da içinde o kaynaktan kalem bulunması (AI önerisi elle gruba da düşebilir).
+    if (q.source) conds.push(sql`(${g.source} = ${q.source} or exists (select 1 from compat_group_items i where i.group_id = ${g.id} and i.source = ${q.source}))`);
     // "Bekleyen" = önerisi duran grup ya da onaylı grupta yeni (karara bağlanmamış) öneri.
     if (q.status === "pending") conds.push(sql`(${g.status} = 'suggested' or (${g.status} = 'approved' and exists (select 1 from compat_group_items i where i.group_id = ${g.id} and i.status = 'suggested')))`);
     else if (q.status) conds.push(eq(g.status, q.status));

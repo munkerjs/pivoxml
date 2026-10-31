@@ -135,7 +135,7 @@ for q in feed-runs manual-sync-runs bulk-publish-runs seo-content-runs growth-as
   printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "bull:$q:active"; done
 ```
 Yeni kuyruk eklersen bu listeye de ekle (`grep -rn "QUEUE.*=" apps/web/src/lib/*/queue.ts`).
-İstisna: `site-feed-runs` (XML feed senkron/üretim) ve `competition-runs` (Rekabet Analizi; yalnız analiz tablolarına yazar) tekrar-güvenlidir (maxStalledCount 1, idempotent) → deploy'u bekletmez.
+İstisna: `site-feed-runs` (XML feed senkron/üretim), `competition-runs` (Rekabet Analizi; yalnız analiz tablolarına yazar) ve `compat-ai-runs` (Uyumlu Ürünler AI; yalnız öneri tablolarına, kart kart kaydeder) tekrar-güvenlidir (maxStalledCount 1, idempotent) → deploy'u bekletmez.
 
 Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarırken de push etme.
 
@@ -265,6 +265,12 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   → onaylı gruplar `lib/compat/push.ts` ile Woo meta `_pm_related` (Pivomart; `source:"manual"` gruplar korunur, ids+skus, yaz-doğrula).
   Ürün detayı sekmesi (`msc/[id]/CompatTab.tsx`) kartın <form>'u İÇİNDE → her düğme `type="button"` (yoksa kartı kaydedip senkron başlatır).
   "Başka ürünlere de ekle" = `copyCardCompat` (anchor rolü: grubun ürünleri hedef kartlara; target rolü: hedef kartlar bu kartın cihazlarına).
+  Yapay zeka eşleştirme (sekme "Yapay zeka eşleştirme", 0179): kategori haritası `compat_category_map` (AI önerir/kullanıcı onaylar; taramada
+  YALNIZ onaylı satırlar) → cihaz başına `pickCandidates` (marka/kod/isim, ≤40) → AI yalnız numaralı adaylardan seçer (`lib/compat/ai.ts` saf) →
+  `saveAiCompatGroup` (source='ai'; kararlar/elle/kural kalemleri korunur). Tür = harita `kind_key`: kural anahtarları (sarf/etiket/laminasyon/
+  murekkep) mevcut türe birleşir, diğerleri "ai-<slug>" (KIND_META'da YOK → başlık gruptan; yeni kod `KIND_META[kind]`'a güvenmesin).
+  Kuyruk `compat-ai-runs` (`aiRun.ts`, map/scan); `compat_ai_scans.input_hash` (ad+marka+kategori+aday kümesi, `SCAN_VERSION`) değişmeyen kartı
+  atlar; gece (ayar, İstanbul saati) en çok 500 kart. İstem/aday mantığı değişince `SCAN_VERSION`'ı artır.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

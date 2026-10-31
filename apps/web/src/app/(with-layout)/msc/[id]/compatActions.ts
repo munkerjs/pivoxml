@@ -6,6 +6,10 @@
 import { decideCompatGroup, listCompatForCard, listCompatGroupsByAnchors, logAuditEvents, rejectCompatItem, upsertManualCompatGroup } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { KIND_META, type CompatKind } from "@/lib/compat/engine";
+
+// Tür: kural türleri (KIND_META) ya da yapay zeka eşleştirmesinin açtığı türler ("ai-<slug>"; başlıklar gruptan gelir).
+const validKind = (k: string) => k in KIND_META || /^ai-[a-z0-9_-]{1,37}$/.test(k);
+const metaOf = (k: string) => KIND_META[k as CompatKind] ?? { label: "Uyumlu ürünler", reverseLabel: "Uyumlu cihazlar" };
 import { pushCompatAnchors, type CompatPushResult } from "@/lib/compat/push";
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -22,10 +26,10 @@ export async function fetchCardCompat(mscId: string) {
 export async function addCardCompat(mscId: string, d: { kind: string; label?: string; reverseLabel?: string; targetIds: string[]; twoWay: boolean; push?: boolean }): Promise<{ ok: boolean; error?: string; push?: CompatPushResult }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  if (!(d.kind in KIND_META)) return { ok: false, error: "Geçersiz tür." };
+  if (!validKind(d.kind)) return { ok: false, error: "Geçersiz tür." };
   const targets = [...new Set(d.targetIds)].filter((t) => t !== mscId);
   if (!isUuid(mscId) || !targets.length || targets.some((t) => !isUuid(t)) || targets.length > 200) return { ok: false, error: "En az bir uyumlu ürün seçin." };
-  const meta = KIND_META[d.kind as CompatKind];
+  const meta = metaOf(d.kind);
   const label = d.label?.trim() || meta.label, reverseLabel = d.reverseLabel?.trim() || meta.reverseLabel;
   const uid = await currentUserId().catch(() => null);
   try {
@@ -52,13 +56,13 @@ export async function addCardCompat(mscId: string, d: { kind: string; label?: st
 export async function copyCardCompat(mscId: string, d: { role: "anchor" | "target"; kind: string; otherIds: string[]; destIds: string[]; twoWay: boolean; push: boolean }): Promise<{ ok: boolean; error?: string; dests?: number; links?: number; push?: CompatPushResult }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  if (!(d.kind in KIND_META)) return { ok: false, error: "Geçersiz tür." };
+  if (!validKind(d.kind)) return { ok: false, error: "Geçersiz tür." };
   const others = [...new Set(d.otherIds)], dests = [...new Set(d.destIds)].filter((x) => x !== mscId);
   if (!isUuid(mscId) || ![...others, ...dests].every(isUuid)) return { ok: false, error: "Geçersiz ürün seçimi." };
   if (!others.length) return { ok: false, error: "Kopyalanacak en az bir uyumlu ürün seçin." };
   if (!dests.length) return { ok: false, error: "En az bir hedef ürün seçin." };
   if (dests.length > 100 || others.length > 200) return { ok: false, error: "Tek seferde en fazla 100 hedef ürün / 200 uyumlu ürün." };
-  const meta = KIND_META[d.kind as CompatKind];
+  const meta = metaOf(d.kind);
   const uid = await currentUserId().catch(() => null);
   const touched = new Set<string>();
   let links = 0;

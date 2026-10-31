@@ -9,6 +9,8 @@ import { KIND_META, suggestCompat, type CompatKind } from "@/lib/compat/engine";
 import { pushCompatAnchors, type CompatPushResult } from "@/lib/compat/push";
 
 const isKind = (k: string): k is CompatKind => k in KIND_META;
+// Yapay zeka eşleştirmesinin açtığı türler ("ai-<slug>"): yalnız var olan gruba ürün eklerken geçerli (başlıklar gruptan).
+const isAiKind = (k: string) => /^ai-[a-z0-9_-]{1,37}$/.test(k);
 const STATUSES = new Set<CompatStatus>(["suggested", "approved", "rejected"]);
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -57,10 +59,10 @@ export async function saveCompatDecision(id: string, d: { status?: CompatStatus;
 export async function createManualCompat(d: { anchorId: string; kind: string; label?: string; reverseLabel?: string; targetIds: string[]; addToExisting?: boolean }): Promise<{ ok: boolean; error?: string; id?: string; push?: CompatPushResult }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  if (!isKind(d.kind)) return { ok: false, error: "Geçersiz tür." };
+  if (!isKind(d.kind) && !(d.addToExisting && isAiKind(d.kind))) return { ok: false, error: "Geçersiz tür." };
   if (!d.targetIds.length) return { ok: false, error: "En az bir uyumlu ürün seçin." };
   if (!isUuid(d.anchorId) || d.targetIds.some((t) => !isUuid(t)) || d.targetIds.length > 200) return { ok: false, error: "Geçersiz ürün seçimi." };
-  const meta = KIND_META[d.kind];
+  const meta = KIND_META[d.kind as CompatKind] ?? { label: "Uyumlu ürünler", reverseLabel: "Uyumlu cihazlar" };
   const uid = await currentUserId().catch(() => null);
   let id: string;
   try {

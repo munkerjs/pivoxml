@@ -30,6 +30,9 @@ import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/p
 import { runDailyManualFx, istanbulClock } from "../src/lib/fx/manualFx";
 import { COMPETITION_QUEUE, enqueueCompetition, pendingFullKey, type CompetitionJob } from "../src/lib/competition/queue";
 import { runCompetition } from "../src/lib/competition/run";
+import { COMPAT_AI_QUEUE, enqueueCompatAi, type CompatAiJob } from "../src/lib/compat/aiQueue";
+import { runCompatAi } from "../src/lib/compat/aiRun";
+import { listCompatAiTenantSettings } from "@velocity/db";
 import { getCompetitionSettings, listCompetitionTenantSettings, listProductWatchEvents, createNotification } from "@velocity/db";
 import { buildWatchDigests } from "../src/lib/productWatch/digest";
 
@@ -266,6 +269,27 @@ setInterval(async () => {
       await enqueueCompetition({ tenantId: t.tenantId, mode: "full", trigger: "nightly" });
     }
   } catch (e) { console.error("[competition-nightly]", (e as Error).message); }
+}, 5 * 60_000);
+
+// Uyumlu ürünler yapay zeka eşleştirmesi: tek eşzamanlı iş; her kart bitince kaydeder, yalnız öneri tablolarına yazar
+// → tekrar-güvenli (deploy keserse yeniden koşar, değişmeyen kartlar atlanır → maxStalledCount 1).
+const compatAiWorker = new Worker<CompatAiJob>(COMPAT_AI_QUEUE, async (job) => {
+  const r = await runCompatAi(job.data);
+  console.log(`[compat-ai] ${job.data.tenantId} ${job.data.mode}`, { state: r.state, ...r.stats, error: r.error });
+}, { connection: connection as unknown as ConnectionOptions, concurrency: 1, lockDuration: 30 * 60_000, maxStalledCount: 1 });
+compatAiWorker.on("error", (e) => console.error("[compat-ai-worker] error", e.message));
+// Gece: yeni/değişen cihaz kartları (aday kümesi değişenler dahil) hesabın seçtiği İstanbul saatinde, en çok 500 kart.
+setInterval(async () => {
+  const { date, hour } = istanbulClock(new Date());
+  try {
+    for (const t of await listCompatAiTenantSettings()) {
+      if (!t.settings.auto || hour !== t.settings.hour) continue;
+      const key = `compat-ai:nightly:${t.tenantId}`;
+      if ((await connection.get(key)) === date) continue;
+      await connection.set(key, date, "EX", 2 * 86400);
+      await enqueueCompatAi({ tenantId: t.tenantId, mode: "scan", trigger: "nightly", limit: 500 });
+    }
+  } catch (e) { console.error("[compat-ai-nightly]", (e as Error).message); }
 }, 5 * 60_000);
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);

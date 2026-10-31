@@ -34,9 +34,11 @@ function defaults(name: string): { kind: CompatKind; supply: boolean } {
   const c = classify({ id: "", name });
   return { kind: c?.kind ?? "printer", supply: c?.role === "supply" };
 }
-const labelsFor = (kind: CompatKind, supply: boolean) => supply
-  ? { label: KIND_META[kind].reverseLabel, reverse: KIND_META[kind].label }
-  : { label: KIND_META[kind].label, reverse: KIND_META[kind].reverseLabel };
+// Yapay zeka türleri ("ai-…") KIND_META'da yok: başlıklar gruptan (fallback), tür seçicide kendi adıyla görünür.
+const metaOf = (kind: string) => KIND_META[kind as CompatKind] ?? { label: "Uyumlu ürünler", reverseLabel: "Uyumlu cihazlar" };
+const labelsFor = (kind: string, supply: boolean) => supply
+  ? { label: metaOf(kind).reverseLabel, reverse: metaOf(kind).label }
+  : { label: metaOf(kind).label, reverse: metaOf(kind).reverseLabel };
 
 function PushSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -48,19 +50,20 @@ function PushSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean
   );
 }
 
-function AddModal({ mscId, productName, initialKind, onClose, onDone }: { mscId: string; productName: string; initialKind?: CompatKind; onClose: () => void; onDone: () => void }) {
+function AddModal({ mscId, productName, initialKind, initialLabel, onClose, onDone }: { mscId: string; productName: string; initialKind?: string; initialLabel?: string; onClose: () => void; onDone: () => void }) {
   const auto = defaults(productName);
-  const init = { kind: initialKind ?? auto.kind, supply: auto.supply };
-  const [kind, setKind] = React.useState<CompatKind>(init.kind);
+  const aiKind = !!initialKind && !(initialKind in KIND_META);
+  const init = { kind: initialKind ?? auto.kind, supply: aiKind ? false : auto.supply };
+  const [kind, setKind] = React.useState<string>(init.kind);
   const [supply, setSupply] = React.useState(init.supply);
-  const [label, setLabel] = React.useState(labelsFor(init.kind, init.supply).label);
+  const [label, setLabel] = React.useState(aiKind && initialLabel ? initialLabel : labelsFor(init.kind, init.supply).label);
   const [rev, setRev] = React.useState(labelsFor(init.kind, init.supply).reverse);
   const [targets, setTargets] = React.useState<PickedMsc[]>([]);
   const [twoWay, setTwoWay] = React.useState(true);
   const [push, setPush] = React.useState(true);
   const [pick, setPick] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const reset = (k: CompatKind, s: boolean) => { const l = labelsFor(k, s); setLabel(l.label); setRev(l.reverse); };
+  const reset = (k: string, s: boolean) => { const l = labelsFor(k, s); setLabel(l.label); setRev(l.reverse); };
 
   const save = async () => {
     setBusy(true);
@@ -77,7 +80,8 @@ function AddModal({ mscId, productName, initialKind, onClose, onDone }: { mscId:
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5"><Label>Tür</Label>
-            <select className={sel} value={kind} onChange={(e) => { const k = e.target.value as CompatKind; setKind(k); reset(k, supply); }}>
+            <select className={sel} value={kind} onChange={(e) => { const k = e.target.value; setKind(k); reset(k, supply); }}>
+              {aiKind && <option value={initialKind}>{initialLabel ?? initialKind} (yapay zeka)</option>}
               {KINDS.map(([k, m]) => <option key={k} value={k}>{m.title}</option>)}
             </select>
           </div>
@@ -198,7 +202,7 @@ export function CompatCopyModal({ mscId, productName, group, onClose, onDone }: 
 
 export function CompatTab({ mscId, productName }: { mscId: string; productName: string }) {
   const [rows, setRows] = React.useState<Row[] | null>(null);
-  const [add, setAdd] = React.useState<{ kind?: CompatKind } | null>(null);
+  const [add, setAdd] = React.useState<{ kind?: string; label?: string } | null>(null);
   const [copy, setCopy] = React.useState<CompatCopyGroup | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   // Kaldırırken karşı üründeki eşlenik de kaldırılsın (yazıcıdan kartuş çıkınca kartuştan da yazıcı çıkar).
@@ -248,7 +252,7 @@ export function CompatTab({ mscId, productName }: { mscId: string; productName: 
             <Badge variant={g.status === "approved" ? "success" : "outline"}>{g.status === "approved" ? "Onaylı" : "Öneri"}</Badge>
             <span className="text-xs font-normal text-muted-foreground">{g.role === "anchor" ? `bu ürünle uyumlu · ${g.items.length}` : `bu ürünün atandığı ürünler · ${g.items.length}`}</span>
             <div className="ml-auto flex gap-1">
-              {g.role === "anchor" && <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => setAdd({ kind: g.kind })}><Plus className="size-3.5" /> Ürün ekle</Button>}
+              {g.role === "anchor" && <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => setAdd({ kind: g.kind, label: g.label })}><Plus className="size-3.5" /> Ürün ekle</Button>}
               <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => setCopy(g)} title="Bu listedeki ürünleri başka ürünlere de ekle"><Copy className="size-3.5" /> Başka ürünlere de ekle</Button>
             </div>
           </div>
@@ -266,7 +270,7 @@ export function CompatTab({ mscId, productName }: { mscId: string; productName: 
           </ul>
         </div>
       ))}
-      {add && <AddModal mscId={mscId} productName={productName} initialKind={add.kind} onClose={() => setAdd(null)} onDone={load} />}
+      {add && <AddModal mscId={mscId} productName={productName} initialKind={add.kind} initialLabel={add.label} onClose={() => setAdd(null)} onDone={load} />}
       {copy && <CompatCopyModal mscId={mscId} productName={productName} group={copy} onClose={() => setCopy(null)} onDone={load} />}
     </div>
   );
