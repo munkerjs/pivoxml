@@ -58,6 +58,7 @@ function pm_panel_nav(): array {
 				$tab( 'catalog', 'dashicons-grid-view', 'kategori filtre sayfalama' ),
 				$tab( 'product', 'dashicons-products', 'galeri benzer güven' ),
 				$tab( 'cart', 'dashicons-cart', 'kupon havale ödeme sepeti boşalt boş sepet' ),
+				$tab( 'price', 'dashicons-tag', 'fiyat gösterimi en az adet paket adet fiyatı toplam sepete eklenir' ),
 				$tab( 'shop', 'dashicons-visibility', 'katalog fiyat gizle üye girişi karşılaştır' ),
 				$tab( 'account', 'dashicons-admin-users', 'üye kayıt sözleşme kvkk' ),
 			),
