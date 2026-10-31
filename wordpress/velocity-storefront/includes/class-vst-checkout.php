@@ -40,6 +40,7 @@ class VST_Checkout {
 		add_action( 'wp_ajax_nopriv_vst_doc_preview', array( $this, 'ajax_doc_preview' ) );
 		add_action( 'woocommerce_checkout_process', array( $this, 'validate' ) );
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'save' ), 10, 2 );
+		add_action( 'admin_init', array( $this, 'backfill_tax_meta' ) );
 		add_action( 'woocommerce_admin_order_data_after_billing_address', array( $this, 'admin_display' ) );
 		add_filter( 'woocommerce_admin_billing_fields', array( $this, 'admin_billing_fields' ) );
 		add_filter( 'woocommerce_admin_shipping_fields', array( $this, 'admin_shipping_fields' ) );
@@ -632,6 +633,7 @@ class VST_Checkout {
 		if ( isset( $_POST['billing_fatura_tipi'] ) && 'kurumsal' === sanitize_text_field( wp_unslash( $_POST['billing_fatura_tipi'] ) ) && ! empty( $_POST['billing_firma'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			$order->set_billing_company( sanitize_text_field( wp_unslash( $_POST['billing_firma'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		}
+		self::mirror_tax_meta( $order );
 		// İlçeyi standart WooCommerce city alanlarına da yaz: adres özeti ve sipariş ayrıntıları doğru ilçeyi gösterir.
 		if ( isset( $_POST['billing_ilce'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			$billing_ilce = sanitize_text_field( wp_unslash( $_POST['billing_ilce'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
@@ -646,6 +648,48 @@ class VST_Checkout {
 			}
 		}
 		$order->update_meta_data( '_vst_sozlesme_onay', current_time( 'mysql' ) );
+	}
+
+	/**
+	 * Pazaryeri/e-fatura entegrasyonlarının okuduğu standart anahtarlar (ör. Prapazar): _billing_taxoffice = Vergi Dairesi,
+	 * _billing_taxnumber = Vergi No. Türkçe anahtarlar (_billing_vergi_dairesi/_billing_vergi_no) sözleşme/ekranlar için KALIR;
+	 * bunlar yalnız ek kopyadır. TCKN zaten _billing_tckn. Yalnız kurumsal siparişte yazılır (bireyselde vergi bilgisi yok).
+	 */
+	public static function mirror_tax_meta( $order ) {
+		if ( 'kurumsal' !== $order->get_meta( '_billing_fatura_tipi' ) ) {
+			return false;
+		}
+		$office = (string) $order->get_meta( '_billing_vergi_dairesi' );
+		$number = preg_replace( '/\D/', '', (string) $order->get_meta( '_billing_vergi_no' ) );
+		if ( '' === $office && '' === $number ) {
+			return false;
+		}
+		$order->update_meta_data( '_billing_taxoffice', $office );
+		$order->update_meta_data( '_billing_taxnumber', $number );
+		return true;
+	}
+
+	/**
+	 * Tek seferlik: güncellemeden önce verilmiş (son 90 gün, en çok 1000) kurumsal siparişlere de standart anahtarları yaz
+	 * — henüz faturalanmamış siparişler entegrasyonda vergi bilgisiyle gelsin. Bayrak: vst_tax_meta_backfill.
+	 */
+	public function backfill_tax_meta() {
+		if ( get_option( 'vst_tax_meta_backfill' ) || ! function_exists( 'wc_get_orders' ) || ! current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		update_option( 'vst_tax_meta_backfill', time(), false );
+		$orders = wc_get_orders( array(
+			'limit'        => 1000,
+			'type'         => 'shop_order',
+			'date_created' => '>' . ( time() - 90 * DAY_IN_SECONDS ),
+			'meta_key'     => '_billing_fatura_tipi', // phpcs:ignore WordPress.DB.SlowDBQuery
+			'meta_value'   => 'kurumsal', // phpcs:ignore WordPress.DB.SlowDBQuery
+		) );
+		foreach ( $orders as $order ) {
+			if ( '' === (string) $order->get_meta( '_billing_taxnumber' ) && self::mirror_tax_meta( $order ) ) {
+				$order->save();
+			}
+		}
 	}
 
 	/** WooCommerce sipariş düzenle ekranında ilçe alanını il seçimine bağlı select olarak göster. */
