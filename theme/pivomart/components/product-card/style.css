@@ -18,7 +18,7 @@
 .pm-card--minimal { border-radius: var(--pm-radius); }
 
 .pm-card__media { position: relative; padding: 10px; }
-.pm-card__img { position: relative; display: block; aspect-ratio: 1; border-radius: var(--pm-radius); overflow: hidden; background: var(--pm-surface); }
+.pm-card__img { position: relative; display: block; aspect-ratio: var(--pm-cr, 1); border-radius: var(--pm-radius); overflow: hidden; background: var(--pm-surface); }
 .pm-card--classic .pm-card__img, .pm-card--minimal .pm-card__img { background: var(--pm-surface2); }
 .pm-card__img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity .3s var(--pm-ease), transform .4s var(--pm-ease); }
 .pm-card__i2 { opacity: 0; }
@@ -43,7 +43,7 @@
 .pm-card__body { display: flex; flex: 1; flex-direction: column; gap: 4px; padding: 2px 14px 14px; }
 .pm-card__brand { font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--pm-muted); }
 .pm-card__brand:hover { color: var(--pm-secondary); }
-.pm-card__t { margin: 0; color: var(--pm-text); font-size: 14px; font-weight: 500; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; }
+.pm-card__t { margin: 0; color: var(--pm-text); font-size: 14px; font-weight: 500; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: var(--pm-ctl, 2); -webkit-box-orient: vertical; overflow: hidden; min-height: calc(1.4em * var(--pm-ctl, 2)); }
 .pm-card__t a:hover { color: var(--pm-primary); }
 .pm-card__meta { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .pm-card__meta .star-rating { font-size: 12px; }
@@ -100,3 +100,62 @@
 .pm-card__rating { display: flex; align-items: center; gap: 4px; }
 .pm-card__rating .star-rating { font-size: 12px; }
 .pm-card__rating small { font-size: 11.5px; color: var(--pm-muted); }
+
+/* Kartta görünecekler (Pivomart → Ürün kartı ve liste) — varsayılanda hiçbiri basılmaz. */
+.pm-card__cat { font-size: 12px; font-weight: 500; color: var(--pm-secondary); line-height: 1.3; }
+.pm-card__cat:hover { color: var(--pm-primary); }
+.pm-card__codes { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 11.5px; color: var(--pm-muted); line-height: 1.5; }
+.pm-card__ex { margin: 0; font-size: 12.5px; line-height: 1.45; color: #5b616b; display: -webkit-box; -webkit-line-clamp: var(--pm-cxl, 2); -webkit-box-orient: vertical; overflow: hidden; }
+.pm .price .pm-card__tax { order: 9; align-self: center; font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--pm-muted); }
+.pm-card__info { display: flex; flex-direction: column; gap: 3px; font-size: 12px; line-height: 1.35; }
+.pm-card__stock { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #11683a; }
+.pm-card__stock::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pm-card__stock.is-low { color: #b45309; }
+.pm-card__stock.is-out { color: #b42318; }
+.pm-card__stock.is-back { color: var(--pm-muted); }
+.pm-card__ship { display: inline-flex; align-items: center; gap: 5px; color: var(--pm-muted); }
+.pm-card__ship .pm-ic { flex: none; width: 15px; height: 15px; }
+.pm-card--nodisc .price .pm-disc { display: none; }
+
+/* Sepete ekle yalnız kartın üzerine gelince (dokunmatikte her zaman görünür; yer ayrılır, kart zıplamaz). */
+@media (hover: hover) {
+	.pm-card--cbh .pm-card__buy { opacity: 0; visibility: hidden; transform: translateY(6px); transition: opacity .2s var(--pm-ease), transform .2s var(--pm-ease), visibility 0s .2s; }
+	.pm-card--cbh:hover .pm-card__buy, .pm-card--cbh:focus-within .pm-card__buy { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+}
+
+/* Tasarım: Ortalı */
+.pm-card--centered, .pm-card--icons, .pm-card--slide, .pm-card--expand { box-shadow: var(--pm-card-shadow); }
+.pm-card--centered:hover, .pm-card--icons:hover, .pm-card--slide:hover, .pm-card--expand:hover { box-shadow: var(--pm-card-shadow-hover); }
+.pm-card--centered .pm-card__body, .pm-card--centered .pm-card__meta, .pm-card--centered .pm-card__info { align-items: center; text-align: center; }
+.pm-card--centered .price, .pm-card--centered .pm-card__codes, .pm-card--centered .pm-card__rating { justify-content: center; }
+.pm-card--centered .pm-card__buy { width: 100%; }
+
+/* Tasarım: Görsel üstü simgeler — sepete ekle, favori, karşılaştır, hızlı bakış görselin altında ortada. */
+.pm .pm-card__actcart { min-height: 0; padding: 0; border: 0; border-radius: 50%; font-size: 0; }
+.pm .pm-card__actcart .pm-ic { width: 18px; height: 18px; }
+.pm .pm-card__actcart[aria-busy="true"] { opacity: .6; }
+.pm .pm-card__actcart.added { background: #11683a; border-color: #11683a; }
+@media (hover: hover) {
+	.pm-card--icons .pm-card__acts { top: auto; right: 0; bottom: 22px; left: 0; flex-direction: row; justify-content: center; gap: 8px; }
+	.pm-card--icons .pm-card__act { transform: translateY(8px); }
+	.pm-card--icons:hover .pm-card__act { transition-delay: 0s; }
+	.pm-card--icons:hover .pm-card__act:nth-child(2) { transition-delay: .03s; }
+	.pm-card--icons:hover .pm-card__act:nth-child(3) { transition-delay: .06s; }
+	.pm-card--icons:hover .pm-card__act:nth-child(4) { transition-delay: .09s; }
+}
+
+/* Tasarım: Kayan sepet düğmesi — satın alma çubuğu görselin altından yukarı kayar (dokunmatikte normal akışta). */
+@media (hover: hover) {
+	.pm-card--slide { container-type: inline-size; }
+	.pm-card--slide .pm-card__buy { position: absolute; z-index: 2; left: 10px; right: 10px; top: calc(10px + (100cqw - 20px) / var(--pm-crn, 1) - 54px); margin: 0; padding: 8px; background: rgb(255 255 255 / 94%); backdrop-filter: blur(4px); border-radius: 0 0 var(--pm-radius) var(--pm-radius); opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity .22s var(--pm-ease), transform .22s var(--pm-ease), visibility 0s .22s; }
+	.pm-card--slide:hover .pm-card__buy, .pm-card--slide:focus-within .pm-card__buy { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+}
+
+/* Tasarım: Genişleyen bilgi — üzerine gelince satın alma alanı kartın altına açılır (vitrin kaydırıcısında normal akış). */
+@media (hover: hover) {
+	.pm-card--expand .pm-card__buy { position: absolute; z-index: 3; top: 100%; left: 0; right: 0; margin: 0; padding: 0 14px 14px; background: var(--pm-surface); border-radius: 0 0 var(--pm-radius-lg) var(--pm-radius-lg); box-shadow: 0 16px 24px -12px rgb(16 24 40 / 22%); opacity: 0; visibility: hidden; transform: translateY(-6px); transition: opacity .2s var(--pm-ease), transform .2s var(--pm-ease), visibility 0s .2s; }
+	.pm-card--expand:hover, .pm-card--expand:focus-within { z-index: 4; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+	.pm-card--expand:hover .pm-card__buy, .pm-card--expand:focus-within .pm-card__buy { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+	.pm-rail__track .pm-card--expand .pm-card__buy { position: static; opacity: 1; visibility: visible; transform: none; box-shadow: none; padding: 10px 0 0; background: none; }
+	.pm-rail__track .pm-card--expand:hover { border-radius: var(--pm-radius-lg); }
+}

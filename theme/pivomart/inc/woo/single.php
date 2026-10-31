@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 
 function pm_part_on( string $name ): bool {
 	// Panelden açılıp kapatılabilen bölümler (Pivomart → Ürün sayfası).
-	$from_settings = in_array( $name, array( 'related', 'alternatives', 'together', 'recent', 'relations' ), true ) ? (bool) Settings::get( 'product.show_' . $name, true ) : true;
+	$from_settings = in_array( $name, array( 'related', 'alternatives', 'together', 'recent', 'relations', 'stock', 'cutoff', 'actions', 'trust' ), true ) ? (bool) Settings::get( 'product.show_' . $name, true ) : true;
 	return (bool) apply_filters( 'pm_product_part_' . $name . '_enabled', $from_settings );
 }
 
@@ -54,6 +54,13 @@ add_action(
 			);
 		}
 		add_action( 'woocommerce_after_add_to_cart_button', 'pm_part_buy_now', 5 );
+		// Özette görünecekler (Pivomart → Ürün sayfası): kısa açıklama (20) ve alt bilgi satırları (40).
+		if ( ! Settings::get( 'product.show_excerpt', true ) ) {
+			remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_excerpt', 20 );
+		}
+		if ( ! Settings::get( 'product.show_meta', true ) ) {
+			remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_meta', 40 );
+		}
 
 		// Müşteri puanı: WooCommerce'in yıldızları (yalnız puanlı üründe) yerine panel ayarına göre (Ürün sayfası / Ürün
 		// kartı → Müşteri puanı yıldızları: gösterme · yalnız değerlendirmesi olanda · her üründe).
@@ -101,9 +108,10 @@ function pm_product_gallery(): void {
 
 function pm_part_brand(): void {
 	global $product;
-	$b   = pm_display_brand( $product );
-	$sku = $product->get_sku();
-	if ( ! $b && ! $sku ) {
+	$b   = Settings::get( 'product.show_brand', true ) ? pm_display_brand( $product ) : null;
+	$sku = Settings::get( 'product.show_sku', true ) ? $product->get_sku() : '';
+	$bar = Settings::get( 'product.show_barcode', false ) ? pm_product_barcode( $product ) : '';
+	if ( ! $b && ! $sku && ! $bar ) {
 		return;
 	}
 	echo '<div class="pm-pd__brandline">';
@@ -121,6 +129,10 @@ function pm_part_brand(): void {
 	if ( $sku ) {
 		$pm_sku_l = pm_txt( 'pd_sku' );
 		echo '<span class="pm-pd__sku">' . ( '' !== $pm_sku_l ? esc_html( $pm_sku_l ) . ' ' : '' ) . '<strong>' . esc_html( $sku ) . '</strong></span>';
+	}
+	if ( $bar ) {
+		$pm_bar_l = pm_txt( 'pd_barcode' );
+		echo '<span class="pm-pd__sku pm-pd__barcode">' . ( '' !== $pm_bar_l ? esc_html( $pm_bar_l ) . ' ' : '' ) . '<strong>' . esc_html( $bar ) . '</strong></span>';
 	}
 	echo '</div>';
 }
@@ -310,11 +322,23 @@ function pm_part_oos(): void {
 function pm_part_actions(): void {
 	global $product;
 	?>
+	<?php
+	$pm_on = static fn( string $k ): bool => (bool) Settings::get( 'product.act_' . $k, true );
+	if ( ! $pm_on( 'wish' ) && ! $pm_on( 'compare' ) && ! $pm_on( 'share' ) && ! $pm_on( 'whatsapp' ) ) {
+		return;
+	}
+	?>
 	<div class="pm-pd__acts">
-		<button type="button" class="pm-pd__act" data-pm-wish="<?php echo (int) $product->get_id(); ?>" aria-pressed="false"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_wish' ) ); ?></span></button>
-		<?php echo function_exists( 'pm_compare_button' ) ? pm_compare_button( (int) $product->get_id(), 'pm-pd__act', true ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
-		<button type="button" class="pm-pd__act" data-pm-share data-title="<?php echo esc_attr( $product->get_name() ); ?>" data-url="<?php echo esc_url( $product->get_permalink() ); ?>"><?php echo pm_icon( 'share' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_share' ) ); ?></span></button>
-		<a class="pm-pd__act" href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( $product->get_name() . ' ' . $product->get_permalink() ) ); ?>" target="_blank" rel="noopener"><?php echo pm_icon( 'brand-whatsapp' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_whatsapp' ) ); ?></span></a>
+		<?php if ( $pm_on( 'wish' ) ) : ?>
+			<button type="button" class="pm-pd__act" data-pm-wish="<?php echo (int) $product->get_id(); ?>" aria-pressed="false"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_wish' ) ); ?></span></button>
+		<?php endif; ?>
+		<?php echo function_exists( 'pm_compare_button' ) && $pm_on( 'compare' ) ? pm_compare_button( (int) $product->get_id(), 'pm-pd__act', true ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
+		<?php if ( $pm_on( 'share' ) ) : ?>
+			<button type="button" class="pm-pd__act" data-pm-share data-title="<?php echo esc_attr( $product->get_name() ); ?>" data-url="<?php echo esc_url( $product->get_permalink() ); ?>"><?php echo pm_icon( 'share' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_share' ) ); ?></span></button>
+		<?php endif; ?>
+		<?php if ( $pm_on( 'whatsapp' ) ) : ?>
+			<a class="pm-pd__act" href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( $product->get_name() . ' ' . $product->get_permalink() ) ); ?>" target="_blank" rel="noopener"><?php echo pm_icon( 'brand-whatsapp' ); // phpcs:ignore ?><span><?php echo esc_html( pm_txt( 'pd_whatsapp' ) ); ?></span></a>
+		<?php endif; ?>
 	</div>
 	<?php
 }
@@ -635,7 +659,7 @@ add_action(
 add_filter(
 	'woocommerce_get_price_html',
 	static function ( $html, $product ) {
-		if ( '' === $html || ! is_product() || get_queried_object_id() !== $product->get_id() || ! doing_action( 'woocommerce_single_product_summary' ) ) {
+		if ( '' === $html || ! is_product() || get_queried_object_id() !== $product->get_id() || ! doing_action( 'woocommerce_single_product_summary' ) || ! Settings::get( 'product.show_tax', true ) ) {
 			return $html;
 		}
 		if ( ! wc_tax_enabled() || 'incl' !== get_option( 'woocommerce_tax_display_shop' ) ) {

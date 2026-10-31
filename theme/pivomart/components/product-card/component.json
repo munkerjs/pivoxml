@@ -8,7 +8,11 @@
 		{ "id": "bordered", "title": "Kenarlı ızgara" },
 		{ "id": "classic", "title": "Klasik" },
 		{ "id": "minimal", "title": "Sade" },
-		{ "id": "list", "title": "Liste satırı" }
+		{ "id": "list", "title": "Liste satırı" },
+		{ "id": "centered", "title": "Ortalı" },
+		{ "id": "icons", "title": "Görsel üstü simgeler" },
+		{ "id": "slide", "title": "Kayan sepet düğmesi" },
+		{ "id": "expand", "title": "Genişleyen bilgi" }
 	],
 	"fields": [],
 	"cache": { "ttl": 0 },

@@ -49,9 +49,112 @@ function pm_card_data( WC_Product $p ): array {
 		'image'     => $img_id,
 		'image2'    => ! empty( $cfg['second_image'] ) && $gallery ? (int) $gallery[0] : 0,
 		'brand'     => ! empty( $cfg['show_brand'] ) ? pm_display_brand( $p ) : null,
-		'badges'    => (array) apply_filters( 'pm_card_badges', $badges, $p ),
+		'badges'    => array_values( array_filter( (array) apply_filters( 'pm_card_badges', $badges, $p ), static fn( $b ) => ! isset( $cfg[ 'badge_' . ( $b['type'] ?? '' ) ] ) || ! empty( $cfg[ 'badge_' . $b['type'] ] ) ) ),
 		'in_stock'  => $p->is_in_stock(),
+		'sku'       => ! empty( $cfg['show_sku'] ) ? (string) $p->get_sku() : '',
+		'barcode'   => ! empty( $cfg['show_barcode'] ) ? pm_product_barcode( $p ) : '',
+		'excerpt'   => ! empty( $cfg['show_excerpt'] ) ? pm_card_excerpt( $p ) : '',
+		'cat'       => ! empty( $cfg['show_cat'] ) ? pm_card_cat( $p ) : null,
+		'stock'     => ! empty( $cfg['show_stock'] ) ? pm_card_stock( $p, (int) ( $cfg['low_stock'] ?? 5 ) ) : null,
+		'ship'      => ! empty( $cfg['show_ship'] ) && $p->is_in_stock() && ! $p->is_on_backorder( 1 ) && pm_product_lead_days( $p ) > 0 ? pm_txt( 'card_ship', array( 'gun' => pm_product_lead_days( $p ) ) ) : '',
 	);
+}
+
+/** Kart ayarı (Pivomart → Ürün kartı ve liste); istek boyunca tek okuma. */
+function pm_card_opt( string $k, $default = null ) {
+	static $cfg = null;
+	$cfg = $cfg ?? (array) Settings::get( 'card', array() );
+	return $cfg[ $k ] ?? $default;
+}
+
+/** Barkod (GTIN/EAN): PivoXML → WooCommerce GTIN alanı → yaygın meta adları. */
+function pm_product_barcode( WC_Product $p ): string {
+	$pid = $p->get_parent_id() ?: $p->get_id();
+	$v   = (string) get_post_meta( $p->get_id(), '_vst_gtin', true ) ?: (string) get_post_meta( $pid, '_vst_gtin', true );
+	if ( '' === $v && method_exists( $p, 'get_global_unique_id' ) ) {
+		$v = (string) $p->get_global_unique_id();
+	}
+	foreach ( array( '_barcode', '_ean', '_gtin', 'barcode' ) as $k ) {
+		$v = '' !== $v ? $v : (string) get_post_meta( $pid, $k, true );
+	}
+	return preg_match( '/^[0-9A-Za-z-]{4,32}$/', trim( $v ) ) ? trim( $v ) : '';
+}
+
+/** Kart kısa açıklaması: düz metin, en fazla ~30 kelime (satır kırpma CSS'te). */
+function pm_card_excerpt( WC_Product $p ): string {
+	$t = $p->get_short_description() ?: $p->get_description();
+	return wp_trim_words( trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( strip_shortcodes( (string) $t ) ) ) ), 30, '…' );
+}
+
+/** Kartta gösterilecek kategori: varsayılan "Kategorize edilmemiş" hariç en derin kategori. @return array{name:string,url:string}|null */
+function pm_card_cat( WC_Product $p ): ?array {
+	$pid   = $p->get_parent_id() ?: $p->get_id();
+	$terms = get_the_terms( $pid, 'product_cat' );
+	if ( ! $terms || is_wp_error( $terms ) ) {
+		return null;
+	}
+	$skip  = (int) get_option( 'default_product_cat' );
+	$best  = null;
+	$depth = -1;
+	foreach ( $terms as $t ) {
+		if ( (int) $t->term_id === $skip ) {
+			continue;
+		}
+		$d = count( get_ancestors( $t->term_id, 'product_cat', 'taxonomy' ) );
+		if ( $d > $depth ) {
+			$best  = $t;
+			$depth = $d;
+		}
+	}
+	if ( ! $best ) {
+		return null;
+	}
+	$url = get_term_link( $best );
+	return array( 'name' => $best->name, 'url' => is_wp_error( $url ) ? '' : (string) $url );
+}
+
+/** Kart stok satırı. @return array{state:string,text:string}|null */
+function pm_card_stock( WC_Product $p, int $low ): ?array {
+	if ( $p->is_type( 'variable' ) && $p->is_in_stock() ) {
+		return array( 'state' => 'in', 'text' => pm_txt( 'card_stock_in' ) );
+	}
+	if ( ! $p->is_in_stock() ) {
+		return array( 'state' => 'out', 'text' => pm_txt( 'card_stock_out' ) );
+	}
+	if ( $p->is_on_backorder( 1 ) ) {
+		return array( 'state' => 'back', 'text' => pm_txt( 'card_stock_back' ) );
+	}
+	$q = $p->managing_stock() ? (int) $p->get_stock_quantity() : null;
+	return null !== $q && $q > 0 && $q <= $low ? array( 'state' => 'low', 'text' => pm_txt( 'card_stock_low', array( 'adet' => $q ) ) ) : array( 'state' => 'in', 'text' => pm_txt( 'card_stock_in' ) );
+}
+
+/**
+ * Kartın satın alma alanı (adet kutusu + sepete ekle). $icon: yalnız simge düğmesi (simgeli kart tasarımı);
+ * $no_qty: adet kutusu basılmaz (kayan çubuk tek satır; düğme en az adetle ekler).
+ * Düğme WooCommerce'in döngü düğmesidir (ölçüm eklentileri ve PivoXML en az adet kuralı aynen çalışır).
+ */
+function pm_card_buy_html( WC_Product $product, int $id, bool $icon = false, bool $no_qty = false ): string {
+	ob_start();
+	$pm_qty = $icon || $no_qty ? null : pm_card_qty_args( $product );
+	if ( $pm_qty ) :
+		?>
+		<div class="quantity pm-qty pm-card__qty">
+			<label class="pm-sr" for="pm-q-<?php echo (int) $id; ?>">Adet</label>
+			<button type="button" class="pm-qbtn" data-dir="-1" aria-label="Azalt"><?php echo pm_icon( 'minus' ); // phpcs:ignore ?></button>
+			<input type="number" id="pm-q-<?php echo (int) $id; ?>" class="qty" inputmode="numeric" min="<?php echo (int) $pm_qty['min']; ?>" step="<?php echo (int) $pm_qty['step']; ?>"<?php echo $pm_qty['max'] > 0 ? ' max="' . (int) $pm_qty['max'] . '"' : ''; ?> value="<?php echo (int) $pm_qty['min']; ?>" />
+			<button type="button" class="pm-qbtn" data-dir="1" aria-label="Artır"><?php echo pm_icon( 'plus' ); // phpcs:ignore ?></button>
+		</div>
+		<?php
+	endif;
+	$ok  = $product->is_purchasable() && $product->is_in_stock();
+	$cls = array( 'button', $icon ? 'pm-card__act pm-card__actcart' : 'pm-btn pm-btn--sm', 'pm-card__cart', 'product_type_' . $product->get_type(), $ok ? 'add_to_cart_button' : '', $product->supports( 'ajax_add_to_cart' ) && $ok ? 'ajax_add_to_cart' : '' );
+	woocommerce_template_loop_add_to_cart( array( 'class' => implode( ' ', array_filter( $cls ) ) ) );
+	$html = (string) ob_get_clean();
+	if ( $icon ) {
+		// Metin ekran okuyucuya; görünen yalnız sepet simgesi.
+		$html = (string) preg_replace( '#(<a\b[^>]*>)(.*?)(</a>)#s', '$1' . pm_icon( 'shopping-cart' ) . '<span class="pm-sr">$2</span>$3', $html, 1 );
+	}
+	return $html;
 }
 
 /** Rozet etiketleri (Pivomart → Metinler → Rozetler); boş = o rozet gösterilmez. */
@@ -181,3 +284,15 @@ function pm_card_qty_args( WC_Product $p ): ?array {
 	$min  = max( 1, (int) ( $q['min_value'] ?? 1 ), $step > 1 ? $step : 1 );
 	return array( 'min' => $min, 'step' => $step, 'max' => (int) ( $q['max_value'] ?? -1 ) );
 }
+
+// Kart fiyatının yanında "KDV dahil" (Ürün kartı ve liste → KDV dahil etiketi); yalnız kart içindeki fiyatta.
+add_filter(
+	'woocommerce_get_price_html',
+	static function ( $html ) {
+		if ( '' === $html || empty( $GLOBALS['pm_in_card'] ) || ! pm_card_opt( 'show_tax', false ) || '' === pm_txt( 'card_tax' ) ) {
+			return $html;
+		}
+		return $html . ' <small class="pm-card__tax">' . esc_html( pm_txt( 'card_tax' ) ) . '</small>';
+	},
+	25
+);
