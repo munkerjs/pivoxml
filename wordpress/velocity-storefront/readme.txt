@@ -25,7 +25,7 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 == Changelog ==
 
 = 0.68.2 =
-* Ödeme: bireysel faturada TC Kimlik No artık zorunlu. Paylaşmak istemeyen müşteri 11111111111 yazabilir (alan altında açıklama; sağlama kontrolünden muaf).
+* Ödeme: bireysel faturada TC Kimlik No artık zorunlu. 11111111111 (kimliksiz fatura) sağlama kontrolüne takılmadan kabul edilir.
 
 = 0.68.1 =
 * Kurumsal siparişlerde vergi bilgisi standart meta anahtarlarıyla da yazılır: _billing_taxoffice (Vergi Dairesi), _billing_taxnumber (Vergi No) — pazaryeri/e-fatura entegrasyonları (ör. Prapazar) bunları okur. Türkçe anahtarlar aynen kalır. Güncellemeden sonra ilk yönetici girişinde son 90 günün kurumsal siparişlerine de bir kez yazılır.

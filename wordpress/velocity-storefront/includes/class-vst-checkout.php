@@ -268,7 +268,6 @@ class VST_Checkout {
 			'type'              => 'text',
 			'label'             => __( 'TC Kimlik No', 'velocity-storefront' ),
 			'required'          => false, // bireyselde zorunlu — validate()'te (WC-required kurumsalı kırar)
-			'description'       => __( 'Fatura için zorunludur. TC Kimlik No paylaşmak istemiyorsanız 11111111111 yazabilirsiniz.', 'velocity-storefront' ),
 			'class'             => array( 'form-row-wide', 'vst-bireysel' ),
 			'priority'          => 62,
 			'custom_attributes' => array( 'maxlength' => '11', 'inputmode' => 'numeric' ),
@@ -595,11 +594,11 @@ class VST_Checkout {
 			// TC bireysel faturada ZORUNLU; paylaşmak istemeyen 11111111111 yazar (e-Arşiv'in kimliksiz fatura değeri,
 			// sağlamadan geçmez → ayrıca kabul). Uzunluk ile sağlama hatası AYRI mesaj.
 			if ( '' === $tc ) {
-				wc_add_notice( __( 'TC Kimlik No zorunludur. Paylaşmak istemiyorsanız 11111111111 yazabilirsiniz.', 'velocity-storefront' ), 'error' );
+				wc_add_notice( __( 'TC Kimlik No zorunludur.', 'velocity-storefront' ), 'error' );
 			} elseif ( 11 !== strlen( $tc ) ) {
-				wc_add_notice( __( 'TC Kimlik No 11 haneli olmalıdır (paylaşmak istemiyorsanız 11111111111 yazın).', 'velocity-storefront' ), 'error' );
+				wc_add_notice( __( 'TC Kimlik No 11 haneli olmalıdır.', 'velocity-storefront' ), 'error' );
 			} elseif ( '11111111111' !== $tc && ! $this->valid_tckn( $tc ) ) {
-				wc_add_notice( __( 'Girdiğiniz TC Kimlik No geçersiz görünüyor; lütfen kontrol edin (paylaşmak istemiyorsanız 11111111111 yazın).', 'velocity-storefront' ), 'error' );
+				wc_add_notice( __( 'Girdiğiniz TC Kimlik No geçersiz görünüyor; lütfen kontrol edin.', 'velocity-storefront' ), 'error' );
 			}
 		}
 
