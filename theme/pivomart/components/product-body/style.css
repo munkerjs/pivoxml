@@ -277,3 +277,4 @@ a.pm-rel__add { background: var(--pm-surface2); color: var(--pm-text); }
 .pm-pd__rating a, .pm-pd__rating span { color: var(--pm-muted); }
 .pm-pd__rating a:hover { color: var(--pm-primary); text-decoration: underline; }
 .pm-sbar .pm-pack { display: none; }
+.pm-pd__summary > .price .pm-pack--unit { margin-top: 6px; padding: 8px 12px; border-radius: var(--pm-radius); background: #fff6e5; border: 1px solid #fbe0b0; font-size: 14px; color: #8a4200; }

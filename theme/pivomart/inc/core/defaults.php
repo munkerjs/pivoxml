@@ -111,7 +111,7 @@ return array(
 		'catalog_text' => '',
 		'login_prices' => false,
 		'login_text'   => 'Fiyatları görmek için üye girişi yapın.',
-		'pack_price'   => false,
+		'pack'         => 'off', // off | unit (adet fiyatı + en az adet notu) | total (paket toplamı)
 	),
 	'camp_page'    => array(
 		'form'      => 'top',

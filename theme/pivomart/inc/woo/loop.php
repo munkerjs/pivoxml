@@ -107,13 +107,19 @@ function pm_min_add_qty( WC_Product $product ): int {
 	return max( 1, (int) ( $q['min_value'] ?? 1 ), (int) ( $q['step'] ?? 1 ) );
 }
 
+/** Paketli ürün gösterimi (Mağaza modu): off | unit (adet fiyatı + en az adet/toplam notu) | total (paket toplamı). */
+function pm_pack_mode(): string {
+	$m = (string) \Pivomart\Settings::get( 'shop.pack', 'off' );
+	return in_array( $m, array( 'unit', 'total' ), true ) ? $m : 'off';
+}
+
 /**
- * Paket fiyatı ayarı açıksa (Mağaza modu → "Paketli ürünlerde paket fiyatını göster") en az satılan adet; değilse 1.
- * Sitede, JSON-LD'de ve Google beslemesinde AYNI sayı kullanılır (Google: "tek adet satılamıyorsa tek adet fiyatı
- * gönderme"). "Çok Al Az Öde" kademeli ürün hariç. Stok en az adetten azsa stok kadar (Qty::cap_min) — PivoXML yönetim/REST bağlamında da aynı sonuç.
+ * Paketli ürün gösterimi açıksa (Mağaza modu → "Paketli ürünlerde paket fiyatını göster") en az satılan adet; değilse 1.
+ * "total" modunda sitede, JSON-LD'de ve Google beslemesinde AYNI toplam kullanılır (Google: "tek adet satılamıyorsa
+ * tek adet fiyatı gönderme"); "unit" modunda fiyat adet fiyatı kalır, en az adet ve sepete eklenecek toplam yazılır. "Çok Al Az Öde" kademeli ürün hariç. Stok en az adetten azsa stok kadar (Qty::cap_min) — PivoXML yönetim/REST bağlamında da aynı sonuç.
  */
 function pm_pack_qty( WC_Product $p ): int {
-	if ( ! \Pivomart\Settings::get( 'shop.pack_price', false ) || ! $p->is_type( 'simple' ) || '' === (string) $p->get_price() ) {
+	if ( 'off' === pm_pack_mode() || ! $p->is_type( 'simple' ) || '' === (string) $p->get_price() ) {
 		return 1;
 	}
 	$bundle = json_decode( (string) $p->get_meta( '_vst_bundle' ), true );

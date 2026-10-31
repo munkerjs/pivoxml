@@ -92,6 +92,8 @@ return array(
 	'price_low30_note'      => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: indirimli fiyatın altındaki açıklama', 'd' => 'Üstü çizili fiyat: indirimden önceki son 30 günün en düşük fiyatı' ),
 	'price_sale_ends'       => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: indirim bitiş sayacının önündeki yazı', 'd' => 'İndirimin bitmesine' ),
 	'price_tax_incl'        => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: fiyatın yanındaki KDV notu', 'd' => 'KDV dahil' ),
+	'pack_unit_note'        => array( 'g' => 'Fiyat', 'l' => 'En az adetli ürün (adet fiyatı modu): kart/listede fiyatın altındaki not ({adet}, {toplam} = sepete eklenecek tutar, {birim})', 'd' => 'En az {adet} adet · Sepete {toplam} eklenir' ),
+	'pack_unit_note_pd'     => array( 'g' => 'Fiyat', 'l' => 'En az adetli ürün (adet fiyatı modu): ürün sayfasında fiyatın altındaki not ({adet}, {toplam}, {birim})', 'd' => 'Bu ürün en az {adet} adet satılır · Sepete eklenecek tutar: {toplam}' ),
 	'pack_note'             => array( 'g' => 'Fiyat', 'l' => 'Paket fiyatı açıkken kart/listede fiyatın altındaki not ({paket} = 10\'lu, {adet} = 10, {birim} = adet fiyatı)', 'd' => '{paket} paket · Adet fiyatı {birim}' ),
 	'pack_note_pd'          => array( 'g' => 'Fiyat', 'l' => 'Paket fiyatı açıkken ürün sayfasında fiyatın altındaki not ({paket}, {adet}, {birim})', 'd' => 'Bu ürün {paket} paket olarak satılır · Adet fiyatı {birim}' ),
 	'pack_title'            => array( 'g' => 'Fiyat', 'l' => 'Paket fiyatı açıkken Google ürün başlığının sonuna eklenen ek ({paket}, {adet}; boş = eklenmez)', 'd' => '{paket} Paket' ),

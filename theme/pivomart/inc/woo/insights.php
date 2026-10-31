@@ -304,7 +304,8 @@ add_filter(
 );
 
 /*
- * Paketli ürün (ayar açıkken): her yerde paket toplamı gösterilir — sepete eklenen tutar budur ve Google'a giden
+ * Paketli ürün — "unit": adet fiyatının altında "En az 10 adet · Sepete 195,60 ₺ eklenir".
+ * "total": her yerde paket toplamı gösterilir — sepete eklenen tutar budur ve Google'a giden
  * fiyatla aynıdır. Altında "10'lu paket · Adet fiyatı 19,56 ₺" notu. Ürün sayfasında "KDV dahil" (20) bunun ardından gelir.
  */
 add_filter(
@@ -318,7 +319,13 @@ add_filter(
 			return $html;
 		}
 		$main = is_product() && get_queried_object_id() === $p->get_id() && doing_action( 'woocommerce_single_product_summary' );
-		$note = pm_txt( $main ? 'pack_note_pd' : 'pack_note', array( 'paket' => \Pivomart\Qty::pack_label( $n ), 'adet' => $n, 'birim' => wp_strip_all_tags( wc_price( pm_display_price( $p ) ) ) ) );
+		$vars = array( 'paket' => \Pivomart\Qty::pack_label( $n ), 'adet' => $n, 'birim' => wp_strip_all_tags( wc_price( pm_display_price( $p ) ) ), 'toplam' => wp_strip_all_tags( wc_price( pm_display_price( $p ) * $n ) ) );
+		if ( 'unit' === pm_pack_mode() ) {
+			// Adet fiyatı kalır; en az adet ve sepete eklenecek tutar fiyatın hemen altında açıkça yazar.
+			$note = pm_txt( $main ? 'pack_unit_note_pd' : 'pack_unit_note', $vars );
+			return $html . ( '' !== $note ? ' <small class="pm-pack pm-pack--unit">' . esc_html( $note ) . '</small>' : '' );
+		}
+		$note = pm_txt( $main ? 'pack_note_pd' : 'pack_note', $vars );
 		return pm_price_markup( $p, $n ) . ( '' !== $note ? ' <small class="pm-pack">' . esc_html( $note ) . '</small>' : '' );
 	},
 	18,
