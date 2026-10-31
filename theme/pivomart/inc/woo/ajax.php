@@ -26,6 +26,8 @@ function pm_mini_cart_data(): array {
 			continue;
 		}
 		$img     = wp_get_attachment_image_src( (int) $p->get_image_id(), PM_IMG );
+		// Adet kuralı (PivoXML paket: en az = artış = 12 vb.) — çekmece +/− her veri kaynağında bunu kullanır.
+		$qargs   = apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1, 'step' => 1 ), $p );
 		$items[] = array(
 			'key'   => (string) $key,
 			'id'    => (int) $p->get_id(),
@@ -37,7 +39,8 @@ function pm_mini_cart_data(): array {
 			'url'   => $p->is_visible() ? $p->get_permalink( $ci ) : '',
 			'img'   => $img ? $img[0] : '',
 			'max'   => $p->get_max_purchase_quantity(),
-			'min'   => max( 1, (int) ( apply_filters( 'woocommerce_quantity_input_args', array( 'min_value' => 1 ), $p )['min_value'] ?? 1 ) ),
+			'min'   => max( 1, (int) ( $qargs['min_value'] ?? 1 ) ),
+			'step'  => max( 1, (int) ( $qargs['step'] ?? 1 ) ),
 		);
 	}
 	$progress = Facts::cart_progress();

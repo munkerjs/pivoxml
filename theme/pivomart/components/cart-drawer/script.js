@@ -34,9 +34,10 @@
 				if (it.meta) mid.appendChild(PM.el('div', { class: 'pm-cd__meta' }, it.meta));
 				var q = PM.el('div', { class: 'pm-cd__qty' });
 				var minus = btn('', 'minus', PM.t('drawer_qty_minus')), plus = btn('', 'plus', PM.t('drawer_qty_plus'));
-				// Store API adet kuralları: en az, en çok, katları (ör. 12'li paket).
+				// Store API adet kuralları: en az, en çok, katları (ör. 12'li paket). Store API sınırları gelmeyen
+				// veri yolunda (ürün sayfasından ekleme sonrası vb.) temanın gönderdiği adım kullanılır.
 				var lim = it.lim || {};
-				var step = Math.max(1, lim.multiple_of || 1);
+				var step = Math.max(1, lim.multiple_of || it.step || 1);
 				var min = Math.max(1, lim.minimum || it.min || 1, step);
 				var max = lim.maximum || (it.max > 0 ? it.max : 0);
 				minus.addEventListener('click', function () { mutate(it.qty - step < min ? 'remove-item' : 'update-item', { key: it.key, quantity: it.qty - step }, li); });
