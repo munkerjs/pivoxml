@@ -1,0 +1,16 @@
+/*
+Theme Name: Pivomart Child
+Theme URI: https://pivosearch.com
+Author: Pivo
+Description: Pivomart için alt (child) tema. Kendi CSS'inizi bu dosyanın altına, PHP kodunuzu functions.php'ye ekleyin; Pivomart güncellenince değişiklikleriniz kaybolmaz. Küçük CSS/JS için kod yazmadan Pivomart → Özel kod (CSS/JS) ekranı da kullanılabilir.
+Template: pivomart
+Version: 1.0.0
+Requires at least: 6.5
+Requires PHP: 8.1
+License: Proprietary
+Text Domain: pivomart-child
+*/
+
+/* Kendi CSS kodlarınızı bu satırın altına yazın. Örnek:
+.pm-card__t { font-weight: 600; }
+*/
