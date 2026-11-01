@@ -1,0 +1,16 @@
+{
+	"id": "footer-bottom",
+	"title": "Footer — alt şerit",
+	"category": "footer",
+	"description": "Telif (ticari ünvan), MERSİS, yasal bağlantılar ve ödeme yöntemleri.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [
+		{ "key": "payments", "type": "text", "label": "Ödeme yöntemleri (virgülle)", "default": "Visa, Mastercard, Troy, Havale/EFT" },
+		{ "key": "links", "type": "repeater", "label": "Yasal bağlantılar", "max": 10, "default": [], "fields": [
+			{ "key": "label", "type": "text", "label": "Metin" },
+			{ "key": "link", "type": "link", "label": "Adres" }
+		] }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true }
+}

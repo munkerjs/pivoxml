@@ -1,0 +1,116 @@
+{
+	"id": "contact",
+	"title": "İletişim",
+	"category": "content",
+	"description": "Telefon, WhatsApp, e-posta, adres ve çalışma saatleri kartları (Mağaza bilgilerinden — tek kaynak), iletişim formu (mesajların gideceği adres: Pivomart → Mağaza bilgileri → İletişim formu e-postası) ve harita (adres / arama metni / koordinat / Google Haritalar bağlantısı; tıklayınca ya da hemen yüklenir).",
+	"variants": [
+		{
+			"id": "default",
+			"title": "Kartlar + form"
+		}
+	],
+	"fields": [
+		{
+			"key": "text",
+			"type": "textarea",
+			"label": "Giriş metni",
+			"default": "Sorularınız, önerileriniz veya kurumsal talepleriniz için bize her zaman ulaşabilirsiniz. Ekibimiz mesajlarınıza en kısa sürede dönüş yapar."
+		},
+		{
+			"key": "form_title",
+			"type": "text",
+			"label": "Form başlığı",
+			"default": "Bize yazın"
+		},
+		{
+			"key": "form",
+			"type": "text",
+			"label": "Form kısa kodu (boş = form yok). Mesajların gideceği e-posta: Pivomart → Mağaza bilgileri",
+			"default": "[velocity_contact_form]"
+		},
+		{
+			"key": "map",
+			"type": "toggle",
+			"label": "Harita göster",
+			"default": true
+		},
+		{
+			"key": "map_mode",
+			"type": "select",
+			"label": "Harita konumu nereden alınsın?",
+			"options": [
+				{
+					"value": "address",
+					"label": "Mağaza bilgilerindeki adres"
+				},
+				{
+					"value": "query",
+					"label": "Özel arama metni (ör. Perpa Ticaret Merkezi Şişli)"
+				},
+				{
+					"value": "coords",
+					"label": "Koordinat (en kesin: Google Haritalar'da noktaya sağ tıklayıp kopyalayın)"
+				},
+				{
+					"value": "link",
+					"label": "Google Haritalar bağlantısı (Paylaş → Harita yerleştir → src adresi ya da adres çubuğundaki @… bağlantısı)"
+				}
+			],
+			"default": "address"
+		},
+		{
+			"key": "map_query",
+			"type": "text",
+			"label": "Özel arama metni (yöntem: özel arama metni)"
+		},
+		{
+			"key": "map_coords",
+			"type": "text",
+			"label": "Koordinat — enlem, boylam (ör. 41.0681, 28.9686)"
+		},
+		{
+			"key": "map_link",
+			"type": "text",
+			"label": "Google Haritalar bağlantısı (yalnız adres: https://www.google.com/maps/embed?pb=… ya da …/@41.06,28.96,17z)"
+		},
+		{
+			"key": "map_zoom",
+			"type": "number",
+			"label": "Yakınlaştırma (3 = ülke, 16 = sokak, 19 = bina)",
+			"min": 3,
+			"max": 21,
+			"default": 16
+		},
+		{
+			"key": "map_height",
+			"type": "number",
+			"label": "Harita yüksekliği (px)",
+			"min": 200,
+			"max": 800,
+			"default": 380
+		},
+		{
+			"key": "map_load",
+			"type": "select",
+			"label": "Harita ne zaman yüklensin?",
+			"options": [
+				{
+					"value": "click",
+					"label": "Ziyaretçi tıklayınca (önerilen: hızlı + Google çerezleri izinsiz yüklenmez)"
+				},
+				{
+					"value": "auto",
+					"label": "Sayfa açılınca (sayfaya inince)"
+				}
+			],
+			"default": "click"
+		}
+	],
+	"cache": {
+		"ttl": 0
+	},
+	"assets": {
+		"css": true,
+		"js": true
+	}
+}

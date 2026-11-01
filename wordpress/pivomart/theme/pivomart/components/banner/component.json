@@ -1,0 +1,16 @@
+{
+	"id": "banner",
+	"title": "Banner",
+	"category": "content",
+	"variants": [ { "id": "overlay", "title": "Görsel üstünde metin" }, { "id": "minimal", "title": "Yalnız görsel" }, { "id": "side-text", "title": "Yanda metin" } ],
+	"fields": [
+		{ "key": "image", "type": "image", "label": "Görsel" },
+		{ "key": "title", "type": "text", "label": "Başlık" },
+		{ "key": "text", "type": "text", "label": "Alt metin" },
+		{ "key": "button", "type": "text", "label": "Düğme metni" },
+		{ "key": "link", "type": "link", "label": "Bağlantı" },
+		{ "key": "bg", "type": "color", "label": "Arka plan", "default": "surface2" }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true }
+}

@@ -1,0 +1,15 @@
+{
+	"id": "announcement-bar",
+	"title": "Duyuru şeridi",
+	"category": "header",
+	"description": "Sitenin en üstündeki şerit. Metin mağaza bilgileriyle doldurulur; sepette ürün varsa kalan tutarla kişiselleşir.",
+	"variants": [ { "id": "default", "title": "Standart" }, { "id": "dark", "title": "Koyu" } ],
+	"fields": [
+		{ "key": "enabled", "type": "toggle", "label": "Göster", "default": true },
+		{ "key": "text", "type": "text", "label": "Metin", "default": "{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo bedava" },
+		{ "key": "link", "type": "link", "label": "Bağlantı" },
+		{ "key": "personal", "type": "toggle", "label": "Sepete göre kişiselleştir", "default": true }
+	],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

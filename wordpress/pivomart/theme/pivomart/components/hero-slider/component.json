@@ -1,0 +1,112 @@
+{
+	"id": "hero-slider",
+	"title": "Slider",
+	"category": "content",
+	"description": "Büyük ana banner'ın kaydırmalı hali: slayt başına masaüstü + telefon görseli ve bağlantı; otomatik geçiş, oklar, noktalar, parmakla kaydırma. İlk görsel öncelikli yüklenir (LCP).",
+	"variants": [
+		{
+			"id": "full",
+			"title": "Tam görsel"
+		},
+		{
+			"id": "split",
+			"title": "Metin + görsel"
+		}
+	],
+	"fields": [
+		{
+			"key": "slides",
+			"type": "repeater",
+			"label": "Slaytlar",
+			"max": 8,
+			"default": [],
+			"fields": [
+				{
+					"key": "image",
+					"type": "image",
+					"label": "Görsel (masaüstü; tüm slaytlar aynı ölçüde olmalı, ör. 2048×768)"
+				},
+				{
+					"key": "image_mobile",
+					"type": "image",
+					"label": "Görsel (telefon; boş = masaüstü görseli)"
+				},
+				{
+					"key": "title",
+					"type": "text",
+					"label": "Başlık (görsel üstüne yazı; görselde yazı varsa boş bırakın)"
+				},
+				{
+					"key": "text",
+					"type": "text",
+					"label": "Alt metin"
+				},
+				{
+					"key": "button",
+					"type": "text",
+					"label": "Düğme metni"
+				},
+				{
+					"key": "link",
+					"type": "link",
+					"label": "Bağlantı"
+				},
+				{
+					"key": "bg",
+					"type": "color",
+					"label": "Arka plan",
+					"default": "surface2"
+				}
+			]
+		},
+		{
+			"key": "ratio",
+			"type": "select",
+			"label": "Oran",
+			"options": [
+				{
+					"value": "auto",
+					"label": "Otomatik — ilk slayt görselinin oranı (önerilen)"
+				},
+				{
+					"value": "21x8",
+					"label": "21:8 (geniş banner)"
+				},
+				{
+					"value": "16x6",
+					"label": "16:6"
+				},
+				{
+					"value": "3x1",
+					"label": "3:1 (ince şerit)"
+				},
+				{
+					"value": "16x9",
+					"label": "16:9"
+				}
+			],
+			"default": "auto"
+		},
+		{
+			"key": "autoplay",
+			"type": "toggle",
+			"label": "Otomatik geçiş",
+			"default": true
+		},
+		{
+			"key": "interval",
+			"type": "number",
+			"label": "Süre (sn)",
+			"min": 3,
+			"max": 15,
+			"default": 6
+		}
+	],
+	"cache": {
+		"ttl": 3600
+	},
+	"assets": {
+		"css": true,
+		"js": true
+	}
+}

@@ -1,0 +1,21 @@
+{
+	"id": "footer",
+	"title": "Footer",
+	"category": "footer",
+	"description": "İşletme kimliği (Merchant uyumu: ünvan, adres, telefon, e-posta), menü sütunları, sosyal bağlantılar, ödeme yöntemleri.",
+	"variants": [
+		{ "id": "columns", "title": "Sütunlu" },
+		{ "id": "centered", "title": "Ortalı" },
+		{ "id": "minimal", "title": "Sade" }
+	],
+	"fields": [
+		{ "key": "about", "type": "textarea", "label": "Kısa tanıtım", "default": "" },
+		{ "key": "social", "type": "repeater", "label": "Sosyal bağlantılar", "max": 6, "default": [], "fields": [
+			{ "key": "icon", "type": "select", "label": "Ağ", "options": ["brand-instagram", "brand-facebook", "brand-youtube", "brand-x", "brand-linkedin", "brand-whatsapp"], "default": "brand-instagram" },
+			{ "key": "url", "type": "link", "label": "Adres" }
+		] },
+		{ "key": "payments", "type": "text", "label": "Ödeme yöntemleri (virgülle)", "default": "Visa, Mastercard, Troy, Havale/EFT" }
+	],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true }
+}

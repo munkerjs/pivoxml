@@ -1,0 +1,12 @@
+{
+	"id": "mobile-chrome",
+	"title": "Mobil header + menü + alt çubuk",
+	"category": "header",
+	"description": "1024 px altında: mobil header, soldan açılan menü (Kategoriler / Menü) ve alt gezinme çubuğu.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [
+		{ "key": "bottom_nav", "type": "toggle", "label": "Alt gezinme çubuğu", "default": true }
+	],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

@@ -1,0 +1,19 @@
+{
+	"id": "category-showcase",
+	"title": "Kategori vitrini",
+	"category": "content",
+	"variants": [ { "id": "circle", "title": "Yuvarlak" }, { "id": "box", "title": "Kutu" }, { "id": "chips", "title": "Etiket" } ],
+	"fields": [
+		{ "key": "title", "type": "text", "label": "Başlık", "default": "Popüler kategoriler" },
+		{ "key": "parent", "type": "term", "taxonomy": "product_cat", "label": "Üst kategori (boş = ana kategoriler)", "default": 0 },
+		{ "key": "limit", "type": "number", "label": "En fazla", "min": 3, "max": 24, "default": 12 },
+		{ "key": "show_count", "type": "toggle", "label": "Ürün sayısı", "default": true },
+		{ "key": "items", "type": "repeater", "label": "Elle seçilen kategoriler (boş = otomatik, en çok ürünlüler)", "max": 24, "default": [], "fields": [
+			{ "key": "term", "type": "term", "taxonomy": "product_cat", "label": "Kategori" },
+			{ "key": "image", "type": "image", "label": "İkon / görsel (boş = kategori görseli)" },
+			{ "key": "label", "type": "text", "label": "Görünen ad (boş = kategori adı)" }
+		] }
+	],
+	"cache": { "ttl": 3600, "vary": ["terms"] },
+	"assets": { "css": true }
+}

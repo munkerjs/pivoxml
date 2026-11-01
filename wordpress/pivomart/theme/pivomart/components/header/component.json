@@ -1,0 +1,21 @@
+{
+	"id": "header",
+	"title": "Header",
+	"category": "header",
+	"description": "Masaüstü header: logo, kategori seçmeli arama, hesap/favori/sepet, Tüm Kategoriler mega menüsü ve ana menü.",
+	"variants": [
+		{ "id": "search-center", "title": "Ortada büyük arama" },
+		{ "id": "two-row", "title": "İki satır, menü üstte" },
+		{ "id": "compact", "title": "Kompakt tek satır" }
+	],
+	"fields": [
+		{ "key": "sticky", "type": "toggle", "label": "Kaydırınca sabit kalsın", "default": true },
+		{ "key": "search_cats", "type": "toggle", "label": "Aramada kategori seçici", "default": false },
+		{ "key": "search_ph", "type": "text", "label": "Arama ipucu", "default": "Ürün, marka veya kategori ara…" },
+		{ "key": "show_phone", "type": "toggle", "label": "Üst şeritte telefon", "default": true },
+		{ "key": "cats_label", "type": "text", "label": "Kategori düğmesi", "default": "Tüm Kategoriler" },
+		{ "key": "promo", "type": "link", "label": "Neon kampanya düğmesi (ör. Kampanyalar → /kampanyalar/; boş = gizli)" }
+	],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

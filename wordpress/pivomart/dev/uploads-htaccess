@@ -1,0 +1,4 @@
+# Yerelde olmayan medya dosyaları canlı siteden gösterilir (29 GB uploads kopyalanmaz).
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(.*)$ https://liderkirtasiye.com.tr/wp-content/uploads/$1 [R=302,L]

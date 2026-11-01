@@ -1,0 +1,20 @@
+{
+	"id": "product-card",
+	"title": "Ürün kartı",
+	"category": "shop",
+	"description": "Liste ve vitrinlerdeki ürün kartı. WooCommerce döngü kancalarını çağırır (GTM4WP/PivoXML uyumu).",
+	"variants": [
+		{ "id": "shadow", "title": "Gölgeli (kenarsız)" },
+		{ "id": "bordered", "title": "Kenarlı ızgara" },
+		{ "id": "classic", "title": "Klasik" },
+		{ "id": "minimal", "title": "Sade" },
+		{ "id": "list", "title": "Liste satırı" },
+		{ "id": "centered", "title": "Ortalı" },
+		{ "id": "icons", "title": "Görsel üstü simgeler" },
+		{ "id": "slide", "title": "Kayan sepet düğmesi" },
+		{ "id": "expand", "title": "Genişleyen bilgi" }
+	],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

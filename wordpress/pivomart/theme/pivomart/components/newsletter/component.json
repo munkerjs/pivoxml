@@ -1,0 +1,15 @@
+{
+	"id": "newsletter",
+	"title": "Bülten aboneliği",
+	"category": "content",
+	"description": "E-posta bülteni kayıt kutusu (açık rıza kutusu zorunlu). Kayıtlar Pivomart → Bülten aboneleri listesine düşer; CSV indirilebilir.",
+	"variants": [ { "id": "default", "title": "Şerit" } ],
+	"fields": [
+		{ "key": "title", "type": "text", "label": "Başlık", "default": "Kampanyaları ilk siz duyun" },
+		{ "key": "text", "type": "textarea", "label": "Açıklama", "default": "Yeni kampanya, indirim ve fırsatları e-posta ile haber verelim. Ayda birkaç e-posta, istediğiniz an ayrılabilirsiniz." },
+		{ "key": "button", "type": "text", "label": "Düğme metni", "default": "Abone ol" },
+		{ "key": "source", "type": "text", "label": "Kaynak etiketi (listede görünür)", "default": "site" }
+	],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

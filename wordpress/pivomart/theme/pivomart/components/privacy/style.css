@@ -1,0 +1,32 @@
+/* Gizlilik ve izinler */
+.pm-priv { display: grid; gap: 24px; }
+.pm-priv__intro, .pm-priv__note { margin: 0; color: var(--pm-muted); font-size: 14.5px; }
+.pm-priv__sec { display: grid; gap: 10px; }
+.pm-priv__h { margin: 0; font-size: 17px; }
+.pm-priv__list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pm-priv__row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 16px; align-items: center; padding: 14px 16px; border-radius: var(--pm-radius-lg); background: var(--pm-surface); box-shadow: var(--pm-card-shadow); }
+.pm-priv__row--col { grid-template-columns: minmax(0, 1fr); }
+.pm-priv__row--form { grid-template-columns: minmax(0, 1fr) auto; }
+.pm-priv__row--form > .pm-priv__form { grid-column: 1 / -1; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--pm-border); }
+.pm-priv__row--form .pm-priv__consent { max-width: none; flex: 1; }
+.pm-priv__txt { display: grid; gap: 2px; min-width: 0; }
+.pm-priv__txt strong { font-size: 15px; }
+.pm-priv__txt span { color: var(--pm-muted); font-size: 13.5px; line-height: 1.45; }
+.pm-priv__state { padding: 3px 10px; border-radius: 999px; background: var(--pm-surface2); color: var(--pm-muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.pm-priv__state:empty { display: none; }
+.pm-priv__state.is-on { background: color-mix(in srgb, var(--pm-success) 14%, var(--pm-surface)); color: var(--pm-success); }
+.pm-priv__form { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; }
+.pm-priv__consent { display: flex; gap: 6px; align-items: flex-start; max-width: 360px; font-size: 12px; line-height: 1.4; color: var(--pm-muted); text-align: left; }
+.pm-priv__alerts { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.pm-priv__alerts li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 6px; border-top: 1px solid var(--pm-border); font-size: 14px; }
+.pm-priv__alerts a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .pm-priv__row { grid-template-columns: minmax(0, 1fr) auto; } .pm-priv__row > .pm-btn, .pm-priv__row > .pm-priv__form { grid-column: 1 / -1; justify-content: flex-start; } }
+/* Pencere (footer → Gizlilik tercihleri) */
+.pm-priv-modal { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; padding: 16px; background: rgb(16 24 40 / 55%); }
+.pm-priv-modal__card { position: relative; display: grid; gap: 12px; width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 22px; border-radius: var(--pm-radius-lg); background: var(--pm-bg, #f5f6f8); background: var(--pm-surface2); box-shadow: 0 24px 64px rgb(16 24 40 / 28%); }
+.pm-priv-modal__t { font-size: 18px; padding-right: 40px; }
+.pm-priv-modal__x { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--pm-surface); font-size: 22px; line-height: 1; cursor: pointer; }
+.pm-priv-modal__more { margin: 0; font-size: 14px; }
+.pm-priv-modal__more a { color: var(--pm-secondary); font-weight: 600; }
+/* PivoXML'in sabit "Alışveriş analizi iznini kaldır" düğmesi oturumsuz ziyaretçide gizli (footer → Gizlilik tercihleri). */
+body:not(.logged-in) .vst-live-revoke { display: none !important; }

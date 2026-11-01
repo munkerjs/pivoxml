@@ -1,0 +1,10 @@
+{
+	"id": "push",
+	"title": "Uygulama ve bildirim izni",
+	"category": "system",
+	"description": "Servis çalışanını kaydeder (PWA) ve bildirim izni kutusunu gösterir. Ayarlar: Pivomart → Bildirimler ve uygulama.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

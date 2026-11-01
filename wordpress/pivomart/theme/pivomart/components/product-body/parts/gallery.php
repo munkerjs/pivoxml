@@ -1,0 +1,84 @@
+<?php
+/**
+ * Ürün galerisi: kaydırma (scroll-snap), küçük resimler, yakınlaştırma, tam ekran. Rozetler CSS katmanı (görsel değişmez).
+ *
+ * @package Pivomart
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$pm_n       = count( $ids );
+$pm_gmax    = max( 0, min( 1200, (int) \Pivomart\Settings::get( 'product.gallery_max', 600 ) ) );
+$pm_gpad    = max( 0, min( 15, (int) \Pivomart\Settings::get( 'product.gallery_pad', 5 ) ) );
+$pm_upscale = (bool) \Pivomart\Settings::get( 'product.gallery_upscale', false );
+?>
+<div class="pm-gal pm-gal--<?php echo esc_attr( $pm_gv ); ?>" data-pm-c="gallery" data-pm-eager style="--pm-gal-max:<?php echo $pm_gmax ? (int) $pm_gmax . 'px' : 'none'; ?>;--pm-gal-pad:<?php echo (int) $pm_gpad; ?>%">
+	<div class="pm-gal__stage">
+		<?php if ( $badges ) : ?>
+			<div class="pm-gal__badges">
+				<?php foreach ( $badges as $b ) : ?>
+					<span class="pm-badge pm-badge--<?php echo esc_attr( $b['type'] ); ?>"><?php echo esc_html( $b['label'] ); ?></span>
+				<?php endforeach; ?>
+			</div>
+		<?php endif; ?>
+		<div class="pm-gal__track" tabindex="0" aria-label="Ürün görselleri">
+			<?php if ( ! $ids ) : ?>
+				<div class="pm-gal__slide"><?php echo wc_placeholder_img( 'woocommerce_single' ); // phpcs:ignore ?></div>
+			<?php endif; ?>
+			<?php foreach ( $ids as $i => $id ) : ?>
+				<?php
+				$pm_full = wp_get_attachment_image_src( $id, 'full' );
+				// Görsel kendi gerçek genişliğinden büyük gösterilmez (küçük tedarikçi fotoğrafı pikselleşmesin).
+				$pm_w = $pm_full ? (int) $pm_full[1] : 0;
+				$pm_h = $pm_full ? (int) $pm_full[2] : 0;
+				?>
+				<figure class="pm-gal__slide" data-full="<?php echo esc_url( $pm_full ? $pm_full[0] : '' ); ?>" data-i="<?php echo (int) $i; ?>"<?php echo ! $pm_upscale && $pm_w > 0 && $pm_h > 0 && min( $pm_w, $pm_h ) < 900 ? ' style="--pm-img-w:' . (int) $pm_w . 'px;--pm-img-h:' . (int) $pm_h . 'px"' : ''; ?>>
+					<?php
+					echo wp_get_attachment_image(
+						$id,
+						'woocommerce_single',
+						false,
+						0 === $i ? pm_img_priority(
+							array(
+								'class' => 'pm-gal__img',
+								'alt'   => $title,
+								'sizes' => '(min-width:1024px) 600px, 100vw',
+							),
+							true
+						) : array(
+							'class'    => 'pm-gal__img',
+							'alt'      => sprintf( '%s - görsel %d', $title, $i + 1 ),
+							'loading'  => 'lazy',
+							'decoding' => 'async',
+							'sizes'    => '(min-width:1024px) 600px, 100vw',
+						)
+					);
+					?>
+				</figure>
+			<?php endforeach; ?>
+		</div>
+		<?php if ( $pm_n > 1 ) : ?>
+			<button type="button" class="pm-gal__nav pm-gal__prev" aria-label="Önceki görsel"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
+			<button type="button" class="pm-gal__nav pm-gal__next" aria-label="Sonraki görsel"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
+			<span class="pm-gal__count" aria-hidden="true"><b>1</b> / <?php echo (int) $pm_n; ?></span>
+		<?php endif; ?>
+		<button type="button" class="pm-gal__zoom" aria-label="Büyüt"><?php echo pm_icon( 'zoom-in' ); // phpcs:ignore ?></button>
+	</div>
+	<?php if ( $pm_n > 1 ) : ?>
+		<div class="pm-gal__thumbs" role="tablist" aria-label="Görsel seç">
+			<?php foreach ( $ids as $i => $id ) : ?>
+				<button type="button" role="tab" class="pm-gal__thumb<?php echo 0 === $i ? ' is-active' : ''; ?>" data-i="<?php echo (int) $i; ?>" aria-selected="<?php echo 0 === $i ? 'true' : 'false'; ?>" aria-label="<?php echo esc_attr( sprintf( 'Görsel %d', $i + 1 ) ); ?>">
+					<?php echo wp_get_attachment_image( $id, PM_IMG, false, array( 'loading' => 'lazy', 'alt' => '' ) ); ?>
+				</button>
+			<?php endforeach; ?>
+		</div>
+	<?php endif; ?>
+	<dialog class="pm-lightbox" aria-label="Görsel görüntüleyici">
+		<button type="button" class="pm-icon-btn pm-lightbox__x" aria-label="Kapat"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
+		<img class="pm-lightbox__img" alt="">
+		<?php if ( $pm_n > 1 ) : ?>
+			<button type="button" class="pm-gal__nav pm-lightbox__prev" aria-label="Önceki"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
+			<button type="button" class="pm-gal__nav pm-lightbox__next" aria-label="Sonraki"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
+		<?php endif; ?>
+	</dialog>
+</div>

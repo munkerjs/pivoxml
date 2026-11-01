@@ -1,0 +1,8 @@
+.pm-tb { list-style: none; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: 20px; box-shadow: var(--pm-card-shadow); border-radius: var(--pm-radius-lg); }
+.pm-tb li { display: flex; gap: 14px; align-items: center; }
+.pm-tb__ic { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: rgb(var(--pm-primary-rgb) / 8%); color: var(--pm-primary); }
+.pm-tb__ic .pm-ic { width: 24px; height: 24px; }
+.pm-tb b { display: block; font-size: 15px; }
+.pm-tb small { color: var(--pm-muted); font-size: 13px; }
+.pm-tb--cards { padding: 0; border: 0; }
+.pm-tb--cards li { padding: 18px; border-radius: var(--pm-radius-lg); background: var(--pm-surface2); }

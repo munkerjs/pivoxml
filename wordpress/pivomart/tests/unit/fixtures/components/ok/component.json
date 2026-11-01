@@ -1,0 +1,2 @@
+{"id":"ok","title":"Tamam","category":"content","variants":[{"id":"a","title":"A"},{"id":"b","title":"B"}],
+ "fields":[{"key":"title","type":"text","default":"x"}],"cache":{"ttl":60,"vary":["products"]},"assets":{"css":true}}

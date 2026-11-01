@@ -1,0 +1,10 @@
+{
+	"id": "account-drawer",
+	"title": "Giriş / üye ol çekmecesi",
+	"category": "shop",
+	"description": "Sağdan açılan giriş ve üye ol paneli; Hesabım sayfasındaki giriş/kayıt düzeninin stili ve betiği de buradadır. Formlar WooCommerce'in kendi işleyicisine gider.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

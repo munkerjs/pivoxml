@@ -1,0 +1,10 @@
+{
+	"id": "compare",
+	"title": "Ürün karşılaştırma",
+	"category": "system",
+	"description": "Karşılaştır düğmeleri, sağdan açılan karşılaştırma listesi ve karşılaştırma tablosu sayfası (Pivomart → Mağaza modu → Ürün karşılaştırma).",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

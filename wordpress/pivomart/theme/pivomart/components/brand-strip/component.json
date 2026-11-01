@@ -1,0 +1,12 @@
+{
+	"id": "brand-strip",
+	"title": "Marka şeridi",
+	"category": "content",
+	"variants": [ { "id": "logos", "title": "Logolar" }, { "id": "names", "title": "İsimler" } ],
+	"fields": [
+		{ "key": "title", "type": "text", "label": "Başlık", "default": "Markalar" },
+		{ "key": "limit", "type": "number", "label": "En fazla", "min": 4, "max": 40, "default": 16 }
+	],
+	"cache": { "ttl": 3600, "vary": ["terms"] },
+	"assets": { "css": true }
+}

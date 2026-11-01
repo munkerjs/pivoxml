@@ -1,0 +1,14 @@
+{
+	"id": "product-body",
+	"title": "Ürün detay sayfası",
+	"category": "product",
+	"description": "Galeri + satış odaklı özet parçaları + alternatifler, birlikte alınanlar, sekmeler, yapışkan satın alma çubuğu.",
+	"variants": [
+		{ "id": "thumbs-bottom", "title": "Küçük resimler altta" },
+		{ "id": "thumbs-left", "title": "Küçük resimler solda" },
+		{ "id": "grid", "title": "Izgara galeri" }
+	],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

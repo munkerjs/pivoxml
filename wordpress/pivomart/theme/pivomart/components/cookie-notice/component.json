@@ -1,0 +1,21 @@
+{
+	"id": "cookie-notice",
+	"title": "Çerez bildirimi",
+	"category": "layout",
+	"description": "İçeriği örtmeyen alt şerit ya da köşe kutusu (Merchant: içerik kapatan açılır pencere yok). Kabul et / Yalnız gerekli / Tercihler (analiz ve reklam ayrı) seçimi Google İzin Modu v2'ye iletilir. Ayarlar: Pivomart → Çerez yönetimi.",
+	"variants": [ { "id": "bar", "title": "Alt şerit" }, { "id": "box", "title": "Köşe kutusu" } ],
+	"fields": [
+		{ "key": "enabled", "type": "toggle", "label": "Göster", "default": true },
+		{ "key": "title", "type": "text", "label": "Başlık", "default": "" },
+		{ "key": "text", "type": "textarea", "label": "Metin", "default": "Sitemizde deneyiminizi iyileştirmek için çerezler kullanıyoruz." },
+		{ "key": "link", "type": "link", "label": "Politika bağlantısı", "default": { "url": "", "label": "Çerez politikası", "new_tab": false } },
+		{ "key": "prefs", "type": "toggle", "label": "Tercihler düğmesi", "default": true },
+		{ "key": "position", "type": "select", "label": "Konum", "options": [ { "value": "center", "label": "Ortada" }, { "value": "left", "label": "Solda" }, { "value": "right", "label": "Sağda" } ], "default": "center" },
+		{ "key": "bg", "type": "color", "label": "Arka plan", "default": "#1d2433" },
+		{ "key": "fg", "type": "color", "label": "Yazı", "default": "#e6e9ee" },
+		{ "key": "analytics", "type": "text", "label": "Analiz çerezleri açıklaması", "default": "Ziyaretleri ve sayfa kullanımını ölçmemizi sağlar (Google Analytics)." },
+		{ "key": "marketing", "type": "text", "label": "Reklam çerezleri açıklaması", "default": "Size daha uygun reklamlar göstermek ve reklamların etkisini ölçmek için kullanılır (Google Ads)." }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true, "js": true }
+}

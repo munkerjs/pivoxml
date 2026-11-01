@@ -1,0 +1,20 @@
+{
+	"id": "product-showcase",
+	"title": "Ürün vitrini",
+	"category": "content",
+	"description": "Çok satanlar, yeni ürünler, indirimdekiler, bir kategori/marka ya da elle seçilen ürünler. Sekmeli varyantta birden çok kaynak.",
+	"variants": [ { "id": "carousel", "title": "Kaydırmalı" }, { "id": "grid", "title": "Izgara" }, { "id": "tabs", "title": "Sekmeli" } ],
+	"fields": [
+		{ "key": "title", "type": "text", "label": "Başlık", "default": "Çok satanlar" },
+		{ "key": "more", "type": "text", "label": "Tümünü gör metni", "default": "Tümünü gör" },
+		{ "key": "source", "type": "product_source", "label": "Ürünler", "default": { "type": "best_selling", "limit": 10 } },
+		{ "key": "tabs", "type": "repeater", "label": "Sekmeler (Sekmeli varyant)", "max": 6, "default": [], "fields": [
+			{ "key": "label", "type": "text", "label": "Sekme adı" },
+			{ "key": "source", "type": "product_source", "label": "Ürünler" }
+		] },
+		{ "key": "card", "type": "select", "label": "Kart stili", "options": "@card_variants", "default": "" },
+		{ "key": "columns", "type": "number", "label": "Sütun (masaüstü)", "min": 2, "max": 6, "default": 5 }
+	],
+	"cache": { "ttl": 1800, "vary": ["products", "terms"] },
+	"assets": { "css": true, "js": true }
+}

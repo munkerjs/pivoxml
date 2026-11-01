@@ -1,0 +1,5 @@
+{ "id": "image-text", "title": "Görsel + metin", "category": "content",
+  "variants": [ { "id": "left", "title": "Görsel solda" }, { "id": "right", "title": "Görsel sağda" } ],
+  "fields": [ { "key": "image", "type": "image", "label": "Görsel" }, { "key": "title", "type": "text", "label": "Başlık" },
+    { "key": "content", "type": "richtext", "label": "Metin" }, { "key": "button", "type": "text", "label": "Düğme" }, { "key": "link", "type": "link", "label": "Bağlantı" } ],
+  "cache": { "ttl": 3600 }, "assets": { "css": true } }

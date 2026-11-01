@@ -1,0 +1,14 @@
+{
+	"id": "footer-brand",
+	"title": "Footer — marka",
+	"category": "footer",
+	"description": "Logo, kısa tanıtım, işletme iletişim bilgileri (Mağaza bilgilerinden) ve sosyal bağlantılar.",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [
+		{ "key": "about", "type": "textarea", "label": "Kısa tanıtım", "default": "" },
+		{ "key": "contact", "type": "toggle", "label": "Adres / telefon / e-posta", "default": true },
+		{ "key": "social", "type": "toggle", "label": "Sosyal bağlantılar (Footer ayarından)", "default": true }
+	],
+	"cache": { "ttl": 3600 },
+	"assets": { "css": true }
+}

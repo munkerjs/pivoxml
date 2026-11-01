@@ -1,0 +1,9 @@
+node_modules/
+dev/data/
+dev/wp-content-src/
+dev/.local-admin.txt
+*.sql
+*.sql.gz
+.DS_Store
+dev/.local-*.txt
+paket/

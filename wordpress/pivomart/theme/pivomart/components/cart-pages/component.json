@@ -1,0 +1,10 @@
+{
+	"id": "cart-pages",
+	"title": "Sepet / ödeme / hesap görünümü",
+	"category": "shop",
+	"description": "WooCommerce klasik sepet, ödeme ve hesap şablonlarının görünümü (yapı değişmez).",
+	"variants": [ { "id": "default", "title": "Standart" } ],
+	"fields": [],
+	"cache": { "ttl": 0 },
+	"assets": { "css": true, "js": true }
+}

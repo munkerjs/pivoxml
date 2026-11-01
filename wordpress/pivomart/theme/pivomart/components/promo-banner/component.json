@@ -1,0 +1,25 @@
+{
+	"id": "promo-banner",
+	"title": "Banner",
+	"category": "content",
+	"description": "İki kullanım: (1) görsel yüklenirse doğrudan banner görseli (masaüstü + telefon ayrı); (2) görsel yoksa tasarım gerektirmez: metin + renk panelden, ürün fotoğrafları seçilen kategoriden (stoktaki, görselli ürünler) otomatik gelir. Metinlerde {ucretsiz_kargo_esigi} vb. kullanılabilir.",
+	"variants": [
+		{ "id": "hero", "title": "Büyük (ana banner)" },
+		{ "id": "card", "title": "Kart (yan yana)" }
+	],
+	"fields": [
+		{ "key": "image", "type": "image", "label": "Banner görseli (masaüstü, önerilen 1600×450) — yüklenirse metin/ürün yerine görsel gösterilir" },
+		{ "key": "image_mobile", "type": "image", "label": "Banner görseli (telefon, önerilen 800×600; boş = masaüstü görseli)" },
+		{ "key": "eyebrow", "type": "text", "label": "Üst etiket" },
+		{ "key": "title", "type": "text", "label": "Başlık" },
+		{ "key": "text", "type": "text", "label": "Alt metin" },
+		{ "key": "button", "type": "text", "label": "Düğme metni", "default": "Hemen incele" },
+		{ "key": "link", "type": "link", "label": "Bağlantı (boş = kaynak kategorisi)" },
+		{ "key": "theme", "type": "select", "label": "Renk teması", "options": ["brand", "dark", "soft", "light"], "default": "soft" },
+		{ "key": "bg", "type": "color", "label": "Özel arka plan rengi (boş = tema)" },
+		{ "key": "source", "type": "product_source", "label": "Ürün fotoğrafları", "default": { "type": "best_selling", "limit": 3 } },
+		{ "key": "count", "type": "number", "label": "Gösterilecek ürün sayısı", "min": 0, "max": 4, "default": 3 }
+	],
+	"cache": { "ttl": 3600, "vary": ["products"] },
+	"assets": { "css": true }
+}
