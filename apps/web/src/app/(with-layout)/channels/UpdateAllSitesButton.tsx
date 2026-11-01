@@ -12,7 +12,7 @@ export function UpdateAllSitesButton() {
   const [busy, setBusy] = React.useState(false);
   const [res, setRes] = React.useState<{ name: string; ok: boolean; detail: string }[] | null>(null);
   const run = async () => {
-    if (!(await confirmDialog({ title: "Tüm siteler güncellensin mi?", text: "App Password ile bağlı tüm sitelerde Velocity eklentisi ve teması en son sürüme güncellenir (zaten güncel olanlara dokunulmaz). Her site birkaç saniye–1 dakika sürebilir.", confirmText: "Güncelle" }))) return;
+    if (!(await confirmDialog({ title: "Tüm siteler güncellensin mi?", text: "App Password ile bağlı tüm sitelerde Velocity eklentisi ve sitenin kendi teması (Pivomart ya da Velocity) en son sürüme güncellenir. Zaten güncel olanlara ve Pivomart alt temasına dokunulmaz. Her site birkaç saniye–1 dakika sürebilir.", confirmText: "Güncelle" }))) return;
     setBusy(true);
     try {
       const r = await updateAllSites();

@@ -13,7 +13,7 @@ import { generateLegalPages } from "@/lib/ai/legalContent";
 import { generateContentImages } from "../../channels/[id]/blogActions";
 import { uiStrings, TR_LEGAL_LABELS } from "@/lib/storefront/i18n";
 import { withStoreDefaults } from "@/lib/storefront/design";
-import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
+import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION, pivomartZipUrl, PIVOMART_THEME_SLUG, PIVOMART_THEME_VERSION } from "@/lib/storefront/theme";
 import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
 import { factUsps, merchantChecklist, storeFacts } from "@/lib/storefront/merchantFacts";
@@ -187,21 +187,31 @@ export async function recheckPlugin(channelId: string): Promise<{ installed: boo
  * kullanıcı her sürümde manuel zip yüklemek zorunda kalmaz. Yalnız https uygulama adresinde çalışır
  * (lokal/http'de indirilecek zip yok → sessizce atlar). Eski eklentide /self-update yoktur (404) → atlanır.
  */
-export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean; skipped?: boolean; plugin?: string; theme?: string; error?: string }> {
+export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean; skipped?: boolean; plugin?: string; theme?: string; themeName?: string; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const cred = await getChannelCredentials(tid, channelId);
   if (!cred || cred.type !== "woocommerce") return { ok: false, error: "WooCommerce sitesi bulunamadı." };
   if (cred.authMethod !== "app_password") return { ok: false, error: "App Password gerekir." };
   const pluginZip = velocityPluginZipUrl();
-  const themeZip = velocityThemeZipUrl();
+  // Tema: sitenin KENDİ temasının paketi. Pivomart kuruluysa Pivomart (alt tema pivomart-child etkinken de; alt temaya
+  // dokunulmaz), velocity-theme etkinse velocity-theme; ikisi de değilse (ör. Woodmart) tema gönderilmez — başka siteye
+  // istenmeden tema kurulmasın.
+  const st = await getVstStatus(cred).catch(() => null);
+  const pm = st?.pivomart;
+  const theme = pm?.installed
+    ? { zip: pivomartZipUrl(), slug: PIVOMART_THEME_SLUG, version: PIVOMART_THEME_VERSION, file: `pivomart-${PIVOMART_THEME_VERSION}.zip`, name: "Pivomart" }
+    : st?.theme === VELOCITY_THEME_SLUG
+      ? { zip: velocityThemeZipUrl(), slug: VELOCITY_THEME_SLUG, version: VELOCITY_THEME_VERSION, file: `velocity-theme-${VELOCITY_THEME_VERSION}.zip`, name: "Velocity" }
+      : null;
+  const themeZip = theme?.zip ?? null;
   if (!pluginZip && !themeZip) return { ok: true, skipped: true }; // lokal/https yok → indirilecek zip yok
   try {
     const res = await vstRequest(cred, "/self-update", {
       method: "POST",
       body: JSON.stringify({
         ...(pluginZip ? { plugin_zip: pluginZip, plugin_version: VELOCITY_PLUGIN_VERSION, plugin_sha256: (await publicZipSha256(`velocity-storefront-${VELOCITY_PLUGIN_VERSION}.zip`)) ?? undefined } : {}),
-        ...(themeZip ? { theme_zip: themeZip, theme_version: VELOCITY_THEME_VERSION, theme_sha256: (await publicZipSha256(`velocity-theme-${VELOCITY_THEME_VERSION}.zip`)) ?? undefined } : {}),
+        ...(theme && themeZip ? { theme_zip: themeZip, theme_slug: theme.slug, theme_version: theme.version, theme_sha256: (await publicZipSha256(theme.file)) ?? undefined } : {}),
       }),
       signal: AbortSignal.timeout(120_000),
     });
@@ -219,7 +229,7 @@ export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean
       const msg = j.errors ? Object.entries(j.errors).map(([k, v]) => `${k}: ${v}`).join("; ") : "güncellenemedi";
       return { ok: false, error: msg };
     }
-    return { ok: true, plugin: j.results?.plugin?.version, theme: j.results?.theme?.version };
+    return { ok: true, plugin: j.results?.plugin?.version, theme: j.results?.theme?.version, themeName: theme?.name };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -918,7 +928,7 @@ export async function updateAllSites(): Promise<{ ok: boolean; results: { name: 
   const sites = rows.filter((r) => r.type === "woocommerce" && r.status);
   const results = await Promise.all(sites.map(async (ch) => {
     const r = await ensureSiteLatest(ch.id).catch((e) => ({ ok: false, error: (e as Error).message } as Awaited<ReturnType<typeof ensureSiteLatest>>));
-    return { name: ch.name, ok: r.ok, detail: r.ok ? (r.skipped ? "zaten güncel / atlandı" : [r.plugin && `eklenti v${r.plugin}`, r.theme && `tema v${r.theme}`].filter(Boolean).join(", ") || "güncel") : r.error ?? "güncellenemedi" };
+    return { name: ch.name, ok: r.ok, detail: r.ok ? (r.skipped ? "zaten güncel / atlandı" : [r.plugin && `eklenti v${r.plugin}`, r.theme && `${r.themeName ?? "tema"} v${r.theme}`].filter(Boolean).join(", ") || "güncel") : r.error ?? "güncellenemedi" };
   }));
   return { ok: true, results };
 }

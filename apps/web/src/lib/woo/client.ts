@@ -107,6 +107,8 @@ export async function vstRequest(cred: ChannelCredentials, path: string, init?: 
 export interface VstStatus {
   installed: boolean; version?: string; wcActive?: boolean; wcVersion?: string | null;
   elementor?: boolean; elementorPro?: boolean; theme?: string; error?: string;
+  /** Pivomart teması (eklenti ≥0.67): kurulu mu, ana tema olarak etkin mi (alt tema etkinken de true), sürüm. */
+  pivomart?: { installed: boolean; active: boolean; version: string | null } | null;
 }
 
 /** Velocity Storefront eklentisi kurulu mu + yetenekleri (/status public'tir, yoksa {installed:false}). */
@@ -126,6 +128,9 @@ export async function getVstStatus(cred: ChannelCredentials): Promise<VstStatus>
       elementor: !!j.elementor_active,
       elementorPro: !!j.elementor_pro_active,
       theme: j.theme ? String(j.theme) : undefined,
+      pivomart: j.pivomart && typeof j.pivomart === "object"
+        ? { installed: !!(j.pivomart as Record<string, unknown>).installed, active: !!(j.pivomart as Record<string, unknown>).active, version: ((j.pivomart as Record<string, unknown>).version as string | null) ?? null }
+        : null,
     };
   } catch (e) {
     return { installed: false, error: (e as Error).message };
