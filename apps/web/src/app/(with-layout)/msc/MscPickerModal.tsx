@@ -171,9 +171,10 @@ export function MscPickerModal({ open, onClose, initial, max, onApply, title = "
         </div>
 
         {/* Seçilenler */}
-        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+        {/* shrink-0 + seçilenler en çok ~2 satır (kendi içinde kayar): çok seçimde ürün ızgarası sıkışıp görünmez olmasın. */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t pt-3">
           <span className="text-sm font-medium tabular-nums">{picked.length}/{max} seçildi</span>
-          <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+          <div className="flex max-h-[4.25rem] min-w-0 flex-1 flex-wrap gap-1.5 overflow-y-auto pr-1">
             {picked.map((p) => (
               <span key={p.id} className="inline-flex max-w-[220px] items-center gap-1.5 rounded-full border bg-muted/40 py-0.5 pl-0.5 pr-2 text-xs">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
