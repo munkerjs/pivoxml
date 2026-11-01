@@ -5,6 +5,9 @@
  * eklentinin kendi meta anahtarlarına eşlenir. Rank Math'in dizi-robots'u + SeoPress'in yes/no alanları
  * dahil tüm eşleme burada (tek yer). SaaS bu uca normalize alan gönderir; anahtarları bilmesi gerekmez.
  *
+ * SEO eklentisi yoksa ve tema Pivomart ise (≥0.2.24 dahili SEO) alanlar temanın meta anahtarlarına yazılır
+ * (`_pm_seo_title|_pm_seo_desc|_pm_seo_focus|_pm_seo_noindex|_pm_seo_og_title|_pm_seo_og_desc`); arka uç adı 'pivomart'.
+ *
  * Uçlar (yetki: manage_options):
  *   GET  velocity/v1/seo-meta?type=post|term&id=<id>            → { ok, plugin, seo:{...} }
  *   POST velocity/v1/seo-meta  { type, id, seo:{...} }          → yalnız gönderilen alanları yazar
@@ -41,13 +44,19 @@ class VST_Seo {
 		);
 	}
 
-	/** Aktif SEO eklentisi: 'rankmath' | 'seopress' | '' (yoksa). */
+	/** Pivomart dahili SEO anahtarları (normalize alan → meta). */
+	const PM_KEYS = array( 'title' => '_pm_seo_title', 'description' => '_pm_seo_desc', 'focus' => '_pm_seo_focus', 'ogTitle' => '_pm_seo_og_title', 'ogDescription' => '_pm_seo_og_desc' );
+
+	/** Aktif SEO arka ucu: 'rankmath' | 'seopress' | 'pivomart' (eklenti yok, tema Pivomart) | '' (yoksa). */
 	public function detect_plugin() {
 		if ( defined( 'RANK_MATH_VERSION' ) || class_exists( 'RankMath', false ) ) {
 			return 'rankmath';
 		}
 		if ( defined( 'SEOPRESS_VERSION' ) || function_exists( 'seopress_init' ) || defined( 'SEOPRESS_PLUGIN_FILE' ) ) {
 			return 'seopress';
+		}
+		if ( 'pivomart' === get_option( 'template' ) && ! defined( 'WPSEO_VERSION' ) && ! defined( 'AIOSEO_VERSION' ) ) {
+			return 'pivomart';
 		}
 		return '';
 	}
@@ -77,7 +86,12 @@ class VST_Seo {
 		$seo = array( 'title' => '', 'description' => '', 'focus' => '', 'noindex' => false, 'ogTitle' => '', 'ogDescription' => '' );
 		if ( '' !== $plugin ) {
 			$g = $this->reader( $type, $id );
-			if ( 'rankmath' === $plugin ) {
+			if ( 'pivomart' === $plugin ) {
+				foreach ( self::PM_KEYS as $k => $meta ) {
+					$seo[ $k ] = (string) $g( $meta );
+				}
+				$seo['noindex'] = '1' === (string) $g( '_pm_seo_noindex' );
+			} elseif ( 'rankmath' === $plugin ) {
 				$seo['title']         = (string) $g( 'rank_math_title' );
 				$seo['description']   = (string) $g( 'rank_math_description' );
 				$seo['focus']         = (string) $g( 'rank_math_focus_keyword' );
@@ -107,7 +121,7 @@ class VST_Seo {
 			return new WP_Error( 'vst_seo_args', __( 'id ve seo gerekli.', 'velocity-storefront' ), array( 'status' => 400 ) );
 		}
 		if ( '' === $plugin ) {
-			return new WP_Error( 'vst_seo_none', __( 'Sitede desteklenen SEO eklentisi (Rank Math / SeoPress) bulunamadı.', 'velocity-storefront' ), array( 'status' => 409 ) );
+			return new WP_Error( 'vst_seo_none', __( 'Sitede desteklenen SEO eklentisi (Rank Math / SeoPress) ya da Pivomart teması bulunamadı.', 'velocity-storefront' ), array( 'status' => 409 ) );
 		}
 
 		$title   = array_key_exists( 'title', $seo ) ? sanitize_text_field( (string) $seo['title'] ) : null;
@@ -118,7 +132,16 @@ class VST_Seo {
 		$noindex = array_key_exists( 'noindex', $seo ) ? (bool) $seo['noindex'] : null;
 
 		$set = $this->writer( $type, $id );
-		if ( 'rankmath' === $plugin ) {
+		if ( 'pivomart' === $plugin ) {
+			foreach ( array( 'title' => $title, 'description' => $desc, 'focus' => $focus, 'ogTitle' => $ogt, 'ogDescription' => $ogd ) as $k => $v ) {
+				if ( null !== $v ) {
+					$set( self::PM_KEYS[ $k ], $v );
+				}
+			}
+			if ( null !== $noindex ) {
+				$set( '_pm_seo_noindex', $noindex ? '1' : '' );
+			}
+		} elseif ( 'rankmath' === $plugin ) {
 			if ( null !== $title ) { $set( 'rank_math_title', $title ); }
 			if ( null !== $desc ) { $set( 'rank_math_description', $desc ); }
 			if ( null !== $focus ) { $set( 'rank_math_focus_keyword', $focus ); }

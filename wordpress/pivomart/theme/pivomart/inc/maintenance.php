@@ -31,10 +31,45 @@ function pm_maintenance_until(): int {
 	return 0;
 }
 
+/**
+ * Önizleme belirteci (PivoXML Mağaza Kurucu): bakım modundaki siteyi panelden göstermek için. Belirteç yalnız özetiyle
+ * saklanır (pm_preview), süreli (varsayılan 1 sa). ?pm_preview=<belirteç> ile gelen istek — ve aynı tarayıcıda çerez
+ * (SameSite=None; üçüncü taraf çerezine izin veren tarayıcılarda gezinme de çalışır) — bakım sayfasını aşar.
+ */
+function pm_preview_token_new( int $ttl = HOUR_IN_SECONDS ): string {
+	$t = wp_generate_password( 32, false, false );
+	update_option( 'pm_preview', array( 'h' => hash( 'sha256', $t ), 'exp' => time() + max( 300, min( $ttl, DAY_IN_SECONDS ) ) ), false );
+	return $t;
+}
+
+function pm_preview_ok(): bool {
+	$p = get_option( 'pm_preview' );
+	if ( ! is_array( $p ) || empty( $p['h'] ) || (int) ( $p['exp'] ?? 0 ) < time() ) {
+		return false;
+	}
+	$q = isset( $_GET['pm_preview'] ) ? sanitize_text_field( wp_unslash( $_GET['pm_preview'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+	$c = isset( $_COOKIE['pm_preview'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['pm_preview'] ) ) : '';
+	foreach ( array( $q, $c ) as $t ) {
+		if ( '' !== $t && hash_equals( (string) $p['h'], hash( 'sha256', $t ) ) ) {
+			if ( $t === $q && ! headers_sent() ) {
+				setcookie( 'pm_preview', $t, array( 'expires' => (int) $p['exp'], 'path' => '/', 'secure' => is_ssl(), 'httponly' => true, 'samesite' => is_ssl() ? 'None' : 'Lax' ) );
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
 add_action(
 	'template_redirect',
 	static function () {
 		if ( ! pm_maintenance_on() || current_user_can( 'edit_theme_options' ) || current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		if ( pm_preview_ok() ) {
+			do_action( 'litespeed_control_set_nocache', 'pivomart önizleme' );
+			nocache_headers();
+			header( 'X-Robots-Tag: noindex' );
 			return;
 		}
 		if ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'order-received' ) ) {

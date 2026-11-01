@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 'Facts', 'Icons', 'Menu', 'Assets', 'Render', 'Badges', 'Pricing', 'Alternatives', 'Cutoff', 'Slots', 'Relations', 'CampaignRules', 'Newsletter', 'ContentClean', 'WebPush', 'PopupRules', 'Qty', 'Maps', 'HeaderBuilder' ) as $pm_class ) {
+foreach ( array( 'Schema', 'Cache', 'Registry', 'Layout', 'Settings', 'Tokens', 'Facts', 'Icons', 'Menu', 'Assets', 'Render', 'Badges', 'Pricing', 'Alternatives', 'Cutoff', 'Slots', 'Relations', 'CampaignRules', 'Newsletter', 'ContentClean', 'WebPush', 'PopupRules', 'Qty', 'Maps', 'HeaderBuilder', 'Package', 'Seo' ) as $pm_class ) {
 	require_once PM_DIR . '/inc/core/' . $pm_class . '.php';
 }
 require_once PM_DIR . '/inc/core/template-tags.php';
@@ -21,6 +21,8 @@ require_once PM_DIR . '/inc/perf.php';
 require_once PM_DIR . '/inc/custom-code.php';
 require_once PM_DIR . '/inc/maintenance.php';
 require_once PM_DIR . '/inc/header-builder.php';
+require_once PM_DIR . '/inc/seo.php';
+require_once PM_DIR . '/inc/package.php';
 
 if ( class_exists( 'WooCommerce' ) || defined( 'WC_PLUGIN_FILE' ) ) {
 	require_once PM_DIR . '/inc/woo/setup.php';

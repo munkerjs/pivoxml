@@ -129,6 +129,13 @@ theme/pivomart/
 | `components/cookie-notice/` | Çerez yöneticisi (şerit/kutu, tercihler) — ayarlar `cookie` sekmesi |
 | `inc/blog.php`, `index.php`, `single.php`, `components/blog/script.js` | Blog ayarları (`blog.*`), içindekiler, ilerleme çubuğu |
 
+### 0.2.24 ile gelenler (PivoXML Mağaza Kurucu)
+
+- `inc/package.php` — `pm_apply_package()` (tek pakette ayar/metin/düzen/menü/site kimliği/görsel; önce doğrulama), `pm_package_presets()`,
+  `pm_package_components()`. Saf yardımcı `inc/core/Package.php` (başvuru çözümü `@cat:`/`@sku:`/`@img:`…, düşen öğe raporu) + test.
+- `inc/seo.php` + `inc/core/Seo.php` — dahili SEO (başlık/açıklama/canonical/OG/Organization); harici SEO eklentisi varsa kapalı.
+- `inc/maintenance.php` — `pm_preview_token_new()` / `pm_preview_ok()`: bakım modunu aşan süreli önizleme bağlantısı.
+
 ### 0.2.19–0.2.23 ile gelenler
 
 | Dosya / ayar | Görev |

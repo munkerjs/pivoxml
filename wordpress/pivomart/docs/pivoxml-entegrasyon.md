@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.23 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
+> **Güncel sürüm: Pivomart 0.2.24 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -210,6 +210,21 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.24 (01.11.2026) — PivoXML Mağaza Kurucu altyapısı + dahili SEO
+
+- **Kurucu paketi** (`inc/package.php`, saf yardımcı `inc/core/Package.php`): `pm_apply_package( $pkg, $dry )` ayar + metin + düzen
+  (`home`, `footer`, `page:@<slug>`) + menü (konum) + site kimliği (ad/slogan/simge) + görselleri (`images{ref:url}`, `@img:<ref>`) tek
+  seferde kurar. Önce tamamı doğrulanır (bilinmeyen yol, geçersiz seçim/renk, gizli alan, kayıtsız menü konumu, tanınmayan bileşen →
+  hata, hiçbir şey yazılmaz). Başvurular: `@cat:/@brand:/@tag:<slug>`, `@sku:<sku>`, `@pageid:<slug>`, `@catlink:/@brandlink:/@pagelink:/
+  @listlink:<slug>`; demo yer tutucuları (`@cat1`, `@topcats:N`, `@page:`) da çözülür. Bulunamayan başvuru `missing`'e yazılır; çözülemeyen
+  kategori/ürün kaynağı çok satanlara döner. Eklenti ≥0.69.0: `POST /velocity/v1/pivomart/apply {package, dry}`, `GET /pivomart/presets`
+  (şablonlar + bileşen kataloğu + menü konumları), `POST /pivomart/preview` (bakım modunu aşan süreli bağlantı); `/status.pivomart.builder`.
+- **Dahili SEO** (`inc/seo.php`, `inc/core/Seo.php`): başlık (`_pm_seo_title`), meta açıklama (`_pm_seo_desc` → kısa açıklama/özet/terim
+  açıklaması/liste metni/slogan), `noindex` (`_pm_seo_noindex`, aramada da), arşiv canonical, Open Graph/Twitter, anasayfada Organization
+  JSON-LD. Post ve term meta. Rank Math / SeoPress / Yoast / AIOSEO etkinse hiçbir şey basılmaz. Eklentinin `/seo-meta` ucu bu alanlara
+  `pivomart` arka ucuyla yazar.
+- **Bakım önizlemesi**: `pm_preview_token_new()` + `?pm_preview=<belirteç>` (özeti saklanır, 1 sa; çerez SameSite=None) bakım sayfasını aşar.
 
 ### Teslim (01.11.2026) — 0.2.23 + Pivomart Child 1.0.0
 

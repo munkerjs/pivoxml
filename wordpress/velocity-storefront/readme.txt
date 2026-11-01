@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.68.2
+Stable tag: 0.69.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,10 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.69.0 =
+* Yeni (Mağaza Kurucu, Pivomart ≥0.2.24): POST /pivomart/apply — ayar + metin + düzen + menü + site kimliği + görselleri tek pakette, önce tamamı doğrulanır (hata → 422, hiçbir şey yazılmaz); GET /pivomart/presets — şablonlar, bileşen kataloğu, menü konumları; POST /pivomart/preview — bakım modundaki siteyi gösteren süreli bağlantı. /status: pivomart.builder.
+* SEO meta ucu: SEO eklentisi yoksa ve tema Pivomart ise alanlar temanın dahili SEO anahtarlarına yazılır (arka uç 'pivomart').
 
 = 0.68.2 =
 * Ödeme: bireysel faturada TC Kimlik No artık zorunlu. 11111111111 (kimliksiz fatura) sağlama kontrolüne takılmadan kabul edilir.

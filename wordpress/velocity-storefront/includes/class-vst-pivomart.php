@@ -62,6 +62,7 @@ class VST_Pivomart {
 			'active'    => self::SLUG === get_option( 'template' ),
 			'version'   => $theme->exists() ? (string) $theme->get( 'Version' ) : null,
 			'migrate'   => true, // ≥0.68.0: /pivomart/migrate-pages var (panel etkinleştirmeyi buna bağlar)
+			'builder'   => function_exists( 'pm_apply_package' ), // tema ≥0.2.24 + eklenti ≥0.69.0: /pivomart/apply, /presets, /preview
 			'snapshot'  => self::snapshot_info(), // geçiş öncesi yedek (Geri al) — yoksa null
 		);
 	}
@@ -111,6 +112,10 @@ class VST_Pivomart {
 		);
 		register_rest_route( VST_REST_NS, '/pivomart/restore', array( 'methods' => 'POST', 'callback' => array( $this, 'restore' ), 'permission_callback' => $p ) );
 		register_rest_route( VST_REST_NS, '/pivomart/migrate-pages', array( 'methods' => 'POST', 'callback' => array( $this, 'migrate_pages' ), 'permission_callback' => $p ) );
+		// Mağaza Kurucu (eklenti ≥0.69.0, tema ≥0.2.24): şablonlar + bileşen kataloğu, tek seferde paket uygulama, önizleme bağlantısı.
+		register_rest_route( VST_REST_NS, '/pivomart/presets', array( 'methods' => 'GET', 'callback' => array( $this, 'presets' ), 'permission_callback' => $p ) );
+		register_rest_route( VST_REST_NS, '/pivomart/apply', array( 'methods' => 'POST', 'callback' => array( $this, 'apply' ), 'permission_callback' => $p ) );
+		register_rest_route( VST_REST_NS, '/pivomart/preview', array( 'methods' => 'POST', 'callback' => array( $this, 'preview' ), 'permission_callback' => $p ) );
 		register_rest_route(
 			VST_REST_NS,
 			'/pivomart/layout/(?P<slot>[a-z0-9_:\-]{1,64})',
@@ -321,6 +326,68 @@ class VST_Pivomart {
 		wp_cache_flush();
 		do_action( 'litespeed_purge_all' );
 		return rest_ensure_response( array( 'ok' => true ) );
+	}
+
+	/** Tema kurucu API'si (pm_apply_package) var mı — tema ≥0.2.24. */
+	private function builder_ready() {
+		$ok = $this->ready();
+		if ( is_wp_error( $ok ) ) {
+			return $ok;
+		}
+		if ( ! function_exists( 'pm_apply_package' ) || ! function_exists( 'pm_package_presets' ) ) {
+			return new WP_Error( 'vst_pivomart_builder', 'Bu Pivomart sürümü Mağaza Kurucu paketini desteklemiyor (tema ≥0.2.24 gerekir).', array( 'status' => 409 ) );
+		}
+		return true;
+	}
+
+	/** GET /pivomart/presets → { presets: [ {id,title,text,settings,layouts} ], components: [ {id,title,category,variants,fields} ], menus: {konum: ad} }. */
+	public function presets() {
+		$ok = $this->builder_ready();
+		if ( is_wp_error( $ok ) ) {
+			return $ok;
+		}
+		return rest_ensure_response( array( 'presets' => pm_package_presets(), 'components' => pm_package_components(), 'menus' => get_registered_nav_menus(), 'version' => defined( 'PM_VERSION' ) ? PM_VERSION : '' ) );
+	}
+
+	/**
+	 * POST /pivomart/apply { package, dry? } → temanın pm_apply_package'i. Önce tamamı doğrulanır; hata varsa (422) hiçbir
+	 * şey yazılmaz. Yanıt: { ok, dry, errors[], warnings[], missing[], written{settings,texts,layouts[],menus[],images,site[]} }.
+	 */
+	public function apply( WP_REST_Request $r ) {
+		$ok = $this->builder_ready();
+		if ( is_wp_error( $ok ) ) {
+			return $ok;
+		}
+		$pkg = $r->get_param( 'package' );
+		if ( ! is_array( $pkg ) ) {
+			return new WP_Error( 'vst_pivomart_pkg', 'Paket (package) gerekli.', array( 'status' => 400 ) );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 280 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- görsel indirme sürebilir.
+		}
+		$res = pm_apply_package( $pkg, (bool) $r->get_param( 'dry' ) );
+		if ( ! $res['ok'] ) {
+			return new WP_REST_Response( $res, 422 );
+		}
+		if ( ! $res['dry'] && class_exists( 'VST_Cache' ) ) {
+			VST_Cache::purge_all();
+		}
+		return rest_ensure_response( $res );
+	}
+
+	/** POST /pivomart/preview { ttl? (sn, 300–86400) } → { url, expires } — bakım modundaki siteyi gösteren süreli bağlantı. */
+	public function preview( WP_REST_Request $r ) {
+		$ok = $this->ready();
+		if ( is_wp_error( $ok ) ) {
+			return $ok;
+		}
+		if ( ! function_exists( 'pm_preview_token_new' ) ) {
+			return new WP_Error( 'vst_pivomart_preview', 'Bu Pivomart sürümü önizleme bağlantısını desteklemiyor (tema ≥0.2.24).', array( 'status' => 409 ) );
+		}
+		$ttl = (int) $r->get_param( 'ttl' );
+		$ttl = $ttl > 0 ? $ttl : HOUR_IN_SECONDS;
+		$tok = pm_preview_token_new( $ttl );
+		return rest_ensure_response( array( 'url' => add_query_arg( 'pm_preview', $tok, home_url( '/' ) ), 'expires' => time() + max( 300, min( $ttl, DAY_IN_SECONDS ) ) ) );
 	}
 
 	public function get_layout( WP_REST_Request $r ) {
