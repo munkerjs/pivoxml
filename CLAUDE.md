@@ -244,7 +244,13 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `shop_ajax`/`filter_*`), favori hesap senkronu (inc/wishlist.php). Header parçaları `vt_header_*` fonksiyonları — eklentinin
   "Header Öğesi" widget'ı AYNISINI çağırır. Theme Builder: header/footer + ürün/mağaza şablonu (`template_include`,
   includes/templates/). Ana sayfa vitrinleri native `velocity-products` widget'ı (elementor.ts `carouselWidget`).
-- Pivomart teması (Woodmart+Elementor yerine; ayrı repo ~/Projects/pivomart, sözleşme docs/pivoxml-entegrasyon.md):
+- Pivomart teması (Woodmart+Elementor yerine). **Kaynak bu depoda: `wordpress/pivomart/`** (2026-11-01'de teslim 0.2.23 ile
+  ~/Projects/pivomart'tan geçmişiyle taşındı; tema geliştirmesi ARTIK BİZDE). Önce `wordpress/pivomart/CLAUDE.md` + `docs/GELISTIRICI-REHBERI.md`
+  (bileşen yapısı, kurallar, testler `npm test` = 300+), sözleşme `wordpress/pivomart/docs/pivoxml-entegrasyon.md`. Sürüm 3 yerde: `style.css`
+  `Version:` + `functions.php` `PM_VERSION` + `theme.ts` `PIVOMART_THEME_VERSION` (betik üçünü denetler); kullanıcıya görünen değişiklik
+  `pivoxml-entegrasyon.md` §9 sürüm notuna. Sitelere dağıtım = panel Site > Tasarım > Pivomart "Güncelle" (eklenti `/self-update`
+  `theme_slug=pivomart`; yalnız ana tema değişir, ALT TEMA `pivomart-child` — Lider'de etkin — DOKUNULMAZ; `active` = `template` option).
+  Siteleri güncellemek yalnız kullanıcı açıkça isteyince. Alt tema kaynağı `theme/pivomart-child` (panel dağıtmaz).
   eklenti ≥0.67.0 `VST_Pivomart` → `/velocity/v1/pivomart` (durum+ayar+tema şeması), `PUT /pivomart/settings` (temanın KENDİ
   Schema::sanitize'ı; geçersiz değer → 400, hiçbir şey yazılmaz), `/pivomart/flush`, `/pivomart/layout/<slot>`; `/self-update`
   `theme_slug=pivomart` (+`switch_theme`). ZIP: `bash scripts/build-pivomart.sh` → public/wp/pivomart-<v>.zip, sürüm

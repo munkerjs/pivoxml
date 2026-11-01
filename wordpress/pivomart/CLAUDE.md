@@ -1,5 +1,11 @@
 # CLAUDE.md — Pivomart (WooCommerce teması)
 
+> **2026-11-01: tema PivoXML monoreposuna taşındı (`wordpress/pivomart/`).** Geliştirme PivoXML ekibinde. Paket:
+> depo kökünden `bash scripts/build-pivomart.sh` → `apps/web/public/wp/pivomart-<sürüm>.zip` (commit'lenir). Sitelere dağıtım
+> PivoXML paneli Site > Tasarım > Pivomart "Güncelle" ile (eklenti `/self-update`; alt temaya dokunmaz). Aşağıdaki "git push yok /
+> scp ile canlıya alma" notları eski düzendir: scp yolu yalnız acil durum yedeği. Monorepo kökündeki CLAUDE.md kuralları da geçerlidir
+> (deploy öncesi kuyruk kontrolü, push = `HEAD:main`).
+
 Bu depoda çalışan ajanlar için kısa yönerge. **Tam rehber: `docs/GELISTIRICI-REHBERI.md`** (mimari, dosya haritası,
 bileşen sistemi, canlıya alma, tuzaklar, açık işler). PivoXML veri sözleşmesi: `docs/pivoxml-entegrasyon.md`.
 
