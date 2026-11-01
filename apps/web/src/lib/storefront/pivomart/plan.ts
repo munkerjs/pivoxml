@@ -275,3 +275,28 @@ export function parsePlan(raw: string, cat: PmCatalog, digest: CatalogDigest, in
   };
   return { plan, warnings: warn, dropped };
 }
+
+/**
+ * Hızlı Demo (AI'sız): şablonun anasayfası olduğu gibi plana çevrilir. Alanlar şablondaki gibi kalır (yer tutucuları —
+ * "@cat1", "@topcats:N", "@page:" — kurulumda tema çözer); renk/varyant/liste şablon ayarlarından.
+ */
+export function presetPlan(cat: PmCatalog, presetId: string, storeName: string, tagline = ""): PmPlan {
+  const preset = cat.presets.find((p) => p.id === presetId) ?? cat.presets[0];
+  const st = (preset?.settings ?? {}) as Record<string, Record<string, unknown>>;
+  const tok = (st.tokens ?? {}) as Record<string, unknown>;
+  const v = (k: string, opts: readonly string[], fb: string) => { const x = (st[k] as Record<string, unknown> | undefined)?.variant; return opts.includes(x as never) ? String(x) : fb; };
+  const hex = (x: unknown, fb: string) => (typeof x === "string" && HEX.test(x) ? x : fb);
+  const lists = (((st.archive as Record<string, unknown> | undefined)?.lists ?? []) as Record<string, unknown>[])
+    .filter((l) => PM_OPTIONS.listTypes.includes(l.type as never) && typeof l.slug === "string")
+    .map((l) => ({ slug: String(l.slug), title: String(l.title ?? l.slug), type: l.type as PmList["type"], text: String(l.text ?? "") }));
+  return {
+    preset: preset?.id ?? "market", storeName, tagline,
+    colors: { primary: hex(tok.primary, "#1f2937"), secondary: hex(tok.secondary, "#64748b"), text: hex(tok.text, "#111827") },
+    radius: Math.max(0, Math.min(24, Math.round(Number(tok.radius ?? 10)) || 10)),
+    header: v("header", PM_OPTIONS.header, "search-center"), card: v("card", PM_OPTIONS.card, "shadow"),
+    archive: v("archive", PM_OPTIONS.archive, "sidebar-left"), footer: v("footer", PM_OPTIONS.footer, "columns"),
+    announcement: "{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo bedava", footerAbout: "", about: "",
+    sections: (preset?.layouts.home?.sections ?? []).map((s) => ({ id: s.id, enabled: true, ...(s.settings ? { settings: s.settings } : {}), items: s.items.map((i) => ({ id: i.id, c: i.c, v: i.v, p: { ...(i.p ?? {}) }, ...(i.span ? { span: i.span } : {}) })) })),
+    lists, faq: [],
+  };
+}

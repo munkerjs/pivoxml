@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { composePackage, type ComposeCtx } from "./compose";
-import { parsePlan } from "./plan";
+import { parsePlan, presetPlan } from "./plan";
 import { CATALOG, DIGEST } from "./fixtures";
 
 const raw = JSON.stringify({
@@ -62,5 +62,17 @@ describe("composePackage", () => {
     expect(pkg.menus.find((m) => m.location === "topbar")!.items.map((i) => i.page)).toEqual(["siparis-takip", "yardim", "iletisim"]);
     expect(pkg.menus.find((m) => m.location === "legal")!.items).toEqual([{ title: "Gizlilik", page: "gizlilik-politikasi" }]);
     expect(pkg.site).toEqual({ name: "Fidan Evi", tagline: "Bahçeniz için" });
+  });
+});
+
+describe("Hızlı Demo (şablon planı)", () => {
+  it("şablon anasayfası ve yer tutucuları korunur", () => {
+    const cat = { ...CATALOG, presets: [{ ...CATALOG.presets[0], settings: { tokens: { primary: "#16a34a" }, header: { variant: "two-row" }, archive: { lists: [{ slug: "cok-satanlar", title: "Çok Satanlar", type: "best" }] } },
+      layouts: { home: { schema: 1, sections: [{ id: "best", items: [{ id: "b", c: "product-showcase", v: "carousel", p: { title: "Çok satanlar", source: { type: "category", term: "@cat1", limit: 8 } } }] }] } } }] };
+    const plan = presetPlan(cat, "market", "Demo Mağaza");
+    expect(plan).toMatchObject({ preset: "market", storeName: "Demo Mağaza", header: "two-row", colors: { primary: "#16a34a" }, lists: [{ slug: "cok-satanlar", type: "best" }] });
+    const { pkg, missing } = composePackage(plan, { ...ctx, catalog: cat, images: {} });
+    expect(pkg.layouts.home.sections[0].items[0].p?.source).toEqual({ type: "category", term: "@cat1", limit: 8 });
+    expect(missing).toEqual([]);
   });
 });

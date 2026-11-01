@@ -49,12 +49,13 @@ function convert(v: unknown, ctx: ComposeCtx, missing: string[]): unknown {
   // Ürün kaynağı
   if (typeof o.type === "string" && ("limit" in o || "term" in o || "ids" in o)) {
     const src: Record<string, unknown> = { ...o };
-    if ((o.type === "category" || o.type === "brand") && typeof o.term === "string") {
+    // Yalnız katalog başvuruları (C#/B#/P#) çevrilir; şablonun kendi yer tutucuları ("@cat1") temaya bırakılır.
+    if ((o.type === "category" || o.type === "brand") && typeof o.term === "string" && /^[CB]\d+$/.test(o.term)) {
       const slug = o.type === "category" ? ctx.catSlug[o.term] : ctx.brandSlug[o.term];
       if (!slug) { missing.push(o.term); return { type: "best_selling", limit: o.limit ?? 10 }; }
       src.term = `@${o.type === "category" ? "cat" : "brand"}:${slug}`;
     }
-    if (o.type === "ids" && Array.isArray(o.ids)) {
+    if (o.type === "ids" && Array.isArray(o.ids) && o.ids.every((r) => typeof r === "string" && /^P\d+$/.test(r))) {
       const skus = o.ids.map((r) => ctx.digest.products.find((p) => p.ref === r)?.sku).filter((s): s is string => !!s);
       if (!skus.length) return { type: "best_selling", limit: o.limit ?? 10 };
       src.ids = skus.map((s) => `@sku:${s}`);

@@ -85,7 +85,9 @@ final class Menu {
 			DAY_IN_SECONDS,
 			static function () use ( $id ) {
 				$items = array();
-				foreach ( (array) wp_get_nav_menu_items( $id, array( 'update_post_term_cache' => false ) ) as $mi ) {
+				// Konum silinmiş bir menüyü gösteriyorsa wp_get_nav_menu_items false döner ((array) false = [false] → uyarı).
+				$list = wp_get_nav_menu_items( $id, array( 'update_post_term_cache' => false ) );
+				foreach ( is_array( $list ) ? $list : array() as $mi ) {
 					$items[] = array(
 						'id'     => (int) $mi->ID,
 						'parent' => (int) $mi->menu_item_parent,

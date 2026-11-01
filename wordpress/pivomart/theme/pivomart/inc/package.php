@@ -353,7 +353,8 @@ function pm_apply_package( array $pkg, bool $dry = false ): array {
 			$warn[] = 'Menü oluşturulamadı: ' . $name;
 			continue;
 		}
-		foreach ( (array) wp_get_nav_menu_items( $mid, array( 'post_status' => 'any' ) ) as $old ) {
+		$old_items = wp_get_nav_menu_items( $mid, array( 'post_status' => 'any' ) );
+		foreach ( is_array( $old_items ) ? $old_items : array() as $old ) {
 			wp_delete_post( (int) $old->ID, true );
 		}
 		$n = 0;

@@ -264,6 +264,15 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (`/pivomart/restore`) / "Yedeği sil". Geçiş akışında eklenti SİLME yok (yalnız pasifle) — silinen eklenti geri getirilemez.
   Tema `VST_Plugin::instance()->delivery` / `->authorized_seller` (36→15) özelliklerine güvenir; adlarını değiştirme. ZIP'i tema
   repo'su ilerledikçe YENİDEN üret (sürüm aynı kalsa bile içerik değişir).
+- AI Mağaza Kurucu (Pazarlama > `/marketing/store-builder`, 2026-11-01'den YALNIZ Pivomart): `PivomartWizard` (Başlangıç → Ürünler: çoklu
+  marka/kategori/ürün + `listStoreBuilderCards` → katalog özeti `lib/storefront/pivomart/digest.ts` (C#/B#/P# numaralı) → Tasarım: AI planı
+  `plan.ts` (temanın şablonlarından biri + TÜM bileşen içerikleri, şemaya göre doğrulama, Merchant `textClaims`) ya da AI'sız `presetPlan` →
+  İçerikler: `content.ts` kategori/marka açıklama + SEO, sayfa meta → Kurulum: `pivomartActions.ts pmBuildPhase` fazları provision
+  (yalnız WooCommerce + Pivomart, Elementor YOK, bakım modu) / store / terms / products (60'arlı) / brands / pages / apply (`compose.ts` paketi →
+  eklenti `POST /pivomart/apply`, önce dry) / seo / check; önizleme `POST /pivomart/preview`, "Mağazayı aç" bakımı kapatır). Durum
+  `channels.settings.pmStoreBlueprint`. Bileşen kataloğu temadan üretilir: `build-pivomart.sh` → `catalog.generated.json` (tema bileşeni/şablonu
+  değişince yeniden üret). Eski velocity sihirbazı kaldırıldı; `actions.ts` `runBuildPhase`/Elementor yolu yalnız mevcut velocity sitelerinin
+  Site > Mağaza Yönetimi kartı için duruyor.
 - Sözleşme PDF (eklenti ≥0.68.0, dompdf `includes/lib/dompdf`): sipariş anında onaylanan metin `uploads/velocity-contracts` altında
   PDF; e-postaya ek; panel Sipariş detayı > Sözleşmeler (`ContractsCard`, proxy `/api/channels/[id]/orders/[orderId]/contracts/[doc]`).
 - Uyumlu Ürünler (Ürünler > `/msc/compatibility`, 0178): saf motor `lib/compat/engine.ts` (yazıcı↔toner model kodu, etiket

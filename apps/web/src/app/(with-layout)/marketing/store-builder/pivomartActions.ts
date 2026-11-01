@@ -19,7 +19,7 @@ import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { ensureWooCategoryTree, wooBrands, wooSetTermDescription, wooTermSlugs } from "@/lib/storefront/wooTerms";
 import type { StoreBlueprint, CategoryTree } from "@/lib/storefront/types";
 import { buildDigest, type CatalogDigest } from "@/lib/storefront/pivomart/digest";
-import { buildPlanPrompt, parsePlan, type PmCatalog } from "@/lib/storefront/pivomart/plan";
+import { buildPlanPrompt, parsePlan, presetPlan, type PmCatalog, type PmField } from "@/lib/storefront/pivomart/plan";
 import { composePackage } from "@/lib/storefront/pivomart/compose";
 import { buildPageMetaPrompt, buildTermContentPrompt, parsePageMeta, parseTermContent } from "@/lib/storefront/pivomart/content";
 import { emptyBuildState, type PmBlueprint, type PmPhase } from "@/lib/storefront/pivomart/types";
@@ -68,6 +68,23 @@ async function ctx(channelId: string) {
 }
 
 const sel = (s: PmBlueprint["selection"], limit?: number): StoreBuilderSelection => ({ brands: s.brands, categories: s.categories, ids: s.ids, priceMin: s.priceMin, priceMax: s.priceMax, inStock: s.inStock, limit: limit ?? s.targetCount });
+
+// ───────────────────────── Katalog (tema) ─────────────────────────
+
+/** Sihirbaz: şablon listesi + bileşen başlık/alanları (form üretimi) — katalog temadan üretilir, istemciye gömülmez. */
+export async function pmCatalogMeta(): Promise<{ version: string; presets: { id: string; title: string; text: string }[]; components: { id: string; title: string; variants: string[]; fields: PmField[] }[]; icons: string[] }> {
+  return {
+    version: CATALOG.version ?? "",
+    presets: CATALOG.presets.map((p) => ({ id: p.id, title: p.title, text: p.text })),
+    components: CATALOG.components.map((c) => ({ id: c.id, title: c.title, variants: c.variants, fields: c.fields })),
+    icons: CATALOG.icons,
+  };
+}
+
+/** Hızlı Demo: AI'sız şablon planı. */
+export async function pmPresetPlan(presetId: string, storeName: string, tagline?: string): Promise<PmBlueprint["plan"]> {
+  return presetPlan(CATALOG, presetId, storeName, tagline);
+}
 
 // ───────────────────────── Seçim ─────────────────────────
 

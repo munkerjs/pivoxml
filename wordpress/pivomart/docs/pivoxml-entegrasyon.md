@@ -225,6 +225,8 @@ bizimle konuşun (üst üste binme kuralları).
   JSON-LD. Post ve term meta. Rank Math / SeoPress / Yoast / AIOSEO etkinse hiçbir şey basılmaz. Eklentinin `/seo-meta` ucu bu alanlara
   `pivomart` arka ucuyla yazar.
 - **Bakım önizlemesi**: `pm_preview_token_new()` + `?pm_preview=<belirteç>` (özeti saklanır, 1 sa; çerez SameSite=None) bakım sayfasını aşar.
+- Paket görselleri sitedeki ek kimliğiyle de verilebilir (`images{ref: <id>}`; PivoXML AI görselleri siteye zaten yüklenir).
+- Düzeltme: silinmiş menüyü gösteren konum (`wp_get_nav_menu_items` false) menü ağacında uyarı veriyordu (`inc/core/Menu.php`).
 
 ### Teslim (01.11.2026) — 0.2.23 + Pivomart Child 1.0.0
 

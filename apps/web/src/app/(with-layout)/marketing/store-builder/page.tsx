@@ -1,9 +1,8 @@
 import { redirect } from "next/navigation";
-import { getMscFacets, getBrandCategoryFacets } from "@velocity/db";
+import { getBrandCategoryFacets } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
-import { StoreBuilderWizard } from "./StoreBuilderWizard";
-import { DemoInstaller } from "./DemoInstaller";
+import { PivomartWizard } from "./PivomartWizard";
 import { StoreBuilderShell } from "./StoreBuilderShell";
 import { listBuilderChannels } from "./actions";
 
@@ -14,15 +13,13 @@ export default async function StoreBuilderPage({ searchParams }: { searchParams:
   const { channel } = await searchParams;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
-  const [channels, facets, bc] = await Promise.all([listBuilderChannels(), getMscFacets(tid), getBrandCategoryFacets(tid)]);
+  const [channels, bc] = await Promise.all([listBuilderChannels(), getBrandCategoryFacets(tid)]);
   return (
     <div>
       <PageHeader title="AI Mağaza Kurucu" parent="Pazarlama" />
-      <StoreBuilderShell
-        startTab={channel ? "build" : undefined}
-        wizard={<StoreBuilderWizard channels={channels} facets={facets} categories={bc.categories} initialChannelId={channel} />}
-        demo={<DemoInstaller channels={channels} />}
-      />
+      <StoreBuilderShell>
+        <PivomartWizard channels={channels} brands={bc.brands} categories={bc.categories} initialChannelId={channel} />
+      </StoreBuilderShell>
     </div>
   );
 }
