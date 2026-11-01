@@ -22,9 +22,10 @@ import { buildDigest, type CatalogDigest } from "@/lib/storefront/pivomart/diges
 import { buildPlanPrompt, parsePlan, presetPlan, type PmCatalog, type PmField } from "@/lib/storefront/pivomart/plan";
 import { composePackage } from "@/lib/storefront/pivomart/compose";
 import { buildPageMetaPrompt, buildTermContentPrompt, parsePageMeta, parseTermContent } from "@/lib/storefront/pivomart/content";
-import { emptyBuildState, type PmBlueprint, type PmPhase } from "@/lib/storefront/pivomart/types";
+import { emptyBuildState, type PmBlueprint, type PmBuildState, type PmPhase } from "@/lib/storefront/pivomart/types";
 import catalogJson from "@/lib/storefront/pivomart/catalog.generated.json";
 import { pushCompatAnchors } from "@/lib/compat/push";
+import { applyFixes, buildFixPrompt, collectRisky, parseFixes } from "@/lib/storefront/pivomart/merchantFix";
 import { ensureSiteLatest } from "./actions";
 import { bulkPublishManual } from "../../msc/actions";
 import { generateAiBlogImage } from "../../channels/[id]/blogActions";
@@ -122,8 +123,48 @@ async function ai(tid: string, system: string, user: string, maxTokens: number):
   return generateText({ ...cfg, tenantId: tid }, system, user, maxTokens, { feature: "store-builder", json: true });
 }
 
+/**
+ * Google Merchant otomatik düzeltme: nesnedeki riskli metinler AI'a bağlamıyla yeniden yazdırılır; kalanlar kuralla temizlenir.
+ * Nesne yerinde değişir; dönen = düzeltilen metin sayısı. AI yoksa/yanıt bozuksa yalnız kural temizliği.
+ */
+async function autoFix(tid: string, obj: unknown, ctx: { storeName: string; niche: string; handlingDays?: number }): Promise<number> {
+  const items = collectRisky(obj, ctx.handlingDays).slice(0, 80);
+  if (!items.length) return 0;
+  let fixes = new Map<number, string>();
+  try {
+    const { system, user } = buildFixPrompt(items, ctx);
+    fixes = parseFixes(await ai(tid, system, user, 5000), items.length);
+  } catch { /* kural temizliği yeter */ }
+  return applyFixes(obj, items, fixes, ctx.handlingDays);
+}
+
+/** Kurulumdan hemen önce plan + içerikteki riskli ifadeleri düzeltir (kullanıcı elle riskli metin yazmış olabilir). */
+export async function pmMerchantFix(bp: PmBlueprint): Promise<{ ok: boolean; fixed: number; bp: PmBlueprint }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, fixed: 0, bp };
+  const out = JSON.parse(JSON.stringify(bp)) as PmBlueprint;
+  const ctx = { storeName: out.plan?.storeName ?? out.storeName ?? "", niche: out.niche, handlingDays: out.rules.handlingDays };
+  const fixed = (out.plan ? await autoFix(tid, out.plan, ctx) : 0) + (out.content ? await autoFix(tid, out.content, ctx) : 0);
+  out.warnings = [];
+  return { ok: true, fixed, bp: out };
+}
+
+/** Logo / mobil logo / site simgesi: AI ile 3 seçenek (sitenin medya kütüphanesine yüklenir). */
+export async function pmAiLogo(channelId: string, kind: "logo" | "logo_mobile" | "icon", ctx: { storeName: string; niche: string; color?: string }): Promise<{ ok: boolean; error?: string; images?: { mediaId: number; url: string }[] }> {
+  const name = ctx.storeName.trim() || "Store";
+  const base = kind === "icon"
+    ? `Square app icon / favicon for an online store named "${name}" (${ctx.niche}). A single bold simple symbol, flat vector style, centered, solid ${ctx.color ?? "brand"} color on white background, no text, no letters.`
+    : kind === "logo_mobile"
+      ? `Compact horizontal logo for mobile header of an online store named "${name}" (${ctx.niche}). Small simple icon + the exact word "${name}" in clean bold sans-serif, flat vector, ${ctx.color ?? "brand"} color, plain white background, generous padding, wide aspect ratio.`
+      : `Professional horizontal wordmark logo for an online store named "${name}" (${ctx.niche}). Simple icon on the left + the exact text "${name}" in a modern clean sans-serif, flat vector, ${ctx.color ?? "brand"} color, plain white background, wide 4:1 aspect ratio, no tagline, no mockup.`;
+  const styles = ["minimal geometric", "friendly rounded", "elegant premium"];
+  const res = await Promise.all(styles.map((st) => generateAiBlogImage(channelId, `${base} Style: ${st}.`).catch(() => null)));
+  const images = res.filter((r): r is NonNullable<typeof r> => !!r?.ok && !!r.mediaId && !!r.sourceUrl).map((r) => ({ mediaId: r.mediaId!, url: r.sourceUrl! }));
+  return images.length ? { ok: true, images } : { ok: false, error: res.find((r) => r && !r.ok)?.error ?? "Görsel üretilemedi (Entegrasyonlar > görsel modeli?)." };
+}
+
 /** AI mağaza planı: şablon + renk + tüm bileşen içerikleri + listeler + SSS + hakkımızda. */
-export async function pmPlan(bp: PmBlueprint): Promise<{ ok: boolean; error?: string; plan?: PmBlueprint["plan"]; warnings?: ClaimWarning[]; dropped?: string[] }> {
+export async function pmPlan(bp: PmBlueprint): Promise<{ ok: boolean; error?: string; plan?: PmBlueprint["plan"]; warnings?: ClaimWarning[]; dropped?: string[]; fixed?: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!bp.digest) return { ok: false, error: "Önce katalog analizini çalıştırın." };
@@ -133,12 +174,13 @@ export async function pmPlan(bp: PmBlueprint): Promise<{ ok: boolean; error?: st
     const raw = await ai(tid, system, user, 12000);
     const r = parsePlan(raw, CATALOG, bp.digest, input);
     if (!r.plan.sections.length) return { ok: false, error: "Yapay zeka geçerli bir ana sayfa üretemedi; tekrar deneyin." };
-    return { ok: true, plan: r.plan, warnings: r.warnings, dropped: r.dropped };
+    const fixed = await autoFix(tid, r.plan, { storeName: r.plan.storeName, niche: bp.niche, handlingDays: bp.rules.handlingDays });
+    return { ok: true, plan: r.plan, warnings: [], dropped: r.dropped, fixed };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Kategori + marka açıklamaları ve sayfa meta bilgileri (12'şerli paralel çağrılar). */
-export async function pmContent(bp: PmBlueprint, pages: { slug: string; title: string }[]): Promise<{ ok: boolean; error?: string; content?: PmBlueprint["content"]; warnings?: ClaimWarning[] }> {
+export async function pmContent(bp: PmBlueprint, pages: { slug: string; title: string }[]): Promise<{ ok: boolean; error?: string; content?: PmBlueprint["content"]; warnings?: ClaimWarning[]; fixed?: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!bp.digest || !bp.plan) return { ok: false, error: "Önce mağaza planını oluşturun." };
@@ -163,7 +205,9 @@ export async function pmContent(bp: PmBlueprint, pages: { slug: string; title: s
         return r.pages;
       })(),
     ]);
-    return { ok: true, content: { categories, brands, pages: meta }, warnings };
+    const content = { categories, brands, pages: meta };
+    const fixed = warnings.length ? await autoFix(tid, content, { storeName: name, niche: bp.niche, handlingDays: bp.rules.handlingDays }) : 0;
+    return { ok: true, content, warnings: [], fixed };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
@@ -218,11 +262,30 @@ export async function pmChecklist(bp: PmBlueprint, storeUrl?: string): Promise<C
 
 // ───────────────────────── Kurulum fazları ─────────────────────────
 
+/** Sitede kayıtlı kurulum durumu + tarayıcıdaki durum (ikisinin birleşimi; kimlik/slug/sayfa/biten fazlar kaybolmaz). */
+async function mergedBuild(channelId: string, inB: PmBuildState | undefined): Promise<PmBuildState> {
+  const saved = (await pmLoadBlueprint(channelId).catch(() => null))?.blueprint?.build;
+  const a = { ...emptyBuildState(), ...(saved ?? {}) }, b = { ...emptyBuildState(), ...(inB ?? {}) };
+  const pages = new Map([...a.pages, ...b.pages].map((p) => [p.slug, p]));
+  return {
+    ...a, ...b,
+    done: { ...a.done, ...b.done },
+    catSlug: { ...a.catSlug, ...b.catSlug }, catId: { ...a.catId, ...b.catId },
+    brandSlug: { ...a.brandSlug, ...b.brandSlug }, brandId: { ...a.brandId, ...b.brandId },
+    pages: [...pages.values()],
+    productOffset: Math.max(a.productOffset ?? 0, b.productOffset ?? 0),
+  };
+}
+
 /** Tek faz. Dönen `bp` güncellenmiş durumdur (UI saklar ve sonraki fazı onunla çağırır); `more` = aynı faz devam ediyor. */
 export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: PmPhase): Promise<{ ok: boolean; steps: Step[]; bp: PmBlueprint; more?: boolean; error?: string }> {
   const steps: Step[] = [];
-  const bp: PmBlueprint = { ...bpIn, build: { ...emptyBuildState(), ...(bpIn.build ?? {}) } };
-  const st = bp.build!;
+  // Tarayıcıdan gelen nesne derin kopyalanır: sunucu eylemi argümanlarının iç nesnelerine yapılan eklemeler (done[faz],
+  // catSlug[ref]…) kayboluyordu → adımlar "tamam" görünmüyor, kategori kimlikleri saklanmıyordu. Kurulum durumu ayrıca
+  // sitede kayıtlı olanla birleştirilir (tek doğru kaynak sunucu; yarıda kopan istekte tarayıcı eski durumda kalsa da).
+  const bp = JSON.parse(JSON.stringify(bpIn)) as PmBlueprint;
+  bp.build = await mergedBuild(channelId, bp.build);
+  const st = bp.build;
   let more = false;
   const step = async (label: string, fn: () => Promise<string | void>) => {
     try { const d = await fn(); steps.push({ step: label, ok: true, ...(d ? { detail: d } : {}) }); return true; }
@@ -294,7 +357,9 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
           const t = created.get(c.key);
           if (t && slugs.get(t.id)) { st.catId[c.ref] = t.id; st.catSlug[c.ref] = slugs.get(t.id)!; }
         }
-        return `${Object.keys(st.catSlug).length}/${bp.digest!.categories.length} kategori`;
+        const n = Object.keys(st.catSlug).length;
+        if (!n) throw new Error("Sitede kategori oluşturulamadı (WooCommerce REST /products/categories yanıt vermedi)");
+        return `${n}/${bp.digest!.categories.length} kategori`;
       });
       const content = bp.content?.categories ?? [];
       if (content.length) {
@@ -315,7 +380,11 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
     }
 
     if (phase === "products") {
+      // Kategori ağacı kurulmadan yayın YOK: aksi halde ürünler PivoXML'deki "A,B,C" yoluyla tek düz kategoriye düşüyordu.
+      if (!Object.keys(st.catId).length) throw new Error("Önce \"Kategoriler\" adımı tamamlanmalı (sitede kategori ağacı yok).");
       const ids = (bp.cardIds ?? []).slice(0, bp.selection.targetCount);
+      // Faz baştan çalıştırılıyorsa (önceki tur bitmiş ama faz tamam sayılmamış) ürünler yeniden gönderilir → kategoriler düzelir.
+      if (!st.done.products?.ok && (st.productOffset ?? 0) >= ids.length) st.productOffset = 0;
       const from = st.productOffset ?? 0;
       const part = ids.slice(from, from + PRODUCT_CHUNK);
       const catIdByMsc: Record<string, number> = {};
@@ -330,6 +399,16 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
       });
       st.productOffset = from + part.length;
       more = st.productOffset < ids.length;
+      if (!more) {
+        await step("Yanlış oluşmuş düz kategoriler temizlendi", async () => {
+          // PivoXML kategori YOLU ("A,B,C") adıyla tek kategori açılmışsa ve artık boşsa silinir (yalnız virgüllü adlar).
+          const r = await wooRequest(cred, "/products/categories?per_page=100&hide_empty=false").catch(() => null);
+          const all = r?.ok ? ((await r.json().catch(() => [])) as { id: number; name: string; count: number }[]) : [];
+          const flat = all.filter((c) => c.name.includes(",") && c.count === 0);
+          for (const c of flat) await wooRequest(cred, `/products/categories/${c.id}?force=true`, { method: "DELETE" }).catch(() => null);
+          return flat.length ? `${flat.length} kategori` : "yok";
+        });
+      }
     }
 
     if (phase === "brands") {

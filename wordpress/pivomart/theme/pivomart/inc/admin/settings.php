@@ -61,6 +61,8 @@ function pm_admin_schema(): array {
 			'fields' => array(
 				$f( 'brand.logo', 'image', 'Logo' ),
 				$f( 'brand.logo_width', 'number', 'Logo genişliği (px)', array( 'min' => 80, 'max' => 400 ) ),
+				$f( 'brand.logo_mobile', 'image', 'Mobil logo (telefon başlığı; boş = masaüstü logosu)' ),
+				$f( 'brand.logo_mobile_width', 'number', 'Mobil logo genişliği (px)', array( 'min' => 60, 'max' => 300 ) ),
 				$f( 'tokens.primary', 'color', 'Ana renk' ),
 				$f( 'tokens.secondary', 'color', 'İkincil renk' ),
 				$f( 'tokens.text', 'color', 'Metin rengi' ),

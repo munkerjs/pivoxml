@@ -160,6 +160,7 @@ export function composePackage(plan: PmPlan, ctx: ComposeCtx): { pkg: PivomartPa
     ...(f.iadeFirmalari ? { "facts.iade_firmalari": f.iadeFirmalari } : {}),
     ...(ctx.social?.length ? { "footer.props.social": ctx.social.slice(0, 6).map((s) => ({ icon: s.icon, url: { url: s.url, label: "", new_tab: true } })) } : {}),
     ...(ctx.images.logo ? { "brand.logo": "@img:logo" } : {}),
+    ...(ctx.images.logo_mobile ? { "brand.logo_mobile": "@img:logo_mobile" } : {}),
     ...(ctx.maintenance != null ? { "maintenance.enabled": ctx.maintenance } : {}),
   };
   const layouts: Record<string, PmLayout> = { home: homeLayout(plan, ctx, missing), ...pageLayouts(plan, ctx) };
@@ -171,7 +172,7 @@ export function composePackage(plan: PmPlan, ctx: ComposeCtx): { pkg: PivomartPa
   for (const [k, src] of Object.entries(ctx.images)) {
     const r = imgRef(k);
     const ok = typeof src === "number" ? Number.isInteger(src) && src > 0 : /^https:\/\//.test(src);
-    if ((used.has(r) || r === "logo" || r === "icon") && ok) images[r] = src;
+    if ((used.has(r) || r === "logo" || r === "logo_mobile" || r === "icon") && ok) images[r] = src;
   }
   return {
     pkg: {

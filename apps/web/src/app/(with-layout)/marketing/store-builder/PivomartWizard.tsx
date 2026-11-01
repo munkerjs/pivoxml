@@ -4,7 +4,7 @@
 // İçerikler (kategori/marka açıklamaları, SEO, sayfa meta) → Kurulum (fazlar, bakım modunda gerçek önizleme, Mağazayı aç).
 import React from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Check, CheckCircle2, ExternalLink, ImageIcon, Loader2, Monitor, Play, RefreshCw, Smartphone, Sparkles, Store, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ExternalLink, ImageIcon, Loader2, Maximize2, Monitor, Play, RefreshCw, Smartphone, Sparkles, Store, Upload, X, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,9 +16,10 @@ import { PM_PHASES, type PmBlueprint, type PmPhase } from "@/lib/storefront/pivo
 import type { ChecklistItem, ClaimWarning } from "@/lib/storefront/merchantFacts";
 import { MscPickerModal, type PickedMsc } from "../../msc/MscPickerModal";
 import {
-  pmAnalyze, pmBuildPhase, pmCatalogMeta, pmChecklist, pmContent, pmCountSelection, pmImages, pmLoadBlueprint, pmOpenStore, pmPlan,
+  pmAiLogo, pmAnalyze, pmBuildPhase, pmCatalogMeta, pmChecklist, pmContent, pmCountSelection, pmImages, pmLoadBlueprint, pmMerchantFix, pmOpenStore, pmPlan,
   pmPresetPlan, pmPreview, pmSaveBlueprint,
 } from "./pivomartActions";
+import { uploadLocalImageToWp } from "../../channels/[id]/blogActions";
 import { PmHomeEditor, type CompMeta } from "./PmHomeEditor";
 
 type Channel = { id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean };
@@ -49,6 +50,71 @@ function Warnings({ list }: { list: ClaimWarning[] }) {
   );
 }
 
+type LogoKind = "logo" | "logo_mobile" | "icon";
+const LOGO_SLOTS: { kind: LogoKind; title: string; hint: string }[] = [
+  { kind: "logo", title: "Masaüstü logo", hint: "Yatay, şeffaf ya da beyaz zemin (ör. 600×150)" },
+  { kind: "logo_mobile", title: "Mobil logo", hint: "Telefon başlığı; boş = masaüstü logosu" },
+  { kind: "icon", title: "Site simgesi (favicon)", hint: "Kare, en az 512×512" },
+];
+
+/** Logo / mobil logo / simge: dosya yükle ya da AI ile 3 seçenek üret (sitenin medya kütüphanesine). */
+function LogoCard({ channelId, bp, onPick, busy, setBusy }: { channelId: string; bp: PmBlueprint; onPick: (kind: LogoKind, mediaId: number | null, url?: string) => void; busy: string | null; setBusy: (b: string | null) => void }) {
+  const [choices, setChoices] = React.useState<Partial<Record<LogoKind, { mediaId: number; url: string }[]>>>({});
+  const upload = async (kind: LogoKind, file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) { toast.error("Dosya en fazla 4 MB olmalı."); return; }
+    setBusy(`up:${kind}`);
+    try {
+      const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); });
+      const r = await uploadLocalImageToWp(channelId, dataUrl, `${bp.plan?.storeName ?? bp.storeName ?? ""} ${kind}`.trim());
+      if (!r.ok || !r.mediaId) { toast.error(r.error ?? "Yüklenemedi"); return; }
+      onPick(kind, r.mediaId, r.sourceUrl);
+    } finally { setBusy(null); }
+  };
+  const ai = async (kind: LogoKind) => {
+    setBusy(`ai:${kind}`);
+    try {
+      const r = await pmAiLogo(channelId, kind, { storeName: bp.plan?.storeName || bp.storeName || "", niche: bp.niche, color: bp.plan?.colors.primary });
+      if (!r.ok || !r.images) { toast.error(r.error ?? "Üretilemedi"); return; }
+      setChoices((c) => ({ ...c, [kind]: r.images }));
+    } finally { setBusy(null); }
+  };
+  return (
+    <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
+      {LOGO_SLOTS.map((s) => {
+        const url = bp.imageUrls?.[s.kind];
+        return (
+          <div key={s.kind} className="space-y-2">
+            <div className="text-sm font-medium">{s.title}</div>
+            <div className="flex h-20 items-center justify-center rounded-md border bg-[repeating-conic-gradient(#f1f5f9_0_25%,#fff_0_50%)] bg-[length:16px_16px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {url ? <img src={url} alt="" className="max-h-16 max-w-[90%] object-contain" /> : <span className="text-xs text-muted-foreground">{s.hint}</span>}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              <label className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs hover:bg-muted ${busy ? "pointer-events-none opacity-50" : ""}`}>
+                {busy === `up:${s.kind}` ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />} Yükle
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={(e) => void upload(s.kind, e.target.files?.[0])} />
+              </label>
+              <Button type="button" size="sm" variant="outline" className="h-8 text-xs" disabled={!!busy || !channelId} onClick={() => ai(s.kind)}>{busy === `ai:${s.kind}` ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />} AI ile oluştur</Button>
+              {url && <Button type="button" size="sm" variant="ghost" className="h-8 text-xs" onClick={() => onPick(s.kind, null)}><X className="size-3.5" /> Kaldır</Button>}
+            </div>
+            {!!choices[s.kind]?.length && (
+              <div className="grid grid-cols-3 gap-1">
+                {choices[s.kind]!.map((c) => (
+                  <button key={c.mediaId} type="button" onClick={() => onPick(s.kind, c.mediaId, c.url)} className={`flex h-14 items-center justify-center rounded border bg-white p-1 ${bp.images[s.kind] === c.mediaId ? "ring-2 ring-primary" : "hover:border-foreground/40"}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={c.url} alt="" className="max-h-12 max-w-full object-contain" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function PivomartWizard({ channels, brands, categories, initialChannelId }: { channels: Channel[]; brands: string[]; categories: string[]; initialChannelId?: string }) {
   const [channelId, setChannelId] = React.useState(initialChannelId ?? channels[0]?.id ?? "");
   const [bp, setBp] = React.useState<PmBlueprint>(blank);
@@ -64,6 +130,7 @@ export function PivomartWizard({ channels, brands, categories, initialChannelId 
   const [checklist, setChecklist] = React.useState<ChecklistItem[]>([]);
   const [log, setLog] = React.useState<Partial<Record<PmPhase, { ok: boolean; steps: { step: string; ok: boolean; detail?: string }[] }>>>({});
   const [preview, setPreview] = React.useState<{ url: string; device: "desktop" | "mobile"; n: number } | null>(null);
+  const [full, setFull] = React.useState(false);
   const channel = channels.find((c) => c.id === channelId);
   const up = (patch: Partial<PmBlueprint>) => setBp((b) => ({ ...b, ...patch }));
 
@@ -107,7 +174,7 @@ export function PivomartWizard({ channels, brands, categories, initialChannelId 
     if (!r.ok || !r.plan) { toast.error(r.error ?? "Plan oluşturulamadı"); return; }
     setBp((b) => ({ ...b, plan: r.plan, warnings: r.warnings }));
     setWarnings(r.warnings ?? []);
-    toast.success(`Plan hazır: ${r.plan.sections.length} bölüm${r.dropped?.length ? ` (${r.dropped.length} tanınmayan bileşen atıldı)` : ""}.`);
+    toast.success(`Plan hazır: ${r.plan.sections.length} bölüm${r.dropped?.length ? ` (${r.dropped.length} tanınmayan bileşen atıldı)` : ""}${r.fixed ? ` · ${r.fixed} ifade Google Merchant için düzeltildi` : ""}.`);
     void save();
   });
 
@@ -124,14 +191,22 @@ export function PivomartWizard({ channels, brands, categories, initialChannelId 
     if (!r.ok) { toast.error(r.error ?? "İçerik yazılamadı"); return; }
     setBp((b) => ({ ...b, content: r.content }));
     setWarnings(r.warnings ?? []);
-    toast.success(`${r.content?.categories.length} kategori, ${r.content?.brands.length} marka, ${r.content?.pages.length} sayfa için içerik yazıldı.`);
+    toast.success(`${r.content?.categories.length} kategori, ${r.content?.brands.length} marka, ${r.content?.pages.length} sayfa için içerik yazıldı${r.fixed ? ` · ${r.fixed} ifade Merchant için düzeltildi` : ""}.`);
     void save();
   });
 
   const runPhase = async (phase: PmPhase, cur: PmBlueprint): Promise<PmBlueprint | null> => {
     let b = cur;
     for (let guard = 0; guard < 200; guard++) {
-      const r = await pmBuildPhase(channelId, b, phase);
+      let r: Awaited<ReturnType<typeof pmBuildPhase>>;
+      try { r = await pmBuildPhase(channelId, b, phase); }
+      catch (e) {
+        // İstek koptu (zaman aşımı vb.): sunucu işi bitirmiş olabilir → durumu sitedeki kayıttan yükle.
+        const saved = await pmLoadBlueprint(channelId).catch(() => null);
+        if (saved?.blueprint) setBp({ ...blank(), ...saved.blueprint });
+        setLog((l) => ({ ...l, [phase]: { ok: false, steps: [{ step: "Bağlantı koptu", ok: false, detail: `${(e as Error).message.slice(0, 160)} — durum yeniden yüklendi, "Tekrar dene" ile sürdürün` }] } }));
+        return null;
+      }
       b = r.bp;
       setBp(r.bp);
       setLog((l) => ({ ...l, [phase]: { ok: r.ok, steps: r.steps } }));
@@ -144,8 +219,11 @@ export function PivomartWizard({ channels, brands, categories, initialChannelId 
     const items = await pmChecklist(bp, channel?.storeUrl);
     setChecklist(items);
     if (items.some((i) => i.blocking && !i.ok)) { toast.error("İşletme bilgileri eksik (Google Merchant). Başlangıç adımını tamamlayın."); return; }
-    if (warnings.length && !(await confirmDialog({ title: "Riskli ifadeler var", text: `${warnings.length} ifade Google Merchant için riskli görünüyor. Yine de kurulsun mu? (Tasarım/İçerikler adımında düzeltebilirsiniz.)`, confirmText: "Kur" }))) return;
-    let b: PmBlueprint | null = bp;
+    // Google Merchant: elle yazılmış riskli ifadeler de kurulumdan önce otomatik düzeltilir.
+    const fx = await pmMerchantFix(bp);
+    if (fx.fixed) toast.info(`${fx.fixed} ifade Google Merchant için düzeltildi.`);
+    setWarnings([]);
+    let b: PmBlueprint | null = fx.ok ? fx.bp : bp;
     const start = from ? PM_PHASES.findIndex((p) => p.id === from) : 0;
     for (const p of PM_PHASES.slice(start)) {
       if (!from && b?.build?.done[p.id]?.ok && p.id !== "apply" && p.id !== "check") continue; // kaldığı yerden
@@ -170,6 +248,9 @@ export function PivomartWizard({ channels, brands, categories, initialChannelId 
     if (r.ok) toast.success("Mağaza açıldı."); else toast.error(r.error ?? "Açılamadı");
   });
 
+  // Kurulum adımına gelince tasarım kuruluysa önizleme kendiliğinden açılır.
+  React.useEffect(() => { if (step === 4 && !preview && bp.build?.done.apply?.ok && channelId) void openPreview(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
   const comps: CompMeta[] = meta?.components ?? [];
   const d = bp.digest;
 
@@ -271,6 +352,14 @@ export function PivomartWizard({ channels, brands, categories, initialChannelId 
             {bp.plan && mode === "ai" && <Button type="button" variant="outline" disabled={!!busy || !channelId} onClick={makeImages}>{busy === "images" ? <Loader2 className="size-4 animate-spin" /> : <ImageIcon className="size-4" />} Görselleri üret (AI)</Button>}
             {busy === "plan" && <span className="text-xs text-muted-foreground">Yapay zeka kataloğu inceliyor ve bileşenleri dolduruyor (1–2 dk)…</span>}
           </div>
+          <div className="space-y-1">
+            <div className="text-sm font-medium">Logo ve site simgesi</div>
+            <LogoCard channelId={channelId} bp={bp} busy={busy} setBusy={setBusy} onPick={(kind, mediaId, url) => setBp((b) => {
+              const images = { ...b.images }, imageUrls = { ...(b.imageUrls ?? {}) };
+              if (mediaId) { images[kind] = mediaId; if (url) imageUrls[kind] = url; } else { delete images[kind]; delete imageUrls[kind]; }
+              return { ...b, images, imageUrls };
+            })} />
+          </div>
           <Warnings list={warnings} />
           {bp.plan && <PmHomeEditor plan={bp.plan} onChange={(plan) => up({ plan })} digest={d} comps={comps} icons={meta?.icons ?? []} presets={meta?.presets ?? []} images={bp.images} />}
           <div className="flex justify-between"><Button type="button" variant="outline" onClick={() => setStep(1)}>Geri</Button><Button type="button" disabled={!bp.plan} onClick={() => { void save(); setStep(3); }}>Devam: İçerikler</Button></div>
@@ -320,53 +409,72 @@ export function PivomartWizard({ channels, brands, categories, initialChannelId 
       )}
 
       {step === 4 && (
-        <div className="space-y-4">
-          <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-            Site yalnız <b>WooCommerce + Pivomart</b> ile kurulur; Elementor kurulmaz. Kurulum boyunca site <b>bakım modunda</b> kalır, ziyaretçiler
-            görmez. Her adım ayrı çalışır; yarıda kalan adım &quot;Tekrar dene&quot; ile kaldığı yerden sürer.
-          </div>
-          {checklist.length > 0 && (
-            <div className="grid gap-1 text-xs sm:grid-cols-2">
-              {checklist.map((c) => <div key={c.key} className={c.ok ? "text-emerald-700 dark:text-emerald-400" : c.blocking ? "text-destructive" : "text-amber-700 dark:text-amber-400"}>{c.ok ? "✓" : "✗"} {c.label}{!c.ok && c.hint ? ` — ${c.hint}` : ""}</div>)}
+        <div className="grid gap-4 lg:grid-cols-[3fr_7fr]">
+          {/* Sol (%30): adımlar + düğmeler */}
+          <div className="min-w-0 space-y-3">
+            <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
+              Site yalnız <b>WooCommerce + Pivomart</b> ile kurulur. Kurulum boyunca <b>bakım modunda</b> kalır; ziyaretçiler görmez. Yarıda kalan adım
+              &quot;Tekrar dene&quot; ile kaldığı yerden sürer. Google Merchant için riskli ifadeler kurulumdan önce otomatik düzeltilir.
             </div>
-          )}
-          <div className="space-y-2">
-            {PM_PHASES.map((p) => {
-              const st = bp.build?.done[p.id];
-              const l = log[p.id];
-              return (
-                <div key={p.id} className="rounded-md border px-3 py-2 text-sm">
-                  <div className="flex items-center gap-2">
-                    {busy === "build" && !st && !l ? <span className="size-4" /> : st?.ok ? <CheckCircle2 className="size-4 text-emerald-600" /> : st && !st.ok ? <XCircle className="size-4 text-destructive" /> : <span className="size-4 rounded-full border" />}
-                    <span>{p.label}</span>
-                    {st && !st.ok && <Button type="button" size="sm" variant="ghost" className="ml-auto h-7" disabled={!!busy} onClick={() => build(p.id)}><RefreshCw className="size-3.5" /> Tekrar dene</Button>}
+            {checklist.length > 0 && (
+              <div className="space-y-0.5 text-xs">
+                {checklist.map((c) => <div key={c.key} className={c.ok ? "text-emerald-700 dark:text-emerald-400" : c.blocking ? "text-destructive" : "text-amber-700 dark:text-amber-400"}>{c.ok ? "✓" : "✗"} {c.label}{!c.ok && c.hint ? ` — ${c.hint}` : ""}</div>)}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" disabled={!!busy || !bp.plan || !channelId} onClick={() => build()}>{busy === "build" ? <Loader2 className="size-4 animate-spin" /> : <Store className="size-4" />} {bp.build?.done.check?.ok ? "Yeniden kur" : "Mağazayı kur"}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={!!busy || !bp.build?.done.apply?.ok} onClick={reapply}><RefreshCw className="size-4" /> Değişiklikleri uygula</Button>
+              <Button type="button" size="sm" disabled={!!busy || !bp.build?.done.check?.ok} onClick={openStore}><Check className="size-4" /> Mağazayı aç</Button>
+            </div>
+            <div className="space-y-1.5">
+              {PM_PHASES.map((p) => {
+                const st = bp.build?.done[p.id];
+                const l = log[p.id];
+                return (
+                  <div key={p.id} className="rounded-md border px-2.5 py-1.5 text-xs">
+                    <div className="flex items-center gap-2">
+                      {st?.ok ? <CheckCircle2 className="size-4 shrink-0 text-emerald-600" /> : (st && !st.ok) || (l && !l.ok) ? <XCircle className="size-4 shrink-0 text-destructive" /> : <span className="size-4 shrink-0 rounded-full border" />}
+                      <span className="min-w-0 flex-1">{p.label}</span>
+                      {((st && !st.ok) || (l && !l.ok)) && <Button type="button" size="sm" variant="ghost" className="h-6 px-1.5 text-xs" disabled={!!busy} onClick={() => build(p.id)}><RefreshCw className="size-3" /> Tekrar dene</Button>}
+                    </div>
+                    {l && <div className="mt-1 space-y-0.5 pl-6">{l.steps.map((x, i) => <div key={i} className={x.ok ? "text-muted-foreground" : "text-destructive"}>{x.ok ? "✓" : "✗"} {x.step}{x.detail ? ` — ${x.detail}` : ""}</div>)}</div>}
                   </div>
-                  {l && <div className="mt-1 space-y-0.5 pl-6 text-xs">{l.steps.map((s, i) => <div key={i} className={s.ok ? "text-muted-foreground" : "text-destructive"}>{s.ok ? "✓" : "✗"} {s.step}{s.detail ? ` — ${s.detail}` : ""}</div>)}</div>}
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={!!busy || !bp.plan || !channelId} onClick={() => build()}>{busy === "build" ? <Loader2 className="size-4 animate-spin" /> : <Store className="size-4" />} {bp.build?.done.check?.ok ? "Yeniden kur" : "Mağazayı kur"}</Button>
-            <Button type="button" variant="outline" disabled={!!busy || !bp.build?.done.apply?.ok} onClick={openPreview}><Monitor className="size-4" /> Önizle</Button>
-            <Button type="button" variant="outline" disabled={!!busy || !bp.build?.done.apply?.ok} onClick={reapply}><RefreshCw className="size-4" /> Değişiklikleri uygula</Button>
-            <Button type="button" variant="default" disabled={!!busy || !bp.build?.done.check?.ok} onClick={openStore}><Check className="size-4" /> Mağazayı aç</Button>
-          </div>
-          {preview && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm">
-                <Button type="button" size="sm" variant={preview.device === "desktop" ? "default" : "outline"} onClick={() => setPreview({ ...preview, device: "desktop" })}><Monitor className="size-4" /> Masaüstü</Button>
-                <Button type="button" size="sm" variant={preview.device === "mobile" ? "default" : "outline"} onClick={() => setPreview({ ...preview, device: "mobile" })}><Smartphone className="size-4" /> Mobil</Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setPreview({ ...preview, n: preview.n + 1 })}><RefreshCw className="size-4" /> Yenile</Button>
-                <a href={preview.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs hover:underline">Yeni sekmede aç <ExternalLink className="size-3" /></a>
-              </div>
-              <div className="flex justify-center rounded-lg border bg-muted/30 p-2">
-                <iframe key={preview.n} title="Mağaza önizlemesi" src={preview.url} className="rounded border bg-white" style={{ width: preview.device === "mobile" ? 390 : "100%", height: 760 }} />
-              </div>
-              <p className="text-xs text-muted-foreground">Önizleme bağlantısı 1 saat geçerlidir; bakım modundaki siteyi yalnız siz görürsünüz. Çerez engelleyen tarayıcılarda sayfa içi gezinme &quot;yeni sekmede aç&quot; ile çalışır.</p>
+                );
+              })}
             </div>
-          )}
-          <div className="flex justify-start"><Button type="button" variant="outline" onClick={() => setStep(3)}>Geri</Button></div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setStep(3)}>Geri</Button>
+          </div>
+
+          {/* Sağ (%70): gerçek site önizlemesi (bakım modunu aşan süreli bağlantı) */}
+          <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              <Button type="button" size="sm" variant={preview?.device !== "mobile" ? "default" : "outline"} onClick={() => preview && setPreview({ ...preview, device: "desktop" })}><Monitor className="size-4" /> Masaüstü</Button>
+              <Button type="button" size="sm" variant={preview?.device === "mobile" ? "default" : "outline"} onClick={() => preview && setPreview({ ...preview, device: "mobile" })}><Smartphone className="size-4" /> Mobil</Button>
+              <Button type="button" size="sm" variant="ghost" disabled={!bp.build?.done.apply?.ok && !preview} onClick={() => (preview ? setPreview({ ...preview, n: preview.n + 1 }) : void openPreview())}><RefreshCw className="size-4" /> {preview ? "Yenile" : "Önizlemeyi aç"}</Button>
+              <Button type="button" size="sm" variant="ghost" disabled={!preview} onClick={() => setFull(true)}><Maximize2 className="size-4" /> Tam ekran</Button>
+              {preview && <a href={preview.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs hover:underline">Yeni sekme <ExternalLink className="size-3" /></a>}
+            </div>
+            <div className="flex h-[calc(100vh-180px)] min-h-[560px] justify-center overflow-hidden rounded-lg border bg-muted/30 p-2">
+              {preview
+                ? <iframe key={preview.n} title="Mağaza önizlemesi" src={preview.url} className="h-full rounded border bg-white" style={{ width: preview.device === "mobile" ? 390 : "100%" }} />
+                : <div className="flex flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground"><Monitor className="size-8" />Kurulumdaki tasarım adımı bitince sitenin gerçek ana sayfası burada görünür.</div>}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">Önizleme bağlantısı 1 saat geçerli; bakım modundaki siteyi yalnız siz görürsünüz.</p>
+          </div>
+        </div>
+      )}
+      {full && preview && (
+        <div className="fixed inset-0 z-[100] flex flex-col bg-background">
+          <div className="flex items-center gap-2 border-b px-3 py-2 text-sm">
+            <b>Önizleme</b>
+            <Button type="button" size="sm" variant={preview.device !== "mobile" ? "default" : "outline"} onClick={() => setPreview({ ...preview, device: "desktop" })}><Monitor className="size-4" /> Masaüstü</Button>
+            <Button type="button" size="sm" variant={preview.device === "mobile" ? "default" : "outline"} onClick={() => setPreview({ ...preview, device: "mobile" })}><Smartphone className="size-4" /> Mobil</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setPreview({ ...preview, n: preview.n + 1 })}><RefreshCw className="size-4" /> Yenile</Button>
+            <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setFull(false)}><X className="size-4" /> Kapat</Button>
+          </div>
+          <div className="flex min-h-0 flex-1 justify-center bg-muted/30 p-2">
+            <iframe key={`f${preview.n}`} title="Mağaza önizlemesi (tam ekran)" src={preview.url} className="h-full rounded border bg-white" style={{ width: preview.device === "mobile" ? 390 : "100%" }} />
+          </div>
         </div>
       )}
     </div>

@@ -100,6 +100,36 @@ export function claimWarnings(bp: StoreBlueprint): ClaimWarning[] {
   return items.flatMap(([where, text]) => textClaims(where, text, f.handlingDays));
 }
 
+/**
+ * Riskli ifadeleri kuralla temizler (AI düzeltmesinden sonra kalanlar için son güvence). Anlamı koruyan yumuşak karşılık varsa
+ * o, yoksa ifade silinir. handlingDays 0 ise "aynı gün kargo" doğru beyandır, dokunulmaz.
+ */
+export function stripClaims(text: string, handlingDays?: number): string {
+  const subs: [RegExp, string][] = [
+    [/\ben\s*ucuz\b|piyasanın\s*en\s*\S+|cheapest|lowest\s*price/giu, "uygun fiyatlı"],
+    [/koşulsuz\s*iade/giu, "kolay iade"],
+    [/binlerce|on\s*binlerce|milyonlarca|thousands of/giu, "birçok"],
+    [/\d{1,3}[.,]?\d{3}\+?\s*(mutlu\s*)?müşteri\w*/giu, "müşterilerimiz"],
+    [/\b(resmi|yetkili)\s*(satıcı|bayi|distribütör|mağaza)\w*|official\s*(store|dealer)|authori[sz]ed\s*(dealer|seller)/giu, "satıcı"],
+    [/%\s*\d{2}\s*'?\s*(e|ye|a|ya)?\s*varan\s*indirim\w*|up to \d+% off/giu, ""],
+    [/%\s*100|yüzde\s*yüz|100%/giu, ""],
+    [/\borijinal\b|\borjinal\b|\bgenuine\b|\boriginal\b/giu, ""],
+    [/\bgaranti(li|si)?\b|guarantee\w*/giu, ""],
+    [/7\s*\/\s*24|24\s*\/\s*7/giu, ""],
+    [/sınırlı\s*süre\w*|son\s*\d+\s*(saat|gün)\w*|kaçırma\w*|limited\s*time/giu, ""],
+    [/mucize\w*|tedavi\s*eder|şifa\w*|miracle|cures?\b/giu, ""],
+    [/\b(24|48)\s*saat(te)?\s*(içinde\s*)?(kargo|teslim)\w*/giu, "hızlı kargo"],
+  ];
+  if (handlingDays !== 0) subs.push([/aynı\s*gün\s*(kargo|teslim|gönderi)\w*|same[-\s]day/giu, "hızlı kargo"]);
+  let t = text;
+  for (const [re, to] of subs) t = t.replace(re, to);
+  t = t.replace(/\s{2,}/g, " ").replace(/\s+([,.!?;:])/g, "$1").replace(/<(p|li|strong|em)>\s+/g, "<$1>").replace(/^[\s,.;:–—-]+/, "").trim();
+  // Cümle büyük harfle başlıyorduysa öyle kalsın ("Koşulsuz iade" → "Kolay iade").
+  const first = text.trim().charAt(0);
+  if (first && first === first.toLocaleUpperCase("tr-TR") && first !== first.toLocaleLowerCase("tr-TR")) t = t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1);
+  return t;
+}
+
 /** Tek metnin riskli ifadeleri (Pivomart kurucusu bileşen metinlerini tek tek tarar). handlingDays 0 → "aynı gün" doğru beyan. */
 export function textClaims(where: string, text: string | null | undefined, handlingDays?: number): ClaimWarning[] {
   if (!text) return [];

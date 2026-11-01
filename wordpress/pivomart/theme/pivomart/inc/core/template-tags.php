@@ -15,15 +15,16 @@ function pm_icon( string $name, string $class = 'pm-ic', string $label = '' ): s
 	return Icons::svg( $name, $class, $label );
 }
 
-/** Logo: custom_logo → brand.logo → site adı. */
-function pm_logo( string $class = 'pm-logo', bool $lazy = false ): string {
-	$id = (int) get_theme_mod( 'custom_logo' );
+/** Logo: custom_logo → brand.logo → site adı. $mobile: telefon başlığı/çekmecesi — brand.logo_mobile varsa o. */
+function pm_logo( string $class = 'pm-logo', bool $lazy = false, bool $mobile = false ): string {
+	$mid = $mobile ? (int) Settings::get( 'brand.logo_mobile', 0 ) : 0;
+	$id  = $mid ? $mid : (int) get_theme_mod( 'custom_logo' );
 	if ( ! $id ) {
 		$id = (int) Settings::get( 'brand.logo', 0 );
 	}
 	$name = get_bloginfo( 'name' );
 	if ( $id ) {
-		$w   = (int) Settings::get( 'brand.logo_width', 200 );
+		$w   = $mid ? (int) Settings::get( 'brand.logo_mobile_width', 140 ) : (int) Settings::get( 'brand.logo_width', 200 );
 		$img = wp_get_attachment_image(
 			$id,
 			'medium',

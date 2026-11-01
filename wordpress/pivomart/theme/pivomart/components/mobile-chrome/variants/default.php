@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
 <div class="pm-mhdr" data-pm-c="mobile-chrome" data-pm-eager>
 	<div class="pm-mhdr__bar">
 		<button type="button" class="pm-icon-btn" data-pm-open="menu" aria-label="<?php echo esc_attr( pm_txt( 'mob_menu_open' ) ); ?>"><?php echo pm_icon( 'menu-2' ); // phpcs:ignore ?></button>
-		<?php echo pm_logo( 'pm-logo' ); // phpcs:ignore ?>
+		<?php echo pm_logo( 'pm-logo', false, true ); // phpcs:ignore ?>
 		<span class="pm-mhdr__r">
 		<?php if ( ! empty( $promo['url'] ) ) : ?>
 			<a class="pm-neon pm-neon--icon" href="<?php echo esc_url( $promo['url'] ); ?>" aria-label="<?php echo esc_attr( $promo['label'] ? $promo['label'] : pm_txt( 'mob_promo' ) ); ?>"><span class="pm-neon__ic" aria-hidden="true">%</span></a>
@@ -32,7 +32,7 @@ defined( 'ABSPATH' ) || exit;
 
 <aside class="pm-drawer pm-drawer--left pm-mmenu" id="pm-drawer-menu" aria-hidden="true" aria-label="<?php echo esc_attr( pm_txt( 'mob_drawer_aria' ) ); ?>" data-pm-menu="<?php echo esc_url( $cats_json ); ?>">
 	<div class="pm-drawer__head">
-		<?php echo pm_logo( 'pm-logo', true ); // phpcs:ignore ?>
+		<?php echo pm_logo( 'pm-logo', true, true ); // phpcs:ignore ?>
 		<button type="button" class="pm-icon-btn" data-pm-close aria-label="<?php echo esc_attr( pm_txt( 'mob_close' ) ); ?>"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
 	</div>
 	<div class="pm-mmenu__tabs" role="tablist">

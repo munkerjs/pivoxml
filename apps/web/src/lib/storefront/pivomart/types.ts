@@ -63,6 +63,8 @@ export interface PmBlueprint {
   content?: { categories: TermContent[]; brands: TermContent[]; pages: PageMeta[] };
   /** Görsel anahtarı ("<bölüm>/<öğe>[/<satır>]", "logo", "icon") → adres ya da sitedeki medya kimliği. */
   images: Record<string, string | number>;
+  /** Medya kimliğiyle saklanan görsellerin önizleme adresleri (logo, mobil logo, simge, AI görselleri). */
+  imageUrls?: Record<string, string>;
   build?: PmBuildState;
 }
 

@@ -28,6 +28,8 @@ return array(
 	'brand'        => array(
 		'logo'        => 0,
 		'logo_width'  => 200,
+		'logo_mobile' => 0, // Telefon başlığı + menü çekmecesi (boş = masaüstü logosu).
+		'logo_mobile_width' => 140,
 		'tagline'     => '',
 	),
 	'announcement' => array(
