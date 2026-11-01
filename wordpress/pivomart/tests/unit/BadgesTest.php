@@ -37,3 +37,12 @@ function test_badges_en_fazla_uc() {
 	$b = Badges::for( pm_badge_p( array( 'on_sale' => true, 'regular' => 3000.0, 'price' => 2600.0, 'created_ts' => 99 * 86400, 'best_seller' => true, 'price_dropped_30d' => true, 'stock_qty' => 2 ) ), pm_badge_cfg() );
 	t_eq( array( 'sale', 'new', 'free_shipping' ), array_column( $b, 'type' ) );
 }
+
+function test_badges_fiyati_dustu_yuzde() {
+	$b = Badges::for( pm_badge_p( array( 'price_dropped_30d' => true, 'price_drop_pct' => 8 ) ), pm_badge_cfg() );
+	t_eq( array( 'type' => 'price_drop', 'label' => 'Fiyatı düştü %8' ), $b[0] );
+	$b = Badges::for( pm_badge_p( array( 'price_dropped_30d' => true ) ), pm_badge_cfg() );
+	t_eq( 'Fiyatı düştü', $b[0]['label'], 'yüzde yoksa yer tutucu atılır' );
+	$b = Badges::for( pm_badge_p( array( 'price_dropped_30d' => true, 'price_drop_pct' => 8 ) ), pm_badge_cfg( array( 'labels' => array( 'price_drop' => 'İndi' ) ) ) );
+	t_eq( 'İndi', $b[0]['label'], 'yer tutucusuz özel metin olduğu gibi' );
+}

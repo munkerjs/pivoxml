@@ -10,6 +10,7 @@
 use Pivomart\Alternatives;
 use Pivomart\Cache;
 use Pivomart\Facts;
+use Pivomart\Pricing;
 use Pivomart\Render;
 use Pivomart\Settings;
 
@@ -154,6 +155,17 @@ function pm_part_price_ext(): void {
 		$to = $product->get_date_on_sale_to();
 		if ( $pm_ref && $to && $to->getTimestamp() > time() && $to->getTimestamp() - time() < 14 * DAY_IN_SECONDS ) {
 			$out[] = '<span class="pm-pd__ends" data-pm-countdown="' . esc_attr( (string) $to->getTimestamp() ) . '">' . pm_icon( 'clock' ) . '<span>' . esc_html( pm_txt( 'price_sale_ends' ) ) . ' <b></b></span></span>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+	}
+	// Fiyatı düştü (indirim değil, normal fiyat indi): kaçtan kaça + önceki fiyatın tanımı (yönetmelik: son 30 günün en düşüğü).
+	$pm_drop = pm_price_drop_ref( $product );
+	if ( $pm_drop ) {
+		$cur          = pm_display_price( $product );
+		list( $a, $b ) = Pricing::suffixes( get_woocommerce_currency_symbol() );
+		$line         = pm_txt_html( 'price_drop_line', array( 'onceki' => wc_price( $pm_drop ), 'simdi' => wc_price( $cur ), 'fark' => wc_price( $pm_drop - $cur ) ), array( 'den' => $a, 'ye' => $b ) );
+		if ( '' !== $line ) {
+			$note  = pm_txt( 'price_drop_note' );
+			$out[] = '<span class="pm-pd__drop">' . pm_icon( 'trending-down' ) . '<span><span class="pm-pd__drop-l">' . $line . '</span>' . ( '' !== $note ? '<span class="pm-pd__drop-n">' . esc_html( $note ) . '</span>' : '' ) . '</span></span>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 	}
 	if ( $out ) {

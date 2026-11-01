@@ -240,6 +240,18 @@ function pm_is_best_seller( WC_Product $p ): bool {
 	return in_array( $p->get_id(), (array) $top, true );
 }
 
+/**
+ * Fiyatı düşen (indirimde OLMAYAN) üründe gösterilecek önceki fiyat: düşüşten önceki 30 günün en düşüğü — rozetin
+ * dayandığı aynı rakam (Pricing::dropped). İndirimdeki üründe üstü çizili fiyat zaten gösterildiği için null.
+ */
+function pm_price_drop_ref( WC_Product $p ): ?float {
+	if ( $p->is_on_sale() || $p->is_type( 'variable' ) || ! pm_price_dropped( $p ) ) {
+		return null;
+	}
+	$ref = pm_price_lowest_30d( $p );
+	return null !== $ref && $ref >= pm_display_price( $p ) * 1.01 ? $ref : null;
+}
+
 add_filter( 'pm_card_price_dropped', static fn( $v, $p ) => $v || pm_price_dropped( $p ), 10, 2 );
 add_filter( 'pm_card_best_seller', static fn( $v, $p ) => $v || pm_is_best_seller( $p ), 10, 2 );
 

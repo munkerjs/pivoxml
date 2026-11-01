@@ -18,7 +18,7 @@ final class Badges {
 		'new'           => 'Yeni',
 		'free_shipping' => 'Kargo bedava',
 		'best_seller'   => 'Çok satan',
-		'price_drop'    => 'Fiyatı düştü',
+		'price_drop'    => 'Fiyatı düştü %{oran}',
 		'low_stock'     => 'Son {adet} ürün',
 	);
 
@@ -45,7 +45,10 @@ final class Badges {
 			$out[] = array( 'type' => 'best_seller', 'label' => (string) $l['best_seller'] );
 		}
 		if ( ! empty( $p['price_dropped_30d'] ) ) {
-			$out[] = array( 'type' => 'price_drop', 'label' => (string) $l['price_drop'] );
+			// {oran}: önceki 30 günün en düşük fiyatına göre düşüş yüzdesi (yoksa yer tutucu ve önündeki "%" atılır).
+			$pct   = (int) ( $p['price_drop_pct'] ?? 0 );
+			$label = $pct > 0 ? str_replace( '{oran}', (string) $pct, (string) $l['price_drop'] ) : trim( (string) preg_replace( '/\s*%?\{oran\}/u', '', (string) $l['price_drop'] ) );
+			$out[] = array( 'type' => 'price_drop', 'label' => $label );
 		}
 		$qty = $p['stock_qty'] ?? null;
 		$low = (int) ( $cfg['low_stock'] ?? 0 );

@@ -57,3 +57,10 @@ function test_pricing_prior_lowest_30d() {
 	$h2 = array( array( 'price' => 90.0, 'ts' => 10 * $d ), array( 'price' => 100.0, 'ts' => 95 * $d ) );
 	t_eq( 90.0, Pricing::prior_lowest_30d( $h2, 100.0, $now ), '90 TL, indirimden önceki 30 güne kadar geçerliydi' );
 }
+
+function test_pricing_turkce_ekler() {
+	t_eq( array( 'den', 'ye' ), Pricing::suffixes( 'TL' ) );
+	t_eq( array( 'dan', 'ya' ), Pricing::suffixes( '&#8378;' ), '₺ = lira' );
+	t_eq( array( 'dan', 'a' ), Pricing::suffixes( '$' ) );
+	t_eq( array( 'dan', 'ya' ), Pricing::suffixes( '€' ) );
+}

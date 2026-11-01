@@ -90,6 +90,8 @@ return array(
 
 	/* ── Fiyat ── */
 	'price_low30_note'      => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: indirimli fiyatın altındaki açıklama', 'd' => 'Üstü çizili fiyat: indirimden önceki son 30 günün en düşük fiyatı' ),
+	'price_drop_line'       => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: fiyatı düşen (indirimde olmayan) üründe fiyatın altındaki satır ({onceki} = son 30 günün en düşük fiyatı, {simdi}, {fark}; {den}/{ye} = para birimine göre ek)', 'd' => '{onceki}\'{den} {simdi}\'{ye} düştü ({fark})' ),
+	'price_drop_note'       => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: fiyat düşüşü satırının altındaki açıklama', 'd' => 'Önceki fiyat: son 30 günün en düşük fiyatı' ),
 	'price_sale_ends'       => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: indirim bitiş sayacının önündeki yazı', 'd' => 'İndirimin bitmesine' ),
 	'price_tax_incl'        => array( 'g' => 'Fiyat', 'l' => 'Ürün sayfası: fiyatın yanındaki KDV notu', 'd' => 'KDV dahil' ),
 	'pack_unit_note'        => array( 'g' => 'Fiyat', 'l' => 'En az adetli ürün (adet fiyatı modu): kart/listede fiyatın altındaki not ({adet}, {toplam} = sepete eklenecek tutar, {birim})', 'd' => 'En az {adet} adet · Sepete {toplam} eklenir' ),
@@ -146,7 +148,7 @@ return array(
 	'badge_new'             => array( 'g' => 'Rozetler', 'l' => 'Yeni ürün rozeti', 'd' => 'Yeni' ),
 	'badge_free_shipping'   => array( 'g' => 'Rozetler', 'l' => 'Kargo bedava rozeti', 'd' => 'Kargo bedava' ),
 	'badge_best_seller'     => array( 'g' => 'Rozetler', 'l' => 'Çok satan rozeti', 'd' => 'Çok satan' ),
-	'badge_price_drop'      => array( 'g' => 'Rozetler', 'l' => 'Fiyatı düştü rozeti', 'd' => 'Fiyatı düştü' ),
+	'badge_price_drop'      => array( 'g' => 'Rozetler', 'l' => 'Fiyatı düştü rozeti ({oran} = son 30 günün en düşük fiyatına göre düşüş yüzdesi)', 'd' => 'Fiyatı düştü %{oran}' ),
 	'badge_low_stock'       => array( 'g' => 'Rozetler', 'l' => 'Az stok rozeti', 'd' => 'Son {adet} ürün' ),
 
 	/* ── Kategori ve filtreler ── */

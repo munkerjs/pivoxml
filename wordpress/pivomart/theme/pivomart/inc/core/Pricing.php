@@ -53,6 +53,23 @@ final class Pricing {
 	}
 
 	/**
+	 * Para biriminin Türkçe okunuşuna göre "-den / -ye" ekleri: "TL" (te-le) → den/ye, "₺" / "TRY" (lira) → dan/ya,
+	 * "€" (avro) → dan/ya, "$" (dolar) → dan/a. Bilinmeyen sembolde TL kuralı.
+	 *
+	 * @return array{0:string,1:string}
+	 */
+	public static function suffixes( string $symbol ): array {
+		$s = trim( html_entity_decode( $symbol, ENT_QUOTES, 'UTF-8' ) );
+		if ( in_array( $s, array( '₺', 'TRY', '€', 'EUR', '£', 'GBP' ), true ) ) {
+			return array( 'dan', 'ya' );
+		}
+		if ( in_array( $s, array( '$', 'USD' ), true ) ) {
+			return array( 'dan', 'a' );
+		}
+		return array( 'den', 'ye' );
+	}
+
+	/**
 	 * "Fiyatı düştü": şimdiki fiyat son 30 gün içinde başladı ve ondan önceki 30 günün EN DÜŞÜK fiyatı bile şimdikinden
 	 * en az %1 yüksek (üstü çizili fiyatla aynı kural). 100 → 120 → 100 gibi kısa bir zam sonrası dönüş "düşüş" sayılmaz.
 	 */

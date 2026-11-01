@@ -22,6 +22,7 @@ function pm_card_data( WC_Product $p ): array {
 	// İndirim rozeti yalnız kanıtlanabilir referans fiyattan (indirim öncesi 30 günün en düşüğü) hesaplanır.
 	$regular = (float) ( pm_reference_price( $p ) ?? 0 );
 	$price   = (float) wc_get_price_to_display( $p );
+	$drop    = pm_price_drop_ref( $p );
 	$badges  = Badges::for(
 		array(
 			'on_sale'            => false, // İndirim oranı fiyatın başındaki etikette (yasal referansla); görselde tekrar gösterilmez.
@@ -33,6 +34,7 @@ function pm_card_data( WC_Product $p ): array {
 			'stock_qty'          => $p->managing_stock() ? $p->get_stock_quantity() : null,
 			'free_shipping_flag' => 'yes' === $p->get_meta( '_vst_free_shipping' ),
 			'price_dropped_30d'  => (bool) apply_filters( 'pm_card_price_dropped', false, $p ),
+			'price_drop_pct'     => $drop && $price > 0 ? (int) round( ( $drop - $price ) / $drop * 100 ) : 0,
 			'best_seller'        => (bool) apply_filters( 'pm_card_best_seller', false, $p ),
 		),
 		array(
@@ -168,6 +170,8 @@ function pm_badge_labels(): array {
 		// {adet} Badges içinde doldurulur; pm_txt yer tutucuyu silmesin diye ham metin.
 		$own            = Settings::get( 'texts.badge_low_stock' );
 		$l['low_stock']    = is_string( $own ) ? $own : Badges::LABELS['low_stock'];
+		$own            = Settings::get( 'texts.badge_price_drop' );
+		$l['price_drop']   = is_string( $own ) ? $own : Badges::LABELS['price_drop'];
 	}
 	return $l;
 }

@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.25 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
+> **Güncel sürüm: Pivomart 0.2.26 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -210,6 +210,14 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.26 (01.11.2026) — fiyatı düştü: kaçtan kaça
+
+- Normal fiyatı düşen (indirimde olmayan) üründe ürün sayfasında fiyatın altında "345,20₺'dan 316,70₺'ya düştü (28,50₺)" +
+  "Önceki fiyat: son 30 günün en düşük fiyatı". Önceki fiyat = rozetin dayandığı rakam (`Pricing::prior_lowest_30d`, Haksız
+  Ticari Uygulamalar Yönetmeliği). İndirimdeki üründe gösterilmez (üstü çizili fiyat zaten var). `pm_price_drop_ref()`.
+- Kart rozeti "Fiyatı düştü %{oran}" (yer tutucusuz özel metin olduğu gibi kalır). Metinler: `price_drop_line`
+  (`{onceki}`, `{simdi}`, `{fark}`, `{den}`/`{ye}` = para birimine göre ek — `Pricing::suffixes`), `price_drop_note`.
 
 ### 0.2.25 (01.11.2026) — mobil logo
 
