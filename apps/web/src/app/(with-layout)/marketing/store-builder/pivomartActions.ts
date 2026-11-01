@@ -5,7 +5,7 @@
 // Elementor/velocity-theme YOK: site yalnız WooCommerce + Pivomart ile kurulur; tasarım temanın paketiyle (POST /pivomart/apply).
 import {
   getChannelCredentials, setChannelSettings, listChannelsPage, getBrandCategoryFacets, listStoreBuilderCards, countStoreBuilderCards,
-  listMscsByIdsOrSkus, getActiveAiConfigForTenant, logAuditEvents, compatAnchorsAmong, listPlatformFeeds, type StoreBuilderSelection,
+  listMscsByIdsOrSkus, getActiveAiConfigForTenant, logAuditEvents, compatAnchorsAmong, listPlatformFeeds, listChannelPublications, type StoreBuilderSelection,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { vstRequest, wooRequest, getVstStatus } from "@/lib/woo/client";
@@ -21,6 +21,7 @@ import type { StoreBlueprint, CategoryTree } from "@/lib/storefront/types";
 import { buildDigest, type CatalogDigest } from "@/lib/storefront/pivomart/digest";
 import { buildPlanPrompt, parsePlan, presetPlan, type PmCatalog, type PmField } from "@/lib/storefront/pivomart/plan";
 import { composePackage } from "@/lib/storefront/pivomart/compose";
+import { matchTreeNode } from "@/lib/storefront/pivomart/strayCats";
 import { buildPageMetaPrompt, buildTermContentPrompt, parsePageMeta, parseTermContent } from "@/lib/storefront/pivomart/content";
 import { emptyBuildState, type PmBlueprint, type PmBuildState, type PmPhase } from "@/lib/storefront/pivomart/types";
 import catalogJson from "@/lib/storefront/pivomart/catalog.generated.json";
@@ -302,6 +303,57 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
     };
     const plan = bp.plan;
     if (!plan && phase !== "provision" && phase !== "store") throw new Error("Önce mağaza planını oluşturun.");
+    const siteCats = async () => {
+      const out: { id: number; name: string; count: number }[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const r = await wooRequest(cred, `/products/categories?per_page=100&page=${page}&hide_empty=false`).catch(() => null);
+        const rows = r?.ok ? ((await r.json().catch(() => [])) as { id: number; name: string; count: number }[]) : [];
+        out.push(...rows);
+        if (rows.length < 100) break;
+      }
+      return out;
+    };
+    // Seçim DIŞINDA kalıp sitede yayında olan ürünler (önceki tur / elle yayın) PivoXML yoluyla ("A,B,C") düz kategoride
+    // kalabiliyordu → kategori yolunun son adıyla ağaçtaki düğüme taşınır; eşleşmeyene dokunulmaz (raporlanır).
+    const moveStray = async () => {
+      const own = new Set((bp.cardIds ?? []).slice(0, bp.selection.targetCount));
+      const keyToRef = new Map((bp.digest?.categories ?? []).map((c) => [c.key, c.ref]));
+      const { rows } = await listChannelPublications(tid, channelId, { status: "published" }, 0, 2000);
+      const stray = rows.filter((r) => !own.has(r.mscId));
+      const catIdByMsc: Record<string, number> = {};
+      const oldNames = new Set<string>();
+      for (const r of stray) {
+        const key = matchTreeNode(r.category ?? "", bp.tree?.nodes ?? []);
+        const ref = key ? keyToRef.get(key) : undefined;
+        if (ref && st.catId[ref]) { catIdByMsc[r.mscId] = st.catId[ref]; if (r.category) oldNames.add(r.category.trim()); }
+      }
+      // Tek istekte en çok bir parti (nginx 300 sn); kalan varsa adım tekrar çalıştırılınca devam eder.
+      const ids = Object.keys(catIdByMsc);
+      const part = ids.slice(0, PRODUCT_CHUNK);
+      let moved = 0;
+      if (part.length) {
+        const r = await bulkPublishManual(part, channelId, catIdByMsc);
+        if (!r.ok) throw new Error(r.error ?? "taşınamadı");
+        moved = r.published;
+      }
+      return { stray: stray.length, moved, left: ids.length - part.length, unmatched: stray.length - ids.length, oldNames };
+    };
+    // PivoXML kategori YOLU adıyla açılmış ("A,B,C") ya da taşınan ürünlerin eski düz adını taşıyan, ağaçta OLMAYAN ve artık
+    // boş kategoriler silinir.
+    const cleanFlat = async (oldNames: Set<string>) => {
+      const treeIds = new Set(Object.values(st.catId));
+      const flat = (await siteCats()).filter((c) => c.count === 0 && !treeIds.has(c.id) && (c.name.includes(",") || oldNames.has(c.name.replace(/&amp;/g, "&").trim())));
+      for (const c of flat) await wooRequest(cred, `/products/categories/${c.id}?force=true`, { method: "DELETE" }).catch(() => null);
+      return flat.length;
+    };
+    const fixStray = async () => {
+      const m = await moveStray();
+      const n = await cleanFlat(m.oldNames);
+      const parts = [m.moved ? `seçim dışındaki ${m.moved} ürün ağaçtaki kategorisine taşındı` : "", n ? `${n} düz kategori silindi` : "",
+        m.left ? `${m.left} ürün kaldı, adımı tekrar çalıştırın` : "",
+        m.unmatched ? `${m.unmatched} ürünün kategorisi ağaçta yok (Site > Ürünler'den elle seçin)` : ""].filter(Boolean);
+      return parts.join(" · ") || "yok";
+    };
 
     if (phase === "provision") {
       await step("Velocity eklentisi güncel", async () => {
@@ -408,14 +460,7 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
       st.productOffset = from + part.length;
       more = st.productOffset < ids.length;
       if (!more) {
-        await step("Yanlış oluşmuş düz kategoriler temizlendi", async () => {
-          // PivoXML kategori YOLU ("A,B,C") adıyla tek kategori açılmışsa ve artık boşsa silinir (yalnız virgüllü adlar).
-          const r = await wooRequest(cred, "/products/categories?per_page=100&hide_empty=false").catch(() => null);
-          const all = r?.ok ? ((await r.json().catch(() => [])) as { id: number; name: string; count: number }[]) : [];
-          const flat = all.filter((c) => c.name.includes(",") && c.count === 0);
-          for (const c of flat) await wooRequest(cred, `/products/categories/${c.id}?force=true`, { method: "DELETE" }).catch(() => null);
-          return flat.length ? `${flat.length} kategori` : "yok";
-        });
+        await step("Yanlış oluşmuş düz kategoriler temizlendi", fixStray);
       }
     }
 
@@ -538,11 +583,15 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
         return "200";
       });
       await step("Site kategorileri ve ürünler", async () => {
-        const r = await wooRequest(cred, "/products/categories?per_page=100&hide_empty=false").catch(() => null);
-        const cats = r?.ok ? ((await r.json().catch(() => [])) as { name: string; count: number }[]) : [];
-        const flat = cats.filter((c) => c.name.includes(",")).length;
-        if (flat) throw new Error(`${flat} kategori adı virgüllü yol ("A,B,C") — "Ürünlerin yayını" adımını tekrar çalıştırın`);
-        return `${cats.filter((c) => c.count > 0).length} dolu kategori · ${st.published ?? 0} ürün yayında${st.failed ? ` · ${st.failed} ürün yayınlanamadı` : ""}`;
+        const fixed = await fixStray();
+        const cats = await siteCats();
+        const flat = cats.filter((c) => c.name.includes(","));
+        if (flat.length) {
+          const n = flat.reduce((a, c) => a + c.count, 0);
+          throw new Error(`${flat.length} kategori adı virgüllü yol ("A,B,C"), içinde ${n} ürün — bu ürünlerin kategorisi ağaçta yok; Site > Ürünler'den kategori seçin ya da ağaca ekleyin`);
+        }
+        const note = fixed === "yok" ? "" : ` · ${fixed}`;
+        return `${cats.filter((c) => c.count > 0).length} dolu kategori · ${st.published ?? 0} ürün yayında${st.failed ? ` · ${st.failed} ürün yayınlanamadı` : ""}${note}`;
       });
       // Google Merchant ürün beslemesi (Araçlar > Platform Feedleri): yoksa açılır; Merchant Center'a bu adres eklenir.
       await step("Google Merchant beslemesi", async () => {
