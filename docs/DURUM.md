@@ -1,5 +1,7 @@
 # Pivomart — Durum (2026-10-30 sabahı)
 
+> **01.11.2026:** Tema 0.2.23 ile PivoXML ekibine teslim edildi — güncel durum `docs/TESLIM.md` ve `docs/GELISTIRICI-REHBERI.md`. Aşağısı 30.10 sabahının tarihsel kaydıdır.
+
 ## Nasıl bakılır
 
 Yerel test sitesi Docker'da çalışıyor: **http://localhost:8090**. İçinde Lider'in 23.147 ürünü, kategorileri, markaları ve menüleri var. Müşteri, sipariş, yorum ve şifre verisi yok; görseller canlı siteden gösteriliyor.

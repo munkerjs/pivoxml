@@ -4,9 +4,11 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.18** (31.10.2026) — paket: `pivomart-0.2.18.zip`. Lider'de çalışan kod + ürün galerisi
-> düzeltmesi + başka siteye taşınabilir ayar yedeği. Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde,
-> **Lider yapısını birebir aktarma 13. bölümde** (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`).
+> **Güncel sürüm: Pivomart 0.2.23 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
+> `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
+> Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
+> (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
+> tema geliştirme rehberi `docs/GELISTIRICI-REHBERI.md`.
 
 ### Altın kurallar (özet)
 
@@ -208,6 +210,61 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### Teslim (01.11.2026) — 0.2.23 + Pivomart Child 1.0.0
+
+Tema bu sürümle PivoXML ekibine devredildi. Lider'de canlı olan kod = depo `HEAD` (commit `bbf68ec`).
+
+**Alt tema (Pivomart Child 1.0.0) — PivoXML'i ilgilendirir:**
+- Lider'de etkin tema artık **`pivomart-child`**. `get_template()` = `pivomart`, `get_stylesheet()` =
+  `pivomart-child`. Eklentide tema tespiti yapılıyorsa **`get_template()`** kullanılmalı (`get_stylesheet()` değil).
+- `theme_mods` artık `theme_mods_pivomart-child` altında (menü konumları, logo, Ek CSS ilk etkinleştirmede ana
+  temadan bir kez kopyalandı; bayrak `pmc_mods_copied`). Pivomart ayarları (`pm_settings`) değişmedi.
+- Ana tema güncellemesi yine `wp-content/themes/pivomart/` klasörüne yüklenir; **child klasörüne dokunulmaz**
+  (mağaza sahibi kendi kodunu oraya ekleyebilir). Child'ın `style.css`'i yalnız içinde gerçek CSS varsa yüklenir.
+
+**Sipariş otomatik iptali (iş bölümü):**
+- "Ödeme bekliyor" (pending): WooCommerce'in kendi `woocommerce_cancel_unpaid_orders` işi (Action Scheduler, saatlik;
+  süre = WooCommerce → Envanter → Stok bekletme dakikası; Lider 60 dk). Tema karışmaz.
+- "Beklemede" (on-hold) **havale** siparişleri: tema `pm_bacs_autocancel` (WP-Cron saatlik, `inc/woo/bacs.php`),
+  ayar `cart.bacs_cancel_days` (Lider 3). Yalnız ayar açıldıktan sonra verilen (`pm_bacs_cancel_since`) ve havale
+  bildirimi (`_pm_bacs_notice`) olmayan siparişler. PivoXML ayrıca on-hold iptali eklerse önce bunu kapatın
+  (çift kural olmasın).
+
+### 0.2.23 (31.10.2026) — satış sayımı eklenti durumlarını sayar
+- "Son 30 günde N adet satıldı" (`pm_sales_30d`) artık **dışlama listesiyle** sayar: `pending, failed, cancelled,
+  refunded, checkout-draft, on-hold, trash` dışındaki her durum satıştır. Böylece `wc-vst-shipped`,
+  `wc-vst-production`, `wc-hezarfen-shipped` gibi eklenti durumları sayılır. **PivoXML yeni bir "ödenmemiş" durumu
+  eklerse bize bildirin** (aksi halde satış sayılır).
+
+### 0.2.22 (31.10.2026) — sepette ilgi mesajları
+- Ayar `cart.pop` (varsayılan kapalı; Lider'de açık), eşikler `cart.pop_min` (3), `cart.pop_low` (10).
+- Yalnız gerçek veri: isimsiz günlük sayaç tablosu `{prefix}pm_pop (product_id, day, adds, wishes)`; sepete ekleme
+  `woocommerce_add_to_cart` kancasından, favori `POST /wp-json/pivomart/v1/pop/wish` ucundan sayılır (ziyaretçi başına
+  pencere süresince bir kez). Satış = `pm_sales_30d`, stok = Woo stoğu. Mesajlar Store API'de
+  `extensions.pivomart` (sepet çekmecesi) ve sepet satırında (`woocommerce_cart_item_price`).
+
+### 0.2.21 (31.10.2026) — sepet çekmecesinde paket adımı
+- Çekmece `pm_mini_cart_data` satırlarında `step` alanı (Woo `woocommerce_quantity_input_args` → PivoXML en az adet /
+  adım). +/− artık her veri yolunda 12'nin katıyla gider (önceden 72→73 gönderip hata veriyordu).
+
+### 0.2.20 (31.10.2026) — kart ve ürün sayfası göster/gizle + 4 yeni kart tasarımı
+- Ayarlar `card.show_*` (kod, barkod, kısa açıklama, kategori, KDV, stok, kargo süresi, favori, karşılaştır),
+  `card.cart_btn` (always | hover | off), `card.badge_*`, `title_lines`, `ratio`; ürün sayfası `product.show_*`,
+  `product.act_*`. Varsayılanlar eski görünümle aynı.
+- **Barkod** okuma sırası: `_vst_gtin` → Woo `global_unique_id` → `_barcode` / `_ean` / `_gtin`. PivoXML GTIN'i
+  `_vst_gtin`'e yazmaya devam etmeli.
+- Kart varyantları: centered, icons, slide, expand (mevcut: default, minimal, boxed, list).
+
+### 0.2.19 (31.10.2026) — paketli ürün (en az adet) fiyat gösterimi
+- Ayar **Mağaza → Fiyat gösterimleri** `shop.pack` = `off` | `unit` | `total`.
+  - `unit` (**Lider'de açık**): kart ve ürün sayfasında adet fiyatı + "En az N adet · Sepete X eklenir" notu.
+    JSON-LD ve Google beslemesi **adet fiyatıyla kalır** (mağaza sahibinin kararı).
+  - `total`: kart/ürün sayfası/JSON-LD/besleme paket toplamı. Tema `vst_merchant_payload` süzgecinde fiyatı en az adetle
+    çarpar ve başlığa "10'lu paket" ekler — **PivoXML aynı çarpmayı ayrıca yapmamalı** (çift çarpma olur).
+  - "Çok Al Az Öde" (`_vst_bundle`) kademeli ürünler her modda hariç (adet fiyatıyla kalır).
+- Ürün açıklama sekmeleri kart içinde; Kampanyalar sayfası ayarları (`camp_page`: bülten formu üst/alt/gizli, SEO
+  başlığı ve açıklaması — SEOPress/Yoast/Rank Math süzgeçleriyle).
 
 ### 0.2.18 (31.10.2026) — tema ayarları paketi, header oluşturucu, karşılaştırma, bakım modu
 
@@ -419,6 +476,11 @@ Yeni panel bölümleri (Pivomart): **Header oluşturucu**, **Blog**, **Mağaza m
 | Woo fiyat son eki ("KDV dahil") varsa tema ikinci not eklemez | — |
 | Sayfa içi bağlantılar (`#…`) yapışkan header'ın altında kalmaz | — |
 
+### Canlı durum (01.11.2026)
+
+liderkirtasiye.com.tr: Pivomart **0.2.23** + **Pivomart Child 1.0.0 (etkin)**. faksfotokopi.com: mağaza sahibi zip ile
+kurdu/günceller (sunucu erişimimiz yok). PivoXML yükseltmesi (aşağıdaki not) hâlâ PivoXML tarafında.
+
 ### Canlı durum (31.10.2026)
 
 liderkirtasiye.com.tr: Pivomart **etkin**; Woodmart, WoodMart Core, Elementor pasif. PivoXML (velocity-storefront)
@@ -550,13 +612,12 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
    süzerek çözüyor (0.2.4); eklentide `get_min_qty()` içinde `min( $min, $stock )` yapılınca tema süzgeci etkisiz
    kalır (aynı sonucu verir). Mağaza geneli `global_min_qty()` ayarı da aynı kurala uymalı (tema onu süzemiyor).
 
-5. **Google Merchant — paket / en az adet (YÜKSEK, karar bekliyor).** ~6.500 üründe `_vst_min_qty` > 1; sayfa,
-   JSON-LD ve besleme **birim** fiyatı gönderiyor ama ürün o fiyata alınamıyor (ör. birim 289,52 ₺, en az 10 adet →
-   en ucuz sipariş 2.895,20 ₺). Google: alınabilecek en az miktarın **toplam** fiyatı gönderilmeli
-   (https://support.google.com/merchants/answer/6324371). Lider "yanlış beyan" nedeniyle 3 kez reddedildi; en güçlü
-   şüpheli bu. Mağaza sahibi şimdilik "dokunma" dedi. Uygulanırsa: besleme/JSON-LD `price`/`sale_price` × en az adet
-   (+ `multipack`), sayfada ve kartta büyük fiyat toplam, altında "N adet · birim X ₺". Tema sayfa tarafını,
-   PivoXML besleme tarafını (veya tema `vst_merchant_payload` ile) birlikte yapmalı.
+5. **Google Merchant — paket / en az adet (YÜKSEK).** ~6.500 üründe `_vst_min_qty` > 1. **Karar (31.10.2026):**
+   mağaza sahibi beslemede ve sayfada **adet fiyatını** istiyor (satış kaygısı); tema 0.2.19 `shop.pack = unit` ile
+   sayfada ve kartta "En az N adet · Sepete X eklenir" notu gösteriyor. Google kuralı (alınabilecek en az miktarın
+   toplam fiyatı — https://support.google.com/merchants/answer/6324371) bu haliyle hâlâ karşılanmıyor; mağaza sahibi
+   bunu biliyor. Tam uyum gerekirse iki yol: (a) `shop.pack = total` (tema beslemeyi de çarpar), (b) en az adet
+   kuralını kaldırıp "Çok Al Az Öde" kademesine çevirmek. Merchant yeniden incelemesini mağaza sahibi isteyecek.
 6. **"Fiyat Sorunuz" (`VST_Ask_Price`)**: fiyat sayfada gizlenirken JSON-LD/besleme fiyat göndermeye devam ediyor →
    sayfada doğrulanamayan fiyat. Ya tükenmiş üründe fiyat görünür kalsın ya da bu ürünler beslemeden çıkarılsın.
 7. **Yerel envanter**: Merchant'ta "ücretsiz yerel listelemeler / yerel envanter reklamları" eklentisi açıkken beslemede
@@ -601,7 +662,7 @@ if ( function_exists( 'pm_migrate_pages' ) ) {
 
 1. Yedek (veritabanı + `wp-content`).
 2. PivoXML'i **0.68.0**'a yükselt; satıcı bilgileri (`vst_settings['seller']`) dolu olsun.
-3. `pivomart-0.2.18.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
+3. `pivomart-0.2.23.zip`'i yükle, **etkinleştirmeden** Elementor açıkken: `wp pivomart migrate_pages --dry-run` →
    raporu gözden geçir (kontrol listesi: eski telefon/e-posta/IBAN) → `wp pivomart migrate_pages`.
 4. Pivomart'ı etkinleştir → **13. bölümdeki ayar dosyasını içe aktar** (Lider yapısı birebir). Sonra yalnız logo,
    banner görselleri ve istenirse renkler; menü konumları (WordPress menüleri kalır, yalnız yerlerine atanır),
@@ -662,7 +723,7 @@ değişebilir. Bunun için Lider'in canlı ayarlarından hazırlanmış dosya:
 1. Temayı etkinleştirmeden önce faksfotokopi'de **"Yardım" sayfası oluştur** (adres `yardim`, içerik boş olabilir)
    — Lider'in SSS düzeni bu sayfaya gelir ve footer'daki Yardım bağlantısı 404 vermez. (İstenmezse atlanır: rapor
    "bu sitede olmayan sayfa" der, footer'dan bağlantı kaldırılır.)
-2. Pivomart 0.2.18'i etkinleştir.
+2. Pivomart'ın en güncel sürümünü (0.2.23) etkinleştir.
 3. **Pivomart → Yedekle / taşı → Yedekten geri yükle**: dosyayı seç, "sayfa düzenlerini de al" işaretli → İçe aktar.
 4. Rapor şunu göstermeli: "Başka siteden alındı", 10 sayfa düzeni, ~1 görsel boş bırakıldı. "Bu sitede bulunamayanlar"
    listesinde yalnız **`#1600`** olabilir (Lider'de de silinmiş bir kategori; o vitrin gizli kalır — Anasayfa

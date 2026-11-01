@@ -4,8 +4,9 @@ Bu belge, Pivomart temasını geliştirmeye devam edecek kişi ya da ajan içind
 oturumu). Depoyu ilk açan birinin mimariyi, komutları, kuralları, canlıya alma yolunu ve tuzakları tek yerden
 öğrenmesi amaçlanır. PivoXML ile veri alışverişinin ayrıntısı ayrı belgede: **`docs/pivoxml-entegrasyon.md`**.
 
-Durum: **0.2.18** (31.10.2026). liderkirtasiye.com.tr'de canlı ve etkin. faksfotokopi.com'a (aynı şirket) kurulum
-aşamasında.
+Durum: **0.2.23 + Pivomart Child 1.0.0** (01.11.2026, **teslim sürümü**). liderkirtasiye.com.tr'de canlı; etkin tema
+alt tema `pivomart-child`. faksfotokopi.com'da (aynı şirket, paylaşımlı hosting) mağaza sahibi zip ile kurup günceller.
+Bundan sonraki süreçleri **PivoXML ekibi** yönetir. Teslim paketi: `paket/teslim-0.2.23/` (bkz. §12).
 
 ---
 
@@ -35,6 +36,7 @@ Kullanıcı (mağaza sahibi) **teknik değil ve Türkçe** konuşur. Açıklamal
 ├── build.mjs, package.json     ← varlık derlemesi (esbuild), ikon sprite'ı, fontlar
 ├── tests/unit/                 ← bağımlılıksız PHP birim testleri (php tests/unit/run.php)
 ├── dev/                        ← Docker yerel site (:8090), yardımcı betikler
+├── theme/pivomart-child/       ← ALT TEMA (Lider'de etkin olan; mağaza sahibinin kendi kodu için)
 ├── docs/                       ← bu rehber, PivoXML sözleşmesi, spec/plan belgeleri
 └── paket/                      ← dağıtım çıktıları (zip, ayar dosyaları) — git'te değil
 ```
@@ -127,6 +129,22 @@ theme/pivomart/
 | `components/cookie-notice/` | Çerez yöneticisi (şerit/kutu, tercihler) — ayarlar `cookie` sekmesi |
 | `inc/blog.php`, `index.php`, `single.php`, `components/blog/script.js` | Blog ayarları (`blog.*`), içindekiler, ilerleme çubuğu |
 
+### 0.2.19–0.2.23 ile gelenler
+
+| Dosya / ayar | Görev |
+|---|---|
+| `core/Qty.php` `pack_label()` | "10'lu / 12'li / 6'lı / 3'lü" (ünlü uyumu, birim testli) |
+| `woo/loop.php` `pm_pack_mode()`, `pm_pack_qty()` | Paketli ürün modu `shop.pack` (off / unit / total; panel: Mağaza → Fiyat gösterimleri). Varyasyonlu ve "Çok Al Az Öde" ürün hariç |
+| `woo/insights.php` `pm_price_markup()` + price_html süzgeci (18) | unit: "En az N adet · Sepete X eklenir" notu; total: paket toplamı. `pm_sales_30d` dışlama listesiyle sayar (0.2.23) |
+| `compat/pivoxml.php` | `vst_merchant_payload`: yalnız `total` modunda fiyat × en az adet + başlık eki |
+| `woo/loop.php` `pm_card_opt`, `pm_product_barcode`, `pm_card_excerpt/cat/stock`, `pm_card_buy_html()` | Kart göster/gizle (`card.*`), barkod sırası `_vst_gtin` → `global_unique_id` → `_barcode/_ean/_gtin` |
+| `components/product-card/parts/card.php` + `variants/{centered,icons,slide,expand}.php` | Kart çizimi; 4 yeni tasarım (panel.js `SK['product-card']` önizlemeleri) |
+| `woo/single.php` | Ürün sayfası göster/gizle (`product.show_*`, `product.act_*`) |
+| `woo/ajax.php` + `components/cart-drawer/script.js` | Çekmece satırında `step` (paket adımı) |
+| `woo/popularity.php` (yeni) | Sepette ilgi mesajları (`cart.pop`), tablo `{prefix}pm_pop`, REST `pivomart/v1/pop/wish` |
+| `woo/campaigns.php` `pm_camp_seo()`, `templates/campaigns.php` | Kampanyalar sayfası ayarları `camp_page` (form üst/alt/gizli, SEO başlık/açıklama) |
+| `theme/pivomart/screenshot.png`, `theme/pivomart-child/` | Görünüm → Temalar görseli; alt tema (ilk etkinleştirmede `theme_mods` + Ek CSS'i bir kez devralır, bayrak `pmc_mods_copied`) |
+
 ## 3. Bileşen sistemi
 
 Her bileşen bir klasördür: `components/<id>/`
@@ -216,6 +234,8 @@ Her değişiklikten sonra:
 
 - Sunucu: `82.26.86.160` (CyberPanel / OpenLiteSpeed), SSH anahtarı `~/.ssh/pivo_new` (root).
 - Tema yolu: `/home/liderkirtasiye.com.tr/public_html/wp-content/themes/pivomart`, dosya sahibi **`lider4381`**.
+- **Etkin tema alt tema `pivomart-child`** (aynı klasörün yanında). Güncellemeler yine `pivomart/`'a gider; child'a
+  dokunulmaz. `theme_mods` → `theme_mods_pivomart-child`.
 - WP-CLI: `runuser -u lider4381 -- /usr/local/lsws/lsphp83/bin/php /usr/local/bin/wp-cli.phar <komut>` (public_html'de).
 - DB öneki `wpgm_`. Siteye özel Redis object cache var. LiteSpeed Cache etkin, CSS'i birleştirir.
 
@@ -290,25 +310,24 @@ Diğer siteler (faksfotokopi.com): paylaşımlı hosting, SSH yok. Kurulum panel
    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
    ```
 
-## 10. Açık işler / yol haritası
+## 10. Açık işler / yol haritası (01.11.2026 teslim anı)
 
-| Konu | Durum |
+| Konu | Durum / kimde |
 |---|---|
-| faksfotokopi.com geçişi | Kullanıcı zip + `pivomart-ayarlar-lider-yapisi-faksfotokopi.json` ile kuruyor (`pivoxml-entegrasyon.md` §12–13) |
-| Panelden "İç sayfaları taşı" düğmesi | Önerildi. `pm_migrate_pages()` şu an yalnız WP-CLI'dan; paylaşımlı hostingde Elementor'u kapatabilmek için gerekli |
-| Karşılaştır | 0.2.18'de tema özelliği (Mağaza modu → Ürün karşılaştırma, varsayılan kapalı; adres /karsilastir/) |
+| Merchant: paket/en az adet fiyatı | Karar verildi: `shop.pack = unit` (sayfada not, beslemede adet fiyatı). Google kuralı tam karşılanmıyor; mağaza sahibi biliyor. Yeniden inceleme talebi mağaza sahibinde (`pivoxml-entegrasyon.md` §11.5) |
+| PivoXML canlı 0.64 → 0.68 | PivoXML tarafı (`_global_unique_id` uyarısı) |
+| PivoXML düzeltmeleri §11.2–11.9 | PivoXML tarafı (varlıkları gereken sayfada yükleme, Hesabım adres il/ilçe, en az adet > stok, Fiyat Sorunuz besleme, marka eksikleri) |
+| faksfotokopi.com | Mağaza sahibi zip ile kurdu/günceller. WordPress site adı hâlâ "Lider Kırtasiye" → düzeltilmeli; min-50 ürünleri için Fiyat gösterimleri ayarı isteğe bağlı açılabilir |
+| Sepette ilgi mesajları sayaçları | Lider'de açık; sepete ekleme/favori sayaçları günler içinde dolar (eşik altı gizli) |
+| Lider iade sayfasındaki yapay zekâ taslak notu | İçerik; mağaza sahibi silecek |
+| Panelden "İç sayfaları taşı" düğmesi | Önerildi. `pm_migrate_pages()` şu an yalnız WP-CLI'dan |
 | Woodmart favori listelerinin taşınması | Araç yok (Lider + faksfotokopi) |
 | woo-custom-product-addons uyumu | faksfotokopi'de var, temayla denenmedi |
-| Sürükle-bırak düzenleyici | v2 TAMAM (bölüm kartları, döşemeler); Header oluşturucu TAMAM (0.2.18) |
-| Kartlarda "KDV dahil" notu için panel ayarı | Önerildi, bekliyor |
 | 19 boş kopya kategori temizliği (Lider) | Önerildi, bekliyor |
 | Fırsat ürünleri kuralı | Şu an Woo indirimli fiyatı; PivoXML kampanyası / fiyatı düşenler seçeneği önerildi |
-| PivoXML canlı 0.64 → 0.68 | PivoXML tarafı (`_global_unique_id` uyarısı) |
-| LiteSpeed media-lazy kapatma | Kullanıcı panelden |
-| Google ile giriş | Kod canlıda, kapalı; kullanıcı Client ID/Secret girip açacak |
-| Merchant: paket/en az adet fiyatı | Karar bekliyor (`pivoxml-entegrasyon.md` §11.5) — Lider'in "yanlış beyan" reddinin en güçlü şüphelisi |
-| Lider iade sayfasındaki yapay zekâ taslak notu | İçerik; kullanıcı silecek |
-| Denetim araçları | Otomatik CSS taraması (taşma, kırpılan yazı, bozuk görsel, dokunma alanı, çekmece sığması) oturum geçici klasöründeydi; tekrar gerekirse puppeteer ile 360/390/768/1024/1400 px |
+| LiteSpeed media-lazy kapatma | Mağaza sahibi panelden |
+| Google ile giriş | Kod canlıda, kapalı; Client ID/Secret girilip açılacak |
+| Denetim araçları | Otomatik CSS taraması geçici klasördeydi; gerekirse puppeteer ile 360/390/768/1024/1400 px |
 
 ## 11. İlgili belgeler
 
@@ -320,3 +339,16 @@ Diğer siteler (faksfotokopi.com): paylaşımlı hosting, SSH yok. Kurulum panel
 - `docs/superpowers/specs/2026-10-30-popup-design.md`, `docs/superpowers/plans/*`: popup tasarımı ve uygulama planları.
 - `docs/DURUM.md`: 30.10 sabahı durum ve ölçümler (tarihsel).
 - `docs/gecis-eklenti-listesi.md`: Woodmart'tan geçişte eklenti listesi.
+
+## 12. Teslim paketi (`paket/teslim-0.2.23/`)
+
+| Dosya | Ne için |
+|---|---|
+| `pivomart-0.2.23.zip` | Ana tema — WordPress → Görünüm → Temalar → Yükle (ya da sunucuda `wp-content/themes/pivomart/`) |
+| `pivomart-child-1.0.0.zip` | Alt tema — ana temayla birlikte yüklenir, **etkinleştirilen budur** |
+| `pivomart-kaynak-0.2.23.zip` | Tüm depo (git geçmişi dahil `pivomart.bundle`): kaynak CSS/JS, derleme betiği, birim testleri, yerel Docker ortamı, belgeler. Kişisel veri ve şifre dosyaları yok |
+| `pivomart-ayarlar-lider-yapisi-faksfotokopi.json` | Lider yapısını başka siteye aktaran ayar yedeği (`pivoxml-entegrasyon.md` §13) |
+| `GELISTIRICI-REHBERI.md`, `pivoxml-entegrasyon.md`, `TESLIM.md` | Bu rehber, PivoXML sözleşmesi, teslim özeti |
+
+Depoyu git geçmişiyle açmak: `git clone pivomart.bundle pivomart`.
+
