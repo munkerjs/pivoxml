@@ -303,3 +303,21 @@ export async function listCompatGroupsByAnchors(tenantId: string, anchorIds: str
     return groups.map((x) => ({ ...x, status: x.status as CompatStatus, targetIds: items.filter((i) => i.groupId === x.id).map((i) => i.target) }));
   });
 }
+
+/**
+ * Mağaza Kurucu: verilen kartlardan onaylı uyumlu ürün grubu olan ana ürünler + o gruplardaki onaylı uyumlu ürünlerden
+ * bu kart kümesinde OLMAYANLAR (sitede görünmezler — kullanıcıya "mağazaya ekleyin" diye gösterilir).
+ */
+export async function compatAnchorsAmong(tenantId: string, mscIds: string[]): Promise<{ anchors: string[]; targets: number; missing: { id: string; name: string; sku: string | null }[] }> {
+  if (!mscIds.length) return { anchors: [], targets: 0, missing: [] };
+  return withTenant(tenantId, async (tx) => {
+    const g = schema.compatGroups, it = schema.compatGroupItems, m = schema.masterStockCards;
+    const rows = await tx.select({ anchor: g.anchorMscId, target: it.targetMscId, name: m.name, sku: m.sku })
+      .from(g).innerJoin(it, eq(it.groupId, g.id)).innerJoin(m, eq(m.id, it.targetMscId))
+      .where(and(eq(g.tenantId, tenantId), eq(g.status, "approved"), eq(it.status, "approved"), inArray(g.anchorMscId, mscIds), sql`${m.deletedAt} is null`));
+    const have = new Set(mscIds);
+    const missing = new Map<string, { id: string; name: string; sku: string | null }>();
+    for (const r of rows) if (!have.has(r.target)) missing.set(r.target, { id: r.target, name: r.name, sku: r.sku });
+    return { anchors: [...new Set(rows.map((r) => r.anchor))], targets: new Set(rows.map((r) => r.target)).size, missing: [...missing.values()] };
+  });
+}

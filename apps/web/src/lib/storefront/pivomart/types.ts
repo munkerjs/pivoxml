@@ -20,13 +20,14 @@ export interface PmStoreRules {
   cutoff?: string; productsPerPage?: number; language?: string;
 }
 
-export type PmPhase = "provision" | "store" | "terms" | "products" | "brands" | "pages" | "apply" | "seo" | "check";
+export type PmPhase = "provision" | "store" | "terms" | "products" | "brands" | "compat" | "pages" | "apply" | "seo" | "check";
 export const PM_PHASES: { id: PmPhase; label: string }[] = [
   { id: "provision", label: "WooCommerce + Pivomart kurulumu (bakım modu açık)" },
   { id: "store", label: "Mağaza ayarları (para birimi, vergi, kargo, satıcı)" },
   { id: "terms", label: "Kategoriler + açıklamalar + SEO" },
   { id: "products", label: "Ürünlerin yayını" },
   { id: "brands", label: "Marka açıklamaları + SEO" },
+  { id: "compat", label: "Uyumlu ürünler (PivoXML'de onaylı gruplar)" },
   { id: "pages", label: "Kurumsal + yasal sayfalar" },
   { id: "apply", label: "Pivomart tasarımı (ayarlar, ana sayfa, menüler)" },
   { id: "seo", label: "Sayfa meta bilgileri" },

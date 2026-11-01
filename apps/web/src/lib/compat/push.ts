@@ -43,8 +43,9 @@ export interface CompatPushResult { anchors: number; sites: number; written: num
 // Aynı hesapta iki toplu gönderim üst üste binmesin (çift tıklama / iki sekme). Süreç içi kilit — web tek süreç.
 const running = new Set<string>();
 
-/** Anchor kartların onaylı gruplarını yayında oldukları tüm WooCommerce sitelerine yazar (okunur → birleştirilir → değiştiyse yazılır). */
-export async function pushCompatAnchors(tid: string, anchorIds: string[], opts: { exclusive?: boolean } = {}): Promise<CompatPushResult> {
+/** Anchor kartların onaylı gruplarını yayında oldukları tüm WooCommerce sitelerine yazar (okunur → birleştirilir → değiştiyse yazılır).
+ *  `channelId` verilirse yalnız o siteye (Mağaza Kurucu: yeni kurulan siteye, diğer sitelere dokunmadan). */
+export async function pushCompatAnchors(tid: string, anchorIds: string[], opts: { exclusive?: boolean; channelId?: string } = {}): Promise<CompatPushResult> {
   const out: CompatPushResult = { anchors: 0, sites: 0, written: 0, unchanged: 0, failed: 0, errors: [] };
   if (opts.exclusive) {
     if (running.has(tid)) return { ...out, busy: true };
@@ -56,7 +57,7 @@ export async function pushCompatAnchors(tid: string, anchorIds: string[], opts: 
   for (const t of targets) {
     out.anchors++;
     let err: string | null = null;
-    for (const site of t.sites) {
+    for (const site of opts.channelId ? t.sites.filter((x) => x.channelId === opts.channelId) : t.sites) {
       out.sites++;
       if (!creds.has(site.channelId)) creds.set(site.channelId, await getChannelCredentials(tid, site.channelId));
       const c = creds.get(site.channelId);
@@ -90,7 +91,8 @@ export async function pushCompatAnchors(tid: string, anchorIds: string[], opts: 
         if (out.errors.length < 10) out.errors.push(err);
       }
     }
-    await markCompatPushed(tid, t.anchorMscId, err).catch(() => {});
+    // Tek siteye gönderimde grubun "gönderildi" damgası değişmez (diğer sitelerin bayatlık takibi bozulmasın).
+    if (!opts.channelId) await markCompatPushed(tid, t.anchorMscId, err).catch(() => {});
   }
   return out;
   } finally {

@@ -246,7 +246,7 @@ export type { ContentExportRow } from "./content-export";
 export type { RepricedOrderRow } from "./repriced-orders";
 export type { ProductWatchEvent, ProductWatchKind } from "./product-watch";
 export type { DailyTaskCounts } from "./daily-tasks";
-export { listCompatSourceCards, saveCompatSuggestions, listCompatGroups, getCompatGroup, decideCompatGroup, upsertManualCompatGroup, compatPushTargets, markCompatPushed, listCompatAnchorsForPush, listCompatForCard, rejectCompatItem, listCompatGroupsByAnchors } from "./compat";
+export { listCompatSourceCards, saveCompatSuggestions, listCompatGroups, getCompatGroup, decideCompatGroup, upsertManualCompatGroup, compatPushTargets, markCompatPushed, listCompatAnchorsForPush, listCompatForCard, rejectCompatItem, listCompatGroupsByAnchors, compatAnchorsAmong } from "./compat";
 export type { CompatStatus, CompatSourceCard, CompatSuggestionInput, CompatGroupRow, CompatListQuery, CompatItemRow, CompatGroupDetail, CompatPushTarget } from "./compat";
 export {
   listCompatCategoryCounts, listCompatCategoryMap, saveCompatMapSuggestions, upsertCompatMapRow, setCompatMapStatus, deleteCompatMapRows,

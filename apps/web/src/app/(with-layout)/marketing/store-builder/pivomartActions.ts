@@ -5,7 +5,7 @@
 // Elementor/velocity-theme YOK: site yalnız WooCommerce + Pivomart ile kurulur; tasarım temanın paketiyle (POST /pivomart/apply).
 import {
   getChannelCredentials, setChannelSettings, listChannelsPage, getBrandCategoryFacets, listStoreBuilderCards, countStoreBuilderCards,
-  listMscsByIdsOrSkus, getActiveAiConfigForTenant, logAuditEvents, type StoreBuilderSelection,
+  listMscsByIdsOrSkus, getActiveAiConfigForTenant, logAuditEvents, compatAnchorsAmong, type StoreBuilderSelection,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { vstRequest, wooRequest, getVstStatus } from "@/lib/woo/client";
@@ -24,6 +24,7 @@ import { composePackage } from "@/lib/storefront/pivomart/compose";
 import { buildPageMetaPrompt, buildTermContentPrompt, parsePageMeta, parseTermContent } from "@/lib/storefront/pivomart/content";
 import { emptyBuildState, type PmBlueprint, type PmPhase } from "@/lib/storefront/pivomart/types";
 import catalogJson from "@/lib/storefront/pivomart/catalog.generated.json";
+import { pushCompatAnchors } from "@/lib/compat/push";
 import { ensureSiteLatest } from "./actions";
 import { bulkPublishManual } from "../../msc/actions";
 import { generateAiBlogImage } from "../../channels/[id]/blogActions";
@@ -355,6 +356,22 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
           }
           return `${n} marka`;
         });
+      }
+    }
+
+    if (phase === "compat") {
+      // Uyumlu ürünler (Pivomart "_pm_related"): PivoXML'de ONAYLI gruplar, ana ürünü bu mağazada olanlar, YALNIZ bu siteye.
+      // Uyumlu ürün bu mağazada yayında değilse sitede görünmez → rapora yazılır (mağazaya eklenmesi önerilir).
+      const ids = (bp.cardIds ?? []).slice(0, bp.selection.targetCount);
+      const r = await compatAnchorsAmong(tid, ids);
+      await step(`Uyumlu ürünler gönderildi (${r.anchors.length} ana ürün)`, async () => {
+        if (!r.anchors.length) return "seçilen ürünlerde onaylı uyumlu ürün grubu yok (Ürünler > Uyumlu Ürünler)";
+        const p = await pushCompatAnchors(tid, r.anchors, { channelId });
+        if (p.failed && !p.written) throw new Error(p.errors[0] ?? "yazılamadı");
+        return `${p.written} üründe güncellendi${p.unchanged ? `, ${p.unchanged} zaten güncel` : ""}${p.failed ? `, ${p.failed} hata: ${p.errors[0] ?? ""}` : ""}`;
+      });
+      if (r.missing.length) {
+        steps.push({ step: "Bu mağazada olmayan uyumlu ürünler", ok: true, detail: `${r.missing.length} ürün sitede görünmez (mağazaya ekleyin): ${r.missing.slice(0, 6).map((m) => m.name).join("; ")}${r.missing.length > 6 ? "…" : ""}` });
       }
     }
 
