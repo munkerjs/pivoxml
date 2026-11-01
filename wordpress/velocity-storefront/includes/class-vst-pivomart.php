@@ -340,13 +340,21 @@ class VST_Pivomart {
 		return true;
 	}
 
-	/** GET /pivomart/presets → { presets: [ {id,title,text,settings,layouts} ], components: [ {id,title,category,variants,fields} ], menus: {konum: ad} }. */
+	/** GET /pivomart/presets → { presets: [ {id,title,text,settings,layouts} ], components: [ {id,title,category,variants,fields} ], menus: {konum: ad}, icons: [ad], version }. */
 	public function presets() {
 		$ok = $this->builder_ready();
 		if ( is_wp_error( $ok ) ) {
 			return $ok;
 		}
-		return rest_ensure_response( array( 'presets' => pm_package_presets(), 'components' => pm_package_components(), 'menus' => get_registered_nav_menus(), 'version' => defined( 'PM_VERSION' ) ? PM_VERSION : '' ) );
+		return rest_ensure_response(
+			array(
+				'presets'    => pm_package_presets(),
+				'components' => pm_package_components(),
+				'menus'      => get_registered_nav_menus(),
+				'icons'      => class_exists( '\\Pivomart\\Icons' ) ? \Pivomart\Icons::names() : array(),
+				'version'    => defined( 'PM_VERSION' ) ? PM_VERSION : '',
+			)
+		);
 	}
 
 	/**

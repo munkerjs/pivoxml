@@ -254,3 +254,5 @@ export {
   listCompatAiTenantSettings, DEFAULT_COMPAT_AI_SETTINGS,
 } from "./compat-ai";
 export type { CompatMapRow, CompatMapInput, CompatMapStatus, CompatAiCardRow, CompatAiSettings } from "./compat-ai";
+export { listStoreBuilderCards, countStoreBuilderCards } from "./store-builder";
+export type { StoreBuilderSelection, StoreBuilderCard } from "./store-builder";

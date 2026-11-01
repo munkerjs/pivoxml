@@ -36,6 +36,14 @@ function test_paket_cozulemeyen_kategori_kaynagi() {
 	t_eq( array( 'cat:yok', 'sku:x', 'img:x', 'pagelink:yok' ), $rep );
 }
 
+function test_paket_baglanti_etiketi_korunur() {
+	$rep = array();
+	$out = Package::resolve( array( 'link' => array( 'url' => '@catlink:agac', 'label' => 'Ağaçlar', 'new_tab' => false ) ), static fn( $k, $s ) => 'catlink' === $k ? '/kategori/agac/' : null, $rep );
+	t_eq( array( 'url' => '/kategori/agac/', 'label' => 'Ağaçlar', 'new_tab' => false ), $out['link'] );
+	$out = Package::resolve( array( 'url' => '@pagelink:yok', 'label' => 'X' ), static fn() => null, $rep );
+	t_eq( array( 'url' => '/', 'label' => 'X' ), $out, 'bulunamayan adres ana sayfa, etiket korunur' );
+}
+
 function test_paket_ayar_duzlestirme() {
 	$flat = Package::flatten( array( 'tokens' => array( 'primary' => '#111', 'radius' => 8 ), 'header.variant' => 'compact', 'footer' => array( 'props' => array( 'social' => array( array( 'icon' => 'brand-x' ) ) ) ) ), static fn( string $p ) => in_array( $p, array( 'tokens.primary', 'tokens.radius', 'header.variant', 'footer.props.social' ), true ) );
 	t_eq( array( 'tokens.primary' => '#111', 'tokens.radius' => 8, 'header.variant' => 'compact', 'footer.props.social' => array( array( 'icon' => 'brand-x' ) ) ), $flat, 'iç içe + noktalı yollar, bilinen yolda durur' );

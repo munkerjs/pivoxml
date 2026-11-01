@@ -8,6 +8,7 @@
  *   "@sku:<sku>"       → ürün kimliği (kimlik listesinde bulunamayan düşer)
  *   "@pageid:<slug>"   → sayfa kimliği
  *   "@catlink:<slug>", "@brandlink:<slug>", "@pagelink:<slug>", "@listlink:<slug>" → bağlantı nesnesi {url,label,new_tab}
+ *     (bağlantı nesnesinin "url" alanında kullanılırsa yalnız adres çözülür, etiket korunur)
  * Demo yer tutucuları ("@cat1", "@topcats:N", "@page:…") burada çözülmez; ardından pm_demo_resolve çalışır.
  *
  * @package Pivomart
@@ -78,6 +79,11 @@ final class Package {
 		}
 		$out = array();
 		foreach ( $v as $k => $x ) {
+			// Bağlantı nesnesinin adresi başvuruysa yalnız adres çözülür, etiket/yeni sekme korunur: {url:"@catlink:x", label:"…"}.
+			if ( 'url' === $k && is_string( $x ) && preg_match( self::REF, $x, $m ) && in_array( $m[1], self::LINKS, true ) ) {
+				$out[ $k ] = self::resolve( $x, $resolve, $missing )['url'];
+				continue;
+			}
 			$out[ $k ] = self::resolve( $x, $resolve, $missing );
 		}
 		return $out;

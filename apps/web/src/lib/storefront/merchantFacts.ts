@@ -97,14 +97,17 @@ export function claimWarnings(bp: StoreBlueprint): ClaimWarning[] {
     ...(p.productBlocks ?? []).map((b, i) => [`Ürün bloğu ${i + 1}`, b.heading] as [string, string]),
   ];
   const f = storeFacts(bp);
+  return items.flatMap(([where, text]) => textClaims(where, text, f.handlingDays));
+}
+
+/** Tek metnin riskli ifadeleri (Pivomart kurucusu bileşen metinlerini tek tek tarar). handlingDays 0 → "aynı gün" doğru beyan. */
+export function textClaims(where: string, text: string | null | undefined, handlingDays?: number): ClaimWarning[] {
+  if (!text) return [];
   const out: ClaimWarning[] = [];
-  for (const [where, text] of items) {
-    if (!text) continue;
-    for (const r of RISKY) {
-      if (!r.re.test(text)) continue;
-      if (r.why.startsWith("aynı gün") && f.handlingDays === 0) continue; // ayar 0 gün → doğru beyan
-      out.push({ where, text: text.slice(0, 140), why: r.why });
-    }
+  for (const r of RISKY) {
+    if (!r.re.test(text)) continue;
+    if (r.why.startsWith("aynı gün") && handlingDays === 0) continue;
+    out.push({ where, text: text.slice(0, 140), why: r.why });
   }
   return out;
 }
