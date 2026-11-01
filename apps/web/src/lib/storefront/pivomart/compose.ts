@@ -11,7 +11,7 @@ export interface PivomartPackage {
   layouts: Record<string, PmLayout>;
   menus: { location: string; name: string; items: PmMenuItem[] }[];
   site: { name?: string; tagline?: string; icon?: string };
-  images: Record<string, string>;
+  images: Record<string, string | number>;
 }
 export interface PmMenuItem { title: string; url?: string; page?: string; cat?: string; brand?: string; list?: string; children?: PmMenuItem[] }
 
@@ -23,8 +23,9 @@ export interface ComposeCtx {
   /** Katalog ref → sitedeki slug (kategori/marka terimleri oluşturulunca). */
   catSlug: Record<string, string>;
   brandSlug: Record<string, string>;
-  /** Kurulumda üretilen/seçilen görseller: anahtar ("<bölüm>/<öğe>" ya da "<bölüm>/<öğe>/<satır>", "logo", "icon") → https adres. */
-  images: Record<string, string>;
+  /** Kurulumda üretilen/seçilen görseller: anahtar ("<bölüm>/<öğe>" ya da "<bölüm>/<öğe>/<satır>", "logo", "icon") → https adres
+   *  ya da sitedeki medya kimliği (AI görselleri siteye zaten yüklenir; yeniden indirilmez). */
+  images: Record<string, string | number>;
   facts: PmFacts;
   social?: { icon: string; url: string }[];
   /** Oluşturulmuş sayfa slug'ları (menü/footer bağlantıları yalnız bunlara). */
@@ -165,10 +166,11 @@ export function composePackage(plan: PmPlan, ctx: ComposeCtx): { pkg: PivomartPa
   if (footer?.sections?.length) layouts.footer = footer; // demo yer tutucuları (@page:, @topcats:) tema çözer
   const used = new Set<string>();
   JSON.stringify(layouts, (_k, v) => { if (typeof v === "string" && v.startsWith("@img:")) used.add(v.slice(5)); return v; });
-  const images: Record<string, string> = {};
-  for (const [k, url] of Object.entries(ctx.images)) {
+  const images: Record<string, string | number> = {};
+  for (const [k, src] of Object.entries(ctx.images)) {
     const r = imgRef(k);
-    if ((used.has(r) || r === "logo" || r === "icon") && /^https:\/\//.test(url)) images[r] = url;
+    const ok = typeof src === "number" ? Number.isInteger(src) && src > 0 : /^https:\/\//.test(src);
+    if ((used.has(r) || r === "logo" || r === "icon") && ok) images[r] = src;
   }
   return {
     pkg: {

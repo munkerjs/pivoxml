@@ -43,6 +43,9 @@ export interface ChannelSettings {
    *  tema rengi/font/menü vb. düzenlenip yeniden uygulanabilir. `unknown`: db bağımlılığı SaaS tipine sızmasın. */
   storeBlueprint?: unknown;
   storeBlueprintAt?: string;
+  /** AI Mağaza Kurucu (Pivomart) yapılandırması + kurulum durumu (panel `PmBlueprint`). */
+  pmStoreBlueprint?: unknown;
+  pmStoreBlueprintAt?: string;
   /** Fiyat/stok senkron performans ayarları (Site>Ayarlar). batchSize: /products/batch başına ürün (Woo max 100).
    *  maxPerMin: dakikada gönderilecek EN FAZLA ürün (0/boş = sınırsız) — zorlanan siteyi korumak için throttle. */
   sync?: { batchSize?: number; maxPerMin?: number };

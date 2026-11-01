@@ -33,6 +33,9 @@ if [ -z "${SKIP_BUILD:-}" ]; then
   (cd "$PIVOMART_DIR" && npm run build --silent && php tests/unit/run.php | tail -1)
 fi
 
+# Panelin Mağaza Kurucu kataloğu (şablon + bileşen + ikon) temadan üretilir — tek kaynak tema; siteye dokunmadan plan kurulur.
+php "$PIVOMART_DIR/dev/bin/catalog.php" > "$REPO_ROOT/apps/web/src/lib/storefront/pivomart/catalog.generated.json"
+
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 rsync -a --exclude ".DS_Store" --exclude "._*" --exclude "node_modules" --exclude "tests" "$THEME_DIR/" "$STAGE/pivomart/"

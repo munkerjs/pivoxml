@@ -4,6 +4,7 @@ import { mscPricingOf, channelUnitIncPrice, toPrRules } from "@/lib/msc/publishC
 import { suggestBundleTiers, toBundleTiers, normalizeBundle, resolveBundle } from "@/lib/msc/bundle";
 import { currentTenantId } from "@/lib/tenant";
 import { vstRequest, wooRequest, getVstStatus } from "@/lib/woo/client";
+import { ensureWooCategoryTree } from "@/lib/storefront/wooTerms";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
 import { suggestCategoryTree } from "@/lib/ai/categoryTree";
 import type { CategoryTree, StoreCompany } from "@/lib/storefront/types";
@@ -366,53 +367,6 @@ async function applyAutoBundles(
     } catch { failed++; }
   }
   return { pushed, failed };
-}
-
-async function ensureWooCategoryTree(cred: NonNullable<Awaited<ReturnType<typeof getChannelCredentials>>>, tree: CategoryTree): Promise<Map<string, { id: number; name: string }>> {
-  const map = new Map<string, { id: number; name: string }>();
-  const ensure = async (name: string, parentId: number): Promise<{ id: number; name: string } | null> => {
-    const q = name.trim();
-    if (!q) return null;
-    try {
-      const sr = await wooRequest(cred, `/products/categories?search=${encodeURIComponent(q)}&per_page=100`);
-      if (sr.ok) {
-        const arr = (await sr.json()) as { id?: number; name?: string; parent?: number }[];
-        const hit = arr.find((t) => (t.name ?? "").toLocaleLowerCase("tr") === q.toLocaleLowerCase("tr") && Number(t.parent ?? 0) === parentId);
-        if (hit?.id) return { id: Number(hit.id), name: q };
-      }
-      const cr = await wooRequest(cred, "/products/categories", { method: "POST", body: JSON.stringify({ name: q, parent: parentId }) });
-      const j = (await cr.json().catch(() => ({}))) as { id?: number; data?: { resource_id?: number } };
-      if (cr.ok && j.id) return { id: j.id, name: q };
-      if (j.data?.resource_id) return { id: j.data.resource_id, name: q }; // term_exists
-    } catch { /* atla */ }
-    return null;
-  };
-  // Derinlik sırasıyla oluştur: her düğümün parent'ı ondan ÖNCE gelmeli (N-seviye hiyerarşi). Ama SERİ
-  // oluşturma çok kategoride yavaş → aynı derinlikteki KARDEŞLERİ 5'li PARALEL oluştur (parent'lar bir
-  // önceki derinlikte zaten hazır). Böylece faz nginx 300s'ye takılmaz.
-  const byKey = new Map(tree.nodes.map((x) => [x.key, x]));
-  const depthOf = (key: string): number => {
-    let d = 0, cur: string | undefined = byKey.get(key)?.parentKey;
-    while (cur) { d++; cur = byKey.get(cur)?.parentKey; if (d > 20) break; }
-    return d;
-  };
-  const levels = new Map<number, typeof tree.nodes>();
-  for (const node of tree.nodes) {
-    const d = depthOf(node.key);
-    (levels.get(d) ?? levels.set(d, []).get(d)!).push(node);
-  }
-  const CONCURRENCY = 5;
-  for (const depth of [...levels.keys()].sort((a, b) => a - b)) {
-    const nodes = levels.get(depth)!;
-    for (let i = 0; i < nodes.length; i += CONCURRENCY) {
-      await Promise.all(nodes.slice(i, i + CONCURRENCY).map(async (node) => {
-        const parent = node.parentKey ? map.get(node.parentKey) : undefined;
-        const t = await ensure(node.name, parent?.id ?? 0);
-        if (t) map.set(node.key, t);
-      }));
-    }
-  }
-  return map;
 }
 
 async function selectPoolProducts(tid: string, sel: StoreBlueprint["productSelection"]): Promise<string[]> {

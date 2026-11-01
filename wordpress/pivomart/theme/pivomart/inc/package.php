@@ -8,7 +8,7 @@
  *   layouts:  { "home": düzen, "footer": düzen, "page:@<slug>": düzen }
  *   menus:    [ { location, name, items: [ { title, url? | page? | cat? | brand? | list?, children?: [] } ] } ]
  *   site:     { name?, tagline?, icon?: "@img:<ref>" }
- *   images:   { "<ref>": "https://…" }   (medya kütüphanesine indirilir; aynı adres tekrar indirilmez)
+ *   images:   { "<ref>": "https://…" | <ek kimliği> }   (adres medya kütüphanesine indirilir — aynı adres tekrar indirilmez; sayı = bu sitedeki ek)
  * }
  * Önce TAMAMI doğrulanır: bilinmeyen ayar yolu, geçersiz seçim/renk, gizli alan, kayıtsız menü konumu ya da doğrulamada
  * düşen bileşen = hata → hiçbir şey yazılmaz. Başvurular (bkz. Pivomart\Package) ve demo yer tutucuları çözülür;
@@ -99,6 +99,15 @@ function pm_package_images( array $images, array &$warn ): array {
 	$n   = 0;
 	foreach ( $images as $ref => $url ) {
 		$ref = (string) $ref;
+		// Zaten bu sitenin medya kütüphanesinde olan görsel (ör. PivoXML AI görseli): ek kimliği doğrudan.
+		if ( is_int( $url ) || ( is_string( $url ) && ctype_digit( $url ) ) ) {
+			if ( preg_match( '/^[A-Za-z0-9._-]{1,60}$/', $ref ) && 'attachment' === get_post_type( (int) $url ) ) {
+				$out[ $ref ] = (int) $url;
+			} else {
+				$warn[] = 'Görsel atlandı (ek bulunamadı): ' . $ref;
+			}
+			continue;
+		}
 		$url = esc_url_raw( (string) $url );
 		if ( ! preg_match( '/^[A-Za-z0-9._-]{1,60}$/', $ref ) || ! preg_match( '#^https?://#i', $url ) ) {
 			$warn[] = 'Görsel atlandı (geçersiz): ' . $ref;
