@@ -305,6 +305,30 @@ export function PivomartWizard({ channels, brands, categories, initialChannelId 
               ))}
             </div>
           </div>
+          <div className="rounded-lg border p-3">
+            <div className="mb-2 text-sm font-medium">Havale / EFT hesapları <span className="font-normal text-muted-foreground">(isteğe bağlı — girilirse ödeme yöntemi açılır ve &quot;Banka hesap bilgileri&quot; sayfası kurulur)</span></div>
+            <div className="space-y-2">
+              {(bp.bank?.length ? bp.bank : [{ account_name: "", bank_name: "", iban: "" }]).map((b, i, arr) => (
+                <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_2fr_auto]">
+                  <Input placeholder="Banka" value={b.bank_name} onChange={(e) => up({ bank: arr.map((x, j) => (j === i ? { ...x, bank_name: e.target.value } : x)) })} />
+                  <Input placeholder="Hesap sahibi (ünvan)" value={b.account_name} onChange={(e) => up({ bank: arr.map((x, j) => (j === i ? { ...x, account_name: e.target.value } : x)) })} />
+                  <Input placeholder="TR00 0000 0000 0000 0000 0000 00" value={b.iban} onChange={(e) => up({ bank: arr.map((x, j) => (j === i ? { ...x, iban: e.target.value.toUpperCase() } : x)) })}
+                    className={b.iban && !/^TR\d{2}[0-9A-Z]{22}$/.test(b.iban.replace(/\s/g, "")) ? "border-amber-500" : ""} />
+                  <Button type="button" size="sm" variant="ghost" onClick={() => up({ bank: arr.filter((_, j) => j !== i) })}><X className="size-4" /></Button>
+                </div>
+              ))}
+              {(bp.bank?.length ?? 1) < 3 && <Button type="button" size="sm" variant="outline" onClick={() => up({ bank: [...(bp.bank?.length ? bp.bank : [{ account_name: "", bank_name: "", iban: "" }]), { account_name: bp.company.legalName ?? "", bank_name: "", iban: "" }] })}>Hesap ekle</Button>}
+            </div>
+          </div>
+          <details className="rounded-lg border p-3">
+            <summary className="cursor-pointer text-sm font-medium">E-posta gönderimi (SMTP) <span className="font-normal text-muted-foreground">— sipariş e-postaları güvenilir gitsin (isteğe bağlı)</span></summary>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <label className="flex items-center gap-2 text-xs sm:col-span-3"><Switch checked={!!bp.smtp?.enabled} onCheckedChange={(v) => up({ smtp: { host: "", port: 587, secure: "tls", user: "", pass: "", fromEmail: bp.company.email ?? "", fromName: bp.storeName ?? "", ...(bp.smtp ?? {}), enabled: v } as PmBlueprint["smtp"] })} /> SMTP ile gönder</label>
+              {bp.smtp?.enabled && ([["host", "Sunucu (ör. smtp.yandex.com)"], ["port", "Port"], ["user", "Kullanıcı"], ["pass", "Şifre (kaydedilmez, yalnız siteye gider)"], ["fromEmail", "Gönderen e-posta"], ["fromName", "Gönderen adı"]] as const).map(([k, l]) => (
+                <div key={k} className="space-y-1"><Label className="text-xs">{l}</Label><Input type={k === "pass" ? "password" : k === "port" ? "number" : "text"} value={String((bp.smtp as unknown as Record<string, unknown>)[k] ?? "")} onChange={(e) => up({ smtp: { ...bp.smtp!, [k]: k === "port" ? Number(e.target.value) || 587 : e.target.value } })} /></div>
+              ))}
+            </div>
+          </details>
           <div className="flex justify-end"><Button type="button" disabled={!startOk} onClick={() => { void save(); setStep(1); }}>Devam: Ürünler</Button></div>
           {!startOk && <p className="text-right text-xs text-muted-foreground">Niş tarifi, ünvan, e-posta, telefon, adres ve il zorunlu; sitede Application Password olmalı.</p>}
         </div>

@@ -20,7 +20,7 @@ export class SeoSyncError extends Error {
 }
 export function seoWooPatch(
   content: SeoContent,
-  plugin: "rankmath" | "seopress" | null
+  plugin: "rankmath" | "seopress" | "pivomart" | null
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   // Ürün adı: Woo'da ad değişince ürün linki (slug) DEĞİŞMEZ; yalnız başlık güncellenir.

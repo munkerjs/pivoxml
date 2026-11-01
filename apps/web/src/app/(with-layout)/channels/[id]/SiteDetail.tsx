@@ -502,7 +502,7 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
   const router = useRouter();
   const [enabled, setEnabled] = React.useState(channelOrdersEnabled(channel));
   const [saving, setSaving] = React.useState(false);
-  const [seo, setSeo] = React.useState<"rankmath" | "seopress" | "none">(channel.settings?.seo?.plugin ?? "none");
+  const [seo, setSeo] = React.useState<"rankmath" | "seopress" | "pivomart" | "none">(channel.settings?.seo?.plugin ?? "none");
   const [seoSaving, setSeoSaving] = React.useState(false);
   const [ixKey, setIxKey] = React.useState(channel.settings?.indexnow?.key ?? "");
   const [ixHost, setIxHost] = React.useState("");
@@ -527,7 +527,7 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
     else { setEnabled(!v); toast.error(r.error ?? "Kaydedilemedi"); }
   };
 
-  const changeSeo = async (v: "rankmath" | "seopress" | "none") => {
+  const changeSeo = async (v: "rankmath" | "seopress" | "pivomart" | "none") => {
     const prev = seo; setSeo(v); setSeoSaving(true);
     const r = await setSiteSeoPlugin(channel.id, v);
     setSeoSaving(false);
@@ -552,10 +552,11 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
               <p className="text-xs text-muted-foreground">Seçiliyse ürün yayınlarken meta başlık/açıklama/odak kelime bu eklentiye yazılır.</p>
             </div>
             <select className={sel} style={{ maxWidth: 200 }} value={seo} disabled={seoSaving}
-              onChange={(e) => changeSeo(e.target.value as "rankmath" | "seopress" | "none")}>
+              onChange={(e) => changeSeo(e.target.value as "rankmath" | "seopress" | "pivomart" | "none")}>
               <option value="none">Yok</option>
               <option value="rankmath">Rank Math</option>
               <option value="seopress">SEOPress</option>
+              <option value="pivomart">Pivomart (dahili SEO, eklentisiz)</option>
             </select>
           </div>
         )}

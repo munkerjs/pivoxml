@@ -24,7 +24,7 @@ export interface ChannelSettings {
   orders?: { enabled?: boolean };
   /** Gerçek-zamanlı sipariş webhook'u için gizli anahtar (HMAC doğrulama). */
   webhookSecret?: string;
-  seo?: { plugin?: "rankmath" | "seopress" | "none" };
+  seo?: { plugin?: "rankmath" | "seopress" | "pivomart" | "none" };
   indexnow?: { key?: string };
   // Ücretsiz kargo eşiği: sipariş/ürün tutarı bu değerin üstündeyse ücretsiz kargo (₺, KDV dahil). 0/boş = kapalı.
   // cost: eşik altındaki siparişin kargo ücreti (₺, KDV dahil) — feedlerde (Akakçe/Google) eşik altı ürünlere yazılır.

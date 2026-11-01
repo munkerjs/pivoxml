@@ -235,7 +235,9 @@ export function parsePlan(raw: string, cat: PmCatalog, digest: CatalogDigest, in
         const x = cleanValue(f, raw[f.key], ctx);
         if (x !== undefined && x !== "") p[f.key] = x;
       }
-      const item: PmItem = { id: typeof io.id === "string" && ID.test(io.id) ? io.id : `i${ii + 1}`, c: comp.id, v: String(io.v), p };
+      // Yeni mağazada marka logosu yok → marka şeridi "logolar" boş görünür; adlarla gösterilir.
+      const v = comp.id === "brand-strip" && io.v === "logos" && comp.variants.includes("names") ? "names" : String(io.v);
+      const item: PmItem = { id: typeof io.id === "string" && ID.test(io.id) ? io.id : `i${ii + 1}`, c: comp.id, v, p };
       const span = io.span && typeof io.span === "object" ? Object.fromEntries(Object.entries(io.span as Record<string, unknown>).filter(([k, n]) => ["lg", "md", "sm"].includes(k) && Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 12)) as Record<string, number> : undefined;
       if (span && Object.keys(span).length) item.span = span;
       const ip = strip(io.imagePrompt, 300);

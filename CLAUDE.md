@@ -270,7 +270,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   İçerikler: `content.ts` kategori/marka açıklama + SEO, sayfa meta → Kurulum: `pivomartActions.ts pmBuildPhase` fazları provision
   (yalnız WooCommerce + Pivomart, Elementor YOK, bakım modu) / store / terms / products (60'arlı) / brands / pages / apply (`compose.ts` paketi →
   eklenti `POST /pivomart/apply`, önce dry) / seo / check; önizleme `POST /pivomart/preview`, "Mağazayı aç" bakımı kapatır). Durum
-  `channels.settings.pmStoreBlueprint`. Bileşen kataloğu temadan üretilir: `build-pivomart.sh` → `catalog.generated.json` (tema bileşeni/şablonu
+  `channels.settings.pmStoreBlueprint` — `pmBuildPhase` girdiyi DERİN KOPYALAR + sitedeki kayıtla birleştirir (sunucu eylemi argümanının iç
+  nesnelerine yazım kayboluyordu → adımlar "tamam" görünmüyordu). Kategori ağacı olmadan ürün yayını YOK (aksi halde "A,B,C" tek düz kategori).
+  Merchant riskli ifadeler plan/içerik sonrası ve kurulumdan önce otomatik düzeltilir (`merchantFix.ts` AI + `stripClaims`). Mağaza
+  ayarları adımı kanalın SEO'sunu "pivomart" yapar (ürün SEO meta → `_pm_seo_*`), havale hesapları `/store-setup bacs` (eklenti ≥0.69.1),
+  kontrol adımı Google Merchant platform feed'ini açar. Bileşen kataloğu temadan üretilir: `build-pivomart.sh` → `catalog.generated.json` (tema bileşeni/şablonu
   değişince yeniden üret). Eski velocity sihirbazı kaldırıldı; `actions.ts` `runBuildPhase`/Elementor yolu yalnız mevcut velocity sitelerinin
   Site > Mağaza Yönetimi kartı için duruyor.
 - Sözleşme PDF (eklenti ≥0.68.0, dompdf `includes/lib/dompdf`): sipariş anında onaylanan metin `uploads/velocity-contracts` altında

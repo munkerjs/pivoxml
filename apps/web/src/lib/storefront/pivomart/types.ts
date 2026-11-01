@@ -53,6 +53,8 @@ export interface PmBlueprint {
   rules: PmStoreRules;
   extra: { whatsapp?: string; hours?: string; returnCarriers?: string };
   social: { icon: string; url: string }[];
+  /** Havale/EFT hesapları (WooCommerce BACS; "Banka hesap bilgileri" sayfası yalnız hesap varsa açılır). */
+  bank?: { account_name: string; bank_name: string; iban: string }[];
   smtp?: StoreSmtp;
   tree?: CategoryTree;
   /** Seçime uyan kartlar (kurulumda yayınlanacaklar; targetCount ile sınırlı). */

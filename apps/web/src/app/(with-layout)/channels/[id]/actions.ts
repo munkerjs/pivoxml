@@ -668,7 +668,7 @@ export async function setSiteOrdersEnabled(channelId: string, enabled: boolean):
 }
 
 /** Site detayı: bu WooCommerce sitesinde kurulu SEO eklentisi (yayında meta bu eklentiye yazılır). */
-export async function setSiteSeoPlugin(channelId: string, plugin: "rankmath" | "seopress" | "none"): Promise<{ ok: boolean; error?: string }> {
+export async function setSiteSeoPlugin(channelId: string, plugin: "rankmath" | "seopress" | "pivomart" | "none"): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   await setChannelSettings(tid, channelId, { seo: { plugin } });

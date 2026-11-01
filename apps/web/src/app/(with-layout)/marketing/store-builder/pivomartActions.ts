@@ -5,7 +5,7 @@
 // Elementor/velocity-theme YOK: site yalnız WooCommerce + Pivomart ile kurulur; tasarım temanın paketiyle (POST /pivomart/apply).
 import {
   getChannelCredentials, setChannelSettings, listChannelsPage, getBrandCategoryFacets, listStoreBuilderCards, countStoreBuilderCards,
-  listMscsByIdsOrSkus, getActiveAiConfigForTenant, logAuditEvents, compatAnchorsAmong, type StoreBuilderSelection,
+  listMscsByIdsOrSkus, getActiveAiConfigForTenant, logAuditEvents, compatAnchorsAmong, listPlatformFeeds, type StoreBuilderSelection,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { vstRequest, wooRequest, getVstStatus } from "@/lib/woo/client";
@@ -25,6 +25,7 @@ import { buildPageMetaPrompt, buildTermContentPrompt, parsePageMeta, parseTermCo
 import { emptyBuildState, type PmBlueprint, type PmBuildState, type PmPhase } from "@/lib/storefront/pivomart/types";
 import catalogJson from "@/lib/storefront/pivomart/catalog.generated.json";
 import { pushCompatAnchors } from "@/lib/compat/push";
+import { createPlatformFeedAction } from "../../tools/platform-feeds/actions";
 import { applyFixes, buildFixPrompt, collectRisky, parseFixes } from "@/lib/storefront/pivomart/merchantFix";
 import { ensureSiteLatest } from "./actions";
 import { bulkPublishManual } from "../../msc/actions";
@@ -342,7 +343,14 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
             mersis: c.mersis ?? "", vergi_dairesi: c.taxOffice ?? "", vergi_no: c.taxNumber ?? "", cagri_merkezi: c.callCenter || c.phone || "", iade_kargo: c.returnCargo ?? "",
           },
           logo_media_id: 0, favicon_media_id: 0,
+          ...(bp.bank?.some((b) => b.iban.trim()) ? { bacs: { accounts: bp.bank.filter((b) => b.iban.trim()) } } : {}),
         }, "POST", 180_000);
+      });
+      // Ürün SEO başlık/açıklamaları yayında temanın dahili SEO anahtarlarına yazılsın (kurucu SEO eklentisi kurmaz).
+      await step("SEO: Pivomart dahili SEO seçildi", async () => {
+        const s = await getVstStatus(cred);
+        if (!s.pivomart?.active) return "Pivomart etkin değil, atlandı";
+        await setChannelSettings(tid, channelId, { seo: { plugin: "pivomart" } });
       });
       if (bp.smtp?.enabled) await step("E-posta (SMTP)", async () => { await vst("/smtp", bp.smtp); });
     }
@@ -476,7 +484,7 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
       await step("Sipariş takip, banka hesapları, yardım sayfaları", async () => {
         await Promise.all([
           put("siparis-takip", "Sipariş Takibi", ""),
-          put("banka-hesap-bilgileri", "Banka Hesap Bilgileri", ""),
+          ...(bp.bank?.some((b) => b.iban.trim()) ? [put("banka-hesap-bilgileri", "Banka Hesap Bilgileri", "")] : []),
           put("yardim", "Yardım", plan!.faq.length ? "" : "<p>Sorularınız için bizimle iletişime geçebilirsiniz.</p>"),
         ]);
       });
@@ -528,6 +536,21 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         if (!/pm-/.test(html)) throw new Error("sayfa Pivomart ile çizilmedi");
         return "200";
+      });
+      await step("Site kategorileri ve ürünler", async () => {
+        const r = await wooRequest(cred, "/products/categories?per_page=100&hide_empty=false").catch(() => null);
+        const cats = r?.ok ? ((await r.json().catch(() => [])) as { name: string; count: number }[]) : [];
+        const flat = cats.filter((c) => c.name.includes(",")).length;
+        if (flat) throw new Error(`${flat} kategori adı virgüllü yol ("A,B,C") — "Ürünlerin yayını" adımını tekrar çalıştırın`);
+        return `${cats.filter((c) => c.count > 0).length} dolu kategori · ${st.published ?? 0} ürün yayında${st.failed ? ` · ${st.failed} ürün yayınlanamadı` : ""}`;
+      });
+      // Google Merchant ürün beslemesi (Araçlar > Platform Feedleri): yoksa açılır; Merchant Center'a bu adres eklenir.
+      await step("Google Merchant beslemesi", async () => {
+        const feeds = await listPlatformFeeds(tid, channelId);
+        if (feeds.some((f) => f.platform === "google")) return "zaten var (Araçlar > Platform Feedleri)";
+        const r = await createPlatformFeedAction({ channelId, name: `${plan!.storeName} — Google Merchant`, platform: "google" });
+        if (!r.ok) throw new Error(r.error ?? "oluşturulamadı");
+        return "oluşturuldu — Araçlar > Platform Feedleri'nden adresi Merchant Center'a ekleyin";
       });
       if (st.report?.missing.length) steps.push({ step: "Bulunamayan başvurular", ok: true, detail: st.report.missing.slice(0, 10).join(", ") });
     }

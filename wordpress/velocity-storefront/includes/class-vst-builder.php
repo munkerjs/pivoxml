@@ -581,7 +581,8 @@ class VST_Builder {
 	 * WooCommerce mağaza ayarları + kargo + WC sayfa atama (tek çağrı).
 	 *
 	 * Body: {tr_defaults?, currency?, currency_pos?, country?, state?, address?, city?, postcode?,
-	 *        calc_taxes?, prices_include_tax?, shipping?:{flat_cost, free_min}, wc_pages?:{shop,cart,checkout,myaccount,terms},
+	 *        calc_taxes?, prices_include_tax?, shipping?:{flat_cost, free_min}, bacs?:{accounts:[{account_name,bank_name,iban,bic?}]},
+	 *        wc_pages?:{shop,cart,checkout,myaccount,terms},
 	 *        logo_media_id?, favicon_media_id?}
 	 */
 	public function store_setup( WP_REST_Request $r ) {
@@ -720,6 +721,37 @@ class VST_Builder {
 			if ( '' !== $flat || '' !== $free ) {
 				$this->ensure_tr_shipping( $flat, $free );
 				$applied[] = 'shipping';
+			}
+		}
+
+		// Havale/EFT (BACS): hesaplar + ödeme yöntemini aç. Pivomart "Banka hesapları" sayfası ve sipariş e-postası bunları gösterir.
+		// Yalnız gövdede "bacs" varsa; boş hesap listesi mevcut hesaplara dokunmaz.
+		$bacs = $r->get_param( 'bacs' );
+		if ( is_array( $bacs ) && ! empty( $bacs['accounts'] ) && is_array( $bacs['accounts'] ) ) {
+			$accounts = array();
+			foreach ( array_slice( $bacs['accounts'], 0, 10 ) as $a ) {
+				$iban = strtoupper( preg_replace( '/\s+/', '', (string) ( $a['iban'] ?? '' ) ) );
+				if ( ! preg_match( '/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/', $iban ) ) {
+					continue;
+				}
+				$accounts[] = array(
+					'account_name'   => sanitize_text_field( (string) ( $a['account_name'] ?? '' ) ),
+					'account_number' => sanitize_text_field( (string) ( $a['account_number'] ?? '' ) ),
+					'bank_name'      => sanitize_text_field( (string) ( $a['bank_name'] ?? '' ) ),
+					'sort_code'      => '',
+					'iban'           => $iban,
+					'bic'            => sanitize_text_field( (string) ( $a['bic'] ?? '' ) ),
+				);
+			}
+			if ( $accounts ) {
+				update_option( 'woocommerce_bacs_accounts', $accounts );
+				$set            = (array) get_option( 'woocommerce_bacs_settings', array() );
+				$set['enabled'] = 'yes';
+				if ( empty( $set['title'] ) ) {
+					$set['title'] = 'Havale / EFT';
+				}
+				update_option( 'woocommerce_bacs_settings', $set );
+				$applied[] = 'bacs';
 			}
 		}
 

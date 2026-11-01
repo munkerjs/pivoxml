@@ -63,7 +63,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
   const [cats, setCats] = React.useState<WpTerm[]>([]);
   const [tags, setTags] = React.useState<WpTerm[]>([]);
   const [products, setProducts] = React.useState<{ id: string; name: string; url: string; image: string | null }[]>([]);
-  const [seoPlugin, setSeoPlugin] = React.useState<"rankmath" | "seopress" | null>(null);
+  const [seoPlugin, setSeoPlugin] = React.useState<"rankmath" | "seopress" | "pivomart" | null>(null);
   const [indexKey, setIndexKey] = React.useState<string | null>(null);
   const [picker, setPicker] = React.useState<null | "featured" | "content">(null);
   const [lightbox, setLightbox] = React.useState<string | null>(null);
@@ -503,7 +503,7 @@ function Step5({ d, set, openPicker, onPreview, onGenImages, busy }: { d: Wizard
 
 function Step6({ d, set, cats, tags, products, seoPlugin, indexKey, onSaveKey }: {
   d: WizardDraft; set: SetFn; cats: WpTerm[]; tags: WpTerm[]; products: { id: string; name: string; url: string; image: string | null }[];
-  seoPlugin: "rankmath" | "seopress" | null; indexKey: string | null; onSaveKey: () => void;
+  seoPlugin: "rankmath" | "seopress" | "pivomart" | null; indexKey: string | null; onSaveKey: () => void;
 }) {
   const pickInternal = (id: string) => { const p = products.find((x) => x.id === id); set("internalProductId", id); if (p) { set("internalName", p.name); set("internalUrl", p.url); } };
   return (
@@ -537,7 +537,7 @@ function Step6({ d, set, cats, tags, products, seoPlugin, indexKey, onSaveKey }:
         <Row k="Outline" v={`${d.outline.length} bölüm`} />
         <Row k="Anahtar Kelime" v={d.focusKeyword || "—"} />
         <Row k="Görseller" v={`${d.featuredUrl ? "1 öne çıkan" : "öne çıkan yok"} · ${d.contentImages.length} içerik`} />
-        <Row k="SEO Eklentisi" v={seoPlugin ? (seoPlugin === "rankmath" ? "Rank Math" : "SEOPress") : "Yok"} />
+        <Row k="SEO Eklentisi" v={seoPlugin ? (seoPlugin === "rankmath" ? "Rank Math" : seoPlugin === "pivomart" ? "Pivomart (dahili)" : "SEOPress") : "Yok"} />
         <p className="mt-2 rounded-md bg-blue-500/10 p-2 text-xs text-blue-700">&quot;İçeriği Oluştur&quot; ile AI özgün içeriği üretecek; önizleyip düzenleyebilir, sonra yayınlarsınız.</p>
       </div>
     </div>
