@@ -13,7 +13,7 @@ import {
 } from "@velocity/db";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
-import { importAmazonLink, scrapeAffiliateProduct, applyAmazonHtml, type ImportResult } from "@/lib/affiliate/importProduct";
+import { importAmazonLink, scrapeAffiliateProduct, applyAmazonHtml, expandAmazonListing, type ImportResult } from "@/lib/affiliate/importProduct";
 import { publishAffiliateProduct, unpublishAffiliateProduct, type PublishResult } from "@/lib/affiliate/publish";
 import { generateAffiliateContent, type GenerateResult } from "@/lib/affiliate/generateContent";
 import { CONTENT_LANGS, normalizePageContent, normalizeYoutubeContent } from "@/lib/affiliate/content";
@@ -51,17 +51,24 @@ const clip = (s: string | null | undefined, n: number) => (s ?? "").trim().slice
 
 export async function getAffiliateProducts() { return run((tid) => listAffiliateProducts(tid)); }
 
-/** Satır satır linkleri sırayla içe aktarır (Amazon'u yormamak için paralel değil). En çok 25 link. */
-export async function addAffiliateLinks(text: string): Promise<Res<ImportResult[]>> {
-  const links = [...new Set(text.split(/[\s,]+/).map((s) => s.trim()).filter((s) => /^https?:\/\//i.test(s)))].slice(0, 25);
-  if (!links.length) return { ok: false, error: "En az bir Amazon ürün linki girin." };
+async function requireTag(tid: string) {
+  if (!(await getAffiliateSettings(tid)).amazonTag) throw new Error("Önce Platformlar sayfasından Amazon Ortaklık kimliğinizi (tag) kaydedin.");
+}
+
+/** Tek link (istemci döngüsü ilerlemeyi gösterir; her ürün ayrı istek → sunucu zaman sınırına takılmaz). */
+export async function importAffiliateLink(url: string): Promise<{ ok: true; data?: ImportResult } | { ok: false; error: string }> {
+  if (!/^https?:\/\//i.test(url.trim())) return { ok: false, error: "Geçersiz link." };
+  return run(async (tid) => { await requireTag(tid); return importAmazonLink(tid, url.trim()); }, [`${P}/products`]);
+}
+
+/** Arama / kategori / çok satanlar linki → içindeki ürün linkleri (en çok 50). */
+export async function expandAffiliateListingAction(url: string, max: number) {
   return run(async (tid) => {
-    // Önce kimlik: "Amazon'dan satın al" bağlantıları bu kimlikle oluşur; kimliksiz ürün komisyonsuz kalır.
-    if (!(await getAffiliateSettings(tid)).amazonTag) throw new Error("Önce Platformlar sayfasından Amazon Ortaklık kimliğinizi (tag) kaydedin.");
-    const out: ImportResult[] = [];
-    for (const l of links) out.push(await importAmazonLink(tid, l));
-    return out;
-  }, [`${P}/products`]);
+    await requireTag(tid);
+    const r = await expandAmazonListing(tid, url, max);
+    if (!r.ok) throw new Error(r.error ?? "Liste okunamadı.");
+    return r.links ?? [];
+  });
 }
 
 export async function rescrapeAffiliateProduct(id: string) {

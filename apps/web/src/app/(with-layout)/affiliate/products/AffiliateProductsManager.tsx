@@ -7,10 +7,11 @@ import type { AffiliateProductListRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
 import type { ImportResult } from "@/lib/affiliate/importProduct";
-import { getAffiliateProducts, addAffiliateLinks, rescrapeAffiliateProduct, removeAffiliateProduct } from "../actions";
+import { getAffiliateProducts, importAffiliateLink, expandAffiliateListingAction, rescrapeAffiliateProduct, removeAffiliateProduct } from "../actions";
 import { ScrapeBadge, StatusBadge, money, Stars, textareaCls } from "../shared";
 
 export function AffiliateProductsManager({ initialRows }: { initialRows: AffiliateProductListRow[] }) {
@@ -104,63 +105,85 @@ export function AffiliateProductsManager({ initialRows }: { initialRows: Affilia
 
 function AddLinksModal({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<void> }) {
   const [text, setText] = React.useState("");
+  const [max, setMax] = React.useState(20);
   const [busy, setBusy] = React.useState(false);
-  const [results, setResults] = React.useState<ImportResult[] | null>(null);
-  const count = [...new Set(text.split(/[\s,]+/).filter((s) => /^https?:\/\//i.test(s)))].length;
+  const [phase, setPhase] = React.useState("");
+  const [results, setResults] = React.useState<(ImportResult & { url: string })[] | null>(null);
+  const stop = React.useRef(false);
+  const lines = [...new Set(text.split(/[\s,]+/).filter((s) => /^https?:\/\//i.test(s)))];
+  const listing = (u: string) => /amazon\.[a-z.]+\/(s|b|gp\/bestsellers|gp\/new-releases|gp\/movers-and-shakers|gp\/most-wished-for|zgbs|stores)(\/|\?|$)|[?&](k|node)=/i.test(u) && !/\/(dp|gp\/product)\//i.test(u);
 
   const submit = async () => {
-    setBusy(true);
+    setBusy(true); stop.current = false; setResults([]);
     try {
-      const r = await addAffiliateLinks(text);
-      if (!r.ok) { toast.error(r.error); return; }
-      setResults(r.data ?? []);
+      // 1) Liste linklerini ürün linklerine aç.
+      const links: string[] = [];
+      for (const l of lines) {
+        if (!listing(l)) { links.push(l); continue; }
+        setPhase(`Liste okunuyor: ${l.slice(0, 60)}…`);
+        const r = await expandAffiliateListingAction(l, max);
+        if (r.ok) links.push(...(r.data ?? []));
+        else setResults((x) => [...(x ?? []), { ok: false, error: r.error, url: l }]);
+      }
+      const uniq = [...new Set(links)].slice(0, 200);
+      // 2) Ürünleri tek tek ekle.
+      for (let i = 0; i < uniq.length; i++) {
+        if (stop.current) break;
+        setPhase(`Ürün ${i + 1}/${uniq.length} toplanıyor…`);
+        const r = await importAffiliateLink(uniq[i]);
+        const res: ImportResult & { url: string } = r.ok ? { ...(r.data ?? { ok: false }), url: uniq[i] } : { ok: false, error: r.error, url: uniq[i] };
+        setResults((x) => [...(x ?? []), res]);
+      }
       await onDone();
     } catch { toast.error("İçe aktarma başarısız."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setPhase(""); }
   };
 
   return (
     <Modal open onClose={busy ? () => {} : onClose} title="Amazon'dan ürün ekle">
-      {!results ? (
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label>Ürün linkleri</Label>
-            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} className={textareaCls} disabled={busy}
-              placeholder={"https://www.amazon.com.tr/dp/B0XXXXXXXX\nhttps://amzn.to/…"} />
-            <p className="text-[11px] text-muted-foreground">
-              Her satıra bir link (en çok 25). Kısa linkler (amzn.to) de olur. Aynı ürün zaten ekliyse bilgisi güncellenir.
-              Amazon bazen sunucudan gelen istekleri robot doğrulamasıyla durdurur; o ürünlerde detay sayfasından sayfanın HTML&apos;ini yükleyerek tamamlarsınız.
-            </p>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose} disabled={busy}>Vazgeç</Button>
-            <Button onClick={submit} disabled={busy || !count}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {busy ? `Toplanıyor (${count} link)…` : `${count || ""} ürünü ekle`.trim()}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <ul className="space-y-2">
-            {results.map((r, i) => (
-              <li key={r.id ?? i} className="flex items-start gap-2 rounded-md border p-2 text-sm">
+      <div className="space-y-3">
+        {!results?.length && !busy ? (
+          <>
+            <div className="space-y-1.5">
+              <Label>Ürün ya da liste linkleri</Label>
+              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} className={textareaCls}
+                placeholder={"https://www.amazon.com/dp/B0XXXXXXXX\nhttps://www.amazon.com/s?k=coffee+maker\nhttps://www.amazon.de/gp/bestsellers/kitchen"} />
+              <p className="text-[11px] text-muted-foreground">
+                Her satıra bir link. Ürün linki (…/dp/ASIN, amzn.to) tek ürünü; arama, kategori ya da çok satanlar linki sayfadaki ürünleri
+                (sponsorlu sonuçlar hariç) ekler. Aynı ürün zaten ekliyse bilgisi güncellenir. ABD/Kanada/Meksika/Brezilya için scrape.do gerekir.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-sm">Liste linki başına en çok <Input type="number" min={1} max={50} value={max} onChange={(e) => setMax(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} className="h-8 w-20" /> ürün</div>
+          </>
+        ) : (
+          <ul className="max-h-[50vh] space-y-2 overflow-auto">
+            {(results ?? []).map((r, i) => (
+              <li key={(r.id ?? r.url) + i} className="flex items-start gap-2 rounded-md border p-2 text-sm">
                 {r.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />}
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{r.title || (r.id ? "Ürün kaydedildi, bilgi alınamadı" : "Eklenemedi")}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {r.ok ? `${r.created ? "Yeni ürün" : "Güncellendi"} · ${r.reviewsTotal ?? 0} yorum` : r.error}
-                  </div>
+                  <div className="truncate font-medium">{r.title || (r.id ? "Ürün kaydedildi, bilgi alınamadı" : r.url)}</div>
+                  <div className="text-xs text-muted-foreground">{r.ok ? `${r.created ? "Yeni ürün" : "Güncellendi"} · ${r.reviewsTotal ?? 0} yorum${r.via === "scrapedo" ? " · scrape.do" : ""}` : r.error}</div>
                 </div>
                 {r.id && <Link href={`/affiliate/products/${r.id}`} className="shrink-0 text-xs text-primary underline">Aç</Link>}
               </li>
             ))}
           </ul>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => { setResults(null); setText(""); }}>Başka ekle</Button>
-            <Button onClick={onClose}>Kapat</Button>
-          </div>
+        )}
+        {busy && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> {phase}</p>}
+        <div className="flex justify-end gap-2">
+          {busy ? <Button variant="outline" onClick={() => { stop.current = true; }}>Durdur</Button> : results?.length ? (
+            <>
+              <Button variant="outline" onClick={() => { setResults(null); setText(""); }}>Başka ekle</Button>
+              <Button onClick={onClose}>Kapat</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={onClose}>Vazgeç</Button>
+              <Button onClick={submit} disabled={!lines.length}><Plus className="size-4" /> Ekle</Button>
+            </>
+          )}
         </div>
-      )}
+      </div>
     </Modal>
   );
 }

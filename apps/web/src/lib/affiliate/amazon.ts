@@ -57,6 +57,34 @@ export function parseAmazonUrl(raw: string): AmazonRef | null {
   return asin && /^[A-Z0-9]{10}$/.test(asin) ? { domain, asin } : null;
 }
 
+/** Liste sayfası mı (arama, kategori, çok satanlar, yeni çıkanlar, mağaza)? — içindeki ürünler toplu eklenir. */
+export function isAmazonListingUrl(raw: string): boolean {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return false; }
+  if (!amazonDomainOf(u.hostname) || parseAmazonUrl(raw)) return false;
+  return /^\/(s|b|gp\/bestsellers|gp\/new-releases|gp\/movers-and-shakers|gp\/most-wished-for|zgbs|stores)(\/|$)/i.test(u.pathname) || u.searchParams.has("k") || u.searchParams.has("node");
+}
+
+/** Liste sayfası HTML'indeki ürün ASIN'leri (sayfa sırasıyla, tekil). Reklam (sponsorlu) sonuçları dahil değil. */
+export function extractListingAsins(html: string, limit = 50): string[] {
+  const $ = cheerio.load(html);
+  const out: string[] = [];
+  const add = (a: string | undefined) => { const x = (a ?? "").trim().toUpperCase(); if (/^[A-Z0-9]{10}$/.test(x) && !out.includes(x)) out.push(x); };
+  $('[data-component-type="s-search-result"][data-asin]').each((_, el) => {
+    if ($(el).find(".puis-sponsored-label-text, .s-sponsored-label-info-icon, [aria-label*='Sponsor']").length) return;
+    add($(el).attr("data-asin"));
+  });
+  if (!out.length) {
+    $("#gridItemRoot [data-asin], .p13n-gridRow [data-asin], [data-client-recs-list] [data-asin], .zg-grid-general-faceout [data-asin]").each((_, el) => add($(el).attr("data-asin")));
+  }
+  if (!out.length) {
+    const re = /\/dp\/([A-Z0-9]{10})(?:[/?"']|$)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(html)) && out.length < limit * 2) add(m[1]);
+  }
+  return out.slice(0, limit);
+}
+
 export function isAmazonShortLink(raw: string): boolean {
   try { return /^(amzn\.(to|eu|asia|in|com)|a\.co)$/i.test(new URL(raw.trim()).hostname); } catch { return false; }
 }
@@ -83,10 +111,10 @@ const SCRAPEDO_GEO: Record<string, { geo: string; zip?: string }> = {
 };
 
 /** scrape.do Amazon ham HTML isteği (1 kredi; super=residential 10 kredi). Desteklenmeyen pazaryerinde null. */
-export function scrapeDoAmazonUrl(token: string, ref: AmazonRef, useSuper = false): string | null {
+export function scrapeDoAmazonUrl(token: string, ref: AmazonRef, useSuper = false, pageUrl?: string): string | null {
   const g = SCRAPEDO_GEO[ref.domain];
   if (!g) return null;
-  const q = new URLSearchParams({ token, url: `https://www.${ref.domain}/dp/${ref.asin}`, geocode: g.geo });
+  const q = new URLSearchParams({ token, url: pageUrl ?? `https://www.${ref.domain}/dp/${ref.asin}`, geocode: g.geo });
   if (g.zip) q.set("zipcode", g.zip);
   const cur = amazonMarketCurrency(ref.domain);
   if (cur) q.set("currency", cur);

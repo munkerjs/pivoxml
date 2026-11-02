@@ -9,7 +9,7 @@ import {
 import { safeFetch } from "../safeFetch";
 import {
   parseAmazonUrl, isAmazonShortLink, amazonMarketName, amazonAcceptLanguage, amazonRequestCookie, isAmazonBlocked, parseAmazonHtml,
-  scrapeDoAmazonUrl, AMAZON_DIRECT_BLOCKED, type AmazonRef,
+  scrapeDoAmazonUrl, AMAZON_DIRECT_BLOCKED, amazonDomainOf, isAmazonListingUrl, extractListingAsins, type AmazonRef,
 } from "./amazon";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
@@ -45,8 +45,8 @@ async function fetchAmazonPage(tenantId: string, ref: AmazonRef, cfg: AffiliateS
   return direct;
 }
 
-async function fetchViaScrapeDo(tenantId: string, ref: AmazonRef, cfg: AffiliateScraperConfig): Promise<Fetched> {
-  const url = cfg.token ? scrapeDoAmazonUrl(cfg.token, ref, cfg.useSuper) : null;
+async function fetchViaScrapeDo(tenantId: string, ref: AmazonRef, cfg: AffiliateScraperConfig, pageUrl?: string): Promise<Fetched> {
+  const url = cfg.token ? scrapeDoAmazonUrl(cfg.token, ref, cfg.useSuper, pageUrl) : null;
   if (!url) return { error: "Bu Amazon pazaryeri scrape.do tarafından desteklenmiyor." };
   try {
     const res = await safeFetch(url, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(90000) });
@@ -68,8 +68,8 @@ async function fetchViaScrapeDo(tenantId: string, ref: AmazonRef, cfg: Affiliate
   } catch (e) { return { error: `scrape.do: ${(e as Error).message}`, via: "scrapedo" }; }
 }
 
-async function fetchDirect(ref: AmazonRef): Promise<Fetched> {
-  const url = `https://www.${ref.domain}/dp/${ref.asin}`;
+async function fetchDirect(ref: AmazonRef, pageUrl?: string): Promise<Fetched> {
+  const url = pageUrl ?? `https://www.${ref.domain}/dp/${ref.asin}`;
   const headers: Record<string, string> = {
     "User-Agent": UA,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -150,4 +150,27 @@ export async function scrapeAffiliateProduct(tenantId: string, productId: string
     return { ok: false, id: productId, status, error: got.error, via: got.via };
   }
   return { ...(await applyAmazonHtml(tenantId, productId, ref.domain, got.html, ref.asin)), via: got.via };
+}
+
+/**
+ * Liste sayfası (arama, kategori, çok satanlar…) → içindeki ürün linkleri (sponsorlu hariç, en çok `max`). Ürünler ayrıca
+ * tek tek eklenir (istemci döngüsü; her ürün ayrı istek). scrape.do varsa engelli pazaryerlerinde ve engelde onunla çekilir.
+ */
+export async function expandAmazonListing(tenantId: string, rawUrl: string, max: number): Promise<{ ok: boolean; links?: string[]; error?: string }> {
+  if (!isAmazonListingUrl(rawUrl)) return { ok: false, error: "Amazon arama / kategori / çok satanlar linki değil." };
+  const u = new URL(rawUrl.trim());
+  const domain = amazonDomainOf(u.hostname)!;
+  const ref = { domain, asin: "" };
+  const pageUrl = `https://www.${domain}${u.pathname}${u.search}`;
+  const cfg = await getAffiliateScraperConfig(tenantId);
+  let got: Fetched;
+  if (cfg.token && (cfg.mode === "always" || AMAZON_DIRECT_BLOCKED.has(domain))) got = await fetchViaScrapeDo(tenantId, ref, cfg, pageUrl);
+  else {
+    got = await fetchDirect(ref, pageUrl);
+    if (!got.html && cfg.token) got = await fetchViaScrapeDo(tenantId, ref, cfg, pageUrl);
+  }
+  if (!got.html) return { ok: false, error: got.error ?? "Liste sayfası alınamadı." };
+  const asins = extractListingAsins(got.html, Math.max(1, Math.min(50, max)));
+  if (!asins.length) return { ok: false, error: "Sayfada ürün bulunamadı." };
+  return { ok: true, links: asins.map((a) => `https://www.${domain}/dp/${a}`) };
 }

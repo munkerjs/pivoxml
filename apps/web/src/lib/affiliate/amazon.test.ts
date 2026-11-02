@@ -3,7 +3,7 @@ import * as cheerio from "cheerio";
 import {
   readPrice, scrapeDoAmazonUrl, AMAZON_DIRECT_BLOCKED, amazonMarketName, amazonRequestCookie, amazonAcceptLanguage, priceFromParts,
   parseAmazonUrl, isAmazonShortLink, buildAmazonAffiliateUrl, parseAmazonPrice, currencyOf, parseRating, parseCount, parseHelpful,
-  fullSizeImage, isAmazonBlocked, parseAmazonHtml, parseAmazonReviews, extractReviewInsights,
+  fullSizeImage, isAmazonBlocked, parseAmazonHtml, parseAmazonReviews, extractReviewInsights, isAmazonListingUrl, extractListingAsins,
 } from "./amazon";
 
 describe("parseAmazonUrl", () => {
@@ -240,5 +240,23 @@ describe("scrape.do Amazon isteği", () => {
     expect(u.searchParams.get("super")).toBe("true");
     expect(scrapeDoAmazonUrl("T", { domain: "amazon.cn", asin: "B0C7BKZ883" })).toBeNull();
     expect([...AMAZON_DIRECT_BLOCKED].sort()).toEqual(["amazon.ca", "amazon.com", "amazon.com.br", "amazon.com.mx"]);
+  });
+});
+
+describe("liste sayfaları", () => {
+  it("liste linkini tanır, ürün linkini değil", () => {
+    expect(isAmazonListingUrl("https://www.amazon.com/s?k=coffee+maker")).toBe(true);
+    expect(isAmazonListingUrl("https://www.amazon.de/gp/bestsellers/kitchen/3169481")).toBe(true);
+    expect(isAmazonListingUrl("https://www.amazon.com.tr/b?node=12466496031")).toBe(true);
+    expect(isAmazonListingUrl("https://www.amazon.com/dp/B0C1234567")).toBe(false);
+    expect(isAmazonListingUrl("https://example.com/s?k=x")).toBe(false);
+  });
+  it("arama sonuçlarından ASIN (sponsorlu hariç), çok satanlardan ASIN, yedek /dp/ taraması", () => {
+    const search = `<div data-component-type="s-search-result" data-asin="B0AAAAAAA1"></div>
+      <div data-component-type="s-search-result" data-asin="B0AAAAAAA2"><span class="puis-sponsored-label-text">Sponsored</span></div>
+      <div data-component-type="s-search-result" data-asin="B0AAAAAAA3"></div><div data-component-type="s-search-result" data-asin=""></div>`;
+    expect(extractListingAsins(search)).toEqual(["B0AAAAAAA1", "B0AAAAAAA3"]);
+    expect(extractListingAsins(`<div id="gridItemRoot"><div data-asin="B0BBBBBBB1"></div></div><div id="gridItemRoot"><div data-asin="B0BBBBBBB2"></div></div>`)).toEqual(["B0BBBBBBB1", "B0BBBBBBB2"]);
+    expect(extractListingAsins(`<a href="/x/dp/B0CCCCCCC1/ref=1">a</a><a href="/dp/B0CCCCCCC1">b</a><a href="/dp/B0CCCCCCC2?th=1">c</a>`, 1)).toEqual(["B0CCCCCCC1"]);
   });
 });
