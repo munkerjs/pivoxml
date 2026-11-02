@@ -109,9 +109,22 @@ Sepet/ödeme sayfaları ana sayfaya 302; header'daki sepet/hesap/favori çekmece
 | `_vst_brand` | string | Marka (Pivomart sözleşmesiyle aynı) |
 | post_content | HTML | Uzun inceleme yazısı |
 
+### Dil (site dili Mağaza Kurucu'da seçilir)
+
+- Kullanıcı kararı: tema dili site kurulurken seçilir; içerik (Faz 3) aynı dilde üretilir; buton metinleri ayardan.
+- Pivomart'ın sitede görünen metinleri tek kayıttan gelir (`pm_texts()`, `inc/texts/*.php`, ~300 anahtar, varsayılan TR) ve
+  `pm_texts` filtresi + yönetici geçersiz kılması (`texts.<anahtar>`) vardır. PivoAffiliate dil paketi bu filtreyle
+  varsayılanları değiştirir; Pivomart koduna dokunulmaz.
+- Paketler: `lang/tr.php`, `lang/en.php` (Faz 1). Dil seçimi `pa.lang` ayarı; yoksa WordPress dili (`get_locale()`).
+  Pakette olmayan anahtar → İngilizce paketi → Pivomart Türkçe varsayılanı.
+- Diğer diller (de/es/fr/it/nl/pl/sv/pt/ja/ar): Mağaza Kurucu (Faz 4) metin kaydını AI ile çevirip Pivomart "Metinler"e
+  (`texts.*`) yazar; WordPress dili de seçilen dile ayarlanır (WooCommerce/WordPress çekirdek çevirileri).
+- Sepet/ödeme/hesap metinleri affiliate sitesinde görünmediği için çevrilmesi gerekmez.
+
 ### Ayarlar (Pivomart ayar paneline alt tema bölümü)
 
-Buton metni, kart buton metni, ortaklık açıklama metni, videoları göster, güncelleme tarihini göster.
+Dil, buton metni, kart buton metni, ortaklık açıklama metni, videoları göster, güncelleme tarihini göster. Metin
+varsayılanları dil paketinden gelir; yönetici değiştirebilir.
 
 ### Doğrulama
 
