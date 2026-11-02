@@ -7,13 +7,16 @@ import {
   listAffiliateBrands, saveAffiliateBrand, deleteAffiliateBrand,
   listAffiliateProducts, getAffiliateProduct, updateAffiliateProduct, deleteAffiliateProduct,
   setAffiliateReviewSelected, deleteAffiliateReview, getAffiliateSettings, saveAffiliateSettings,
-  listAffiliatePublications, listChannelsPage,
+  listAffiliatePublications, listChannelsPage, listAffiliateContents, listAffiliateContentIndex, saveAffiliateContent, deleteAffiliateContent,
+  setChannelSettings, getChannel, type AffiliateContentKind,
   type AffiliatePlatformInput, type AffiliateScrapeMode, type AffiliateCategoryInput, type AffiliateBrandInput, type AffiliateProductStatus,
 } from "@velocity/db";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
 import { importAmazonLink, scrapeAffiliateProduct, applyAmazonHtml, type ImportResult } from "@/lib/affiliate/importProduct";
 import { publishAffiliateProduct, unpublishAffiliateProduct, type PublishResult } from "@/lib/affiliate/publish";
+import { generateAffiliateContent, type GenerateResult } from "@/lib/affiliate/generateContent";
+import { CONTENT_LANGS, normalizePageContent, normalizeYoutubeContent } from "@/lib/affiliate/content";
 
 type Res<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -168,4 +171,39 @@ export async function publishAffiliateToSite(productId: string, channelId: strin
 
 export async function unpublishAffiliateFromSite(productId: string, channelId: string) {
   return run((tid) => unpublishAffiliateProduct(tid, productId, channelId), [`${P}/publications`, `${P}/products/${productId}`]);
+}
+
+// ── İçerikler (AI) ──────────────────────────────────────────────────────────
+
+const LANG_CODES = new Set(CONTENT_LANGS.map((l) => l.code));
+const KINDS = new Set(["page", "youtube"]);
+
+export async function getAffiliateContentsAction(productId: string) { return run((tid) => listAffiliateContents(tid, productId)); }
+export async function getAffiliateContentIndexAction() { return run((tid) => listAffiliateContentIndex(tid)); }
+
+/** Tek ürün × dil × tür (istemci döngüsü toplu üretimde ilerlemeyi gösterir). */
+export async function generateAffiliateContentAction(productId: string, lang: string, kind: AffiliateContentKind, force = false): Promise<{ ok: true; data?: GenerateResult } | { ok: false; error: string }> {
+  if (!LANG_CODES.has(lang) || !KINDS.has(kind)) return { ok: false, error: "Geçersiz dil ya da içerik türü." };
+  return run((tid) => generateAffiliateContent(tid, productId, lang, kind, { force }), [`${P}/contents`, `${P}/products/${productId}`]);
+}
+
+/** Elle düzenlenen içerik: aynı doğrulama/güvenli mod temizliğinden geçer, "düzenlendi" işaretlenir. */
+export async function saveAffiliateContentAction(productId: string, lang: string, kind: AffiliateContentKind, data: unknown) {
+  if (!LANG_CODES.has(lang) || !KINDS.has(kind)) return { ok: false as const, error: "Geçersiz dil ya da içerik türü." };
+  const clean = kind === "page" ? normalizePageContent(data) : normalizeYoutubeContent(data);
+  return run((tid) => saveAffiliateContent(tid, { productId, lang, kind, data: clean as unknown as Record<string, unknown>, edited: true }), [`${P}/contents`, `${P}/products/${productId}`]);
+}
+
+export async function deleteAffiliateContentAction(productId: string, lang: string, kind: AffiliateContentKind) {
+  return run((tid) => deleteAffiliateContent(tid, productId, lang, kind), [`${P}/contents`, `${P}/products/${productId}`]);
+}
+
+/** Sitenin içerik dili (yayında bu dildeki içerik gider). */
+export async function setAffiliateSiteLangAction(channelId: string, lang: string) {
+  if (!LANG_CODES.has(lang)) return { ok: false as const, error: "Geçersiz dil." };
+  return run(async (tid) => {
+    const ch = await getChannel(tid, channelId);
+    if (!ch || ch.type !== "woocommerce") throw new Error("Site bulunamadı.");
+    await setChannelSettings(tid, channelId, { affiliate: { lang } });
+  }, [`${P}/contents`, `${P}/publications`]);
 }

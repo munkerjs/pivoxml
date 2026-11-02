@@ -429,3 +429,46 @@ export async function affiliateCategoryChain(tenantId: string, categoryId: strin
     return chain;
   });
 }
+
+// ── İçerikler (0185) ────────────────────────────────────────────────────────
+
+export type AffiliateContentKind = "page" | "youtube";
+export type AffiliateContentRow = typeof schema.affiliateContents.$inferSelect;
+
+export async function listAffiliateContents(tenantId: string, productId?: string): Promise<AffiliateContentRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.affiliateContents;
+    return tx.select().from(c).where(productId ? eq(c.productId, productId) : sql`true`).orderBy(desc(c.updatedAt));
+  });
+}
+
+/** İçerik özeti (liste ekranı): ürün başına hangi dil/tür var. Büyük data alanı çekilmez. */
+export async function listAffiliateContentIndex(tenantId: string): Promise<{ productId: string; lang: string; kind: string; edited: boolean; updatedAt: Date }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.affiliateContents;
+    return tx.select({ productId: c.productId, lang: c.lang, kind: c.kind, edited: c.edited, updatedAt: c.updatedAt }).from(c);
+  });
+}
+
+export async function getAffiliateContent(tenantId: string, productId: string, lang: string, kind: AffiliateContentKind): Promise<AffiliateContentRow | null> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.affiliateContents;
+    return (await tx.select().from(c).where(and(eq(c.productId, productId), eq(c.lang, lang), eq(c.kind, kind))).limit(1))[0] ?? null;
+  });
+}
+
+export async function saveAffiliateContent(tenantId: string, input: { productId: string; lang: string; kind: AffiliateContentKind; data: Record<string, unknown>; model?: string | null; edited: boolean }): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const c = schema.affiliateContents;
+    const set = { data: input.data, edited: input.edited, updatedAt: new Date(), ...(input.model !== undefined ? { model: input.model } : {}) };
+    await tx.insert(c).values({ tenantId, productId: input.productId, lang: input.lang, kind: input.kind, ...set })
+      .onConflictDoUpdate({ target: [c.productId, c.lang, c.kind], set });
+  });
+}
+
+export async function deleteAffiliateContent(tenantId: string, productId: string, lang: string, kind: AffiliateContentKind): Promise<void> {
+  await withTenant(tenantId, (tx) => {
+    const c = schema.affiliateContents;
+    return tx.delete(c).where(and(eq(c.productId, productId), eq(c.lang, lang), eq(c.kind, kind)));
+  });
+}

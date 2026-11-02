@@ -315,6 +315,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   Görseller yalnız değişince (images_hash) — Woo her gönderimde medyaya kopya indirir. Tek görsel inemezse Woo ürünü REDDEDER →
   `wooSideloadImages` yedeği, o da olmazsa görselsiz + uyarı. SKU çakışması → `data.resource_id` güncellenir; `invalid_id` → yeniden oluştur.
   Ürün silinirken site yayınları önce çöpe atılır. Mevcut üründe PivoSEO kapısı (`contentPolicyFor`).
+  İçerikler (0185 `affiliate_contents`: ürün × dil × tür page|youtube): `lib/affiliate/content.ts` SAF (istem + `normalize*` + güvenli mod
+  `scrubText`/`sanitizeReviewHtml`: fiyat/indirim/"en ucuz" cümleleri atılır, izinli HTML h2/h3/p/ul/ol/li/strong/em), `generateContent.ts`
+  (tenant AI, feature "affiliate-content", kota generateText'te). Yayın sitenin diliyle (`channels.settings.affiliate.lang`, yoksa
+  `marketplaceLang`) eşleşen page içeriğini gönderir: ad, açıklama=inceleme, kısa açıklama=karar, `_pa_verdict/_best_for/_highlights/_pros/
+  _cons/_faq`, SEO metaları (`wooSeoMeta`, site SEO eklentisi; varsayılan pivomart). Elle düzenlenen içerik `edited` → yeniden üretim onay ister.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

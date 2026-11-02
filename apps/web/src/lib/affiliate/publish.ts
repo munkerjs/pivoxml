@@ -4,8 +4,9 @@
 // Worker'dan da çağrılabilsin diye göreli import.
 import {
   getAffiliateProduct, getAffiliateSettings, getAffiliatePublication, saveAffiliatePublication, affiliateCategoryChain,
-  getChannel, getChannelCredentials,
+  getChannel, getChannelCredentials, getAffiliateContent,
 } from "@velocity/db";
+import { marketplaceLang, normalizePageContent, pageContentUsable } from "./content";
 import { wooRequest, wooSideloadImages } from "../woo/client";
 import { ensureWooCategoryTree } from "../storefront/wooTerms";
 import { contentPolicyFor } from "../channels/pivoseo";
@@ -50,7 +51,12 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
     const map = await ensureWooCategoryTree(cred, { nodes: chain.map((c, i) => ({ key: c.id, name: c.name, ...(i ? { parentKey: chain[i - 1].id } : {}) })), assign: {} });
     wooCategoryId = map.get(chain[chain.length - 1].id)?.id ?? null;
   }
-  const brandName = detail.brandName ?? p.rawBrand ?? null; // atanmış marka; yoksa Amazon'daki ham marka
+  const brandName = detail.brandName ?? p.rawBrand ?? null;
+  // Sitenin dilindeki AI sayfa içeriği (site dili: Site ayarı affiliate.lang; yoksa ürünün pazaryeri dili).
+  const lang = channel.settings?.affiliate?.lang || marketplaceLang(p.marketplace);
+  const contentRow = await getAffiliateContent(tenantId, productId, lang, "page");
+  const content = contentRow ? normalizePageContent(contentRow.data) : null;
+  const seoPlugin = channel.settings?.seo?.plugin ?? "pivomart"; // atanmış marka; yoksa Amazon'daki ham marka
   const hash = imagesHash(p.images);
   const build = (isUpdate: boolean) => buildAffiliateWooPayload({
     product: p,
@@ -59,6 +65,8 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
     brandName, wooCategoryId, allowed: policy.allowed, isUpdate,
     sendImages: !isUpdate || pub?.imagesHash !== hash,
     pivoseoSkip: policy.skipFlag,
+    content: content && pageContentUsable(content) ? content : null,
+    seoPlugin,
   });
 
   // WooCommerce tek bir görseli indiremezse ürünün TAMAMINI reddeder (woocommerce_product_image_upload_error).

@@ -3,6 +3,8 @@
 // Tema (PivoAffiliate) `_pa_*` metalarını okur; sözleşme docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md.
 import { createHash } from "node:crypto";
 import type { AffiliateProductRow } from "@velocity/db";
+import type { PageContent } from "./content";
+import { wooSeoMeta, type SeoPlugin } from "../msc/seoMeta";
 
 export interface PayloadInput {
   product: Pick<AffiliateProductRow, "title" | "externalId" | "marketplace" | "images" | "videos" | "specs" | "scrapedAt" | "updatedAt">;
@@ -19,6 +21,10 @@ export interface PayloadInput {
   sendImages: boolean;
   /** PivoSEO işareti (_pivoseo_skip); null = yazılmaz. */
   pivoseoSkip: "1" | "" | null;
+  /** Sitenin dilindeki AI sayfa içeriği (yoksa yalnız iskelet gider; açıklamaya dokunulmaz). */
+  content?: PageContent | null;
+  /** Sitenin SEO eklentisi (SEO başlık/açıklama metaları); "none"/yok = yazılmaz. */
+  seoPlugin?: SeoPlugin | "none" | null;
 }
 
 export const AFFILIATE_MAX_IMAGES = 10;
@@ -42,6 +48,20 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
     { key: "_pa_updated", value: (i.product.scrapedAt ?? i.product.updatedAt ?? new Date()).toISOString() },
   ];
   if (can("brand")) meta.push({ key: "_vst_brand", value: i.brandName ?? "" });
+  const c = i.content;
+  if (c && can("longDescription")) {
+    meta.push(
+      { key: "_pa_verdict", value: c.verdict },
+      { key: "_pa_best_for", value: JSON.stringify(c.bestFor) },
+      { key: "_pa_highlights", value: JSON.stringify(c.highlights) },
+      { key: "_pa_pros", value: JSON.stringify(c.pros) },
+      { key: "_pa_cons", value: JSON.stringify(c.cons) },
+      { key: "_pa_faq", value: JSON.stringify(c.faq) },
+    );
+  }
+  if (c && i.seoPlugin && i.seoPlugin !== "none") {
+    meta.push(...wooSeoMeta(i.seoPlugin, { title: can("metaTitle") ? c.seoTitle : null, description: can("metaDescription") ? c.metaDescription : null }));
+  }
   if (i.pivoseoSkip !== null) meta.push({ key: "_pivoseo_skip", value: i.pivoseoSkip });
 
   const body: Record<string, unknown> = {
@@ -54,8 +74,11 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
     sku: affiliateSku(i.product.externalId, i.country),
     meta_data: meta,
   };
-  if (can("name")) body.name = i.product.title;
-  if (!i.isUpdate) { body.description = ""; body.short_description = ""; }
+  if (can("name")) body.name = c?.name || i.product.title;
+  if (c) {
+    if (can("longDescription")) body.description = c.reviewHtml;
+    if (can("shortDescription")) body.short_description = c.verdict;
+  } else if (!i.isUpdate) { body.description = ""; body.short_description = ""; }
   if (i.wooCategoryId && can("category")) body.categories = [{ id: i.wooCategoryId }];
   if (i.sendImages && can("images") && i.product.images.length) {
     body.images = i.product.images.slice(0, AFFILIATE_MAX_IMAGES).map((src, n) => ({ src, alt: n === 0 ? i.product.title : "" }));

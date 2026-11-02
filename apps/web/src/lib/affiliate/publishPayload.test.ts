@@ -43,6 +43,23 @@ describe("buildAffiliateWooPayload", () => {
     expect(b.external_url).toBe(base.affiliateUrl);
     expect(buildAffiliateWooPayload({ ...base, allowed: ["price"] }).name).toBe("Philips Café Gaia");
   });
+  it("AI içerik: ad, açıklama, kısa açıklama, içerik metaları, SEO metaları; PivoSEO izinsizse yazılmaz", () => {
+    const content = { name: "Philips Café Gaia 1,3 L", seoTitle: "Café Gaia incelemesi", metaDescription: "Sade filtre kahve makinesi.", verdict: "İyi seçim.",
+      bestFor: ["Ofis"], highlights: [{ title: "Lezzet", tone: "positive" as const, text: "Aromalı." }], pros: ["Hızlı"], cons: ["Zamanlayıcı yok"],
+      reviewHtml: "<h2>Genel</h2><p>Metin</p>", faq: [{ q: "S?", a: "C." }] };
+    const b = buildAffiliateWooPayload({ ...base, content, seoPlugin: "pivomart" });
+    expect(b).toMatchObject({ name: "Philips Café Gaia 1,3 L", description: "<h2>Genel</h2><p>Metin</p>", short_description: "İyi seçim." });
+    const m = metaOf(b);
+    expect(m._pa_verdict).toBe("İyi seçim.");
+    expect(JSON.parse(m._pa_highlights)).toEqual(content.highlights);
+    expect(m._pm_seo_title).toBe("Café Gaia incelemesi");
+    expect(m._pm_seo_desc).toBe("Sade filtre kahve makinesi.");
+    const r = buildAffiliateWooPayload({ ...base, content, seoPlugin: "pivomart", isUpdate: true, allowed: ["price"] });
+    expect(r).not.toHaveProperty("description");
+    expect(metaOf(r)._pa_verdict).toBeUndefined();
+    expect(metaOf(r)._pm_seo_title).toBeUndefined();
+    expect(metaOf(buildAffiliateWooPayload({ ...base, content, seoPlugin: "none" }))._pm_seo_title).toBeUndefined();
+  });
   it("yardımcılar", () => {
     expect(affiliateSku("B0C1234567", "us")).toBe("PA-B0C1234567-US");
     expect(imagesHash(["a", "b"])).toBe(imagesHash(["a", "b"]));

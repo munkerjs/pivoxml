@@ -146,3 +146,20 @@ export const affiliatePublications = pgTable("affiliate_publications", {
   uniq: uniqueIndex("affiliate_publications_uniq").on(t.productId, t.channelId),
   byChannel: index("affiliate_publications_channel_idx").on(t.tenantId, t.channelId),
 }));
+
+/** Affiliate AI içeriği (0185): ürün × dil × tür ("page" | "youtube"). data şeması apps/web/src/lib/affiliate/content.ts. */
+export const affiliateContents = pgTable("affiliate_contents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => affiliateProducts.id, { onDelete: "cascade" }),
+  lang: text("lang").notNull(),
+  kind: text("kind").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  model: text("model"),
+  edited: boolean("edited").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_contents_uniq").on(t.productId, t.lang, t.kind),
+  byTenant: index("affiliate_contents_tenant_idx").on(t.tenantId, t.productId),
+}));
