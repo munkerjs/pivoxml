@@ -352,6 +352,25 @@ export async function getRemovalGuardCounts(tenantId: string, feedId: string, ru
 }
 
 export type ProductView = "all" | "new" | "removed" | "restock";
+/** Feed'de "Yeni Ürün Gün Sayısı" girilmemişse (0) yeni gelenler bu kadar gün gösterilir — sekme hiç boş/kapalı kalmasın. */
+export const DEFAULT_NEW_PRODUCT_DAYS = 7;
+/** "Stoğa Gelenler": stoğa dönüş son bu kadar gün içinde olmalı (yoksa aylar önce dönenler de listede kalıyordu). */
+const RESTOCK_WINDOW_DAYS = 7;
+const effNewDays = (d: number | null | undefined) => (d && d > 0 ? d : DEFAULT_NEW_PRODUCT_DAYS);
+/** Görünüme göre varsayılan sıra: en GÜNCEL olay üstte (kaldırılma / eklenme / son okuma). */
+function viewOrder(view: ProductView) {
+  const p = schema.feedProducts;
+  if (view === "removed") return sql`${p.removedAt} desc nulls last`;
+  if (view === "new") return sql`${p.createdAt} desc`;
+  return sql`${p.updatedAt} desc`;
+}
+const restockCond = () => {
+  const p = schema.feedProducts;
+  // Önce "son günlerde geçmiş kaydı olan" ürünlere daralt (IN — prod'da 3,9 sn → 0,7 sn), sonra önceki okumanın stoğuna bak.
+  return sql`${p.stock} > 0
+    AND ${p.id} in (select h.product_id from feed_product_history h where h.recorded_at >= now() - make_interval(days => ${RESTOCK_WINDOW_DAYS}))
+    AND (select h.stock from feed_product_history h where h.product_id = ${p.id} order by h.recorded_at desc offset 1 limit 1) <= 0`;
+};
 export interface FeedProductTabCounts { all: number; new: number; removed: number; restock?: number }
 
 /** Ürün havuzu tab sayıları. new: removedAt boş + son newProductDays gün içinde eklenen. */
@@ -361,13 +380,9 @@ export async function getFeedProductTabCounts(tenantId: string, feedId: string, 
     const feed = eq(p.feedId, feedId);
     const [all] = await tx.select({ v: count() }).from(p).where(and(feed, sql`${p.removedAt} IS NULL`));
     const [removed] = await tx.select({ v: count() }).from(p).where(and(feed, sql`${p.removedAt} IS NOT NULL`));
-    let newCount = 0;
-    if (newProductDays > 0) {
-      const [n] = await tx.select({ v: count() }).from(p)
-        .where(and(feed, sql`${p.removedAt} IS NULL`, sql`${p.createdAt} >= now() - make_interval(days => ${newProductDays})`));
-      newCount = n.v;
-    }
-    return { all: all.v, new: newCount, removed: removed.v };
+    const [n] = await tx.select({ v: count() }).from(p)
+      .where(and(feed, sql`${p.removedAt} IS NULL`, sql`${p.createdAt} >= now() - make_interval(days => ${effNewDays(newProductDays)})`));
+    return { all: all.v, new: n.v, removed: removed.v };
   });
 }
 
@@ -444,11 +459,8 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
       conds.push(sql`${p.removedAt} IS NOT NULL`);
     } else {
       conds.push(sql`${p.removedAt} IS NULL`);
-      if (view === "new") {
-        const days = q.newProductDays ?? 0;
-        if (days > 0) conds.push(sql`${p.createdAt} >= now() - make_interval(days => ${days})`);
-        else conds.push(sql`false`); // Yeni Ürün Gün Sayısı tanımsız → "yeni" ürün yok
-      }
+      if (view === "new") conds.push(sql`${p.createdAt} >= now() - make_interval(days => ${effNewDays(q.newProductDays)})`);
+      if (view === "restock") conds.push(restockCond());
     }
     if (q.search) conds.push(ilike(p.name, `%${q.search}%`));
     const f = q.filters ?? {};
@@ -481,10 +493,11 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
       gtin: schema.feedProducts.gtin, mpn: schema.feedProducts.mpn, price: schema.feedProducts.price,
       vat: schema.feedProducts.vat, stock: schema.feedProducts.stock, currency: schema.feedProducts.currency,
       minOrder: schema.feedProducts.minOrder, status: schema.feedProducts.status,
-      updatedAt: schema.feedProducts.updatedAt,
+      updatedAt: schema.feedProducts.updatedAt, createdAt: schema.feedProducts.createdAt, removedAt: schema.feedProducts.removedAt,
     } as const;
-    const orderCol = (q.sort && q.sort.id in SORT_COLS) ? SORT_COLS[q.sort.id as keyof typeof SORT_COLS] : schema.feedProducts.updatedAt;
-    const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);
+    const order = q.sort && q.sort.id in SORT_COLS
+      ? (q.sort.desc ? desc(SORT_COLS[q.sort.id as keyof typeof SORT_COLS]) : asc(SORT_COLS[q.sort.id as keyof typeof SORT_COLS]))
+      : viewOrder(view);
     const rows = await tx.select({ ...getTableColumns(p), mscId: m.id }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as FeedProductRow[], total };
   });
@@ -520,9 +533,9 @@ function poolConds(view: ProductView, f: PoolProductFilters, search?: string): S
   else {
     conds.push(sql`${p.removedAt} IS NULL`);
     // "new": her ürün KENDİ feed'inin new_product_days ayarına göre değerlendirilir.
-    if (view === "new") conds.push(sql`${sf.newProductDays} > 0 AND ${p.createdAt} >= now() - make_interval(days => ${sf.newProductDays})`);
-    // "restock" (Stoğa Gelenler): şu an stokta (>0), fiyat/stok geçmişindeki bir önceki okumada stok ≤ 0 idi.
-    if (view === "restock") conds.push(sql`${p.stock} > 0 AND (select h.stock from feed_product_history h where h.product_id = ${p.id} order by h.recorded_at desc offset 1 limit 1) <= 0`);
+    if (view === "new") conds.push(sql`${p.createdAt} >= now() - make_interval(days => coalesce(nullif(${sf.newProductDays}, 0), ${DEFAULT_NEW_PRODUCT_DAYS}))`);
+    // "restock" (Stoğa Gelenler): şu an stokta (>0), bir önceki okumada stok ≤ 0 idi ve dönüş son günlerde oldu.
+    if (view === "restock") conds.push(restockCond());
   }
   // Tarih aralığı filtreleri (Kaldırılan Ürünler raporunda kullanılır; "to" gün sonu dâhil).
   if (f.removedFrom) conds.push(sql`${p.removedAt} >= ${f.removedFrom}::date`);
@@ -587,9 +600,11 @@ export async function listAllFeedProductsPage(tenantId: string, q: PoolProductsP
       name: p.name, brand: p.brand, sku: p.sku, gtin: p.gtin, mpn: p.mpn, price: p.price,
       priceConverted: p.priceConverted, vat: p.vat, stock: p.stock, currency: p.currency,
       minOrder: p.minOrder, status: p.status, updatedAt: p.updatedAt, supplierName: s.name, feedName: sf.name,
+      createdAt: p.createdAt, removedAt: p.removedAt,
     } as const;
-    const orderCol = (q.sort && q.sort.id in SORT_COLS) ? SORT_COLS[q.sort.id as keyof typeof SORT_COLS] : p.updatedAt;
-    const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);
+    const order = q.sort && q.sort.id in SORT_COLS
+      ? (q.sort.desc ? desc(SORT_COLS[q.sort.id as keyof typeof SORT_COLS]) : asc(SORT_COLS[q.sort.id as keyof typeof SORT_COLS]))
+      : viewOrder(q.view ?? "all");
     const rows = await tx.select({ ...getTableColumns(p), supplierName: s.name, feedName: sf.name, sourceType: sf.sourceType, mscId: m.id })
       .from(p).leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(s, eq(s.id, sf.supplierId)).leftJoin(m, eq(m.sourceFeedProductId, p.id))
       .where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
@@ -634,10 +649,10 @@ export async function getAllFeedProductTabCounts(tenantId: string): Promise<Feed
     const [all] = await tx.select({ v: count() }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(and(sql`${p.removedAt} IS NULL`, notConverted));
     const [removed] = await tx.select({ v: count() }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(and(sql`${p.removedAt} IS NOT NULL`, notConverted));
     const [nw] = await tx.select({ v: count() }).from(p).leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(m, eq(m.sourceFeedProductId, p.id))
-      .where(and(sql`${p.removedAt} IS NULL`, notConverted, sql`${sf.newProductDays} > 0 AND ${p.createdAt} >= now() - make_interval(days => ${sf.newProductDays})`));
-    // Stoğa Gelenler: şu an stokta, önceki okumada stok ≤ 0 idi.
+      .where(and(sql`${p.removedAt} IS NULL`, notConverted, sql`${p.createdAt} >= now() - make_interval(days => coalesce(nullif(${sf.newProductDays}, 0), ${DEFAULT_NEW_PRODUCT_DAYS}))`));
+    // Stoğa Gelenler: şu an stokta, önceki okumada stok ≤ 0 idi, dönüş son günlerde.
     const [restock] = await tx.select({ v: count() }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id))
-      .where(and(sql`${p.removedAt} IS NULL`, notConverted, sql`${p.stock} > 0`, sql`(select h.stock from feed_product_history h where h.product_id = ${p.id} order by h.recorded_at desc offset 1 limit 1) <= 0`));
+      .where(and(sql`${p.removedAt} IS NULL`, notConverted, restockCond()));
     return { all: all.v, new: nw.v, removed: removed.v, restock: restock.v };
   });
 }

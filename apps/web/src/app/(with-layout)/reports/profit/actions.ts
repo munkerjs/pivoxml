@@ -8,7 +8,8 @@ import { currentTenantId } from "@/lib/tenant";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export interface ProfitReport {
-  summary: { count: number; revenue: number; cost: number; profit: number };
+  /** noProfitCount: kârı hesaplanamayan sipariş (karta bağlı olmayan kalem); profitRevenue: kârı bilinen siparişlerin cirosu (marj bununla). */
+  summary: { count: number; revenue: number; cost: number; profit: number; noProfitCount: number; profitRevenue: number };
   byChannel: ProfitGroupRow[];
   bySource: ProfitGroupRow[];
   daily: OrderDailyPoint[];
@@ -16,7 +17,7 @@ export interface ProfitReport {
 
 export async function profitReportAction(range: { from?: string; to?: string }): Promise<ProfitReport> {
   const tid = await currentTenantId();
-  const empty: ProfitReport = { summary: { count: 0, revenue: 0, cost: 0, profit: 0 }, byChannel: [], bySource: [], daily: [] };
+  const empty: ProfitReport = { summary: { count: 0, revenue: 0, cost: 0, profit: 0, noProfitCount: 0, profitRevenue: 0 }, byChannel: [], bySource: [], daily: [] };
   if (!tid) return empty;
   const filters: OrderPoolFilters = {
     from: range.from ? new Date(range.from + "T00:00:00") : undefined,

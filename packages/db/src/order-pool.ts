@@ -294,7 +294,7 @@ export async function listOrderPoolPage(
 }
 
 /** Havuz özeti — adet + ciro/maliyet/kâr (iptal/iade hariç). */
-export async function orderAggregates(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ count: number; revenue: number; cost: number; profit: number; maxOrder: number; freeShipCost: number; freeShipCostProfit: number; posCommissionProfit: number }> {
+export async function orderAggregates(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ count: number; revenue: number; cost: number; profit: number; maxOrder: number; freeShipCost: number; freeShipCostProfit: number; posCommissionProfit: number; noProfitCount: number; profitRevenue: number }> {
   const o = schema.orders;
   return withTenant(tenantId, async (tx) => {
     const conds = filterConds(o, filters);
@@ -313,9 +313,13 @@ export async function orderAggregates(tenantId: string, filters: OrderPoolFilter
       freeShipCostProfit: sql<number>`coalesce(sum(${freeShippingCostExpr}) filter (where ${profitLive} and ${o.profitTotal} is not null), 0)::float8`,
       // POS komisyonu toplamı (yalnız kârı sayılan site siparişleri) — "Komisyonu Düş" Net Kâr'dan düşer.
       posCommissionProfit: sql<number>`coalesce(sum(${posCommissionExpr}) filter (where ${profitLive} and ${o.profitTotal} is not null), 0)::float8`,
+      // Kârı hesaplanamayan (ürünü karta bağlı olmayan kalemi var) canlı siparişler + kârı BİLİNEN siparişlerin cirosu (doğru marj için).
+      noProfitCount: sql<number>`count(*) filter (where ${live} and ${o.profitTotal} is null)::int`,
+      profitRevenue: sql<number>`coalesce(sum(${o.totalAmount}) filter (where ${profitLive} and ${o.profitTotal} is not null), 0)::float8`,
     }).from(o).where(where);
     return { count: row?.count ?? 0, revenue: row?.revenue ?? 0, cost: row?.cost ?? 0, profit: row?.profit ?? 0, maxOrder: row?.maxOrder ?? 0,
-      freeShipCost: row?.freeShipCost ?? 0, freeShipCostProfit: row?.freeShipCostProfit ?? 0, posCommissionProfit: row?.posCommissionProfit ?? 0 };
+      freeShipCost: row?.freeShipCost ?? 0, freeShipCostProfit: row?.freeShipCostProfit ?? 0, posCommissionProfit: row?.posCommissionProfit ?? 0,
+      noProfitCount: row?.noProfitCount ?? 0, profitRevenue: row?.profitRevenue ?? 0 };
   });
 }
 

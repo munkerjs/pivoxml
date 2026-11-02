@@ -51,11 +51,17 @@ export default function ProfitReportClient() {
 
       {/* Özet kartlar */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Net Kâr" value={s ? fmt(s.profit) : "—"} sub={s ? `%${marginPct(s.profit, s.revenue).toFixed(1)} marj` : ""} tone={s && s.profit < 0 ? "bad" : "good"} />
+        <Kpi label="Net Kâr" value={s ? fmt(s.profit) : "—"} sub={s ? `%${marginPct(s.profit, s.profitRevenue || s.revenue).toFixed(1)} marj` : ""} tone={s && s.profit < 0 ? "bad" : "good"} />
         <Kpi label="Ciro" value={s ? fmt(s.revenue) : "—"} />
         <Kpi label="Maliyet" value={s ? fmt(s.cost) : "—"} />
         <Kpi label="Sipariş" value={s ? s.count.toLocaleString("tr-TR") : "—"} />
       </div>
+      {s && s.noProfitCount > 0 && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+          <strong>{s.noProfitCount.toLocaleString("tr-TR")}</strong> siparişin kârı hesaplanamadı: en az bir kalemi bir ürün kartına bağlı değil (silinmiş / eşleşmeyen ürün).
+          Bu siparişler ciroda var, Net Kâr&apos;da yok; marj yalnız kârı bilinen siparişlerle hesaplanır.
+        </p>
+      )}
 
       {loading && !data ? (
         <div className="flex justify-center py-16"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>

@@ -26,7 +26,9 @@ export interface ReconcileItemRow {
   nameSim: string | null; matchStatus: string; chosenFeedProductId: string | null;
 }
 export interface ReconcileQuery { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } }
-export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyNeedsReview?: boolean; onlyRejected?: boolean; onlyAdoptable?: boolean; channelId?: string }
+export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyNeedsReview?: boolean; onlyRejected?: boolean; onlyAdoptable?: boolean; channelId?: string;
+  /** Raporlar: henüz manuel karta çevrilmemiş satırlar · yalnız aktif SİTE kanalları (pazaryeri taraması hariç). */
+  notAdopted?: boolean; siteChannelsOnly?: boolean }
 
 /** Bir kanalın eski tarama satırlarını sil (yeni taramadan önce). */
 export async function clearReconcileItems(tenantId: string, channelId: string): Promise<void> {
@@ -219,6 +221,8 @@ function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: Reco
     and (coalesce(${c.nameSim}, 1) < ${RECONCILE_NAME_SIM_MIN} or ${c.supplierCount} > 1)`);
   if (filter?.onlyRejected) conds.push(eq(c.matchStatus, "rejected"));
   if (filter?.onlyAdoptable) conds.push(ADOPT_CANDIDATE);
+  if (filter?.notAdopted) conds.push(sql`${c.adoptedMscId} is null`);
+  if (filter?.siteChannelsOnly) conds.push(sql`exists (select 1 from channels ch where ch.id = ${c.channelId} and ch.status and ch.type::text in ('woocommerce','smartstore'))`);
   return conds.length ? and(...conds) : undefined;
 }
 
@@ -412,5 +416,17 @@ export async function resolveReconcileMatch(tenantId: string, itemId: string, ac
       ) fm
       where c.id = ${itemId}
     `);
+  });
+}
+
+/** Raporlar için kanal başına son devralma taraması zamanı (yalnız aktif site kanalları). */
+export async function getReconcileScanDates(tenantId: string): Promise<{ channelName: string; scannedAt: Date }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.channelReconcileItems, ch = schema.channels;
+    const rows = await tx.select({ channelName: ch.name, scannedAt: sql<Date>`max(${c.createdAt})` }).from(c)
+      .innerJoin(ch, eq(ch.id, c.channelId))
+      .where(sql`${ch.status} and ${ch.type}::text in ('woocommerce','smartstore')`)
+      .groupBy(ch.name).orderBy(asc(ch.name));
+    return rows.map((r) => ({ channelName: r.channelName, scannedAt: new Date(r.scannedAt) }));
   });
 }

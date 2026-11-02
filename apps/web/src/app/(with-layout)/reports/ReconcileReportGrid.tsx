@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ReconcileItemRow } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
-import { fetchReconcileReport, listReportSiteChannels, bulkAdoptReportSiteOnly, bulkIncreaseMargin } from "./reconcileReportActions";
+import { fetchReconcileReport, listReportSiteChannels, bulkAdoptReportSiteOnly, bulkIncreaseMargin, getReportScanDates } from "./reconcileReportActions";
 
 const tl = (v: string | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
@@ -19,7 +19,8 @@ export function ReconcileReportGrid({ kind }: { kind: "siteonly" | "loss" }) {
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
 
-  React.useEffect(() => { listReportSiteChannels().then(setChannels).catch(() => {}); }, []);
+  const [scans, setScans] = React.useState<{ channelName: string; scannedAt: string }[]>([]);
+  React.useEffect(() => { listReportSiteChannels().then(setChannels).catch(() => {}); getReportScanDates().then(setScans).catch(() => {}); }, []);
 
   const fetcher = React.useCallback(
     (q: DataGridQuery) => fetchReconcileReport(q, kind, channelSel || undefined),
@@ -85,8 +86,15 @@ export function ReconcileReportGrid({ kind }: { kind: "siteonly" | "loss" }) {
     </div>
   );
 
+  const stale = scans.some((x) => Date.now() - new Date(x.scannedAt).getTime() > 7 * 864e5);
   return (
     <div className="space-y-3">
+      {scans.length > 0 && (
+        <p className={`rounded-md border px-3 py-2 text-xs ${stale ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300" : "text-muted-foreground"}`}>
+          Son devralma taraması: {scans.map((x) => `${x.channelName} ${new Date(x.scannedAt).toLocaleDateString("tr-TR")}`).join(" · ")}.
+          {stale && <> Veriler bir haftadan eski — güncel liste için ilgili sitede <strong>Site &gt; Devralma &gt; Siteyi Tara</strong> yapın.</>}
+        </p>
+      )}
       {selIds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
           <span className="font-medium">{selIds.length} ürün seçili</span>

@@ -80,6 +80,8 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
     { accessorKey: "status", header: "Durum", cell: ({ row }) => row.original.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : row.original.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
     { id: "msc", header: "İşlem", enableSorting: false, cell: ({ row }) => row.original.mscId ? <Badge>İşlemde</Badge> : <span className="text-muted-foreground">—</span> },
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
+    { accessorKey: "createdAt", header: "Eklenme", cell: ({ row }) => <span className="whitespace-nowrap text-muted-foreground" title={new Date(row.original.createdAt).toLocaleString("tr-TR")}>{timeAgo(row.original.createdAt)}</span> },
+    { accessorKey: "removedAt", header: "Kaldırılma", cell: ({ row }) => row.original.removedAt ? <span className="whitespace-nowrap text-destructive" title={new Date(row.original.removedAt).toLocaleString("tr-TR")}>{timeAgo(row.original.removedAt)}</span> : <span className="text-muted-foreground">—</span> },
     ...(([1, 2, 3, 4, 5] as const).map((n) => ({
       accessorKey: `discount${n}`, header: `İskonto ${n}`,
       cell: ({ getValue }) => { const v = getValue() as string | null; return v != null && v !== "" ? `%${parseFloat(v)}` : "—"; },
@@ -180,9 +182,9 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
         </TabsList>
       </Tabs>
       {view === "sync" && <ChannelSyncFeed feedId={feedId} />}
-      {view !== "sync" && view === "new" && newProductDays <= 0 && (
+      {view !== "sync" && view === "new" && (
         <p className="mb-3 rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
-          &quot;Yeni Ürün Gün Sayısı&quot; tanımlı değil. Feed düzenle → Eşleştirme sekmesinden bir değer girin (ör. 3).
+          Son <strong>{newProductDays > 0 ? newProductDays : 7}</strong> günde feed&apos;e ilk kez giren ürünler{newProductDays > 0 ? "" : " (varsayılan; Feed düzenle → \"Yeni Ürün Gün Sayısı\" ile değiştirebilirsiniz)"}. En yeni üstte.
         </p>
       )}
       {view === "all" && counts.removed > 0 && (
@@ -197,11 +199,12 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
       {view !== "sync" && (
       <DataGrid<FeedProductRow>
         columns={columns}
+        key={view}
         fetcher={(q: DataGridQuery) => fetchProductsPage(feedId, q, filters, view, newProductDays)}
         getRowId={(p) => p.id}
         hideSearch
         enableColumnToggle
-        defaultColumnVisibility={hiddenDiscounts}
+        defaultColumnVisibility={{ ...hiddenDiscounts, removedAt: view === "removed", createdAt: view !== "removed" }}
         enableSelection
         bulkActions={[{
           label: "Toplu İşleme Al",

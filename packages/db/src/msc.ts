@@ -181,12 +181,16 @@ export async function listRemovedPublications(tenantId: string): Promise<Removed
   return withTenant(tenantId, async (tx) => {
     const res = await tx.execute(sql`
       select mp.id as pub_id, m.id as msc_id, m.name as product_name, m.sku as sku,
-             ch.name as site_name, mp.updated_at as removed_at
+             ch.name as site_name,
+             -- Gerçek kaldırılma anı: feed ürününün XML'den düştüğü zaman (yayın satırının updated_at'i sonradan başka
+             -- işlemlerle de değişebiliyor); feed bağı yoksa yayın güncellemesi.
+             coalesce(fp.removed_at, mp.updated_at) as removed_at
       from msc_publications mp
       join channels ch on ch.id = mp.channel_id
       join master_stock_cards m on m.id = mp.msc_id
-      where mp.status = 'removed'
-      order by mp.updated_at desc
+      left join feed_products fp on fp.id = m.source_feed_product_id
+      where mp.status = 'removed' and m.deleted_at is null -- çöpe atılan kartlar bilinçli kaldırılmıştır, izlenecek bir şey yok
+      order by coalesce(fp.removed_at, mp.updated_at) desc
     `);
     const list = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[])) as { pub_id: string; msc_id: string; product_name: string; sku: string | null; site_name: string; removed_at: string | Date }[];
     return list.map((r) => ({ pubId: r.pub_id, mscId: r.msc_id, productName: r.product_name, sku: r.sku, siteName: r.site_name, removedAt: new Date(r.removed_at) }));

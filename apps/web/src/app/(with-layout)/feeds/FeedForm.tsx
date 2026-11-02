@@ -143,7 +143,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
                 {catalogs.matchMethods.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
               </NativeSelect>
             </Field>
-            <Field label="Yeni Ürün Gün Sayısı" tip="Feed'e ilk kez giren ürünler bu kadar gün boyunca 'Yeni Gelenler' sekmesinde gösterilir. 0 = kapalı.">
+            <Field label="Yeni Ürün Gün Sayısı" tip="Feed'e ilk kez giren ürünler bu kadar gün boyunca 'Yeni Gelenler' sekmesinde gösterilir. 0 = varsayılan (7 gün).">
               <Input name="newProductDays" type="number" min="0" defaultValue={feed?.newProductDays ?? 0} />
             </Field>
           </div>

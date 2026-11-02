@@ -159,6 +159,8 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ row }) => row.original.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : row.original.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
+    { accessorKey: "createdAt", header: "Eklenme", cell: ({ row }) => <span className="whitespace-nowrap text-muted-foreground" title={new Date(row.original.createdAt).toLocaleString("tr-TR")}>{timeAgo(row.original.createdAt)}</span> },
+    { accessorKey: "removedAt", header: "Kaldırılma", cell: ({ row }) => row.original.removedAt ? <span className="whitespace-nowrap text-destructive" title={new Date(row.original.removedAt).toLocaleString("tr-TR")}>{timeAgo(row.original.removedAt)}</span> : <span className="text-muted-foreground">—</span> },
     ...(([1, 2, 3, 4, 5] as const).map((n) => ({
       accessorKey: `discount${n}`, header: `İskonto ${n}`,
       cell: ({ getValue }) => { const v = getValue() as string | null; return v != null && v !== "" ? `%${parseFloat(v)}` : "—"; },
@@ -322,8 +324,8 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         getRowId={(p) => p.id}
         hideSearch
         enableColumnToggle
-        defaultSort={[{ id: "stock", desc: true }]}
-        defaultColumnVisibility={hiddenDiscounts}
+        key={activeView}
+        defaultColumnVisibility={{ ...hiddenDiscounts, removedAt: activeView === "removed", createdAt: activeView !== "removed" }}
         enableSelection={activeView !== "removed"}
         bulkActions={activeView === "removed" ? undefined : [{
           label: "Toplu İşleme Al",

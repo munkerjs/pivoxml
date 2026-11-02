@@ -10,13 +10,23 @@ export interface RemovedRow { pubId: string; mscId: string; productName: string;
 
 export function Monitor404({ rows }: { rows: RemovedRow[] }) {
   const [q, setQ] = React.useState("");
+  const [site, setSite] = React.useState("");
+  const [range, setRange] = React.useState<"all" | "7" | "30">("all");
+  const [sort, setSort] = React.useState<{ k: "date" | "name" | "site"; desc: boolean }>({ k: "date", desc: true });
   const [detail, setDetail] = React.useState<RemovedRow | null>(null);
+  const sites = React.useMemo(() => [...new Set(rows.map((r) => r.siteName))].sort((a, b) => a.localeCompare(b, "tr")), [rows]);
 
   const filtered = React.useMemo(() => {
     const s = q.trim().toLocaleLowerCase("tr");
-    if (!s) return rows;
-    return rows.filter((r) => [r.productName, r.sku, r.siteName].some((v) => (v ?? "").toLocaleLowerCase("tr").includes(s)));
-  }, [rows, q]);
+    const since = range === "all" ? 0 : Date.now() - Number(range) * 864e5;
+    const list = rows.filter((r) => (!site || r.siteName === site) && (!since || new Date(r.removedAt).getTime() >= since)
+      && (!s || [r.productName, r.sku, r.siteName].some((v) => (v ?? "").toLocaleLowerCase("tr").includes(s))));
+    const dir = sort.desc ? -1 : 1;
+    return list.sort((a, b) => dir * (sort.k === "date" ? new Date(a.removedAt).getTime() - new Date(b.removedAt).getTime()
+      : sort.k === "name" ? a.productName.localeCompare(b.productName, "tr") : a.siteName.localeCompare(b.siteName, "tr")));
+  }, [rows, q, site, range, sort]);
+  const sortBy = (k: "date" | "name" | "site") => setSort((x) => ({ k, desc: x.k === k ? !x.desc : k === "date" }));
+  const arrow = (k: "date" | "name" | "site") => (sort.k === k ? (sort.desc ? " ↓" : " ↑") : "");
 
   const fmt = (d: string) => new Date(d).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
 
@@ -32,18 +42,32 @@ export function Monitor404({ rows }: { rows: RemovedRow[] }) {
 
   return (
     <div className="space-y-3">
-      <div className="relative max-w-sm">
-        <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün, SKU veya site ara…" className="pl-8" />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72">
+          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün, SKU veya site ara…" className="pl-8" />
+        </div>
+        {sites.length > 1 && (
+          <select value={site} onChange={(e) => setSite(e.target.value)} className="h-9 rounded-md border border-input bg-transparent px-3 text-sm" aria-label="Site">
+            <option value="">Tüm siteler</option>
+            {sites.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        )}
+        <div className="inline-flex rounded-md border p-0.5" role="radiogroup" aria-label="Tarih aralığı">
+          {([["all", "Tümü"], ["7", "Son 7 gün"], ["30", "Son 30 gün"]] as const).map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={range === k} onClick={() => setRange(k)} className={`rounded px-2.5 py-1 text-xs ${range === k ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{l}</button>
+          ))}
+        </div>
+        <span className="ml-auto text-xs tabular-nums text-muted-foreground">{filtered.length.toLocaleString("tr-TR")} / {rows.length.toLocaleString("tr-TR")} kayıt</span>
       </div>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2 font-medium">Site</th>
-              <th className="px-3 py-2 font-medium">Ürün Adı</th>
+              <th className="px-3 py-2 font-medium"><button type="button" onClick={() => sortBy("site")} className="hover:text-foreground">Site{arrow("site")}</button></th>
+              <th className="px-3 py-2 font-medium"><button type="button" onClick={() => sortBy("name")} className="hover:text-foreground">Ürün Adı{arrow("name")}</button></th>
               <th className="px-3 py-2 font-medium">SKU</th>
-              <th className="px-3 py-2 font-medium">Kaldırılma Tarihi</th>
+              <th className="px-3 py-2 font-medium"><button type="button" onClick={() => sortBy("date")} className="hover:text-foreground">Kaldırılma Tarihi{arrow("date")}</button></th>
               <th className="px-3 py-2 font-medium text-right">Detay</th>
             </tr>
           </thead>

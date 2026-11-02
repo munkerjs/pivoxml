@@ -1,7 +1,7 @@
 "use server";
 import { logAuditEvents } from "@velocity/db";
 import { currentUserId as _uidForAudit } from "@/lib/tenant";
-import { listReconcileItemsForTenant, listChannelsPage, bulkBumpMscMargin, getReconcileItemsMeta, type ReconcileItemRow } from "@velocity/db";
+import { listReconcileItemsForTenant, getReconcileScanDates, listChannelsPage, bulkBumpMscMargin, getReconcileItemsMeta, type ReconcileItemRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { adoptSiteOnly } from "../channels/[id]/reconcileActions";
 import { syncManyPublished } from "@/lib/msc/publishCore";
@@ -13,7 +13,15 @@ export async function fetchReconcileReport(q: DataGridQuery, kind: "siteonly" | 
   if (!tid) return { rows: [], total: 0 };
   return listReconcileItemsForTenant(tid,
     { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] },
-    { ...(kind === "siteonly" ? { onlySiteOnly: true } : { onlyLoss: true }), channelId: channelId || undefined });
+    // Havuzda olmayanlar: zaten manuel karta çevrilmişleri (artık sistemden yönetiliyor) ve pazaryeri taramasını gösterme.
+    { ...(kind === "siteonly" ? { onlySiteOnly: true, notAdopted: true } : { onlyLoss: true }), siteChannelsOnly: true, channelId: channelId || undefined });
+}
+
+/** Rapor verisi devralma taramasının anlık görüntüsüdür → kanal başına son tarama zamanı (ekranda "son tarama" bilgisi). */
+export async function getReportScanDates(): Promise<{ channelName: string; scannedAt: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  return (await getReconcileScanDates(tid)).map((r) => ({ channelName: r.channelName, scannedAt: r.scannedAt.toISOString() }));
 }
 
 /** Rapor filtresindeki Site açılır listesi (yalnız site kanalları). */
