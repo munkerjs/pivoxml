@@ -26,7 +26,7 @@ export interface ChannelSettings {
   webhookSecret?: string;
   seo?: { plugin?: "rankmath" | "seopress" | "pivomart" | "none" };
   /** Affiliate sitesi: içerik dili (affiliate_contents.lang; yoksa ürünün pazaryeri dili). */
-  affiliate?: { lang?: string };
+  affiliate?: { lang?: string; /** Site × pazaryeri takip kimliği (Amazon raporunda site ayrı görünür): { "amazon.com": "site-20" }. */ tags?: Record<string, string> };
   indexnow?: { key?: string };
   // Ücretsiz kargo eşiği: sipariş/ürün tutarı bu değerin üstündeyse ücretsiz kargo (₺, KDV dahil). 0/boş = kapalı.
   // cost: eşik altındaki siparişin kargo ücreti (₺, KDV dahil) — feedlerde (Akakçe/Google) eşik altı ürünlere yazılır.

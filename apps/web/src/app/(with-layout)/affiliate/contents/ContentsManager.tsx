@@ -12,11 +12,11 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
 import { CONTENT_LANGS } from "@/lib/affiliate/content";
-import { generateAffiliateContentAction, setAffiliateSiteLangAction } from "../actions";
+import { generateAffiliateContentAction, setAffiliateSiteLangAction, setAffiliateSiteTagsAction } from "../actions";
 
 interface Prod { id: string; title: string; image: string | null; externalId: string; categoryName: string | null; brandName: string | null; defaultLang: string; hasInsights: boolean; savedReviews: number }
 interface Idx { productId: string; lang: string; kind: string; edited: boolean }
-interface Site { id: string; name: string; lang: string }
+interface Site { id: string; name: string; lang: string; tags: Record<string, string> }
 type Kind = "page" | "youtube";
 
 const langLabel = (c: string) => CONTENT_LANGS.find((l) => l.code === c)?.label ?? c;
@@ -90,21 +90,42 @@ function SiteLangs({ sites }: { sites: Site[] }) {
   return (
     <Card>
       <CardContent className="space-y-3 py-4">
-        <div className="flex items-center gap-2 text-sm font-semibold"><Globe className="size-4" /> Sitelerin içerik dili</div>
-        <p className="text-xs text-muted-foreground">Ürün bir siteye gönderilirken o sitenin dilindeki içerik kullanılır. Seçilmemişse ürünün Amazon ülkesinin dili (amazon.de → Almanca) varsayılır.</p>
+        <div className="flex items-center gap-2 text-sm font-semibold"><Globe className="size-4" /> Site ayarları: içerik dili + takip kimlikleri</div>
+        <p className="text-xs text-muted-foreground">Ürün bir siteye gönderilirken o sitenin dilindeki içerik kullanılır (seçilmemişse ürünün Amazon ülkesinin dili). Her site için Amazon&apos;da ayrı takip kimliği açarsanız (ör. <span className="font-mono">kahvesitesi-20</span>) Amazon raporunda sitelerin kazancı ayrı görünür; her satıra <span className="font-mono">amazon.com=kimlik-20</span> yazın. Boşsa ülke ya da genel kimlik kullanılır.</p>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {sites.map((s) => (
-            <label key={s.id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
-              <span className="truncate">{s.name}</span>
-              <select value={vals[s.id] ?? ""} onChange={(e) => save(s.id, e.target.value)} className="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
-                <option value="" disabled>Pazaryeri dili</option>
-                {CONTENT_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-              </select>
-            </label>
+            <div key={s.id} className="space-y-2 rounded-md border px-3 py-2 text-sm">
+              <label className="flex items-center justify-between gap-2">
+                <span className="truncate font-medium">{s.name}</span>
+                <select value={vals[s.id] ?? ""} onChange={(e) => save(s.id, e.target.value)} className="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
+                  <option value="" disabled>Pazaryeri dili</option>
+                  {CONTENT_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+                </select>
+              </label>
+              <SiteTags site={s} />
+            </div>
           ))}
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function SiteTags({ site }: { site: Site }) {
+  const [text, setText] = React.useState(Object.entries(site.tags).map(([d, t]) => `${d}=${t}`).join("\n"));
+  const [saving, setSaving] = React.useState(false);
+  const save = async () => {
+    const tags: Record<string, string> = {};
+    for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) { const [d, t] = line.split("="); tags[(d ?? "").trim()] = (t ?? "").trim(); }
+    setSaving(true);
+    const r = await setAffiliateSiteTagsAction(site.id, tags).finally(() => setSaving(false));
+    if (!r.ok) toast.error(r.error); else toast.success("Takip kimlikleri kaydedildi. Sitedeki ürünler güncellenince linklere yansır.");
+  };
+  return (
+    <div className="flex items-start gap-2">
+      <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="amazon.com=kahvesitesi-20" className="min-h-[52px] w-full rounded-md border border-input bg-transparent px-2 py-1 font-mono text-xs" />
+      <Button size="sm" variant="outline" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : "Kaydet"}</Button>
+    </div>
   );
 }
 

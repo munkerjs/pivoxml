@@ -13,6 +13,7 @@ import { contentPolicyFor } from "../channels/pivoseo";
 import { buildAmazonAffiliateUrl, amazonCountryCode } from "./amazon";
 import { buildAffiliateWooPayload, imagesHash } from "./publishPayload";
 import { signClickToken, clickSecret } from "./clickToken";
+import { pingIndexNow } from "./indexnow";
 
 /** Uygulamanın herkese açık https adresi (tıklama sayacı için); yoksa sayaç yazılmaz. */
 function appBase(): string | null {
@@ -45,7 +46,8 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
   if (!channel || channel.type !== "woocommerce" || !cred) return { ok: false, error: "Site bulunamadı ya da WooCommerce sitesi değil." };
   const p = detail.product;
   if (!p.title) return fail("Ürün bilgisi henüz toplanmadı; önce ürünü yeniden toplayın ya da sayfa HTML'ini yükleyin.");
-  const tag = detail.platform?.trackingTag || settings.amazonTag;
+  // Takip kimliği önceliği: bu site × pazaryeri → pazaryeri (platform) → genel kimlik.
+  const tag = channel.settings?.affiliate?.tags?.[p.marketplace] || detail.platform?.trackingTag || settings.amazonTag;
   if (!tag) return fail("Amazon Ortaklık kimliği kayıtlı değil (Platformlar).");
 
   const pub = await getAffiliatePublication(tenantId, productId, channelId);
@@ -111,7 +113,10 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
     if (r.json.type && r.json.type !== "external") return fail(`Sitedeki ürün harici ürün tipine çevrilemedi (tip: ${String(r.json.type)}).`);
     // Görseller gitmediyse özet kaydedilmez → bir sonraki gönderimde yeniden denenir.
     await saveAffiliatePublication(tenantId, { productId, channelId, status: "published", wooProductId: id, error: imageWarning, imagesHash: imageWarning ? null : hash });
-    return { ok: true, wooProductId: id, created, permalink: typeof r.json.permalink === "string" ? r.json.permalink : undefined };
+    const permalink = typeof r.json.permalink === "string" ? r.json.permalink : undefined;
+    // Yeni sayfa: arama motorlarına hemen bildir (anahtar Site > İzinler'de tanımlıysa).
+    if (created && permalink) void pingIndexNow(cred.storeUrl, channel.settings?.indexnow?.key, [permalink]);
+    return { ok: true, wooProductId: id, created, permalink };
   };
 
   try {

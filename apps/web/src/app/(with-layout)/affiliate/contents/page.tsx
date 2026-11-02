@@ -14,7 +14,7 @@ export default async function AffiliateContentsPage() {
   const [products, index, channels] = tid
     ? await Promise.all([listAffiliateProducts(tid), listAffiliateContentIndex(tid), listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site" })])
     : [[], [], { rows: [] }];
-  const sites = channels.rows.filter((c) => c.type === "woocommerce").map((c) => ({ id: c.id, name: c.name, lang: c.settings?.affiliate?.lang ?? "" }));
+  const sites = channels.rows.filter((c) => c.type === "woocommerce").map((c) => ({ id: c.id, name: c.name, lang: c.settings?.affiliate?.lang ?? "", tags: c.settings?.affiliate?.tags ?? {} }));
   return (
     <div>
       <PageHeader title="İçerikler" parent="Affiliate Marketing" parentHref="/affiliate/products" />

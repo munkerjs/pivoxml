@@ -219,3 +219,21 @@ export async function setAffiliateSiteLangAction(channelId: string, lang: string
     await setChannelSettings(tid, channelId, { affiliate: { lang } });
   }, [`${P}/contents`, `${P}/publications`]);
 }
+
+/** Site × pazaryeri takip kimlikleri ("amazon.com=site-20" satırları). Boş liste = kaldır. */
+export async function setAffiliateSiteTagsAction(channelId: string, tags: Record<string, string>) {
+  const clean: Record<string, string> = {};
+  for (const [d, t] of Object.entries(tags ?? {})) {
+    const dom = d.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    const tag = String(t ?? "").trim();
+    if (!dom && !tag) continue;
+    if (!/^amazon\.[a-z.]{2,10}$/.test(dom)) return { ok: false as const, error: `Geçersiz pazaryeri: ${d}` };
+    if (!/^[\w.-]{2,120}$/.test(tag)) return { ok: false as const, error: `Geçersiz takip kimliği: ${t}` };
+    clean[dom] = tag;
+  }
+  return run(async (tid) => {
+    const ch = await getChannel(tid, channelId);
+    if (!ch || ch.type !== "woocommerce") throw new Error("Site bulunamadı.");
+    await setChannelSettings(tid, channelId, { affiliate: { tags: clean } });
+  }, [`${P}/contents`, `${P}/publications`]);
+}
