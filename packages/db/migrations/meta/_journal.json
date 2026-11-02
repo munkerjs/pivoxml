@@ -1289,6 +1289,13 @@
 			"when": 1790932800000,
 			"tag": "0183_affiliate_settings",
 			"breakpoints": true
+		},
+		{
+			"idx": 184,
+			"version": "7",
+			"when": 1790936400000,
+			"tag": "0184_affiliate_publications",
+			"breakpoints": true
 		}
 	]
 }

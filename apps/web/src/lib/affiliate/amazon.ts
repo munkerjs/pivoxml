@@ -94,6 +94,11 @@ export function scrapeDoAmazonUrl(token: string, ref: AmazonRef, useSuper = fals
   return `https://api.scrape.do/plugin/amazon/?${q.toString()}`;
 }
 
+/** Pazaryerinin iki harfli ülke kodu (SKU eki): amazon.co.uk → "GB". */
+export function amazonCountryCode(domain: string): string {
+  return (SCRAPEDO_GEO[domain]?.geo ?? domain.replace(/^amazon\./, "").replace(/\W/g, "")).toUpperCase();
+}
+
 /** Sunucudan doğrudan isteğe her zaman robot doğrulaması dönen pazaryerleri (kredi harcamamak için doğrudan scrape.do'ya). */
 export const AMAZON_DIRECT_BLOCKED = new Set(["amazon.com", "amazon.ca", "amazon.com.mx", "amazon.com.br"]);
 

@@ -309,8 +309,12 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - **PivoAffiliate teması** (affiliate mağaza; kaynak `wordpress/pivoaffiliate/`, Pivomart alt teması, önce onun CLAUDE.md'si):
   harici (Amazon) ürün inceleme sayfası + "Amazon'dan satın al" (kimlikli link, sponsored), sepetsiz, güvenli mod (fiyat/puan/
   birebir yorum yok), TR/EN dil paketi (`pa.lang`). Veri `_pa_*` metaları (spec `docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md`).
-  ZIP `bash scripts/build-pivoaffiliate.sh` → public/wp/pivoaffiliate-<v>.zip (`PIVOAFFILIATE_THEME_VERSION`). Sırada: Faz 2 Yayınlar
-  (affiliate_products → Woo harici ürün + metalar), Faz 3 AI içerik, Faz 4 Mağaza Kurucu affiliate modu (dil seçimi, Merchant feed kapalı).
+  ZIP `bash scripts/build-pivoaffiliate.sh` → public/wp/pivoaffiliate-<v>.zip (`PIVOAFFILIATE_THEME_VERSION`).
+  Yayınlar (0184 `affiliate_publications`, `lib/affiliate/publish.ts` + saf `publishPayload.ts`): Woo **harici** ürün, SKU `PA-<ASIN>-<ÜLKE>`,
+  fiyatsız, Amazon açıklaması GÖNDERİLMEZ; kategori yolu `ensureWooCategoryTree`, marka `_vst_brand`, `_pa_specs/_pa_videos/_pa_updated`.
+  Görseller yalnız değişince (images_hash) — Woo her gönderimde medyaya kopya indirir. Tek görsel inemezse Woo ürünü REDDEDER →
+  `wooSideloadImages` yedeği, o da olmazsa görselsiz + uyarı. SKU çakışması → `data.resource_id` güncellenir; `invalid_id` → yeniden oluştur.
+  Ürün silinirken site yayınları önce çöpe atılır. Mevcut üründe PivoSEO kapısı (`contentPolicyFor`).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

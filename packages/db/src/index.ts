@@ -263,10 +263,12 @@ export {
   listAffiliateProducts, getAffiliateProduct, createAffiliateProduct, saveAffiliateScrape, updateAffiliateProduct, deleteAffiliateProduct,
   setAffiliateReviewSelected, deleteAffiliateReview,
   getAffiliateSettings, getAffiliateScraperConfig, saveAffiliateSettings, addAffiliateScrapeUsage,
+  listAffiliatePublications, getAffiliatePublication, saveAffiliatePublication, affiliateCategoryChain,
 } from "./affiliate";
 export type {
   AffiliatePlatformRow, AffiliateReviewRow, AffiliateProductStatus, AffiliateScrapeStatus, AffiliatePlatformInput, AffiliateCategoryRow,
   AffiliateCategoryInput, AffiliateBrandRow, AffiliateBrandInput, AffiliateProductListRow, AffiliateProductRow, AffiliateProductDetail,
   AffiliateScrapeData, AffiliateReviewInput, AffiliateScrapeMode, AffiliateSettingsView, AffiliateScraperConfig,
+  AffiliatePublicationStatus, AffiliatePublicationRow, AffiliatePublicationListRow,
 } from "./affiliate";
 export type { AffiliateVideo, AffiliateSpec, AffiliateInsightAspect, AffiliateReviewInsights } from "./schema/affiliate";

@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import PageHeader from "@/components/layout/PageHeader";
-import { getAffiliateProduct, listAffiliateCategories, listAffiliateBrands, listAffiliatePlatforms, getAffiliateSettings } from "@velocity/db";
+import { getAffiliateProduct, listAffiliateCategories, listAffiliateBrands, listAffiliatePlatforms, getAffiliateSettings, listAffiliatePublications, listChannelsPage } from "@velocity/db";
 import { requireModule } from "@/lib/moduleGate";
 import { currentTenantId } from "@/lib/tenant";
 import { buildAmazonAffiliateUrl } from "@/lib/affiliate/amazon";
 import { AffiliateProductDetail } from "./AffiliateProductDetail";
+import { ProductSites } from "./ProductSites";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Affiliate Ürün" };
@@ -14,9 +15,11 @@ export default async function AffiliateProductPage({ params }: { params: Promise
   const { id } = await params;
   const tid = await currentTenantId();
   if (!tid || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [detail, categories, brands, platforms, settings] = await Promise.all([
+  const [detail, categories, brands, platforms, settings, pubs, channels] = await Promise.all([
     getAffiliateProduct(tid, id), listAffiliateCategories(tid), listAffiliateBrands(tid), listAffiliatePlatforms(tid), getAffiliateSettings(tid),
+    listAffiliatePublications(tid, id), listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site" }),
   ]);
+  const sites = channels.rows.filter((c) => c.type === "woocommerce").map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl }));
   if (!detail) notFound();
   // Ülkeye özel kimlik (platform) yoksa hesabın genel Amazon Ortaklık kimliği.
   const tag = detail.platform?.trackingTag || settings.amazonTag;
@@ -24,6 +27,9 @@ export default async function AffiliateProductPage({ params }: { params: Promise
   return (
     <div>
       <PageHeader title={detail.product.title || detail.product.externalId} parent="Affiliate Ürünler" parentHref="/affiliate/products" />
+      <div className="mb-5">
+        <ProductSites productId={detail.product.id} ready={!!detail.product.title} sites={sites} pubs={pubs} />
+      </div>
       <AffiliateProductDetail
         detail={detail}
         affiliateUrl={affiliateUrl}

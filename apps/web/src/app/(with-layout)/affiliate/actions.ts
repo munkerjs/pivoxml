@@ -7,11 +7,13 @@ import {
   listAffiliateBrands, saveAffiliateBrand, deleteAffiliateBrand,
   listAffiliateProducts, getAffiliateProduct, updateAffiliateProduct, deleteAffiliateProduct,
   setAffiliateReviewSelected, deleteAffiliateReview, getAffiliateSettings, saveAffiliateSettings,
+  listAffiliatePublications, listChannelsPage,
   type AffiliatePlatformInput, type AffiliateScrapeMode, type AffiliateCategoryInput, type AffiliateBrandInput, type AffiliateProductStatus,
 } from "@velocity/db";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
 import { importAmazonLink, scrapeAffiliateProduct, applyAmazonHtml, type ImportResult } from "@/lib/affiliate/importProduct";
+import { publishAffiliateProduct, unpublishAffiliateProduct, type PublishResult } from "@/lib/affiliate/publish";
 
 type Res<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -80,7 +82,19 @@ export async function saveAffiliateProductMeta(id: string, patch: { title?: stri
   return run((tid) => updateAffiliateProduct(tid, id, clean), [`${P}/products`, `${P}/products/${id}`]);
 }
 
-export async function removeAffiliateProduct(id: string) { return run((tid) => deleteAffiliateProduct(tid, id), [`${P}/products`]); }
+/** Ürünü siler; önce sitelerdeki yayınlarını sitede çöpe atar (yetim ürün kalmasın). Kaldırılamayan site varsa silmez. */
+export async function removeAffiliateProduct(id: string) {
+  return run(async (tid) => {
+    const pubs = (await listAffiliatePublications(tid, id)).filter((p) => p.status !== "removed");
+    const failed: string[] = [];
+    for (const p of pubs) {
+      const r = await unpublishAffiliateProduct(tid, id, p.channelId);
+      if (!r.ok) failed.push(`${p.channelName}: ${r.error}`);
+    }
+    if (failed.length) throw new Error(`Ürün şu sitelerden kaldırılamadı, silinmedi — ${failed.join("; ")}`);
+    await deleteAffiliateProduct(tid, id);
+  }, [`${P}/products`, `${P}/publications`]);
+}
 
 export async function toggleAffiliateReview(productId: string, reviewId: string, selected: boolean) {
   return run((tid) => setAffiliateReviewSelected(tid, reviewId, selected), [`${P}/products/${productId}`]);
@@ -133,4 +147,25 @@ export async function saveAffiliateSettingsAction(input: { amazonTag?: string; t
   if (token && !/^[A-Za-z0-9_-]{16,128}$/.test(token)) return { ok: false as const, error: "scrape.do token biçimi geçersiz görünüyor." };
   if (input.scrapeMode && !["auto", "always"].includes(input.scrapeMode)) return { ok: false as const, error: "Geçersiz mod." };
   return run(async (tid) => { await saveAffiliateSettings(tid, { ...input, amazonTag, token }); return getAffiliateSettings(tid); }, [`${P}/platforms`, `${P}/products`]);
+}
+
+// ── Yayınlar ────────────────────────────────────────────────────────────────
+
+/** Yayın yapılabilecek siteler (WooCommerce). */
+export async function getAffiliateSites() {
+  return run(async (tid) => {
+    const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site" });
+    return rows.filter((c) => c.type === "woocommerce").map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl }));
+  });
+}
+
+export async function getAffiliatePublications(productId?: string) { return run((tid) => listAffiliatePublications(tid, productId)); }
+
+/** Tek ürün → tek site (istemci döngüsü ilerlemeyi gösterir; her çağrı kısa kalır). */
+export async function publishAffiliateToSite(productId: string, channelId: string): Promise<{ ok: true; data?: PublishResult } | { ok: false; error: string }> {
+  return run((tid) => publishAffiliateProduct(tid, productId, channelId), [`${P}/publications`, `${P}/products/${productId}`]);
+}
+
+export async function unpublishAffiliateFromSite(productId: string, channelId: string) {
+  return run((tid) => unpublishAffiliateProduct(tid, productId, channelId), [`${P}/publications`, `${P}/products/${productId}`]);
 }

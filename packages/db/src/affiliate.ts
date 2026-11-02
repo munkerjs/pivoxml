@@ -192,7 +192,7 @@ export async function listAffiliateProducts(tenantId: string): Promise<Affiliate
 }
 
 export type AffiliateProductRow = typeof schema.affiliateProducts.$inferSelect;
-export interface AffiliateProductDetail { product: AffiliateProductRow; platform: AffiliatePlatformRow | null; reviews: AffiliateReviewRow[] }
+export interface AffiliateProductDetail { product: AffiliateProductRow; platform: AffiliatePlatformRow | null; brandName: string | null; reviews: AffiliateReviewRow[] }
 export async function getAffiliateProduct(tenantId: string, id: string): Promise<AffiliateProductDetail | null> {
   return withTenant(tenantId, async (tx) => {
     const [product] = await tx.select().from(schema.affiliateProducts).where(eq(schema.affiliateProducts.id, id)).limit(1);
@@ -202,7 +202,10 @@ export async function getAffiliateProduct(tenantId: string, id: string): Promise
       : null;
     const reviews = await tx.select().from(schema.affiliateReviews).where(eq(schema.affiliateReviews.productId, id))
       .orderBy(desc(schema.affiliateReviews.helpfulVotes), asc(schema.affiliateReviews.createdAt));
-    return { product, platform, reviews };
+    const brandName = product.brandId
+      ? (await tx.select({ name: schema.affiliateBrands.name }).from(schema.affiliateBrands).where(eq(schema.affiliateBrands.id, product.brandId)).limit(1))[0]?.name ?? null
+      : null;
+    return { product, platform, brandName, reviews };
   });
 }
 
@@ -357,4 +360,72 @@ export async function addAffiliateScrapeUsage(tenantId: string, credits: number)
         usageMonth: month,
       },
     }));
+}
+
+// ── Yayınlar (0184) ─────────────────────────────────────────────────────────
+
+export type AffiliatePublicationStatus = "published" | "error" | "removed";
+export type AffiliatePublicationRow = typeof schema.affiliatePublications.$inferSelect;
+export interface AffiliatePublicationListRow {
+  id: string; productId: string; channelId: string; channelName: string; storeUrl: string; title: string; image: string | null;
+  externalId: string; marketplace: string; wooProductId: number | null; status: string; lastError: string | null;
+  publishedAt: Date | null; updatedAt: Date;
+}
+
+/** Yayın listesi (isteğe bağlı ürün süzgeci). Kaldırılanlar da döner (durum sütunu). */
+export async function listAffiliatePublications(tenantId: string, productId?: string): Promise<AffiliatePublicationListRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const a = schema.affiliatePublications;
+    const p = schema.affiliateProducts;
+    const c = schema.channels;
+    return tx.select({
+      id: a.id, productId: a.productId, channelId: a.channelId, channelName: c.name, storeUrl: c.storeUrl,
+      title: p.title, image: sql<string | null>`${p.images}->>0`, externalId: p.externalId, marketplace: p.marketplace,
+      wooProductId: a.wooProductId, status: a.status, lastError: a.lastError, publishedAt: a.publishedAt, updatedAt: a.updatedAt,
+    }).from(a)
+      .innerJoin(p, eq(p.id, a.productId))
+      .innerJoin(c, eq(c.id, a.channelId))
+      .where(productId ? eq(a.productId, productId) : sql`true`)
+      .orderBy(desc(a.updatedAt));
+  });
+}
+
+export async function getAffiliatePublication(tenantId: string, productId: string, channelId: string): Promise<AffiliatePublicationRow | null> {
+  return withTenant(tenantId, async (tx) => {
+    const a = schema.affiliatePublications;
+    return (await tx.select().from(a).where(and(eq(a.productId, productId), eq(a.channelId, channelId))).limit(1))[0] ?? null;
+  });
+}
+
+/** Yayın sonucunu yazar (yoksa açar). Hata yazımında woo_product_id korunur (null geçilmezse). */
+export async function saveAffiliatePublication(tenantId: string, input: {
+  productId: string; channelId: string; status: AffiliatePublicationStatus; wooProductId?: number | null; error?: string | null; imagesHash?: string | null;
+}): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const a = schema.affiliatePublications;
+    const now = new Date();
+    const set: Partial<typeof a.$inferInsert> = { status: input.status, lastError: input.error ?? null, updatedAt: now };
+    if (input.wooProductId !== undefined) set.wooProductId = input.wooProductId;
+    if (input.imagesHash !== undefined) set.imagesHash = input.imagesHash;
+    if (input.status === "published") set.publishedAt = now;
+    await tx.insert(a).values({ tenantId, productId: input.productId, channelId: input.channelId, ...set })
+      .onConflictDoUpdate({ target: [a.productId, a.channelId], set });
+  });
+}
+
+/** Yayın bölümü ayrıntısı: kategorinin kökten yaprağa zinciri (sitede ağaç kurmak için). */
+export async function affiliateCategoryChain(tenantId: string, categoryId: string | null): Promise<{ id: string; name: string }[]> {
+  if (!categoryId) return [];
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.affiliateCategories;
+    const chain: { id: string; name: string }[] = [];
+    let cur: string | null = categoryId;
+    for (let i = 0; cur && i < 10; i++) {
+      const [row] = await tx.select({ id: c.id, name: c.name, parentId: c.parentId }).from(c).where(eq(c.id, cur)).limit(1);
+      if (!row || chain.some((x) => x.id === row.id)) break;
+      chain.unshift({ id: row.id, name: row.name });
+      cur = row.parentId;
+    }
+    return chain;
+  });
 }

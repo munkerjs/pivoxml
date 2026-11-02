@@ -1,6 +1,7 @@
 import { pgTable, uuid, text, integer, boolean, numeric, timestamp, jsonb, index, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { tenants } from "./foundation";
+import { channels } from "./channels";
 
 /** Affiliate Marketing (0181). Ürünler MSC'den BAĞIMSIZDIR: stok bizim değil, alışveriş platformdaki ürüne gider. */
 
@@ -127,3 +128,21 @@ export const affiliateSettings = pgTable("affiliate_settings", {
   usageCredits: integer("usage_credits").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Affiliate ürünün bir WooCommerce sitesindeki yayını (harici ürün, 0184). */
+export const affiliatePublications = pgTable("affiliate_publications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => affiliateProducts.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  wooProductId: integer("woo_product_id"),
+  imagesHash: text("images_hash"), // görseller değişmedikçe yeniden gönderilmez (Woo her gönderimde medyaya kopya indirir)
+  status: text("status").notNull().default("published"), // published | error | removed
+  lastError: text("last_error"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_publications_uniq").on(t.productId, t.channelId),
+  byChannel: index("affiliate_publications_channel_idx").on(t.tenantId, t.channelId),
+}));

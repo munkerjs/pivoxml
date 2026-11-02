@@ -15,7 +15,8 @@ add_filter( 'pre_http_request', static function ( $pre, $args, $url ) {
 		return $pre;
 	}
 	$host = wp_parse_url( $url, PHP_URL_HOST );
-	if ( in_array( $host, array( 'localhost', '127.0.0.1' ), true ) ) {
+	// Amazon görsel CDN'i: PivoAffiliate yayın testinde WooCommerce ürün görsellerini indirir (yalnız okuma).
+	if ( in_array( $host, array( 'localhost', '127.0.0.1', 'm.media-amazon.com', 'images-na.ssl-images-amazon.com' ), true ) ) {
 		return $pre;
 	}
 	return new WP_Error( 'pm_dev_blocked', 'Yerel ortamda dış istek kapalı: ' . $host );

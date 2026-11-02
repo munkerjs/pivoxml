@@ -1,0 +1,131 @@
+// Affiliate ürünü bir WooCommerce sitesine harici ürün olarak yayınlar / günceller / kaldırır.
+// Yaz-doğrula: mevcut kayıt sitede yoksa (woocommerce_rest_product_invalid_id) yeniden oluşturulur; SKU çakışmasında
+// sitedeki ürün bulunup güncellenir. Mevcut üründe PivoSEO kapısı (contentPolicyFor) uygulanır.
+// Worker'dan da çağrılabilsin diye göreli import.
+import {
+  getAffiliateProduct, getAffiliateSettings, getAffiliatePublication, saveAffiliatePublication, affiliateCategoryChain,
+  getChannel, getChannelCredentials,
+} from "@velocity/db";
+import { wooRequest, wooSideloadImages } from "../woo/client";
+import { ensureWooCategoryTree } from "../storefront/wooTerms";
+import { contentPolicyFor } from "../channels/pivoseo";
+import { buildAmazonAffiliateUrl, amazonCountryCode } from "./amazon";
+import { buildAffiliateWooPayload, imagesHash } from "./publishPayload";
+
+export interface PublishResult { ok: boolean; wooProductId?: number; created?: boolean; permalink?: string; error?: string }
+
+type Cred = NonNullable<Awaited<ReturnType<typeof getChannelCredentials>>>;
+interface WooErr { code?: string; message?: string; data?: { resource_id?: number; status?: number } }
+
+const isInvalidId = (j: WooErr) => j.code === "woocommerce_rest_product_invalid_id";
+
+async function wooJson(cred: Cred, path: string, init: RequestInit): Promise<{ ok: boolean; status: number; json: Record<string, unknown> & WooErr }> {
+  const res = await wooRequest(cred, path, init);
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown> & WooErr;
+  return { ok: res.ok, status: res.status, json };
+}
+
+export async function publishAffiliateProduct(tenantId: string, productId: string, channelId: string): Promise<PublishResult> {
+  const fail = async (error: string): Promise<PublishResult> => {
+    await saveAffiliatePublication(tenantId, { productId, channelId, status: "error", error }).catch(() => {});
+    return { ok: false, error };
+  };
+  const [detail, channel, settings, cred] = await Promise.all([
+    getAffiliateProduct(tenantId, productId), getChannel(tenantId, channelId), getAffiliateSettings(tenantId), getChannelCredentials(tenantId, channelId),
+  ]);
+  if (!detail) return { ok: false, error: "Ürün bulunamadı." };
+  if (!channel || channel.type !== "woocommerce" || !cred) return { ok: false, error: "Site bulunamadı ya da WooCommerce sitesi değil." };
+  const p = detail.product;
+  if (!p.title) return fail("Ürün bilgisi henüz toplanmadı; önce ürünü yeniden toplayın ya da sayfa HTML'ini yükleyin.");
+  const tag = detail.platform?.trackingTag || settings.amazonTag;
+  if (!tag) return fail("Amazon Ortaklık kimliği kayıtlı değil (Platformlar).");
+
+  const pub = await getAffiliatePublication(tenantId, productId, channelId);
+  const policy = await contentPolicyFor(tenantId, channelId, null).catch(() => ({ allowed: null, skipFlag: null as "1" | "" | null }));
+
+  // Kategori yolu sitede (yoksa) oluşturulur → yaprak kategori.
+  let wooCategoryId: number | null = null;
+  const chain = await affiliateCategoryChain(tenantId, p.categoryId);
+  if (chain.length) {
+    const map = await ensureWooCategoryTree(cred, { nodes: chain.map((c, i) => ({ key: c.id, name: c.name, ...(i ? { parentKey: chain[i - 1].id } : {}) })), assign: {} });
+    wooCategoryId = map.get(chain[chain.length - 1].id)?.id ?? null;
+  }
+  const brandName = detail.brandName ?? p.rawBrand ?? null; // atanmış marka; yoksa Amazon'daki ham marka
+  const hash = imagesHash(p.images);
+  const build = (isUpdate: boolean) => buildAffiliateWooPayload({
+    product: p,
+    affiliateUrl: buildAmazonAffiliateUrl({ domain: p.marketplace, asin: p.externalId }, tag),
+    country: amazonCountryCode(p.marketplace),
+    brandName, wooCategoryId, allowed: policy.allowed, isUpdate,
+    sendImages: !isUpdate || pub?.imagesHash !== hash,
+    pivoseoSkip: policy.skipFlag,
+  });
+
+  // WooCommerce tek bir görseli indiremezse ürünün TAMAMINI reddeder (woocommerce_product_image_upload_error).
+  // Yedek: görselleri biz indirip medyaya yükleriz (tarayıcı UA; uygulama şifreli bağlantıda) → id ile gönder;
+  // o da olmazsa ürün görselsiz oluşturulur ve uyarı yazılır.
+  let imageWarning: string | null = null;
+  const send = async (path: string, method: "POST" | "PUT", isUpdate: boolean) => {
+    const body = build(isUpdate);
+    let r = await wooJson(cred, path, { method, body: JSON.stringify(body) });
+    if (!r.ok && r.json.code === "woocommerce_product_image_upload_error" && Array.isArray(body.images)) {
+      const ids = await wooSideloadImages(cred, (body.images as { src: string }[]).map((x) => x.src)).catch(() => [] as number[]);
+      const retry = { ...body } as Record<string, unknown>;
+      if (ids.length) retry.images = ids.map((id) => ({ id }));
+      else { delete retry.images; imageWarning = "Görseller siteye yüklenemedi; ürün görselsiz gönderildi (sonra yeniden deneyin)."; }
+      r = await wooJson(cred, path, { method, body: JSON.stringify(retry) });
+    }
+    return r;
+  };
+
+  const create = async (): Promise<PublishResult> => {
+    let r = await send("/products", "POST", false);
+    // Aynı SKU sitede varsa (kayıt kaybı / elle eklenmiş): o ürünü güncelle.
+    if (!r.ok && r.json.code === "product_invalid_sku" && r.json.data?.resource_id) {
+      r = await send(`/products/${r.json.data.resource_id}`, "PUT", true);
+    }
+    return done(r, true);
+  };
+  const done = async (r: Awaited<ReturnType<typeof wooJson>>, created: boolean): Promise<PublishResult> => {
+    const id = Number(r.json.id);
+    if (!r.ok || !id) return fail(`Site yanıtı: ${r.json.message || `HTTP ${r.status}`}`);
+    if (r.json.type && r.json.type !== "external") return fail(`Sitedeki ürün harici ürün tipine çevrilemedi (tip: ${String(r.json.type)}).`);
+    // Görseller gitmediyse özet kaydedilmez → bir sonraki gönderimde yeniden denenir.
+    await saveAffiliatePublication(tenantId, { productId, channelId, status: "published", wooProductId: id, error: imageWarning, imagesHash: imageWarning ? null : hash });
+    return { ok: true, wooProductId: id, created, permalink: typeof r.json.permalink === "string" ? r.json.permalink : undefined };
+  };
+
+  try {
+    if (pub?.wooProductId && pub.status !== "removed") {
+      const r = await send(`/products/${pub.wooProductId}`, "PUT", true);
+      if (!r.ok && isInvalidId(r.json)) return create(); // sitede silinmiş → yeniden oluştur
+      return done(r, false);
+    }
+    return create();
+  } catch (e) {
+    return fail(`Siteye ulaşılamadı: ${(e as Error).message}`);
+  }
+}
+
+/** Siteden kaldırır: ürün sitede ÇÖPE gider (geri alınabilir). Sitede zaten yoksa kayıt "removed" olur. */
+export async function unpublishAffiliateProduct(tenantId: string, productId: string, channelId: string): Promise<PublishResult> {
+  const pub = await getAffiliatePublication(tenantId, productId, channelId);
+  if (!pub?.wooProductId) {
+    if (pub) await saveAffiliatePublication(tenantId, { productId, channelId, status: "removed", error: null });
+    return { ok: true };
+  }
+  const cred = await getChannelCredentials(tenantId, channelId);
+  if (!cred) return { ok: false, error: "Site bağlantısı bulunamadı." };
+  try {
+    const r = await wooJson(cred, `/products/${pub.wooProductId}`, { method: "DELETE" });
+    if (!r.ok && !isInvalidId(r.json)) {
+      const error = `Site yanıtı: ${r.json.message || `HTTP ${r.status}`}`;
+      await saveAffiliatePublication(tenantId, { productId, channelId, status: pub.status as "published", error });
+      return { ok: false, error };
+    }
+    await saveAffiliatePublication(tenantId, { productId, channelId, status: "removed", error: null });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: `Siteye ulaşılamadı: ${(e as Error).message}` };
+  }
+}
