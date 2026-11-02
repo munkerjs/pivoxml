@@ -256,3 +256,16 @@ export {
 export type { CompatMapRow, CompatMapInput, CompatMapStatus, CompatAiCardRow, CompatAiSettings } from "./compat-ai";
 export { listStoreBuilderCards, countStoreBuilderCards } from "./store-builder";
 export type { StoreBuilderSelection, StoreBuilderCard } from "./store-builder";
+export {
+  affiliateSlug, listAffiliatePlatforms, saveAffiliatePlatform, deleteAffiliatePlatform, findOrCreateAffiliatePlatform,
+  listAffiliateCategories, saveAffiliateCategory, deleteAffiliateCategory, ensureAffiliateCategoryPath,
+  listAffiliateBrands, saveAffiliateBrand, deleteAffiliateBrand, ensureAffiliateBrand,
+  listAffiliateProducts, getAffiliateProduct, createAffiliateProduct, saveAffiliateScrape, updateAffiliateProduct, deleteAffiliateProduct,
+  setAffiliateReviewSelected, deleteAffiliateReview,
+} from "./affiliate";
+export type {
+  AffiliatePlatformRow, AffiliateReviewRow, AffiliateProductStatus, AffiliateScrapeStatus, AffiliatePlatformInput, AffiliateCategoryRow,
+  AffiliateCategoryInput, AffiliateBrandRow, AffiliateBrandInput, AffiliateProductListRow, AffiliateProductRow, AffiliateProductDetail,
+  AffiliateScrapeData, AffiliateReviewInput,
+} from "./affiliate";
+export type { AffiliateVideo, AffiliateSpec } from "./schema/affiliate";

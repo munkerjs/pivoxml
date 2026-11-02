@@ -1268,6 +1268,13 @@
 			"when": 1790922000000,
 			"tag": "0180_reprice_mode",
 			"breakpoints": true
+		},
+		{
+			"idx": 181,
+			"version": "7",
+			"when": 1790925600000,
+			"tag": "0181_affiliate",
+			"breakpoints": true
 		}
 	]
 }

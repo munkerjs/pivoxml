@@ -290,6 +290,16 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   murekkep) mevcut türe birleşir, diğerleri "ai-<slug>" (KIND_META'da YOK → başlık gruptan; yeni kod `KIND_META[kind]`'a güvenmesin).
   Kuyruk `compat-ai-runs` (`aiRun.ts`, map/scan); `compat_ai_scans.input_hash` (ad+marka+kategori+aday kümesi, `SCAN_VERSION`) değişmeyen kartı
   atlar; gece (ayar, İstanbul saati) en çok 500 kart. İstem/aday mantığı değişince `SCAN_VERSION`'ı artır.
+- Affiliate Marketing (ana menü, paket modülü `affiliate`, 0181; tema hedefi PivoAffiliate): ürünler MSC'den BAĞIMSIZ (`affiliate_*` tabloları).
+  Ürünler > Amazon linki → `lib/affiliate/importProduct.ts` (kısa link çözümü, platform bul/aç, `/dp/ASIN` çek) → `lib/affiliate/amazon.ts`
+  saf ayrıştırıcı (başlık/fiyat/puan/görsel `colorImages`/video m3u8-mp4/özellik/teknik bilgi + sayfadaki yorumlar; 2026 yorum düzeni
+  `reviewTitle`/`reviewRichContentContainer`). TÜM Amazon pazaryerleri `AMAZON_MARKETS` (ad/para birimi/dil); istek `i18n-prefs=<para birimi>`
+  çereziyle (yoksa Amazon fiyatı sunucu IP'sine göre TRY'ye çevirir). Fiyat `.a-price-whole/.a-price-fraction` parçalarından (ayraç bazen boş
+  basılır); genel `.a-price` KULLANILMAZ (karuseller). amazon.com/.ca/.com.mx/.com.br sunucu isteklerine robot doğrulaması döner → HTML yükleme
+  (bot korumasını aşmaya ÇALIŞMA; resmi yol Amazon ürün API'si). Amazon sunucu IP'sine robot doğrulaması dönebilir → ürün `blocked`; kullanıcı ürün ya da
+  "tüm yorumlar" sayfasının HTML'ini yükler (aynı ayrıştırıcı, ASIN denetimi, yorumlar external_id ile birikir, `is_selected` korunur).
+  Breadcrumb → kategori ağacı, byline/spec → marka (yalnız ürüne atanmamışsa). Affiliate link = `https://www.<domain>/dp/<ASIN>?tag=<platform.tracking_tag>`.
+  İçerikler / Yayınlar (Woo "harici ürün", sonra Shopify) / İstatistikler henüz iskelet sayfa.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

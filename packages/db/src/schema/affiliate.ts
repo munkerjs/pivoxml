@@ -1,0 +1,110 @@
+import { pgTable, uuid, text, integer, boolean, numeric, timestamp, jsonb, index, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { tenants } from "./foundation";
+
+/** Affiliate Marketing (0181). Ürünler MSC'den BAĞIMSIZDIR: stok bizim değil, alışveriş platformdaki ürüne gider. */
+
+/** Kaynak platform (Amazon TR/US/DE…): ürün linkinin alan adı + affiliate takip etiketi (ör. Amazon "tag"). */
+export const affiliatePlatforms = pgTable("affiliate_platforms", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull().default("amazon"),
+  name: text("name").notNull(),
+  domain: text("domain").notNull(), // ör. amazon.com.tr (www'suz)
+  trackingTag: text("tracking_tag").notNull().default(""),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_platforms_uniq").on(t.tenantId, t.kind, sql`lower(${t.domain})`),
+}));
+
+/** Affiliate kategori ağacı (platformun breadcrumb'ından otomatik ya da elle). */
+export const affiliateCategories = pgTable("affiliate_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id").references((): AnyPgColumn => affiliateCategories.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().default(""),
+  description: text("description").notNull().default(""),
+  source: text("source").notNull().default("manual"), // manual | amazon
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_categories_uniq").on(t.tenantId, sql`COALESCE(${t.parentId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${t.name})`),
+}));
+
+export const affiliateBrands = pgTable("affiliate_brands", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().default(""),
+  logoUrl: text("logo_url").notNull().default(""),
+  website: text("website").notNull().default(""),
+  description: text("description").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_brands_uniq").on(t.tenantId, sql`lower(${t.name})`),
+}));
+
+export interface AffiliateVideo { url: string; thumb?: string; title?: string }
+export interface AffiliateSpec { name: string; value: string }
+
+/** Link ile eklenen ürün: (tenant, marketplace, external_id=ASIN) tekil; scraper verisi burada. */
+export const affiliateProducts = pgTable("affiliate_products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  platformId: uuid("platform_id").references(() => affiliatePlatforms.id, { onDelete: "set null" }),
+  categoryId: uuid("category_id").references(() => affiliateCategories.id, { onDelete: "set null" }),
+  brandId: uuid("brand_id").references(() => affiliateBrands.id, { onDelete: "set null" }),
+  marketplace: text("marketplace").notNull(), // alan adı, ör. amazon.com.tr
+  externalId: text("external_id").notNull(), // Amazon ASIN
+  sourceUrl: text("source_url").notNull(),
+  title: text("title").notNull().default(""),
+  price: numeric("price", { precision: 14, scale: 2 }),
+  listPrice: numeric("list_price", { precision: 14, scale: 2 }),
+  currency: text("currency"),
+  rating: numeric("rating", { precision: 3, scale: 2 }),
+  reviewCount: integer("review_count"),
+  availability: text("availability"),
+  rawBrand: text("raw_brand"),
+  categoryPath: jsonb("category_path").$type<string[]>().notNull().default([]),
+  images: jsonb("images").$type<string[]>().notNull().default([]),
+  videos: jsonb("videos").$type<AffiliateVideo[]>().notNull().default([]),
+  features: jsonb("features").$type<string[]>().notNull().default([]),
+  specs: jsonb("specs").$type<AffiliateSpec[]>().notNull().default([]),
+  description: text("description").notNull().default(""),
+  status: text("status").notNull().default("draft"), // draft | ready | archived
+  scrapeStatus: text("scrape_status").notNull().default("pending"), // pending | ok | partial | blocked | error
+  scrapeError: text("scrape_error"),
+  scrapedAt: timestamp("scraped_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_products_uniq").on(t.tenantId, t.marketplace, t.externalId),
+  byCategory: index("affiliate_products_category_idx").on(t.tenantId, t.categoryId),
+  byBrand: index("affiliate_products_brand_idx").on(t.tenantId, t.brandId),
+}));
+
+/** Platformdan çekilen müşteri yorumu; is_selected = içerik üretiminde kullanılsın mı. */
+export const affiliateReviews = pgTable("affiliate_reviews", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => affiliateProducts.id, { onDelete: "cascade" }),
+  externalId: text("external_id").notNull(),
+  author: text("author").notNull().default(""),
+  rating: numeric("rating", { precision: 2, scale: 1 }),
+  title: text("title").notNull().default(""),
+  body: text("body").notNull().default(""),
+  reviewDate: text("review_date").notNull().default(""),
+  verified: boolean("verified").notNull().default(false),
+  helpfulVotes: integer("helpful_votes").notNull().default(0),
+  images: jsonb("images").$type<string[]>().notNull().default([]),
+  isSelected: boolean("is_selected").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_reviews_uniq").on(t.productId, t.externalId),
+  byTenant: index("affiliate_reviews_tenant_idx").on(t.tenantId, t.productId),
+}));

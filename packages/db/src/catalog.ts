@@ -7,6 +7,7 @@ export const MODULE_GROUPS = [
   { key: "sales", label: "Satış" },
   { key: "pricing", label: "Fiyat" },
   { key: "marketing", label: "Pazarlama & AI" },
+  { key: "affiliate", label: "Affiliate Marketing" },
 ] as const;
 
 export const MODULES = [
@@ -38,6 +39,8 @@ export const MODULES = [
   { key: "ai_visibility", label: "AI Görünürlük", group: "marketing" },
   { key: "seo", label: "SEO / IndexNow", group: "marketing" },
   { key: "ai_integrations", label: "AI Entegrasyonları", group: "marketing" },
+  // Affiliate
+  { key: "affiliate", label: "Affiliate Marketing", group: "affiliate" },
 ] as const;
 
 export const LIMITS = [

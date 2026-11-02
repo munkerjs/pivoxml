@@ -57,7 +57,7 @@ export const DEFAULT_CUSTOM_PRICING: CustomPricingConfig = {
     const CORE: string[] = ["suppliers", "imports", "rules", "matching", "products", "msc", "channels", "publishing", "orders", "pricing_rules"];
     const PRICE: Record<string, number> = {
       manual_trigger: 50, custom_fields: 50, product_analysis: 150, taxonomy: 75, shipping: 75,
-      competitor_tracking: 200, repricing: 150, blog: 200, ai_visibility: 150, seo: 100, ai_integrations: 100,
+      competitor_tracking: 200, repricing: 150, blog: 200, ai_visibility: 150, seo: 100, ai_integrations: 100, affiliate: 250,
     };
     return CORE.includes(m.key)
       ? { key: m.key, mode: "core", priceTry: 0, defaultOn: true }

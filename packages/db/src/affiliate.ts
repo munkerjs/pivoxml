@@ -1,0 +1,298 @@
+// Affiliate Marketing (0181): platformlar, kategori/marka ağacı, link ile eklenen ürünler ve yorumları.
+// Sayım alt sorguları tablo adıyla nitelenir (drizzle tek tablolu select'te sütunu niteliksiz yazar → yanlış eşleşir).
+// Ürünler MSC'den bağımsızdır; scraper sonucu `saveAffiliateScrape` ile yazılır (yorumlar external_id ile upsert,
+// kullanıcının "içerikte kullan" seçimi korunur).
+import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { withTenant } from "./client";
+import * as schema from "./schema";
+import type { AffiliateSpec, AffiliateVideo } from "./schema/affiliate";
+
+export type AffiliatePlatformRow = typeof schema.affiliatePlatforms.$inferSelect;
+export type AffiliateReviewRow = typeof schema.affiliateReviews.$inferSelect;
+export type AffiliateProductStatus = "draft" | "ready" | "archived";
+export type AffiliateScrapeStatus = "pending" | "ok" | "partial" | "blocked" | "error";
+
+/** Türkçe karakterleri sadeleştirip URL dostu slug üretir. */
+export function affiliateSlug(s: string): string {
+  const map: Record<string, string> = { ç: "c", ğ: "g", ı: "i", İ: "i", ö: "o", ş: "s", ü: "u", Ç: "c", Ğ: "g", Ö: "o", Ş: "s", Ü: "u" };
+  return s.replace(/[çğıİöşüÇĞÖŞÜ]/g, (c) => map[c] ?? c).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+}
+
+// ── Platformlar ─────────────────────────────────────────────────────────────
+
+export async function listAffiliatePlatforms(tenantId: string): Promise<(AffiliatePlatformRow & { productCount: number })[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliatePlatforms;
+    const rows = await tx.select({
+      row: p,
+      productCount: sql<number>`(select count(*)::int from affiliate_products ap where ap.platform_id = affiliate_platforms.id)`,
+    }).from(p).orderBy(asc(p.name));
+    return rows.map((r) => ({ ...r.row, productCount: r.productCount }));
+  });
+}
+
+export interface AffiliatePlatformInput { id?: string; kind?: string; name: string; domain: string; trackingTag: string; isActive: boolean }
+export async function saveAffiliatePlatform(tenantId: string, input: AffiliatePlatformInput): Promise<{ id: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliatePlatforms;
+    const values = { name: input.name, domain: input.domain.toLowerCase().replace(/^www\./, ""), trackingTag: input.trackingTag, isActive: input.isActive, updatedAt: new Date() };
+    if (input.id) {
+      await tx.update(p).set(values).where(eq(p.id, input.id));
+      return { id: input.id };
+    }
+    const [r] = await tx.insert(p).values({ tenantId, kind: input.kind ?? "amazon", ...values }).returning({ id: p.id });
+    return { id: r.id };
+  });
+}
+
+export async function deleteAffiliatePlatform(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(schema.affiliatePlatforms).where(eq(schema.affiliatePlatforms.id, id)));
+}
+
+/** Alan adına göre platformu bulur; yoksa takip etiketi BOŞ olarak açar (kullanıcı Platformlar'dan doldurur). */
+export async function findOrCreateAffiliatePlatform(tenantId: string, kind: string, domain: string, name: string): Promise<AffiliatePlatformRow> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliatePlatforms;
+    const d = domain.toLowerCase().replace(/^www\./, "");
+    const found = await tx.select().from(p).where(and(eq(p.kind, kind), sql`lower(${p.domain}) = ${d}`)).limit(1);
+    if (found[0]) return found[0];
+    const [r] = await tx.insert(p).values({ tenantId, kind, name, domain: d }).onConflictDoNothing().returning();
+    if (r) return r;
+    const again = await tx.select().from(p).where(and(eq(p.kind, kind), sql`lower(${p.domain}) = ${d}`)).limit(1);
+    return again[0];
+  });
+}
+
+// ── Kategoriler ─────────────────────────────────────────────────────────────
+
+export interface AffiliateCategoryRow { id: string; parentId: string | null; name: string; slug: string; description: string; source: string; productCount: number; updatedAt: Date }
+export async function listAffiliateCategories(tenantId: string): Promise<AffiliateCategoryRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.affiliateCategories;
+    return tx.select({
+      id: c.id, parentId: c.parentId, name: c.name, slug: c.slug, description: c.description, source: c.source, updatedAt: c.updatedAt,
+      productCount: sql<number>`(select count(*)::int from affiliate_products ap where ap.category_id = affiliate_categories.id)`,
+    }).from(c).orderBy(asc(c.name));
+  });
+}
+
+export interface AffiliateCategoryInput { id?: string; parentId: string | null; name: string; slug?: string; description: string }
+export async function saveAffiliateCategory(tenantId: string, input: AffiliateCategoryInput): Promise<{ id: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.affiliateCategories;
+    const values = { parentId: input.parentId, name: input.name, slug: input.slug?.trim() || affiliateSlug(input.name), description: input.description, updatedAt: new Date() };
+    if (input.id) {
+      if (input.parentId === input.id) throw new Error("Kategori kendi üst kategorisi olamaz.");
+      await tx.update(c).set(values).where(eq(c.id, input.id));
+      return { id: input.id };
+    }
+    const [r] = await tx.insert(c).values({ tenantId, ...values }).returning({ id: c.id });
+    return { id: r.id };
+  });
+}
+
+export async function deleteAffiliateCategory(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(schema.affiliateCategories).where(eq(schema.affiliateCategories.id, id)));
+}
+
+/** Breadcrumb yolunu (["Ofis Ürünleri","Yazıcılar"]) ağaca yazar, yaprak kategorinin id'sini döndürür. */
+export async function ensureAffiliateCategoryPath(tenantId: string, path: string[], source = "amazon"): Promise<string | null> {
+  const names = path.map((s) => s.trim()).filter(Boolean).slice(0, 8);
+  if (!names.length) return null;
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.affiliateCategories;
+    let parentId: string | null = null;
+    for (const name of names) {
+      const parentCond: SQL = parentId ? eq(c.parentId, parentId) : sql`${c.parentId} is null`;
+      const found: { id: string }[] = await tx.select({ id: c.id }).from(c).where(and(parentCond, sql`lower(${c.name}) = lower(${name})`)).limit(1);
+      if (found[0]) { parentId = found[0].id; continue; }
+      const inserted: { id: string }[] = await tx.insert(c).values({ tenantId, parentId, name, slug: affiliateSlug(name), source }).onConflictDoNothing().returning({ id: c.id });
+      if (inserted[0]) { parentId = inserted[0].id; continue; }
+      const again = await tx.select({ id: c.id }).from(c).where(and(parentCond, sql`lower(${c.name}) = lower(${name})`)).limit(1);
+      parentId = again[0]?.id ?? null;
+      if (!parentId) return null;
+    }
+    return parentId;
+  });
+}
+
+// ── Markalar ────────────────────────────────────────────────────────────────
+
+export interface AffiliateBrandRow { id: string; name: string; slug: string; logoUrl: string; website: string; description: string; productCount: number; updatedAt: Date }
+export async function listAffiliateBrands(tenantId: string): Promise<AffiliateBrandRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const b = schema.affiliateBrands;
+    return tx.select({
+      id: b.id, name: b.name, slug: b.slug, logoUrl: b.logoUrl, website: b.website, description: b.description, updatedAt: b.updatedAt,
+      productCount: sql<number>`(select count(*)::int from affiliate_products ap where ap.brand_id = affiliate_brands.id)`,
+    }).from(b).orderBy(asc(b.name));
+  });
+}
+
+export interface AffiliateBrandInput { id?: string; name: string; slug?: string; logoUrl: string; website: string; description: string }
+export async function saveAffiliateBrand(tenantId: string, input: AffiliateBrandInput): Promise<{ id: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const b = schema.affiliateBrands;
+    const values = { name: input.name, slug: input.slug?.trim() || affiliateSlug(input.name), logoUrl: input.logoUrl, website: input.website, description: input.description, updatedAt: new Date() };
+    if (input.id) {
+      await tx.update(b).set(values).where(eq(b.id, input.id));
+      return { id: input.id };
+    }
+    const [r] = await tx.insert(b).values({ tenantId, ...values }).returning({ id: b.id });
+    return { id: r.id };
+  });
+}
+
+export async function deleteAffiliateBrand(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(schema.affiliateBrands).where(eq(schema.affiliateBrands.id, id)));
+}
+
+export async function ensureAffiliateBrand(tenantId: string, name: string): Promise<string | null> {
+  const n = name.trim();
+  if (!n) return null;
+  return withTenant(tenantId, async (tx) => {
+    const b = schema.affiliateBrands;
+    const found = await tx.select({ id: b.id }).from(b).where(sql`lower(${b.name}) = lower(${n})`).limit(1);
+    if (found[0]) return found[0].id;
+    const [r] = await tx.insert(b).values({ tenantId, name: n, slug: affiliateSlug(n) }).onConflictDoNothing().returning({ id: b.id });
+    if (r) return r.id;
+    const again = await tx.select({ id: b.id }).from(b).where(sql`lower(${b.name}) = lower(${n})`).limit(1);
+    return again[0]?.id ?? null;
+  });
+}
+
+// ── Ürünler ─────────────────────────────────────────────────────────────────
+
+export interface AffiliateProductListRow {
+  id: string; title: string; marketplace: string; externalId: string; sourceUrl: string; image: string | null;
+  price: string | null; currency: string | null; rating: string | null; reviewCount: number | null; savedReviews: number;
+  videoCount: number; categoryId: string | null; categoryName: string | null; brandId: string | null; brandName: string | null;
+  platformName: string | null; status: string; scrapeStatus: string; scrapeError: string | null; scrapedAt: Date | null; createdAt: Date;
+}
+export async function listAffiliateProducts(tenantId: string): Promise<AffiliateProductListRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    return tx.select({
+      id: p.id, title: p.title, marketplace: p.marketplace, externalId: p.externalId, sourceUrl: p.sourceUrl,
+      image: sql<string | null>`${p.images}->>0`, price: p.price, currency: p.currency, rating: p.rating, reviewCount: p.reviewCount,
+      savedReviews: sql<number>`(select count(*)::int from affiliate_reviews r where r.product_id = affiliate_products.id)`,
+      videoCount: sql<number>`jsonb_array_length(${p.videos})`,
+      categoryId: p.categoryId, categoryName: schema.affiliateCategories.name,
+      brandId: p.brandId, brandName: schema.affiliateBrands.name, platformName: schema.affiliatePlatforms.name,
+      status: p.status, scrapeStatus: p.scrapeStatus, scrapeError: p.scrapeError, scrapedAt: p.scrapedAt, createdAt: p.createdAt,
+    }).from(p)
+      .leftJoin(schema.affiliateCategories, eq(schema.affiliateCategories.id, p.categoryId))
+      .leftJoin(schema.affiliateBrands, eq(schema.affiliateBrands.id, p.brandId))
+      .leftJoin(schema.affiliatePlatforms, eq(schema.affiliatePlatforms.id, p.platformId))
+      .orderBy(desc(p.createdAt));
+  });
+}
+
+export type AffiliateProductRow = typeof schema.affiliateProducts.$inferSelect;
+export interface AffiliateProductDetail { product: AffiliateProductRow; platform: AffiliatePlatformRow | null; reviews: AffiliateReviewRow[] }
+export async function getAffiliateProduct(tenantId: string, id: string): Promise<AffiliateProductDetail | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [product] = await tx.select().from(schema.affiliateProducts).where(eq(schema.affiliateProducts.id, id)).limit(1);
+    if (!product) return null;
+    const platform = product.platformId
+      ? (await tx.select().from(schema.affiliatePlatforms).where(eq(schema.affiliatePlatforms.id, product.platformId)).limit(1))[0] ?? null
+      : null;
+    const reviews = await tx.select().from(schema.affiliateReviews).where(eq(schema.affiliateReviews.productId, id))
+      .orderBy(desc(schema.affiliateReviews.helpfulVotes), asc(schema.affiliateReviews.createdAt));
+    return { product, platform, reviews };
+  });
+}
+
+/** Link eklenince kayıt açar; aynı ürün (marketplace + ASIN) zaten varsa onu döndürür (created=false). */
+export async function createAffiliateProduct(tenantId: string, input: { marketplace: string; externalId: string; sourceUrl: string; platformId: string | null }): Promise<{ id: string; created: boolean }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const [r] = await tx.insert(p).values({ tenantId, ...input }).onConflictDoNothing().returning({ id: p.id });
+    if (r) return { id: r.id, created: true };
+    const [ex] = await tx.select({ id: p.id }).from(p).where(and(eq(p.marketplace, input.marketplace), eq(p.externalId, input.externalId))).limit(1);
+    return { id: ex.id, created: false };
+  });
+}
+
+export interface AffiliateScrapeData {
+  title: string; price: number | null; listPrice: number | null; currency: string | null; rating: number | null; reviewCount: number | null;
+  availability: string | null; rawBrand: string | null; categoryPath: string[]; images: string[]; videos: AffiliateVideo[];
+  features: string[]; specs: AffiliateSpec[]; description: string;
+}
+export interface AffiliateReviewInput {
+  externalId: string; author: string; rating: number | null; title: string; body: string; reviewDate: string;
+  verified: boolean; helpfulVotes: number; images: string[];
+}
+
+/**
+ * Scraper sonucunu yazar. `data` null ise (yalnız yorum sayfası HTML'i) ürün alanlarına dokunulmaz.
+ * Boş gelen liste alanları (görsel/video/özellik) mevcut veriyi SİLMEZ — sayfa kısmi geldiyse eldekini korur.
+ * Kategori/marka yalnız ürüne henüz atanmamışsa doldurulur (kullanıcı seçimini ezmez).
+ */
+export async function saveAffiliateScrape(tenantId: string, productId: string, input: {
+  data: AffiliateScrapeData | null; reviews: AffiliateReviewInput[]; status: AffiliateScrapeStatus; error: string | null;
+  categoryId?: string | null; brandId?: string | null;
+}): Promise<{ reviewsAdded: number; reviewsTotal: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const [cur] = await tx.select().from(p).where(eq(p.id, productId)).limit(1);
+    if (!cur) throw new Error("Ürün bulunamadı.");
+    const d = input.data;
+    const patch: Partial<typeof p.$inferInsert> = { scrapeStatus: input.status, scrapeError: input.error, scrapedAt: new Date(), updatedAt: new Date() };
+    if (d) {
+      Object.assign(patch, {
+        title: d.title || cur.title,
+        price: d.price != null ? String(d.price) : cur.price,
+        listPrice: d.listPrice != null ? String(d.listPrice) : cur.listPrice,
+        currency: d.currency ?? cur.currency,
+        rating: d.rating != null ? String(d.rating) : cur.rating,
+        reviewCount: d.reviewCount ?? cur.reviewCount,
+        availability: d.availability ?? cur.availability,
+        rawBrand: d.rawBrand ?? cur.rawBrand,
+        categoryPath: d.categoryPath.length ? d.categoryPath : cur.categoryPath,
+        images: d.images.length ? d.images : cur.images,
+        videos: d.videos.length ? d.videos : cur.videos,
+        features: d.features.length ? d.features : cur.features,
+        specs: d.specs.length ? d.specs : cur.specs,
+        description: d.description || cur.description,
+      });
+      if (!cur.categoryId && input.categoryId) patch.categoryId = input.categoryId;
+      if (!cur.brandId && input.brandId) patch.brandId = input.brandId;
+    }
+    await tx.update(p).set(patch).where(eq(p.id, productId));
+
+    const r = schema.affiliateReviews;
+    let reviewsAdded = 0;
+    for (const rv of input.reviews) {
+      const [ins] = await tx.insert(r).values({
+        tenantId, productId, externalId: rv.externalId, author: rv.author, rating: rv.rating != null ? String(rv.rating) : null,
+        title: rv.title, body: rv.body, reviewDate: rv.reviewDate, verified: rv.verified, helpfulVotes: rv.helpfulVotes, images: rv.images,
+      }).onConflictDoUpdate({
+        target: [r.productId, r.externalId],
+        // is_selected (kullanıcı seçimi) korunur; metin/oy güncellenir.
+        set: { author: rv.author, rating: rv.rating != null ? String(rv.rating) : null, title: rv.title, body: rv.body, reviewDate: rv.reviewDate,
+          verified: rv.verified, helpfulVotes: rv.helpfulVotes, images: rv.images, updatedAt: new Date() },
+      }).returning({ inserted: sql<boolean>`(xmax = 0)` });
+      if (ins?.inserted) reviewsAdded++;
+    }
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(r).where(eq(r.productId, productId));
+    return { reviewsAdded, reviewsTotal: n };
+  });
+}
+
+export async function updateAffiliateProduct(tenantId: string, id: string, patch: { title?: string; categoryId?: string | null; brandId?: string | null; platformId?: string | null; status?: AffiliateProductStatus }): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(schema.affiliateProducts).set({ ...patch, updatedAt: new Date() }).where(eq(schema.affiliateProducts.id, id)));
+}
+
+export async function deleteAffiliateProduct(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(schema.affiliateProducts).where(eq(schema.affiliateProducts.id, id)));
+}
+
+export async function setAffiliateReviewSelected(tenantId: string, reviewId: string, selected: boolean): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(schema.affiliateReviews).set({ isSelected: selected, updatedAt: new Date() }).where(eq(schema.affiliateReviews.id, reviewId)));
+}
+
+export async function deleteAffiliateReview(tenantId: string, reviewId: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(schema.affiliateReviews).where(eq(schema.affiliateReviews.id, reviewId)));
+}

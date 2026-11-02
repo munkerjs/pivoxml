@@ -3,7 +3,7 @@ import { FileInput, ListChecks, Link2,
   FileSpreadsheet, LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
   ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, Unlink, Unplug, TrendingUp, TrendingDown, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass, Zap, TriangleAlert, Megaphone, Wand2,
-  Rss, GalleryHorizontalEnd, Scale,
+  Rss, GalleryHorizontalEnd, Scale, Handshake, FolderTree, Clapperboard, Globe, Send,
 } from "lucide-react";
 
 export interface NavItem {
@@ -57,6 +57,19 @@ export const appNav: NavGroup[] = [
       { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
       { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
       { label: "Ürün Analizleri", href: "/analyses", icon: Sparkles },
+    ],
+  },
+  {
+    label: "Affiliate Marketing",
+    icon: Handshake,
+    items: [
+      { label: "Ürünler", href: "/affiliate/products", icon: Package },
+      { label: "Kategoriler", href: "/affiliate/categories", icon: FolderTree },
+      { label: "Markalar", href: "/affiliate/brands", icon: Tags },
+      { label: "Platformlar", href: "/affiliate/platforms", icon: Globe },
+      { label: "İçerikler", href: "/affiliate/contents", icon: Clapperboard },
+      { label: "Yayınlar", href: "/affiliate/publications", icon: Send },
+      { label: "İstatistikler", href: "/affiliate/stats", icon: BarChart3 },
     ],
   },
   { label: "Siparişler", icon: ClipboardList, href: "/channels/orders", items: [] },
