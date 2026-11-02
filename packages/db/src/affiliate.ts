@@ -472,3 +472,67 @@ export async function deleteAffiliateContent(tenantId: string, productId: string
     return tx.delete(c).where(and(eq(c.productId, productId), eq(c.lang, lang), eq(c.kind, kind)));
   });
 }
+
+// ── Tıklamalar (0186) ───────────────────────────────────────────────────────
+
+/** Tıklama +1 (gün İstanbul saatine göre). Ürün/site bu tenant'a ait değilse RLS/FK reddeder → false. */
+export async function recordAffiliateClick(tenantId: string, productId: string, channelId: string, device: "m" | "d"): Promise<boolean> {
+  try {
+    await withTenant(tenantId, async (tx) => {
+      const c = schema.affiliateClicks;
+      await tx.insert(c).values({ tenantId, productId, channelId, device, clicks: 1, day: sql`(now() at time zone 'Europe/Istanbul')::date` })
+        .onConflictDoUpdate({ target: [c.productId, c.channelId, c.day, c.device], set: { clicks: sql`${c.clicks} + 1` } });
+    });
+    return true;
+  } catch { return false; }
+}
+
+export interface AffiliateClickStats {
+  total: number; prevTotal: number; mobile: number;
+  daily: { day: string; clicks: number }[];
+  products: { id: string; title: string; image: string | null; clicks: number; categoryName: string | null; brandName: string | null }[];
+  sites: { id: string; name: string; clicks: number }[];
+  categories: { name: string; clicks: number }[];
+  brands: { name: string; clicks: number }[];
+  publishedCount: number; clickedCount: number;
+}
+
+/** Son N gün (bugün dahil) tıklama özeti + önceki eşit dönem toplamı (karşılaştırma). */
+export async function affiliateClickStats(tenantId: string, days: number): Promise<AffiliateClickStats> {
+  const n = Math.max(1, Math.min(365, Math.floor(days)));
+  return withTenant(tenantId, async (tx) => {
+    const since = sql`((now() at time zone 'Europe/Istanbul')::date - ${n - 1}::int)`;
+    const prevSince = sql`((now() at time zone 'Europe/Istanbul')::date - ${2 * n - 1}::int)`;
+    const run = async <T>(q: ReturnType<typeof sql>): Promise<T[]> => {
+      const r = (await tx.execute(q)) as unknown as { rows?: T[] } & T[];
+      return r.rows ?? r;
+    };
+    const [tot] = await run<{ total: number; mobile: number }>(sql`select coalesce(sum(clicks),0)::int as total, coalesce(sum(clicks) filter (where device = 'm'),0)::int as mobile from affiliate_clicks where day >= ${since}`);
+    const [prev] = await run<{ total: number }>(sql`select coalesce(sum(clicks),0)::int as total from affiliate_clicks where day >= ${prevSince} and day < ${since}`);
+    const daily = await run<{ day: string; clicks: number }>(sql`
+      select to_char(d::date, 'YYYY-MM-DD') as day, coalesce(sum(c.clicks),0)::int as clicks
+      from generate_series(${since}, (now() at time zone 'Europe/Istanbul')::date, interval '1 day') d
+      left join affiliate_clicks c on c.day = d::date group by d order by d`);
+    const products = await run<AffiliateClickStats["products"][number]>(sql`
+      select p.id, p.title, p.images->>0 as image, sum(c.clicks)::int as clicks, cat.name as "categoryName", b.name as "brandName"
+      from affiliate_clicks c join affiliate_products p on p.id = c.product_id
+      left join affiliate_categories cat on cat.id = p.category_id left join affiliate_brands b on b.id = p.brand_id
+      where c.day >= ${since} group by p.id, cat.name, b.name order by clicks desc limit 50`);
+    const sites = await run<AffiliateClickStats["sites"][number]>(sql`
+      select ch.id, ch.name, sum(c.clicks)::int as clicks from affiliate_clicks c join channels ch on ch.id = c.channel_id
+      where c.day >= ${since} group by ch.id order by clicks desc`);
+    const categories = await run<{ name: string; clicks: number }>(sql`
+      select coalesce(cat.name, '—') as name, sum(c.clicks)::int as clicks from affiliate_clicks c join affiliate_products p on p.id = c.product_id
+      left join affiliate_categories cat on cat.id = p.category_id where c.day >= ${since} group by 1 order by clicks desc limit 15`);
+    const brands = await run<{ name: string; clicks: number }>(sql`
+      select coalesce(b.name, '—') as name, sum(c.clicks)::int as clicks from affiliate_clicks c join affiliate_products p on p.id = c.product_id
+      left join affiliate_brands b on b.id = p.brand_id where c.day >= ${since} group by 1 order by clicks desc limit 15`);
+    const [cov] = await run<{ published: number; clicked: number }>(sql`
+      select (select count(distinct product_id)::int from affiliate_publications where status = 'published') as published,
+             (select count(distinct product_id)::int from affiliate_clicks where day >= ${since}) as clicked`);
+    return {
+      total: tot?.total ?? 0, mobile: tot?.mobile ?? 0, prevTotal: prev?.total ?? 0, daily, products, sites, categories, brands,
+      publishedCount: cov?.published ?? 0, clickedCount: cov?.clicked ?? 0,
+    };
+  });
+}

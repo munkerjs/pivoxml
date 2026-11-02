@@ -1303,6 +1303,13 @@
 			"when": 1790940000000,
 			"tag": "0185_affiliate_contents",
 			"breakpoints": true
+		},
+		{
+			"idx": 186,
+			"version": "7",
+			"when": 1790943600000,
+			"tag": "0186_affiliate_clicks",
+			"breakpoints": true
 		}
 	]
 }

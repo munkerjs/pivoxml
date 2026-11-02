@@ -29,7 +29,7 @@ function pa_buy_button( $product, string $text_key = 'pa_buy', string $class = '
 		return '';
 	}
 	$text = pa_t( $text_key );
-	return '<a class="pm-btn pm-btn--primary pa-buy ' . esc_attr( $class ) . '" href="' . esc_url( $url ) . '" data-pa-buy="' . esc_attr( $text_key ) . '"' . pa_link_attrs() . '>'
+	return '<a class="pm-btn pm-btn--primary pa-buy ' . esc_attr( $class ) . '" href="' . esc_url( $url ) . '" data-pa-buy="' . esc_attr( $text_key ) . '"' . pa_link_attrs( $product ) . '>'
 		. '<span>' . esc_html( '' !== $text ? $text : $product->single_add_to_cart_text() ) . '</span>'
 		. ( function_exists( 'pm_icon' ) ? pm_icon( 'external-link' ) : '' ) . '</a>';
 }

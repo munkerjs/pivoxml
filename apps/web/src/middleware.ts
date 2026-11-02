@@ -28,6 +28,8 @@ const PUBLIC_PREFIXES = [
   "/api/webhooks",
   // Site XML feedleri (Google Merchant / Akakçe): token'lı, oturumsuz çekilir.
   "/api/feeds",
+  // Affiliate "Amazon'dan satın al" tıklaması: müşteri sitesinden sendBeacon (imzalı token, oturumsuz).
+  "/api/affiliate/click",
 ];
 
 export default auth((req) => {

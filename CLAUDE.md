@@ -320,6 +320,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (tenant AI, feature "affiliate-content", kota generateText'te). Yayın sitenin diliyle (`channels.settings.affiliate.lang`, yoksa
   `marketplaceLang`) eşleşen page içeriğini gönderir: ad, açıklama=inceleme, kısa açıklama=karar, `_pa_verdict/_best_for/_highlights/_pros/
   _cons/_faq`, SEO metaları (`wooSeoMeta`, site SEO eklentisi; varsayılan pivomart). Elle düzenlenen içerik `edited` → yeniden üretim onay ister.
+  İstatistikler (0186 `affiliate_clicks`, günlük ürün×site×cihaz; IP/UA SAKLANMAZ): yayın `_pa_click` metasına imzalı adres yazar
+  (`clickToken.ts`, HMAC AUTH_SECRET; uygulama https adresi yoksa yazılmaz) → tema ≥0.1.1 `sendBeacon` → oturumsuz `/api/affiliate/click`
+  (middleware PUBLIC; bot süzgeci + 30 sn bellek-içi tekrar süzgeci) → `recordAffiliateClick` (withTenant). Satış/komisyon Amazon panelinde.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

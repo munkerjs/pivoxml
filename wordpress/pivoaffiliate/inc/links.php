@@ -13,9 +13,11 @@ function pa_buy_url( $product ): string {
 	return pa_is_affiliate( $product ) ? (string) $product->get_product_url() : '';
 }
 
-/** Affiliate bağlantı öznitelikleri (kaçışlı). */
-function pa_link_attrs(): string {
-	return ' target="_blank" rel="sponsored nofollow noopener"';
+/** Affiliate bağlantı öznitelikleri (kaçışlı). Ürün verilirse tıklama sayacı adresi (PivoXML, imzalı) eklenir. */
+function pa_link_attrs( $product = null ): string {
+	$click = $product instanceof WC_Product ? (string) get_post_meta( $product->get_id(), '_pa_click', true ) : '';
+	$attr  = preg_match( '#^https://#i', $click ) ? ' data-pa-click="' . esc_url( $click ) . '"' : '';
+	return ' target="_blank" rel="sponsored nofollow noopener"' . $attr;
 }
 
 // Kart / liste butonu.
@@ -26,7 +28,7 @@ add_filter(
 			return $html;
 		}
 		$text = function_exists( 'pm_txt' ) ? pm_txt( 'pa_card_buy' ) : '';
-		return '<a href="' . esc_url( pa_buy_url( $product ) ) . '" class="button pm-btn pm-btn--sm pa-card-buy" data-pa-buy="card"' . pa_link_attrs() . '>'
+		return '<a href="' . esc_url( pa_buy_url( $product ) ) . '" class="button pm-btn pm-btn--sm pa-card-buy" data-pa-buy="card"' . pa_link_attrs( $product ) . '>'
 			. esc_html( '' !== $text ? $text : $product->single_add_to_cart_text() ) . '</a>';
 	},
 	20,

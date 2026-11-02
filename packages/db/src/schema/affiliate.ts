@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, numeric, timestamp, jsonb, index, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, boolean, numeric, timestamp, jsonb, date, index, uniqueIndex, primaryKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
@@ -162,4 +162,17 @@ export const affiliateContents = pgTable("affiliate_contents", {
 }, (t) => ({
   uniq: uniqueIndex("affiliate_contents_uniq").on(t.productId, t.lang, t.kind),
   byTenant: index("affiliate_contents_tenant_idx").on(t.tenantId, t.productId),
+}));
+
+/** "Amazon'dan satın al" tıklamaları, günlük toplam (0186). IP/UA saklanmaz. */
+export const affiliateClicks = pgTable("affiliate_clicks", {
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => affiliateProducts.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  device: text("device").notNull().default("d"), // m | d
+  clicks: integer("clicks").notNull().default(0),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.productId, t.channelId, t.day, t.device] }),
+  byDay: index("affiliate_clicks_tenant_day_idx").on(t.tenantId, t.day),
 }));

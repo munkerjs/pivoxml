@@ -12,6 +12,13 @@ import { ensureWooCategoryTree } from "../storefront/wooTerms";
 import { contentPolicyFor } from "../channels/pivoseo";
 import { buildAmazonAffiliateUrl, amazonCountryCode } from "./amazon";
 import { buildAffiliateWooPayload, imagesHash } from "./publishPayload";
+import { signClickToken, clickSecret } from "./clickToken";
+
+/** Uygulamanın herkese açık https adresi (tıklama sayacı için); yoksa sayaç yazılmaz. */
+function appBase(): string | null {
+  const b = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || process.env.BASE_URL || "").trim().replace(/\/+$/, "");
+  return /^https:\/\//i.test(b) ? b : null;
+}
 
 export interface PublishResult { ok: boolean; wooProductId?: number; created?: boolean; permalink?: string; error?: string }
 
@@ -56,7 +63,10 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
   const lang = channel.settings?.affiliate?.lang || marketplaceLang(p.marketplace);
   const contentRow = await getAffiliateContent(tenantId, productId, lang, "page");
   const content = contentRow ? normalizePageContent(contentRow.data) : null;
-  const seoPlugin = channel.settings?.seo?.plugin ?? "pivomart"; // atanmış marka; yoksa Amazon'daki ham marka
+  const seoPlugin = channel.settings?.seo?.plugin ?? "pivomart";
+  const secret = clickSecret();
+  const base = appBase();
+  const clickUrl = secret && base ? `${base}/api/affiliate/click?t=${signClickToken({ tenantId, productId, channelId }, secret)}` : null; // atanmış marka; yoksa Amazon'daki ham marka
   const hash = imagesHash(p.images);
   const build = (isUpdate: boolean) => buildAffiliateWooPayload({
     product: p,
@@ -67,6 +77,7 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
     pivoseoSkip: policy.skipFlag,
     content: content && pageContentUsable(content) ? content : null,
     seoPlugin,
+    clickUrl,
   });
 
   // WooCommerce tek bir görseli indiremezse ürünün TAMAMINI reddeder (woocommerce_product_image_upload_error).

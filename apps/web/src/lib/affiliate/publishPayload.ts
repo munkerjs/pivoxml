@@ -25,6 +25,8 @@ export interface PayloadInput {
   content?: PageContent | null;
   /** Sitenin SEO eklentisi (SEO başlık/açıklama metaları); "none"/yok = yazılmaz. */
   seoPlugin?: SeoPlugin | "none" | null;
+  /** Tıklama sayacı adresi (imzalı; tema sendBeacon ile çağırır). */
+  clickUrl?: string | null;
 }
 
 export const AFFILIATE_MAX_IMAGES = 10;
@@ -63,6 +65,7 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
     meta.push(...wooSeoMeta(i.seoPlugin, { title: can("metaTitle") ? c.seoTitle : null, description: can("metaDescription") ? c.metaDescription : null }));
   }
   if (i.pivoseoSkip !== null) meta.push({ key: "_pivoseo_skip", value: i.pivoseoSkip });
+  if (i.clickUrl) meta.push({ key: "_pa_click", value: i.clickUrl });
 
   const body: Record<string, unknown> = {
     type: "external",
