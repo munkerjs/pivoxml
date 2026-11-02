@@ -9,6 +9,7 @@ import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, Gr
 import { buildPublishPlan, smartBulkPublish, listMenusForPublish, assignPlanTreeToMenu, consolidateTopsAi, type PublishPlan, type PlanCatNode } from "./planActions";
 import { startBulkPublish, simulateBulkPublish } from "./bulkPublishActions";
 import { Switch } from "@/components/ui/switch";
+import { BrandPlanPanel } from "./BrandPlanPanel";
 import type { MscMarginType } from "@velocity/db";
 import type { WooCat } from "../channels/[id]/taxonomyActions";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
@@ -68,8 +69,8 @@ function nullSubtree(cats: PlanCatNode[], key: string): PlanCatNode[] {
 }
 
 /** Akıllı eşleştirme planı: seçili ürünlerin kendi kategori/markasından plan kur, düzenle (manuel + AI + mevcut kategoriye bağla), onayla-yayınla. */
-export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, background = false, onQueued }: {
-  channelId: string; selIds: string[]; siteCats: WooCat[]; opts: Opts; onDone: () => void;
+export function SmartPublishPlan({ channelId, channelName, selIds, siteCats, opts, onDone, background = false, onQueued }: {
+  channelId: string; channelName?: string; selIds: string[]; siteCats: WooCat[]; opts: Opts; onDone: () => void;
   /** true → senkron yayın yerine ARKA PLAN işi kuyruğa alınır (50k ölçek + ilerleme paneli). */
   background?: boolean;
   onQueued?: () => void;
@@ -141,7 +142,10 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     if (cats.find((c) => c.key === key)?.existingId === null) cats = nullSubtree(cats, key);
     return { ...p, categories: cats };
   });
-  const toggleBrand = (name: string) => setPlan((p) => p && ({ ...p, brands: p.brands.map((b) => b.name === name ? { ...b, create: !b.create } : b) }));
+  const setBrandsCreate = (names: string[], create: boolean) => {
+    const set = new Set(names);
+    setPlan((p) => p && ({ ...p, brands: p.brands.map((b) => (set.has(b.name) && b.existingId === null ? { ...b, create } : b)) }));
+  };
   // Düğümü MEVCUT bir site kategorisine bağla (yeni açma) — alt kategoriler yine bunun altında açılabilir.
   // Boş seçim = "yeni olarak aç" (existingId=null). ensureTerm name+parent ile çalıştığından çift açmaz.
   const bindNode = (key: string, catIdStr: string) => setPlan((p) => {
@@ -578,26 +582,10 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
             <p className="mt-1 text-xs text-muted-foreground">Sürükle-bırak ile taşı/yeniden sırala · <CornerDownRight className="inline size-3" /> alt kategori · <Plus className="inline size-3" /> kardeş ekle</p>
           </div>
 
-          {/* Markalar */}
+          {/* Markalar — ara/süz/toplu aç-kapat + seçili markalara toplu fiyat kuralı */}
           {plan.brands.length > 0 && (
-            <div>
-              <div className="mb-1 text-sm font-medium">Markalar {newBrands > 0 && <Badge variant="success" className="text-[10px]">{newBrands} yeni</Badge>}</div>
-              <div className="flex flex-wrap gap-1.5 rounded-md border p-2">
-                {plan.brands.map((b) => (
-                  <button key={b.name} type="button"
-                    onClick={() => b.existingId === null && toggleBrand(b.name)}
-                    disabled={b.existingId !== null}
-                    title={b.existingId !== null ? "Sistemde var — seçilecek" : (b.create ? "Yeni açılacak (kapatmak için tıkla)" : "Açılmayacak (açmak için tıkla)")}
-                    className={`rounded-full border px-2.5 py-1 text-xs transition ${
-                      b.existingId !== null ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"
-                      : b.create ? "border-primary bg-primary text-primary-foreground"
-                      : "text-muted-foreground line-through"}`}>
-                    {b.name} {b.existingId !== null ? "· var" : b.create ? "· + yeni" : "· açılmaz"}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">Sistemde olanlar otomatik seçilir. Yeni olanlar açılacak — istemediğin markaya tıklayıp kapatabilirsin.</p>
-            </div>
+            <BrandPlanPanel brands={plan.brands} productBrand={plan.productBrand} channelId={channelId} channelName={channelName}
+              onSetCreate={setBrandsCreate} />
           )}
 
           <div className="rounded-md bg-muted/40 p-2 text-center text-xs text-muted-foreground">

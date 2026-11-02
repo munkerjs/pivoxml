@@ -296,7 +296,7 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
       </Modal>
 
       <Modal open={smartOpen} onClose={() => { if (!publishing) { setSmartOpen(false); setSmartBg(false); } }} title={smartBg ? "Toplu yayın — oluşacak kategoriler, önizle & onayla" : "Oluşacak kategoriler — önizle, düzenle, yayınla"} className="max-w-4xl">
-        {smartOpen && <SmartPublishPlan channelId={pubTarget} selIds={smartBg ? bulkIds : selIds} siteCats={cats} opts={smartOpts()} background={smartBg} onDone={onPublished} onQueued={() => setProgressNonce((n) => n + 1)} />}
+        {smartOpen && <SmartPublishPlan channelId={pubTarget} channelName={targets.find((t) => t.id === pubTarget)?.name} selIds={smartBg ? bulkIds : selIds} siteCats={cats} opts={smartOpts()} background={smartBg} onDone={onPublished} onQueued={() => setProgressNonce((n) => n + 1)} />}
       </Modal>
       {failOpen && failCtx && result?.failures?.length ? (
         <PublishFailuresModal channelId={failCtx.channelId} channelName={targets.find((t) => t.id === failCtx.channelId)?.name} published={result.published} failures={result.failures}

@@ -33,6 +33,8 @@ export interface Draft {
   noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
   /** Kilitli alanlar: seçilenlerden biri (lockedAll=false) ya da hepsi kilitli; hazır: herhangi biri kilitli / hiç kilit yok. */
   lockedFields: string[]; lockedAll: boolean; anyLocked: boolean; noLocks: boolean;
+  /** Yayın konsolu ekleri: kaynak (feed/manuel), feed, tedarikçisi olmayan. */
+  source?: string; feedId?: string; noSupplier?: boolean;
 }
 export const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "", categoryPath: "",
@@ -40,6 +42,7 @@ export const EMPTY: Draft = {
   priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false, freeShipping: false, hasManualStock: false,
   noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
   lockedFields: [], lockedAll: false, anyLocked: false, noLocks: false,
+  source: "", feedId: "", noSupplier: false,
 };
 export function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
@@ -63,6 +66,8 @@ export function toFilters(d: Draft): MscFilters {
     // Eski kayıtlı filtre taslaklarında bu alanlar yok (localStorage) → güvenli varsayılan.
     lockedFields: d.lockedFields?.length ? d.lockedFields : undefined, lockedMatch: d.lockedFields?.length && d.lockedAll ? "all" : undefined,
     anyLocked: d.anyLocked || undefined, noLocks: d.noLocks || undefined,
+    source: d.source === "feed" || d.source === "manual" ? d.source : undefined,
+    feedId: s(d.feedId ?? ""), noSupplier: d.noSupplier || undefined,
   };
 }
 /** Offcanvas "Hazır Filtreler" sekmesi: eksik/boş veriye göre tek-tık daraltma toggle'ları. */
@@ -85,11 +90,13 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
 }
 
-export function MscFilterPanel({ draft, setDraft, applyDraft, facets, eff, pending, sold, baseFilter }: {
+export function MscFilterPanel({ draft, setDraft, applyDraft, facets, eff, pending, sold, baseFilter, extras }: {
   draft: Draft; setDraft: React.Dispatch<React.SetStateAction<Draft>>; applyDraft: (d: Draft) => void;
   facets: MscFacets; eff: MscFilters;
   /** İşlem Bekleyenler / Yayınlanan Ürünler bağlamı: tedarikçi-kaynağı ve kanal filtreleri bunlarda görünür. */
   pending?: boolean; sold?: boolean; baseFilter?: MscFilters;
+  /** Toplu Yayınlama konsolu: kaynak (feed/manuel), feed, tedarikçisiz ve iskontolu filtreleri de gösterilir. */
+  extras?: boolean;
 }) {
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
@@ -110,7 +117,16 @@ export function MscFilterPanel({ draft, setDraft, applyDraft, facets, eff, pendi
       </TabsList>
       <TabsContent value="fields" className="space-y-3 pt-3">
       <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
-      <Field label="Tedarikçi"><SearchSelect value={draft.supplierId} onChange={(v) => set("supplierId", v)} options={facets.suppliers.map((s) => ({ value: s.id, label: s.name }))} /></Field>
+      {extras && !baseFilter?.source && (
+        <Field label="Kaynak"><SearchSelect value={draft.source ?? ""} onChange={(v) => set("source", v)} allLabel="Tümü (feed + manuel)" options={[{ value: "feed", label: "Feed'den (XML)" }, { value: "manual", label: "Manuel (elle açılmış)" }]} /></Field>
+      )}
+      <Field label="Tedarikçi"><SearchSelect value={draft.supplierId} onChange={(v) => setDraft((d) => ({ ...d, supplierId: v, feedId: "" }))} options={facets.suppliers.map((s) => ({ value: s.id, label: s.name }))} /></Field>
+      {extras && (
+        <Field label={draft.supplierId ? "Feed" : "Feed (tümü)"}>
+          <SearchSelect value={draft.feedId ?? ""} onChange={(v) => set("feedId", v)} allLabel="Tüm feed'ler"
+            options={facets.feeds.filter((f) => !draft.supplierId || f.supplierId === draft.supplierId).map((f) => ({ value: f.id, label: f.name }))} />
+        </Field>
+      )}
       <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
       <Field label="Kategori">
         <CategoryFilterField text={draft.category} onText={(v) => set("category", v)} placeholder="kategori içinde ara…"
@@ -121,6 +137,8 @@ export function MscFilterPanel({ draft, setDraft, applyDraft, facets, eff, pendi
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-free-shipping-filter" className="cursor-pointer text-sm">Ücretsiz Kargo</Label><Switch id="msc-free-shipping-filter" checked={draft.freeShipping} onCheckedChange={(checked) => set("freeShipping", checked)} /></div>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-manual-stock-filter" className="cursor-pointer text-sm" title="Sitede görünen stok = kart stoğu + siteye atanan manuel ek stok">Manuel stok atanmış</Label><Switch id="msc-manual-stock-filter" checked={!!draft.hasManualStock} onCheckedChange={(checked) => set("hasManualStock", checked)} /></div>
       {(pending || sold) && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier-source" className="cursor-pointer text-sm">Tedarikçi kaynağı olmayanlar</Label><Switch id="msc-no-supplier-source" checked={draft.noSupplierSource} onCheckedChange={(checked) => set("noSupplierSource", checked)} /></div>}
+      {extras && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier" className="cursor-pointer text-sm">Tedarikçisi belli olmayanlar</Label><Switch id="msc-no-supplier" checked={!!draft.noSupplier} onCheckedChange={(checked) => set("noSupplier", checked)} /></div>}
+      {extras && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-has-discount" className="cursor-pointer text-sm">İskontolu ürünler</Label><Switch id="msc-has-discount" checked={draft.hasDiscount} onCheckedChange={(checked) => set("hasDiscount", checked)} /></div>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Stok Kodu"><Input value={draft.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
         <Field label="Barkod (GTIN)"><Input value={draft.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>

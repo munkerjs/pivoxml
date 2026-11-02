@@ -14,8 +14,11 @@ import { ManualSyncSettings } from "./ManualSyncSettings";
 /** Manuel ürünler alanı: Ürünler sekmesi (grid + oluşturma + otomatik senkron) + katalog sekmeleri. */
 export function ManualArea({ facets, catalog, manualSync, cronPresets, rules = [] }: { facets: MscFacets; catalog: CatalogSets; manualSync: MsSettings; cronPresets: readonly { key: string; label: string }[]; rules?: PrRule[] }) {
   const [n, setN] = React.useState(0);
+  const [tab, setTab] = React.useState("products");
   return (
-    <Tabs defaultValue="products">
+    <Tabs value={tab} onValueChange={setTab}>
+      {/* Sekmeler ve ürün işlemleri AYNI satırda, dikey ortalı (eskiden düğmeler sekmelerin altında ayrı satırda kalıyordu). */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <TabsList className="flex-wrap">
         <TabsTrigger value="products">Ürünler</TabsTrigger>
         <TabsTrigger value="brand">Markalar</TabsTrigger>
@@ -24,14 +27,17 @@ export function ManualArea({ facets, catalog, manualSync, cronPresets, rules = [
         <TabsTrigger value="vat">KDV Oranları</TabsTrigger>
         <TabsTrigger value="trash">Çöp Kutusu</TabsTrigger>
       </TabsList>
-
-      <TabsContent value="products" className="pt-4">
-        <div className="space-y-4">
-          <div className="flex flex-wrap justify-end gap-2">
+        {tab === "products" && (
+          <div className="flex flex-wrap items-center justify-end gap-2 [&_button]:h-9">
             <ManualSyncSettings initial={manualSync} cronPresets={cronPresets} />
             <UndoManualAdoptionsButton onDone={() => setN((k) => k + 1)} />
             <NewManualButton catalog={catalog} onCreated={() => setN((k) => k + 1)} />
           </div>
+        )}
+      </div>
+
+      <TabsContent value="products" className="pt-2">
+        <div className="space-y-4">
           <Card><CardContent><MscGrid key={n} baseFilter={{ source: "manual" }} facets={facets} rules={rules} /></CardContent></Card>
         </div>
       </TabsContent>
