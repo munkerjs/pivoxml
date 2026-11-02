@@ -3,15 +3,16 @@ import * as cron from "cron-parser";
 import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
-  listCompetitorLinksForTenant, getMasterStockCard, searchProducts as searchCatalog, type ProductSearchHit, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
-  getTenantLimit, countTrackedProducts, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
+  listCompetitorLinksForTenant, searchProducts as searchCatalog, type ProductSearchHit, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
+  getTenantLimit, countTrackedProducts, listActivePricingRules, listSitePublicationsForMscs, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
   patchTargetDiscovery, listCompetitorSuggestions, suggestionCounts, getPendingSuggestionsByIds, setSuggestionsStatus,
   type SuggestionFilters, type CompetitorSuggestionRow, listRepricedOrders, type RepricedOrderRow,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueScrape } from "@/lib/scraper/queue";
-import { mscPricingOf, syncManyPublished } from "@/lib/msc/publishCore";
+import { syncManyPublished, toPrRules } from "@/lib/msc/publishCore";
+import { recomputeReprices, sitePricesOf, type SitePrice } from "@/lib/scraper/repriceRun";
 import { fetchHtml, userAgentFor } from "@/lib/scraper/fetchBasic";
 import { extract, type Selectors } from "@/lib/scraper/extract";
 import { compPackOf, namePack, scaleToOurPack } from "@/lib/scraper/pack";
@@ -67,6 +68,9 @@ export async function saveRule(id: string | null, input: RepricingRuleInput & { 
     // fiyatı kanallara gönder (yoksa site eski repriced fiyatta kalır).
     if (affectedMscIds.length) { try { await syncManyPublished(t, affectedMscIds, "manual"); } catch { /* sonraki turda toparlar */ } }
   } else await createRepricingRule(t, input);
+  // Kural değişti → takipteki kartların otomatik fiyatı rakiplerin SON okunan fiyatlarıyla hemen yeniden hesaplanır
+  // (bir sonraki çekimi beklemeden; değişen fiyat sitelere gider).
+  try { await recomputeReprices(t); } catch { /* sonraki çekimde toparlar */ }
   return { ok: true };
 }
 export async function removeRule(id: string): Promise<{ ok: boolean; reverted?: number }> {
@@ -74,6 +78,8 @@ export async function removeRule(id: string): Promise<{ ok: boolean; reverted?: 
   const { affectedMscIds } = await deleteRepricingRule(t, id); // kuralı sil + reprice override'larını temizle
   // Etkilenen ürünler baz fiyata döndü → güncel fiyatı kanallara gönder (aksi halde site eski repriced fiyatta kalır).
   if (affectedMscIds.length) { try { await syncManyPublished(t, affectedMscIds, "manual"); } catch { /* senkron sonraki turda toparlar */ } }
+  // Silinen kuralın ürünlerine artık başka bir kural uyuyor olabilir → hemen yeniden hesapla.
+  try { await recomputeReprices(t); } catch { /* sonraki çekimde toparlar */ }
   return { ok: true, reverted: affectedMscIds.length };
 }
 
@@ -82,7 +88,10 @@ export async function fixOrphanReprices(): Promise<{ ok: boolean; reverted?: num
   const t = await currentTenantId(); if (!t) return { ok: false };
   const { affectedMscIds } = await clearOrphanReprices(t);
   if (affectedMscIds.length) { try { await syncManyPublished(t, affectedMscIds, "manual"); } catch { /* sonraki turda toparlar */ } }
-  return { ok: true, reverted: affectedMscIds.length };
+  // Takılı fiyatlar temizlendi; geçerli kuralı olan kartlar güncel rakip fiyatıyla yeniden hesaplanır.
+  let fixed = 0;
+  try { fixed = (await recomputeReprices(t)).changed; } catch { /* sonraki çekimde toparlar */ }
+  return { ok: true, reverted: affectedMscIds.length + fixed };
 }
 export async function getScopeFacets(): Promise<BrandCategoryFacets> { const t = await currentTenantId(); return t ? getBrandCategoryFacets(t) : { brands: [], categories: [] }; }
 
@@ -143,6 +152,7 @@ export async function createProductRule(mscId: string, productName: string, kind
   const effectType = kind === "below" ? "percent_below" : kind === "above" ? "percent_above" : "close_on_removal";
   const name = kind === "below" ? `${productName} — rakip %${percent} altı` : kind === "above" ? `${productName} — rakip %${percent} üstü` : `${productName} — kaldırılırsa kapat`;
   await createRepricingRule(t, { name, scope: "product", scopeValue: mscId, effectType, effectValue: String(kind === "close" ? 0 : percent || 0), minMarginPct: "10", isActive: true });
+  try { await recomputeReprices(t, [mscId]); } catch { /* sonraki çekimde toparlar */ }
   return { ok: true };
 }
 
@@ -156,7 +166,11 @@ export interface CompareRow {
 export async function getCompetitorComparison(): Promise<CompareRow[]> {
   const t = await currentTenantId(); if (!t) return [];
   const links = await listCompetitorLinksForTenant(t);
-  const priceCache = new Map<string, number>();
+  const ids = [...new Set(links.map((l) => l.mscId).filter((x): x is string => !!x))];
+  const [cards, pubs, prRows] = ids.length ? await Promise.all([listMscsByIdsOrSkus(t, ids, []), listSitePublicationsForMscs(t, ids), listActivePricingRules(t)]) : [[], [], []] as const;
+  const prRules = toPrRules([...prRows]);
+  // Bizim fiyat: sitede geçen EN YÜKSEK fiyat (fiyat kuralları + otomatik fiyat + ek kargo dahil, KDV hariç) — dashboard ile aynı.
+  const priceCache = new Map<string, number>(cards.map((c) => [c.id, Math.max(...sitePricesOf(c, prRules, pubs.filter((p) => p.mscId === c.id)).map((x) => x.exVat))]));
   const out: CompareRow[] = [];
   for (const l of links) {
     const compRaw = parseFloat(l.lastSalePrice ?? l.lastPrice ?? "") || 0;
@@ -165,8 +179,7 @@ export async function getCompetitorComparison(): Promise<CompareRow[]> {
       out.push({ linkId: l.linkId, mscId: null, productName: l.productName, sku: null, targetName: l.targetName, url: l.url, ourPrice: null, compPrice: compRaw > 0 ? compRaw : null, diff: null, diffPct: null, status: "external", lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError });
       continue;
     }
-    let ourEx = priceCache.get(l.mscId);
-    if (ourEx === undefined) { const msc = await getMasterStockCard(t, l.mscId); ourEx = msc ? mscPricingOf(msc).saleExVatTRY : 0; priceCache.set(l.mscId, ourEx); }
+    const ourEx = priceCache.get(l.mscId) ?? 0;
     const vat = parseFloat(l.vatRate ?? "") || 0;
     // KDV DAHİL göster (kullanıcı sezgisiyle uyumlu). Rakip KDV dahil çekiliyorsa raw zaten dahil; değilse KDV ekle.
     const ourInc = ourEx * (1 + vat / 100);
@@ -191,7 +204,9 @@ export interface CompOffer {
 export interface CompProduct {
   key: string; mscId: string | null; name: string; sku: string | null; image: string | null; brand: string | null; category: string | null;
   /** KDV dahil: sitede geçen fiyat (otomatik fiyat varsa o), baz fiyat (kural öncesi). */
-  ourPrice: number | null; basePrice: number | null; repriced: boolean; repriceRuleId: string | null; repriceUpdatedAt: string | null;
+  ourPrice: number | null; basePrice: number | null; repriced: boolean;
+  /** Site site KDV dahil fiyat (otomatik fiyat dahil) ve otomatik fiyat olmasaydı fiyat. published=false → yayında değil (tahmini). */
+  sites: { name: string; price: number; base: number; published: boolean }[]; repriceRuleId: string | null; repriceUpdatedAt: string | null;
   offers: CompOffer[]; best: CompOffer | null; diff: number | null; diffPct: number | null;
   status: "expensive" | "cheaper" | "equal" | "nodata" | "external" | "error"; rank: number | null; competitors: number;
   /** Bizim paket adedi (kart adından) ve adet fiyatımız; kartın adet artış miktarı (min. satış). */
@@ -214,8 +229,15 @@ export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
   const hist = new Map<string, number[]>();
   for (const o of obs) { const a = hist.get(o.linkId) ?? []; a.push(o.price); hist.set(o.linkId, a); }
   const mscIds = [...new Set(links.map((l) => l.mscId).filter((x): x is string => !!x))];
-  const cards = mscIds.length ? await listMscsByIdsOrSkus(t, mscIds, []) : [];
-  const priceOf = new Map(cards.map((c) => [c.id, mscPricingOf(c as Parameters<typeof mscPricingOf>[0]).saleExVatTRY]));
+  const [cards, pubs, prRows] = mscIds.length
+    ? await Promise.all([listMscsByIdsOrSkus(t, mscIds, []), listSitePublicationsForMscs(t, mscIds), listActivePricingRules(t)])
+    : [[], [], []] as const;
+  // "Bizim fiyat" = sitede GERÇEKTE geçen fiyat (baz + o sitenin fiyat kuralları + otomatik fiyat + ek kargo) — sitenin
+  // kendisiyle birebir (publishCore.channelExVatPrice). Birden çok sitede yayındaysa EN YÜKSEĞİ esas alınır (rakibe göre
+  // en riskli fiyat; otomatik fiyat da bunu hedefler), site site döküm `sites`'ta.
+  const prRules = toPrRules([...prRows]);
+  const sitesBy = new Map<string, SitePrice[]>();
+  for (const c of cards) sitesBy.set(c.id, sitePricesOf(c, prRules, pubs.filter((p) => p.mscId === c.id)));
 
   const groups = new Map<string, CompProduct>();
   for (const l of links) {
@@ -230,13 +252,17 @@ export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
     const key = l.mscId ?? `ext:${l.linkId}`;
     let g = groups.get(key);
     if (!g) {
-      const baseEx = l.mscId ? priceOf.get(l.mscId) ?? null : null;
+      const sites = l.mscId ? sitesBy.get(l.mscId) ?? [] : [];
+      const inc = (v: number) => v * (1 + vat / 100);
+      const effEx = sites.length ? Math.max(...sites.map((x) => x.exVat)) : null;
+      const baseEx = sites.length ? Math.max(...sites.map((x) => x.baseExVat)) : null;
       const rp = parseFloat(l.repricePrice ?? "") || 0;
-      const effEx = rp > 0 ? rp : baseEx;
       g = {
         key, mscId: l.mscId, name: l.productName, sku: l.sku, image: l.image, brand: l.brand, category: l.category,
-        ourPrice: effEx != null ? effEx * (1 + vat / 100) : null, basePrice: baseEx != null ? baseEx * (1 + vat / 100) : null,
-        repriced: rp > 0, repriceRuleId: l.repriceRuleId, repriceUpdatedAt: l.repriceUpdatedAt?.toISOString() ?? null,
+        ourPrice: effEx != null ? inc(effEx) : null, basePrice: baseEx != null ? inc(baseEx) : null,
+        sites: sites.map((x) => ({ name: x.name, price: inc(x.exVat), base: inc(x.baseExVat), published: !!x.channelId })),
+        // "Otomatik fiyat uygulanıyor" yalnız en az bir sitenin fiyatı gerçekten değiştiyse (tavan, zaten ucuz sitede etkisizdir).
+        repriced: rp > 0 && sites.some((x) => Math.abs(x.exVat - x.baseExVat) > 0.004), repriceRuleId: l.repriceRuleId, repriceUpdatedAt: l.repriceUpdatedAt?.toISOString() ?? null,
         offers: [], best: null, diff: null, diffPct: null, status: "nodata", rank: null, competitors: 0,
         ourPack: l.mscId ? namePack(l.productName) : 1, ourUnitPrice: null, minQty: Math.max(1, l.orderIncrement ?? 1),
       };
@@ -372,11 +398,15 @@ async function suggestionViewAll(t: string, f: SuggestionViewFilters, search: st
     listScrapeTargets(t),
   ]);
   const vatIncl = new Map(targets.map((x) => [x.id, x.pricesVatIncluded]));
-  const mscs = new Map((await listMscsByIdsOrSkus(t, [...new Set(page.rows.map((r) => r.mscId))], [])).map((m) => [m.id, m]));
+  const sIds = [...new Set(page.rows.map((r) => r.mscId))];
+  const [mscRows, sPubs, sRules] = await Promise.all([listMscsByIdsOrSkus(t, sIds, []), listSitePublicationsForMscs(t, sIds), listActivePricingRules(t)]);
+  const mscs = new Map(mscRows.map((m) => [m.id, m]));
+  const sPr = toPrRules(sRules);
   const all = page.rows.map((r): SuggestionView => {
     const m = mscs.get(r.mscId);
     const vat = parseFloat(m?.vatRate ?? "") || 0;
-    const ourPrice = m ? mscPricingOf(m).saleExVatTRY * (1 + vat / 100) : null;
+    // Sitede geçen en yüksek fiyat (fiyat kuralları + otomatik fiyat dahil) — Fiyat Karşılaştırma ile aynı.
+    const ourPrice = m ? Math.max(...sitePricesOf(m, sPr, sPubs.filter((p) => p.mscId === m.id)).map((x) => x.exVat)) * (1 + vat / 100) : null;
     const ourPack = namePack(r.mscName);
     const compPack = namePack(r.pageName || r.urlTitle || "");
     const rawComp = r.pagePrice != null && r.pagePrice > 0 ? (vatIncl.get(r.targetId) === false ? r.pagePrice * (1 + vat / 100) : r.pagePrice) : null;

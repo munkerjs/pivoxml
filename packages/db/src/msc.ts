@@ -505,6 +505,9 @@ export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "locked
   prevListPrice?: string | null; // kaynak feed ürününün bir önceki okunan fiyatı (fiyat düştü/arttı göstergesi için)
   priceStrategy: "cheapest" | "primary" | "manual"; stockStrategy: "sum" | "price_source" | "max"; // çoklu tedarikçi kaynak stratejisi
   repricePrice: string | null; // scraper motorunun hesapladığı repriced KDV-hariç satış fiyatı (min marj ile taban sınırlı)
+  repriceRuleId?: string | null; // otomatik fiyatı yazan kural
+  repriceMode?: string | null;   // 'ceiling' (altına in: tavan) | 'exact'/null (doğrudan fiyat) — 0180
+  deletedAt?: Date | null;       // çöp kutusu
 }
 
 const ASSIGNABLE = [

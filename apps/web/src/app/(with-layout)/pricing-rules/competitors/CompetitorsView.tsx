@@ -35,6 +35,13 @@ export function CompetitorsView({ initialTab }: { initialTab?: string }) {
     } finally { setRefreshing(false); }
   }, []);
   React.useEffect(() => { void load(); }, [load]);
+  // Ürün kartında / fiyat kurallarında değişiklik yapıp bu sekmeye dönünce fiyatlar kendiliğinden tazelensin (en sık 15 sn'de bir).
+  React.useEffect(() => {
+    let last = Date.now();
+    const onFocus = () => { if (document.visibilityState === "visible" && Date.now() - last > 15000) { last = Date.now(); void load(); } };
+    window.addEventListener("focus", onFocus); document.addEventListener("visibilitychange", onFocus);
+    return () => { window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); };
+  }, [load]);
 
   if (!data) return (
     <div className="space-y-3">

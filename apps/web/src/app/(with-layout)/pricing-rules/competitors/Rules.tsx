@@ -41,7 +41,7 @@ export function Rules({ data, reload }: { data: CompetitorDashboard; reload: () 
     setToggling(r.id);
     const res = await setRuleActive(r.id, on);
     setToggling(null);
-    if (res.ok) { toast.success(on ? "Kural açıldı — bir sonraki çekimde uygulanır." : "Kural kapatıldı — etkilenen ürünler normal fiyata döndü."); reload(); }
+    if (res.ok) { toast.success(on ? "Kural açıldı — rakiplerin son fiyatına göre hemen uygulandı." : "Kural kapatıldı — etkilenen ürünler normal fiyata döndü."); reload(); }
     else toast.error("Değiştirilemedi");
   };
   const del = async (r: RepricingRuleRow) => {
@@ -156,8 +156,10 @@ function Handbook() {
       </button>
       {open && (
         <ul className="ml-4 list-disc space-y-1 border-t px-4 py-3 text-sm text-muted-foreground">
-          <li>Her çekimde ürünün <b>en ucuz rakip fiyatı</b> bulunur ve ürüne uyan ilk aktif kural uygulanır.</li>
-          <li><b>Altına in</b> yalnız indirim yapar: rakip zaten pahalıysa fiyatınıza dokunulmaz, rakip zam yaparsa normal fiyatınıza dönersiniz.</li>
+          <li>Her çekimde ürünün <b>en ucuz rakip fiyatı</b> bulunur ve ürüne uyan ilk aktif kural uygulanır. Kural, fiyat kuralı ya da ürün kartı değişince de rakiplerin son fiyatıyla <b>hemen</b> yeniden hesaplanır.</li>
+          <li>Kıyas <b>sitedeki gerçek fiyatınızla</b> yapılır (Fiyat Kuralları ve ek kargo dahil); birden çok sitedeyseniz en yüksek site fiyatı esas alınır.</li>
+          <li><b>Altına in</b> yalnız indirim yapar: hiçbir sitede fiyatınızı yükseltmez, rakip zaten pahalıysa dokunmaz, rakip zam yaparsa normal fiyatınıza dönersiniz.</li>
+          <li>Rakip fiyatı sizinkinin dörtte birinden düşük okunursa okuma hatası sayılır ve o fiyatla indirim yapılmaz (Olaylar'da uyarı görünür).</li>
           <li><b>En az kâr marjı</b> güvenlik tabanıdır: fiyat, net maliyet × (1 + marj) altına inmez.</li>
           <li>Rakip fiyatları KDV'ye göre normalize edilir; kural KDV hariç fiyatınıza uygulanır, sitelere hemen gönderilir.</li>
           <li>Kuralı kapatır ya da silerseniz etkilenen ürünler normal fiyatına döner.</li>
@@ -194,7 +196,7 @@ function RuleForm({ row, productName, onDone }: { row: RepricingRuleRow | null; 
       effectType: f.effectType, effectValue: String(num(f.effectValue)), minMarginPct: String(num(f.minMarginPct)), isActive: f.isActive,
     });
     setSaving(false);
-    if (r.ok) { toast.success("Kural kaydedildi — bir sonraki çekimde uygulanır."); onDone(true); } else toast.error("Kaydedilemedi");
+    if (r.ok) { toast.success("Kural kaydedildi — rakiplerin son fiyatına göre hemen uygulandı."); onDone(true); } else toast.error("Kaydedilemedi");
   };
 
   return (

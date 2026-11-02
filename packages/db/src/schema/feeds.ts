@@ -280,6 +280,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   repricePrice: numeric("reprice_price", { precision: 14, scale: 4 }),
   repriceRuleId: uuid("reprice_rule_id"),
   repriceUpdatedAt: timestamp("reprice_updated_at", { withTimezone: true }),
+  /** 'ceiling' = "rakibin altına in" (kanal fiyatı min(reprice, baz+kurallar); fiyatı yükseltmez) · 'exact'/null = reprice doğrudan fiyat (0180). */
+  repriceMode: text("reprice_mode"),
   vatRate: numeric("vat_rate", { precision: 6, scale: 2 }),
   saleCurrency: text("sale_currency").notNull().default("TRY"),
   // Stok & Sipariş

@@ -22,7 +22,12 @@ export function CompetitorTab({ mscId }: { mscId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm">Bizim satış fiyatımız: <strong className="tabular-nums">{data ? fmtTRY(data.ourPrice) : "—"}</strong> <span className="text-xs text-muted-foreground">(KDV hariç)</span></div>
+        <div className="text-sm">
+          <div>Sitedeki satış fiyatımız: <strong className="tabular-nums">{data ? fmtTRY(data.ourPrice) : "—"}</strong> <span className="text-xs text-muted-foreground">(KDV hariç · fiyat kuralları ve otomatik fiyat dahil{data && data.sites.length > 1 ? " · en yüksek site" : ""})</span></div>
+          {data && data.sites.length > 1 && (
+            <div className="mt-1 flex flex-wrap gap-1.5">{data.sites.map((x) => <Badge key={x.name} variant="outline" className="tabular-nums">{x.name}: {fmtTRY(x.price)}{x.auto ? " · otomatik" : ""}</Badge>)}</div>
+          )}
+        </div>
         {goTrack}
       </div>
 

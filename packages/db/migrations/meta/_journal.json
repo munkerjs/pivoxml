@@ -1261,6 +1261,13 @@
 			"when": 1790921900000,
 			"tag": "0179_compat_ai",
 			"breakpoints": true
+		},
+		{
+			"idx": 180,
+			"version": "7",
+			"when": 1790922000000,
+			"tag": "0180_reprice_mode",
+			"breakpoints": true
 		}
 	]
 }

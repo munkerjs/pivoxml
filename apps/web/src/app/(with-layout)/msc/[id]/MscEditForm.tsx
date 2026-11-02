@@ -346,6 +346,8 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     finally { setSaving(false); }
   };
 
+  const repEx = parseFloat(msc.repricePrice ?? "") || 0;
+  const headerExVat = repriceActive ? (msc.repriceMode === "ceiling" ? Math.min(repEx, ruleGlobal.finalExVat) : repEx) : ruleGlobal.finalExVat;
   return (
     <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
@@ -356,8 +358,9 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         stock={parseInt(f.stock) || 0} orderIncrement={Math.max(1, parseInt(f.orderIncrement) || 1)} isManual={isManual} lockedCount={locked.length} repriceActive={repriceActive}
         siteCount={publishedSiteCount} mpCount={publishedMpCount}
         price={{
-          incVat: repriceActive ? (parseFloat(msc.repricePrice ?? "") || 0) * (1 + (parseFloat(f.vatRate) || 0) / 100) : ruleGlobal.finalExVat * (1 + (parseFloat(f.vatRate) || 0) / 100),
-          exVat: repriceActive ? parseFloat(msc.repricePrice ?? "") || 0 : ruleGlobal.finalExVat,
+          // "Altına in" otomatik fiyatı tavandır: kartın kendi fiyatı daha düşükse o geçerli (publishCore.channelExVatPrice).
+          incVat: headerExVat * (1 + (parseFloat(f.vatRate) || 0) / 100),
+          exVat: headerExVat,
           profit: ruleAdjusted?.profitTRY ?? pricing.netProfitTRY, profitPct: ruleAdjusted?.profitPct ?? pricing.netProfitPct,
           note: repriceActive ? "Rakip otomatik fiyatı" : ruleAdjusted ? `${ruleAdjusted.ruleCount} fiyat kuralı dahil` : `KDV %${f.vatRate || 0} dahil`,
         }}

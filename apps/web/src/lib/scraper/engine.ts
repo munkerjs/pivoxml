@@ -1,12 +1,12 @@
 import {
   getScrapeTarget, listLinksForTargetAdmin, recordObservation, setTargetHealth,
-  listActiveRepricingRules, setMscReprice, getMasterStockCard, createNotification, logScrapeEvent, type RepricingRuleRow,
+  listActiveRepricingRules, getMasterStockCard, createNotification, logScrapeEvent,
 } from "@velocity/db";
 import { userAgentFor, fetchHtml, fetchHtmlHeadless } from "./fetch";
 import { extract, type Selectors } from "./extract";
-import { computeReprice } from "./reprice";
-import { compPackOf, namePack, scaleToOurPack } from "./pack";
-import { mscPricingOf, syncPublishedPricesFor, markRemovedOnSites } from "../msc/publishCore";
+import { compPackOf, namePack } from "./pack";
+import { markRemovedOnSites } from "../msc/publishCore";
+import { recomputeReprices, repriceRuleMatches } from "./repriceRun";
 
 const selectorsOf = (t: NonNullable<Awaited<ReturnType<typeof getScrapeTarget>>>): Selectors => ({
   nameSel: t.nameSel, nameType: t.nameType,
@@ -14,14 +14,6 @@ const selectorsOf = (t: NonNullable<Awaited<ReturnType<typeof getScrapeTarget>>>
   priceSel: t.priceSel, priceType: t.priceType, salePriceSel: t.salePriceSel, salePriceType: t.salePriceType,
   skuSel: t.skuSel, skuType: t.skuType, stockSel: t.stockSel, stockType: t.stockType, imageSel: t.imageSel, imageType: t.imageType,
 });
-
-function ruleMatches(r: RepricingRuleRow, msc: { id: string; brand: string | null; category: string | null }): boolean {
-  if (r.scope === "all") return true;
-  if (r.scope === "product") return r.scopeValue === msc.id;
-  const v = (r.scopeValue ?? "").toLocaleLowerCase("tr");
-  if (r.scope === "brand") return (msc.brand ?? "").toLocaleLowerCase("tr") === v;
-  return (msc.category ?? "").toLocaleLowerCase("tr").includes(v);
-}
 
 /** Bir target'ın tüm linklerini (ya da yalnız linkIds'i — sitemap lastmod'u değişenler) çeker, kaydeder, repricing uygular. */
 export async function runScrapeTarget(tenantId: string, targetId: string, opts: { linkIds?: string[] } = {}): Promise<{ scraped: number; repriced: number; failed: number }> {
@@ -33,9 +25,9 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
   const links = (await listLinksForTargetAdmin(targetId)).filter((l) => l.tenantId === tenantId && (!only || only.has(l.id)));
   const rules = await listActiveRepricingRules(tenantId);
 
-  let scraped = 0, repriced = 0, failed = 0;
+  let scraped = 0, failed = 0;
   // Kart başına rakip teklifleri (paket adedi ile) — en ucuzu, BİZİM paket ölçeğine çevrildikten sonra seçilir.
-  const offersByMsc = new Map<string, { price: number; pack: number }[]>();
+  const offersByMsc = new Map<string, true>(); // bu turda fiyatı okunan (bize ait) kartlar
   const removed404 = new Set<string>(); // rakip sayfası 404 → "kaldırılırsa kapat" adayları
 
   for (const l of links) {
@@ -56,6 +48,8 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
       continue;
     }
     scraped++;
+    // Liste fiyatı indirimli fiyattan DÜŞÜK okunamaz: seçici fiyat yerine "%10" gibi bir rozeti yakalamıştır → liste fiyatı = indirimli.
+    if (data.salePrice != null && data.salePrice > 0 && data.price < data.salePrice) data.price = data.salePrice;
     // Sayfadan ürün adı okunduysa rakibin paket adedi onunla güncellenir ("Kalem 12'li Kutu").
     const compPack = data.name ? namePack(data.name) : compPackOf(l);
     await recordObservation(tenantId, l.id, { ...data, name: data.name, pack: data.name ? compPack : null });
@@ -66,59 +60,19 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
       await logScrapeEvent(tenantId, { targetId, linkId: l.id, mscId: l.mscId, kind: "price_change", oldValue: prevEff, newValue: eff, message: l.url });
     }
     // Bize ait olmayan (mscId=null) linkler yalnız gözlemlenir, repricing'e girmez.
-    if (l.mscId) offersByMsc.set(l.mscId, [...(offersByMsc.get(l.mscId) ?? []), { price: eff, pack: compPack }]);
+    if (l.mscId) offersByMsc.set(l.mscId, true);
   }
 
-  for (const [mscId, offers] of offersByMsc) {
-    const msc = await getMasterStockCard(tenantId, mscId);
-    if (!msc) continue;
-    // close_on_removal fiyat kuralı değil → fiyatlandırmada atla.
-    const rule = rules.find((r) => r.effectType !== "close_on_removal" && ruleMatches(r, msc));
-    if (!rule) {
-      // Ürün artık HİÇBİR aktif fiyat kuralına girmiyor (kuralın kapsamı/markası değişti) ama eski reprice
-      // override'ı duruyor → temizle + siteyi baz fiyata geri çek. clearOrphanReprices bunu YAKALAMAZ:
-      // ürünün eski kuralı hâlâ aktif olduğundan (yalnız kapsam dışı kaldı) orphan sayılmıyor.
-      if ((parseFloat(msc.repricePrice ?? "") || 0) > 0) {
-        await setMscReprice(tenantId, mscId, null, null);
-        await syncPublishedPricesFor(tenantId, mscId, "reprice");
-      }
-      continue;
-    }
-    const pricing = mscPricingOf(msc);
-    // Rakip fiyatını KDV-HARİÇ'e normalize et: site KDV dahil yayınlıyorsa çıkar (bizim currentSalePrice de KDV hariç).
-    const vat = parseFloat(msc.vatRate ?? "") || 0;
-    // Birim fiyat kıyası: rakip fiyatı bizim paket ölçeğine çevrilir (rakip tekli ₺4, biz 6'lı → ₺24). Paket bilgisi addan geldiği
-    // için şüpheliyse (ham fiyat bizimkine daha yakın) çevrilmez — otomatik fiyat yanlışlıkla şişmesin/çökmesin.
-    const ourPack = namePack(msc.name);
-    const compExVat = Math.min(...offers.map((o) => {
-      const ex = t.pricesVatIncluded && vat > 0 ? o.price / (1 + vat / 100) : o.price;
-      return scaleToOurPack(ex, o.pack, ourPack, pricing.saleExVatTRY).price;
-    }));
-    const newPrice = computeReprice({
-      competitorEffective: compExVat, netCostTRY: pricing.netCostTRY, currentSalePrice: pricing.saleExVatTRY,
-      effectType: rule.effectType, effectValue: parseFloat(rule.effectValue) || 0, minMarginPct: parseFloat(rule.minMarginPct) || 0,
-    });
-    // Önceki override — null'a dönerken (rakip zam yaptı → computeReprice null) siteyi baz fiyata
-    // GERİ ÇEKMEK için gerekli. Eskiden syncPublishedPricesFor yalnız newPrice!=null'da çağrılıyor,
-    // override temizlense de site eski (düşük) repriced fiyatta TAKILI kalıyordu.
-    const hadReprice = (parseFloat(msc.repricePrice ?? "") || 0) > 0;
-    await setMscReprice(tenantId, mscId, newPrice, newPrice != null ? rule.id : null);
-    if (newPrice != null) {
-      repriced++;
-      await logScrapeEvent(tenantId, {
-        targetId, mscId, kind: "repriced", oldValue: pricing.saleExVatTRY, newValue: newPrice,
-        message: `${msc.name ?? mscId} — kural: ${rule.name} (rakip ${compExVat.toFixed(2)} ₺ KDV hariç)`,
-      });
-    }
-    // Fiyat gerçekten değiştiyse siteyi güncelle: yeni repriced fiyat VEYA override kalkıp baz fiyata dönüş.
-    if (newPrice != null || hadReprice) await syncPublishedPricesFor(tenantId, mscId, "reprice");
-  }
+  // Otomatik fiyat: kartın TÜM rakiplerinin son fiyatıyla (bu çekim + diğer sitelerin son okuması) ve sitedeki GERÇEK
+  // fiyatla (fiyat kuralları dahil) yeniden hesap → değişeni sitelere gönderir (bkz. repriceRun.recomputeReprices).
+  let repriced = 0;
+  if (offersByMsc.size) repriced = (await recomputeReprices(tenantId, [...offersByMsc.keys()], { targetId })).repriced;
 
   // "Sistemden kaldırırsa kapat": rakip sayfası 404 olan ürünlerde close_on_removal kuralı varsa ürünü kapat (stok 0).
   for (const mscId of removed404) {
     const msc = await getMasterStockCard(tenantId, mscId);
     if (!msc) continue;
-    const rule = rules.find((r) => r.effectType === "close_on_removal" && ruleMatches(r, msc));
+    const rule = rules.find((r) => r.effectType === "close_on_removal" && repriceRuleMatches(r, msc));
     if (!rule) continue;
     await markRemovedOnSites(tenantId, mscId);
     await logScrapeEvent(tenantId, { targetId, mscId, kind: "repriced", message: `${msc.name ?? mscId} — rakip sayfası 404; "${rule.name}" kuralıyla ürün kapatıldı (stok 0).` });

@@ -2,6 +2,7 @@
 import { listPricingRules, createPricingRule, updatePricingRule, deletePricingRules, searchMscBySku, listPublishedMscMatchFields, markPublicationsPendingSync, type PricingRuleInput, type PricingRuleRow, type MscSkuHit } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { ruleMatches, type PrRule } from "@/lib/msc/pricingRules";
+import { recomputeReprices } from "@/lib/scraper/repriceRun";
 
 export async function searchProductsForRule(query: string): Promise<MscSkuHit[]> {
   const tid = await currentTenantId();
@@ -38,10 +39,14 @@ export async function savePricingRule(id: string | null, input: PricingRuleInput
   if (input.conditions.length === 0) return { ok: false, error: "En az bir koşul ekleyin." };
   try {
     if (id && !expectedUpdatedAt) return {ok:false,error:"Kural sürümü eksik. Sayfayı yenileyip tekrar deneyin."};
+    // Düzenlemede ESKİ koşullara uyan ürünler de yeniden fiyatlanmalı (kapsamdan çıkanlar eski fiyatta kalmasın).
+    const prev = id ? (await listPricingRules(tid)).find((r) => r.id === id) : undefined;
     if (id) await updatePricingRule(tid, id, input, expectedUpdatedAt);
     else await createPricingRule(tid, input);
     // Yalnız bu kuralın kapsadığı ürünleri güncelleme sırasına al (tüm yayını force-push ETME).
-    const marked = await markMatchingPublishedPending(tid, input);
+    const marked = (await markMatchingPublishedPending(tid, input)) + (prev ? await markMatchingPublishedPending(tid, prev) : 0);
+    // Site fiyatı değişti → rakip otomatik fiyatı (rakibe göre konum) yeni fiyata göre hemen yeniden hesaplanır.
+    try { await recomputeReprices(tid); } catch { /* sonraki çekimde toparlar */ }
     return { ok: true, queued: marked > 0 };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
@@ -53,6 +58,7 @@ export async function removePricingRule(id: string): Promise<{ ok: boolean; queu
   const rule = (await listPricingRules(tid)).find((r) => r.id === id);
   await deletePricingRules(tid, [id]);
   const marked = rule ? await markMatchingPublishedPending(tid, rule) : 0;
+  try { await recomputeReprices(tid); } catch { /* sonraki çekimde toparlar */ }
   return { ok: true, queued: marked > 0 };
 }
 
@@ -65,6 +71,7 @@ export async function applyPricingRuleSiteSplit(input: import("@velocity/db").Pr
   try {
     const { splitPricingRulesForSite } = await import("@velocity/db");
     const result = await splitPricingRulesForSite(tid,input,ruleMatches);
+    try { await recomputeReprices(tid); } catch { /* sonraki çekimde toparlar */ }
     return {ok:true,...result};
   } catch(error) {
     return {ok:false,error:error instanceof Error ? error.message : "İşlem uygulanamadı."};

@@ -263,11 +263,24 @@ function ProductDrawer({ product: p, data, onClose, onRule, onAdd, onEdit, onRem
       ) : undefined}>
       <div className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-4">
-          <Mini label="Bizim fiyat" value={tl(p.ourPrice)} sub={p.repriced ? `Otomatik · kural öncesi ${tl(p.basePrice)}` : "Kural öncesi fiyat"} />
+          <Mini label="Bizim fiyat" value={tl(p.ourPrice)} sub={p.repriced ? `Otomatik · normalde ${tl(p.basePrice)}` : p.sites.length > 1 ? "Sitelerdeki en yüksek fiyat" : p.sites[0]?.published === false ? "Yayında değil (tahmini)" : "Sitedeki fiyat"} />
           <Mini label="En ucuz rakip" value={tl(p.best?.scaledPrice ?? p.best?.price)} sub={p.best ? `${p.best.targetName}${p.best.normalized ? ` · ${p.best.pack > 1 ? `${p.best.pack}'li` : "tekli"} ${tl(p.best.price)} → senin paketine` : ""}` : "—"} />
           <Mini label="Fark" value={pct(p.diffPct)} sub={p.diff == null ? "—" : `${p.diff > 0 ? "+" : "−"}${tl(Math.abs(p.diff))}`} tone={p.diff == null ? undefined : p.diff > 0.005 ? "bad" : "good"} />
           <Mini label="Sıramız" value={p.rank != null ? `${p.rank} / ${p.competitors + 1}` : "—"} sub="1 = en ucuz" />
         </div>
+        {p.sites.length > 1 && (
+          <section className="rounded-xl border p-3 text-sm">
+            <h4 className="mb-2 text-sm font-semibold">Sitelerdeki fiyatımız <span className="font-normal text-muted-foreground">(KDV dahil · fiyat kuralları ve otomatik fiyat dahil)</span></h4>
+            <ul className="grid gap-1.5 sm:grid-cols-2">
+              {p.sites.map((x) => (
+                <li key={x.name} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5">
+                  <span className="truncate">{x.name}</span>
+                  <span className="shrink-0 tabular-nums"><b>{tl(x.price)}</b>{Math.abs(x.price - x.base) > 0.005 && <span className="ml-1.5 text-[11px] text-muted-foreground line-through">{tl(x.base)}</span>}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section className="rounded-xl border p-3">
           <h4 className="mb-2 text-sm font-semibold">Fiyat geçmişi</h4>
           {series === null ? <div className="vt-skel h-48 rounded-lg" /> : <HistoryChart series={series} offers={p.offers} our={p.ourPrice} />}

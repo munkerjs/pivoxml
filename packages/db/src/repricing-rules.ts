@@ -1,4 +1,4 @@
-import { and, eq, asc, sql } from "drizzle-orm";
+import { and, eq, asc, sql, inArray } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -25,7 +25,7 @@ export async function updateRepricingRule(tenantId: string, id: string, patch: R
     // ve Ekstra Kâr Değeri sessizce devre dışı görünür. Silme gibi baz fiyata döndürüyoruz.
     if (patch.isActive === false) {
       const affected = await tx.update(schema.masterStockCards)
-        .set({ repricePrice: null, repriceRuleId: null, repriceUpdatedAt: new Date(), updatedAt: new Date() })
+        .set({ repricePrice: null, repriceRuleId: null, repriceMode: null, repriceUpdatedAt: new Date(), updatedAt: new Date() })
         .where(eq(schema.masterStockCards.repriceRuleId, id))
         .returning({ id: schema.masterStockCards.id });
       return { affectedMscIds: affected.map((a) => a.id) };
@@ -38,7 +38,7 @@ export async function updateRepricingRule(tenantId: string, id: string, patch: R
 export async function deleteRepricingRule(tenantId: string, id: string): Promise<{ affectedMscIds: string[] }> {
   return withTenant(tenantId, async (tx) => {
     const affected = await tx.update(schema.masterStockCards)
-      .set({ repricePrice: null, repriceRuleId: null, repriceUpdatedAt: new Date(), updatedAt: new Date() })
+      .set({ repricePrice: null, repriceRuleId: null, repriceMode: null, repriceUpdatedAt: new Date(), updatedAt: new Date() })
       .where(eq(schema.masterStockCards.repriceRuleId, id))
       .returning({ id: schema.masterStockCards.id });
     await tx.delete(schema.repricingRules).where(eq(schema.repricingRules.id, id));
@@ -56,7 +56,7 @@ export async function deleteRepricingRule(tenantId: string, id: string): Promise
 export async function clearOrphanReprices(tenantId: string): Promise<{ affectedMscIds: string[] }> {
   return withTenant(tenantId, async (tx) => {
     const affected = await tx.update(schema.masterStockCards)
-      .set({ repricePrice: null, repriceRuleId: null, repriceUpdatedAt: new Date(), updatedAt: new Date() })
+      .set({ repricePrice: null, repriceRuleId: null, repriceMode: null, repriceUpdatedAt: new Date(), updatedAt: new Date() })
       .where(and(
         sql`${schema.masterStockCards.repricePrice} is not null`,
         sql`not exists (select 1 from repricing_rules r where r.id = ${schema.masterStockCards.repriceRuleId} and r.is_active = true)`,
@@ -65,8 +65,51 @@ export async function clearOrphanReprices(tenantId: string): Promise<{ affectedM
     return { affectedMscIds: affected.map((a) => a.id) };
   });
 }
-export async function setMscReprice(tenantId: string, mscId: string, price: number | null, ruleId: string | null): Promise<void> {
+export async function setMscReprice(tenantId: string, mscId: string, price: number | null, ruleId: string | null, mode: "ceiling" | "exact" | null = null): Promise<void> {
   await withTenant(tenantId, (tx) => tx.update(schema.masterStockCards).set({
-    repricePrice: price != null ? String(price) : null, repriceRuleId: ruleId, repriceUpdatedAt: new Date(), updatedAt: new Date(),
+    repricePrice: price != null ? String(price) : null, repriceRuleId: price != null ? ruleId : null,
+    repriceMode: price != null ? mode : null, repriceUpdatedAt: new Date(), updatedAt: new Date(),
   }).where(eq(schema.masterStockCards.id, mscId)));
+}
+
+/** Rakip linki olan (bize ait) tüm kart id'leri — kural değişince otomatik fiyatı hemen yeniden hesaplamak için. */
+export async function listTrackedMscIds(tenantId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.selectDistinct({ id: schema.competitorLinks.mscId }).from(schema.competitorLinks).where(sql`${schema.competitorLinks.mscId} is not null`);
+    return rows.map((r) => r.id).filter((x): x is string => !!x);
+  });
+}
+
+/** Otomatik fiyat hesabı girdisi: kartların rakip linkleri (son okunan fiyat + hedef KDV bilgisi). */
+export interface RepriceLinkRow {
+  linkId: string; mscId: string; targetId: string; targetName: string; pricesVatIncluded: boolean;
+  lastPrice: string | null; lastSalePrice: string | null; lastError: string | null; lastScrapedAt: Date | null;
+  compName: string | null; compPack: number | null;
+}
+export async function listRepriceLinks(tenantId: string, mscIds: string[]): Promise<RepriceLinkRow[]> {
+  if (!mscIds.length) return [];
+  return withTenant(tenantId, (tx) => tx.select({
+    linkId: schema.competitorLinks.id, mscId: sql<string>`${schema.competitorLinks.mscId}`, targetId: schema.competitorLinks.targetId,
+    targetName: schema.scrapeTargets.name, pricesVatIncluded: schema.scrapeTargets.pricesVatIncluded,
+    lastPrice: schema.competitorLinks.lastPrice, lastSalePrice: schema.competitorLinks.lastSalePrice,
+    lastError: schema.competitorLinks.lastError, lastScrapedAt: schema.competitorLinks.lastScrapedAt,
+    compName: schema.competitorLinks.compName, compPack: schema.competitorLinks.compPack,
+  }).from(schema.competitorLinks)
+    .innerJoin(schema.scrapeTargets, eq(schema.scrapeTargets.id, schema.competitorLinks.targetId))
+    .where(inArray(schema.competitorLinks.mscId, mscIds)));
+}
+
+/** Kartların YAYINDA olduğu site kanalları (WooCommerce/SmartStore — otomatik fiyat ve fiyat kuralları yalnız bunlara gider). */
+export interface SitePubRow { mscId: string; channelId: string; channelName: string; channelType: string }
+export async function listSitePublicationsForMscs(tenantId: string, mscIds: string[]): Promise<SitePubRow[]> {
+  if (!mscIds.length) return [];
+  return withTenant(tenantId, (tx) => tx.select({
+    mscId: schema.mscPublications.mscId, channelId: schema.mscPublications.channelId,
+    channelName: schema.channels.name, channelType: sql<string>`${schema.channels.type}::text`,
+  }).from(schema.mscPublications)
+    .innerJoin(schema.channels, eq(schema.channels.id, schema.mscPublications.channelId))
+    .where(and(
+      inArray(schema.mscPublications.mscId, mscIds), eq(schema.mscPublications.status, "published"), eq(schema.channels.status, true),
+      sql`${schema.channels.type}::text in ('woocommerce','smartstore')`,
+    )).orderBy(asc(schema.channels.name)));
 }

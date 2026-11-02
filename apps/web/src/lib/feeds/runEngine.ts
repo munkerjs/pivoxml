@@ -2,11 +2,12 @@ import { SyncObservation } from "../syncMonitor/telemetry";
 import { getSyncMonitorTargets } from "@velocity/db";
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates, getFeedProductFormatOverrides,
-  bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
+  bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, propagateFeedToMscs, clearOrphanReprices, listTrackedMscIds, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, getRecentMaxSuccessReadCount, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, reactivateReturnedPublications, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
+import { recomputeReprices } from "../scraper/repriceRun";
 import { streamProducts } from "./xmlStream";
 import { explodeVariants } from "./variantSplit";
 import { buildFeedFetchHeaders } from "./auth";
@@ -296,6 +297,12 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     // affectedMscIds → fiyatı değişti → site senkronuna dahil edilir.
     let repriceCleared: string[] = [];
     try { repriceCleared = (await clearOrphanReprices(tid)).affectedMscIds; } catch (e) { console.error(`[feed-sync] clearOrphanReprices ${feed.name}: ${(e as Error).message}`); }
+    // Maliyeti değişen TAKİPLİ kartların rakip otomatik fiyatı yeni maliyet/marj tabanıyla yeniden hesaplanır (rakip çekimini beklemeden).
+    try {
+      const tracked = new Set(await listTrackedMscIds(tid));
+      const hit = changedMscIds.filter((x) => tracked.has(x));
+      if (hit.length) await recomputeReprices(tid, hit);
+    } catch (e) { console.error(`[feed-sync] recomputeReprices ${feed.name}: ${(e as Error).message}`); }
     // Değişenleri KALICI olarak "site senkronu bekliyor" işaretle (last_synced NULL). Kuyruk DB'de
     // yaşar: aşağıdaki site yazma turu süre sınırına takılsa / worker çökse / deploy gelse bile
     // bekleyenler kaybolmaz — sonraki feed turu ve worker'daki site-drain döngüsü kalanı gönderir.

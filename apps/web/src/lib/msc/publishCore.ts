@@ -142,8 +142,11 @@ export function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: strin
   // Repricing devredeyse repricePrice ZATEN nihai hedef: rakibe göre konumlanmış + min marj korumalı.
   // Üstüne fiyat kuralı (marka/kategori marjı) eklemek rakip hedefini kaydırıp repricing'i bozardı,
   // o yüzden fiyat kuralları da ATLANIR (kullanıcı kararı). Ek Kargo bu fonksiyonun dışında eklenir.
-  if (reprice > 0) return reprice;
-  return applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
+  // "Rakibin altına in" (ceiling): reprice bir TAVANDIR — sitenin kendi fiyatı (baz + o sitenin kuralları) zaten
+  // daha düşükse o kalır; otomatik fiyat hiçbir sitede fiyatı YÜKSELTMEZ (siteler farklı fiyat kuralına sahip olabilir).
+  const ruled = () => applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
+  if (reprice > 0) return msc.repriceMode === "ceiling" ? Math.min(reprice, ruled()) : reprice;
+  return ruled();
 }
 
 /** SmartStore KDV-hariç ÜRÜN fiyatı: yalnız kanal fiyatı. Ek Kargo Ücreti artık fiyata EKLENMEZ —

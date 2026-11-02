@@ -1,4 +1,5 @@
 "use server";
+import { recomputeReprices } from "@/lib/scraper/repriceRun";
 import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel, bulkSetPublicationManualStock, listManualStockTargets } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
@@ -467,6 +468,9 @@ export async function updateMsc(id: string, patch: Partial<MscInput>, expectedSt
   const before = await _getMscForAudit(tid, id); // audit diff'i için eski hali oku
   try { await updateMasterStockCard(tid, id, patch, expectedStock); }
   catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ürün kaydedilemedi." }; }
+  // Rakip otomatik fiyatı kartın fiyatına göre (marj, iskonto, ekstra kâr, kapsam) hemen yeniden hesaplanır — eski otomatik
+  // fiyat sitede takılı kalmasın. Takipte olmayan kartta hiçbir şey yapmaz.
+  try { await recomputeReprices(tid, [id]); } catch { /* sonraki çekimde toparlar */ }
   // Değişiklik Geçmişi (best-effort — kaydetme akışını bloklamaz).
   try {
     if (before) {
