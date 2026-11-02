@@ -23,6 +23,10 @@ if [ -z "${SKIP_BUILD:-}" ]; then
   (cd "$THEME_DIR" && node build.mjs >/dev/null && php tests/run.php | tail -1)
 fi
 
+# Mağaza Kurucu (affiliate) tr/en dışındaki dillerde tema metinlerini AI ile çevirir: kaynak = İngilizce paket (tek kaynak tema).
+php -r 'define("ABSPATH", "/"); echo json_encode(include $argv[1], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), "\n";' \
+  "$THEME_DIR/lang/en.php" > "$REPO_ROOT/apps/web/src/lib/affiliate/themeTexts.en.generated.json"
+
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 rsync -a --exclude ".DS_Store" --exclude "._*" --exclude "tests" --exclude "dev" --exclude "build.mjs" --exclude "CLAUDE.md" "$THEME_DIR/" "$STAGE/pivoaffiliate/"

@@ -22,6 +22,7 @@ import { publishAffiliateProduct } from "@/lib/affiliate/publish";
 import { langName } from "@/lib/affiliate/content";
 import { affiliateDigest, affiliatePages, emptyAfBuild, wpLocale, themeLang, AF_ANNOUNCEMENT, type AfBlueprint, type AfPhase, type AfSelection } from "@/lib/affiliate/storeKit";
 import { ensureSiteLatest } from "./actions";
+import { textChunks, textPrompt, validTranslations } from "@/lib/affiliate/themeTexts";
 
 const CATALOG = catalogJson as unknown as PmCatalog;
 const CONTENT_CHUNK = 3; // AI içerik: istek başına (her biri 30–90 sn; nginx 300 sn)
@@ -153,10 +154,35 @@ export async function afBuildPhase(channelId: string, bpIn: AfBlueprint, phase: 
       await step(`Site dili: ${langName(bp.lang)}`, async () => { await vst("/store-setup", { language: wpLocale(bp.lang), coming_soon: false }, "POST", 180_000); });
       await step("Tema dili ve affiliate ayarları", async () => {
         await vst("/pivomart/settings", { values: { "pa.lang": themeLang(bp.lang), "pa.videos": true, "pa.updated": true, "pa.sticky": true, "announcement.props.enabled": false } }, "PUT");
-        return themeLang(bp.lang) === bp.lang ? "tema metinleri hazır paketten" : "tema metinleri İngilizce paketten (bu dil için çeviri sonraki sürümde)";
+        return themeLang(bp.lang) === bp.lang ? "tema metinleri hazır paketten" : "tema İngilizce paketten; sonraki adım seçilen dile çevirir";
       });
       await step("Google Merchant ürün beslemesi kapatıldı (satış sitesi değil)", async () => { await vst("/settings", { merchant_enabled: false }); });
       await step("PivoXML: site dili + Pivomart SEO", async () => { await setChannelSettings(tid, channelId, { affiliate: { lang: bp.lang }, seo: { plugin: "pivomart" } }); });
+    }
+
+    if (phase === "texts") {
+      if (bp.lang === "tr" || bp.lang === "en") {
+        steps.push({ step: "Tema metinleri", ok: true, detail: "hazır dil paketi kullanılıyor" });
+      } else {
+        const ai = await getActiveAiConfigForTenant(tid);
+        if (!ai) throw new Error("Yapay zeka bağlantısı yok (Araçlar > Entegrasyonlar); tema İngilizce kalır.");
+        const chunks = textChunks();
+        const i = st.textChunk ?? 0;
+        const chunk = chunks[i];
+        if (chunk) {
+          await step(`Tema metinleri ${langName(bp.lang)} (${i + 1}/${chunks.length})`, async () => {
+            const p = textPrompt(langName(bp.lang), chunk);
+            const text = await generateText({ ...ai, tenantId: tid }, p.system, p.user, 6000, { feature: "affiliate-content", json: true });
+            const tr = validTranslations(chunk, extractJson<unknown>(text));
+            const values = Object.fromEntries(Object.entries(tr).map(([k, v]) => [`texts.${k}`, v]));
+            if (Object.keys(values).length) await vst("/pivomart/settings", { values }, "PUT");
+            return `${Object.keys(tr).length}/${Object.keys(chunk).length} metin (geçersiz çeviriler İngilizce kalır)`;
+          });
+        }
+        st.textChunk = i + 1;
+        more = st.textChunk < chunks.length && steps.every((s) => s.ok);
+        if (!more) st.textChunk = 0;
+      }
     }
 
     if (phase === "terms") {

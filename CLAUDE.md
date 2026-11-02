@@ -332,7 +332,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `affiliate.lang`) / terms (`affiliateDigest` → ensureWooCategoryTree) / content (eksik AI içerik, 3'lü parça) / products
   (`publishAffiliateProduct`, 5'li parça) / pages (`affiliatePages` tr/en şablon; diğer dil AI çeviri, olmazsa en) / apply
   (`presetPlan` + `composePackage`, duyuru şeridi kapalı, indirim listesi yok). Önizle/aç = `pmPreview`/`pmOpenStore`.
-  Durum `channels.settings.afStoreBlueprint`. Tema metinleri yalnız tr/en; diğer diller için `pkg.texts` çevirisi yapılmadı (açık iş).
+  Durum `channels.settings.afStoreBlueprint`. Tema metinleri tr/en hazır paket; diğer dillerde "texts" fazı İngilizce paketi
+  (`themeTexts.en.generated.json`, build-pivoaffiliate.sh üretir) 90'lık parçalarla AI'a çevirtip `texts.*` olarak yazar
+  (`validTranslations`: yer tutucu/uzunluk denetimi; geçersiz → İngilizce kalır).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

@@ -4,10 +4,11 @@
 import type { CatalogDigest } from "../storefront/pivomart/digest";
 import type { CategoryTree } from "../storefront/types";
 
-export type AfPhase = "provision" | "store" | "terms" | "content" | "products" | "pages" | "apply";
+export type AfPhase = "provision" | "store" | "texts" | "terms" | "content" | "products" | "pages" | "apply";
 export const AF_PHASES: { id: AfPhase; label: string }[] = [
   { id: "provision", label: "WooCommerce + Pivomart + PivoAffiliate kurulumu (bakım modu açık)" },
   { id: "store", label: "Dil, affiliate ayarları, Merchant beslemesi kapalı" },
+  { id: "texts", label: "Tema metinleri çevirisi (Türkçe/İngilizce dışındaki dillerde, AI)" },
   { id: "terms", label: "Kategori ağacı" },
   { id: "content", label: "Eksik ürün içerikleri (AI, seçilen dilde)" },
   { id: "products", label: "Ürünlerin yayını (harici ürün, ortaklık kimlikli link)" },
@@ -20,7 +21,7 @@ export interface AfBuildState {
   done: Partial<Record<AfPhase, { ok: boolean; at: string; detail?: string }>>;
   catSlug: Record<string, string>; catId: Record<string, number>;
   pages: { slug: string; title: string; id: number; legal?: boolean }[];
-  contentOffset?: number; productOffset?: number; published?: number; failed?: number;
+  contentOffset?: number; productOffset?: number; published?: number; failed?: number; textChunk?: number;
 }
 export interface AfBlueprint {
   version: 1; mode: "affiliate";
