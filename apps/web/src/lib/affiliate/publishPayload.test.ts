@@ -24,8 +24,9 @@ describe("buildAffiliateWooPayload", () => {
     expect(b.images).toEqual([{ src: "https://m.media-amazon.com/a.jpg", alt: "Philips Café Gaia" }, { src: "https://m.media-amazon.com/b.jpg", alt: "" }]);
     expect(metaOf(b)).toEqual({
       _pa_asin: "B000ALVUM6", _pa_marketplace: "amazon.de", _pa_specs: JSON.stringify([{ name: "Farbe", value: "Schwarz" }]),
-      _pa_videos: JSON.stringify([{ url: "https://x/v.mp4" }]), _pa_updated: "2026-11-03T10:00:00.000Z", _vst_brand: "Philips",
+      _pa_videos: JSON.stringify([{ url: "https://x/v.mp4" }]), _pa_updated: "2026-11-03T10:00:00.000Z", _pa_unavailable: "", _vst_brand: "Philips",
     });
+    expect(metaOf(buildAffiliateWooPayload({ ...base, product: { ...base.product, unavailableSince: new Date() } }))._pa_unavailable).toBe("1");
   });
   it("güncelleme: açıklamaya dokunmaz; görsel yalnız değiştiyse", () => {
     const b = buildAffiliateWooPayload({ ...base, isUpdate: true, sendImages: false });

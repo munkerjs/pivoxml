@@ -129,6 +129,7 @@ function pa_product_data( int $id ): array {
 		'faq'        => pa_clean_faq( $m( '_pa_faq' ) ),
 		'updated'    => pa_str( $m( '_pa_updated' ), 40 ),
 		'brand'      => pa_str( $m( '_vst_brand' ), 120 ),
+		'unavailable' => '1' === (string) $m( '_pa_unavailable' ),
 	);
 }
 

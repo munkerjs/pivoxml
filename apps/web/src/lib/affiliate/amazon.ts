@@ -219,6 +219,9 @@ export function isAmazonBlocked(html: string): boolean {
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
+/** "Şu anda mevcut değil" (pazaryeri dillerinde) — Amazon ürünü satmıyor / stok yok, tarih belirsiz. */
+const UNAVAILABLE = /currently unavailable|şu anda mevcut değil|derzeit nicht verfügbar|actuellement indisponible|no disponible|non disponibile|niet beschikbaar|momenteel niet verkrijgbaar|obecnie niedostępny|inte tillgänglig|não disponível|indisponível|現在在庫切れ|غير متوفر حاليًا/i;
+
 // Pazaryeri dillerinde sabit metinler (teknik bilgi tablosundan atılacak satırlar, "devamını oku", marka/üretici satırı).
 const SPEC_SKIP = /müşteri yorumları|en çok satanlar|customer reviews|best sellers rank|kundenrezensionen|bestseller-rang|avis des clients|classement des meilleures ventes|recensioni dei clienti|posizione nella classifica|opiniones de (los )?clientes|clasificación en los más vendidos|avaliações de clientes|ranking dos mais vendidos|klantenrecensies|plaats in bestsellerlijst|opinie klientów|ranking najlepiej|kundrecensioner|placering i bästsäljarlistan|カスタマーレビュー|売れ筋ランキング|تقييمات العملاء|تصنيف الأكثر مبيع/i;
 const READ_MORE = /\s*(Devamını oku|Read more|Weiterlesen|Mehr lesen|Lire la suite|En savoir plus|Leggi di più|Leer más|Ler mais|Lees meer|Czytaj więcej|Läs mer|続きを読む|もっと読む|اقرأ المزيد)\s*$/i;
@@ -481,6 +484,7 @@ export function parseAmazonHtml(html: string, domain: string): AmazonParseResult
       rating: parseRating($("#acrPopover").attr("title") || $("#acrPopover .a-icon-alt").first().text() || $("[data-hook='rating-out-of-text']").first().text()),
       reviewCount: parseCount($("#acrCustomerReviewText").first().text() || $("[data-hook='total-review-count']").first().text()),
       availability: clean($("#availability .a-color-success, #availability .a-color-price, #availability .a-color-state, #availability span.a-size-medium").first().text()).slice(0, 120) || null,
+      unavailable: $("#outOfStock").length > 0 || UNAVAILABLE.test(clean($("#availability").clone().find("script, style").remove().end().text())),
       rawBrand: specBrand(specs) ?? brandRaw,
       categoryPath,
       images: extractImages($, html),

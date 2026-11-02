@@ -83,6 +83,7 @@ export const affiliateProducts = pgTable("affiliate_products", {
   specs: jsonb("specs").$type<AffiliateSpec[]>().notNull().default([]),
   description: text("description").notNull().default(""),
   reviewInsights: jsonb("review_insights").$type<AffiliateReviewInsights>(),
+  unavailableSince: timestamp("unavailable_since", { withTimezone: true }), // Amazon'da kalktı / satışta değil (0187)
   status: text("status").notNull().default("draft"), // draft | ready | archived
   scrapeStatus: text("scrape_status").notNull().default("pending"), // pending | ok | partial | blocked | error
   scrapeError: text("scrape_error"),
@@ -126,6 +127,10 @@ export const affiliateSettings = pgTable("affiliate_settings", {
   scrapeSuper: boolean("scrape_super").notNull().default(false),
   usageMonth: text("usage_month").notNull().default(""),
   usageCredits: integer("usage_credits").notNull().default(0),
+  autoRefresh: boolean("auto_refresh").notNull().default(false), // 0187
+  refreshDays: integer("refresh_days").notNull().default(7),
+  refreshDailyLimit: integer("refresh_daily_limit").notNull().default(20),
+  refreshHour: integer("refresh_hour").notNull().default(5),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

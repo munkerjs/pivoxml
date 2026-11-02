@@ -4,7 +4,7 @@
 // Worker'dan da çağrılabilsin diye göreli import.
 import {
   findOrCreateAffiliatePlatform, createAffiliateProduct, saveAffiliateScrape, ensureAffiliateCategoryPath, ensureAffiliateBrand,
-  getAffiliateProduct, getAffiliateScraperConfig, addAffiliateScrapeUsage, type AffiliateScrapeStatus, type AffiliateScraperConfig,
+  getAffiliateProduct, getAffiliateScraperConfig, addAffiliateScrapeUsage, markAffiliateUnavailable, type AffiliateScrapeStatus, type AffiliateScraperConfig,
 } from "@velocity/db";
 import { safeFetch } from "../safeFetch";
 import {
@@ -145,6 +145,8 @@ export async function scrapeAffiliateProduct(tenantId: string, productId: string
   if (!got.html) {
     const status: AffiliateScrapeStatus = got.blocked ? "blocked" : "error";
     await saveAffiliateScrape(tenantId, productId, { data: null, reviews: [], status, error: got.error ?? "Sayfa alınamadı." });
+    // Amazon'da sayfa yok → ürün kaldırılmış: sitede "mevcut değil" uyarısı için işaretle.
+    if (got.error === "Ürün sayfası bulunamadı (404).") await markAffiliateUnavailable(tenantId, productId);
     return { ok: false, id: productId, status, error: got.error, via: got.via };
   }
   return { ...(await applyAmazonHtml(tenantId, productId, ref.domain, got.html, ref.asin)), via: got.via };

@@ -33,6 +33,7 @@ function pa_text_keys(): array {
 		'pa_tone_positive' => 'Öne çıkan: olumlu etiketi',
 		'pa_tone_mixed'    => 'Öne çıkan: karışık etiketi',
 		'pa_tone_negative' => 'Öne çıkan: olumsuz etiketi',
+		'pa_unavailable'   => 'Ürün Amazon\'da şu an satışta değilken gösterilen not',
 	);
 }
 

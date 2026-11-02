@@ -49,6 +49,9 @@ $cat  = $cats ? get_term( (int) $cats[0], 'product_cat' ) : null;
 				</ul>
 			</div>
 		<?php endif; ?>
+		<?php if ( $pa['unavailable'] ) : ?>
+			<p class="pa-unavail" role="status"><?php echo esc_html( pa_t( 'pa_unavailable' ) ); ?></p>
+		<?php endif; ?>
 		<div class="pa-cta" data-pa-cta>
 			<?php echo pa_buy_button( $product, 'pa_buy', 'pm-btn--block pa-buy--lg' ); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
 			<?php $note = pa_t( 'pa_buy_note' ); ?>

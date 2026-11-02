@@ -27,5 +27,6 @@ return array(
 	'pa_tone_positive' => 'Beğeniliyor',
 	'pa_tone_mixed'    => 'Görüşler karışık',
 	'pa_tone_negative' => 'Dikkat',
+	'pa_unavailable'   => 'Bu ürün şu anda Amazon\'da satışta görünmüyor. Güncel durumu ve benzer seçenekleri Amazon\'da görebilirsiniz.',
 	'pd_related_title' => 'Benzer ürünler',
 );

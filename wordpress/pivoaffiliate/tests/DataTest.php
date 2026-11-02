@@ -20,6 +20,10 @@ function test_clean_highlights() {
 	), $r, 'başlıksız atılır, bilinmeyen ton mixed' );
 }
 
+function test_text_keys_include_unavailable() {
+	t_eq( true, isset( pa_text_keys()['pa_unavailable'] ) );
+}
+
 function test_clean_specs_videos_faq() {
 	t_eq( array( array( 'name' => 'Renk', 'value' => 'Siyah' ) ), pa_clean_specs( '[{"name":"Renk","value":"Siyah"},{"name":"Boş","value":""}]' ) );
 	$v = pa_clean_videos( '[{"url":"https://m.media-amazon.com/v.mp4","thumb":"http://x/t.jpg","title":"Tanıtım"},{"url":"javascript:alert(1)"},{"url":"https://x/y.m3u8"}]' );

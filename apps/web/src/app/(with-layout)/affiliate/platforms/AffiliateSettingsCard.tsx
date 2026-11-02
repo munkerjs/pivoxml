@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Save, KeyRound, BadgeCheck, Trash2 } from "lucide-react";
+import { Loader2, Save, KeyRound, BadgeCheck, Trash2, RefreshCw } from "lucide-react";
 import type { AffiliateSettingsView, AffiliateScrapeMode } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,9 +17,10 @@ export function AffiliateSettingsCard({ initial }: { initial: AffiliateSettingsV
   const [token, setToken] = React.useState("");
   const [mode, setMode] = React.useState<AffiliateScrapeMode>(initial.scrapeMode);
   const [useSuper, setUseSuper] = React.useState(initial.scrapeSuper);
-  const [busy, setBusy] = React.useState<null | "tag" | "scraper" | "remove">(null);
+  const [busy, setBusy] = React.useState<null | "tag" | "scraper" | "remove" | "refresh">(null);
+  const [rf, setRf] = React.useState({ on: initial.autoRefresh, days: initial.refreshDays, limit: initial.refreshDailyLimit, hour: initial.refreshHour });
 
-  const save = async (kind: "tag" | "scraper" | "remove", input: Parameters<typeof saveAffiliateSettingsAction>[0]) => {
+  const save = async (kind: "tag" | "scraper" | "remove" | "refresh", input: Parameters<typeof saveAffiliateSettingsAction>[0]) => {
     setBusy(kind);
     try {
       const r = await saveAffiliateSettingsAction(input);
@@ -31,7 +32,7 @@ export function AffiliateSettingsCard({ initial }: { initial: AffiliateSettingsV
   };
 
   return (
-    <div className="mb-5 grid gap-4 lg:grid-cols-2">
+    <div className="mb-5 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
       <Card className={view.amazonTag ? undefined : "border-amber-500/50"}>
         <CardContent className="space-y-3 py-4">
           <div className="flex items-center gap-2 text-sm font-semibold">
@@ -89,6 +90,31 @@ export function AffiliateSettingsCard({ initial }: { initial: AffiliateSettingsV
           <div className="flex justify-end">
             <Button onClick={() => save("scraper", { ...(token.trim() ? { token: token.trim() } : {}), scrapeMode: mode, scrapeSuper: useSuper })} disabled={!!busy}>
               {busy === "scraper" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="space-y-3 py-4">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <RefreshCw className="size-4" /> Otomatik tazeleme
+            <span className={`ml-auto text-xs font-normal ${rf.on ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>{rf.on ? "Açık" : "Kapalı"}</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Her gece seçtiğiniz saatte, son toplaması belirtilen günden eski ürünler Amazon&apos;dan yeniden toplanır ve yayında oldukları sitelerde
+            güncellenir (görsel, teknik bilgi, “son güncelleme” tarihi). Amazon&apos;dan kalkan ya da satışta olmayan ürünlerde sitede uyarı çıkar.
+            Ürün başına 1 scrape.do kredisi harcanabilir; günlük sınır bütçeyi korur.
+          </p>
+          <label className="flex items-center gap-2 text-sm"><Switch checked={rf.on} onCheckedChange={(v) => setRf((x) => ({ ...x, on: v }))} /> Açık</label>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="space-y-1"><Label className="text-xs">Kaç günde bir</Label><Input type="number" min={1} max={90} value={rf.days} onChange={(e) => setRf((x) => ({ ...x, days: Number(e.target.value) }))} /></div>
+            <div className="space-y-1"><Label className="text-xs">Günde en çok</Label><Input type="number" min={1} max={500} value={rf.limit} onChange={(e) => setRf((x) => ({ ...x, limit: Number(e.target.value) }))} /></div>
+            <div className="space-y-1"><Label className="text-xs">Saat</Label><Input type="number" min={0} max={23} value={rf.hour} onChange={(e) => setRf((x) => ({ ...x, hour: Number(e.target.value) }))} /></div>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={() => save("refresh", { autoRefresh: rf.on, refreshDays: rf.days, refreshDailyLimit: rf.limit, refreshHour: rf.hour })} disabled={!!busy}>
+              {busy === "refresh" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet
             </Button>
           </div>
         </CardContent>

@@ -143,12 +143,17 @@ export async function removeAffiliatePlatform(id: string) { return run((tid) => 
 export async function getAffiliateSettingsAction() { return run((tid) => getAffiliateSettings(tid)); }
 
 /** token: undefined = değiştirme, "" = sil. */
-export async function saveAffiliateSettingsAction(input: { amazonTag?: string; token?: string; scrapeMode?: AffiliateScrapeMode; scrapeSuper?: boolean }) {
+export async function saveAffiliateSettingsAction(input: {
+  amazonTag?: string; token?: string; scrapeMode?: AffiliateScrapeMode; scrapeSuper?: boolean;
+  autoRefresh?: boolean; refreshDays?: number; refreshDailyLimit?: number; refreshHour?: number;
+}) {
   const amazonTag = input.amazonTag === undefined ? undefined : clip(input.amazonTag, 120);
   if (amazonTag && !/^[\w.-]+$/.test(amazonTag)) return { ok: false as const, error: "Ortaklık kimliği yalnız harf, rakam, - ve _ içerebilir (ör. magazam-20)." };
   const token = input.token === undefined ? undefined : input.token.trim();
   if (token && !/^[A-Za-z0-9_-]{16,128}$/.test(token)) return { ok: false as const, error: "scrape.do token biçimi geçersiz görünüyor." };
   if (input.scrapeMode && !["auto", "always"].includes(input.scrapeMode)) return { ok: false as const, error: "Geçersiz mod." };
+  const int = (v: number | undefined, min: number, max: number) => (v === undefined ? undefined : Math.max(min, Math.min(max, Math.round(Number(v) || min))));
+  input = { ...input, refreshDays: int(input.refreshDays, 1, 90), refreshDailyLimit: int(input.refreshDailyLimit, 1, 500), refreshHour: int(input.refreshHour, 0, 23) };
   return run(async (tid) => { await saveAffiliateSettings(tid, { ...input, amazonTag, token }); return getAffiliateSettings(tid); }, [`${P}/platforms`, `${P}/products`]);
 }
 

@@ -30,6 +30,7 @@ return array(
 	'pa_tone_positive' => 'Well liked',
 	'pa_tone_mixed'    => 'Mixed opinions',
 	'pa_tone_negative' => 'Watch out',
+	'pa_unavailable'   => 'This product currently appears unavailable on Amazon. Check its latest status and similar options on Amazon.',
 
 	// Screen reader labels.
 	'a11y_gallery'        => 'Product images',

@@ -7,7 +7,7 @@ import type { PageContent } from "./content";
 import { wooSeoMeta, type SeoPlugin } from "../msc/seoMeta";
 
 export interface PayloadInput {
-  product: Pick<AffiliateProductRow, "title" | "externalId" | "marketplace" | "images" | "videos" | "specs" | "scrapedAt" | "updatedAt">;
+  product: Pick<AffiliateProductRow, "title" | "externalId" | "marketplace" | "images" | "videos" | "specs" | "scrapedAt" | "updatedAt"> & { unavailableSince?: Date | null };
   affiliateUrl: string;
   /** Ülke kodu (SKU eki), ör. "US". */
   country: string;
@@ -48,6 +48,7 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
     { key: "_pa_specs", value: JSON.stringify(i.product.specs ?? []) },
     { key: "_pa_videos", value: JSON.stringify(i.product.videos ?? []) },
     { key: "_pa_updated", value: (i.product.scrapedAt ?? i.product.updatedAt ?? new Date()).toISOString() },
+    { key: "_pa_unavailable", value: i.product.unavailableSince ? "1" : "" },
   ];
   if (can("brand")) meta.push({ key: "_vst_brand", value: i.brandName ?? "" });
   const c = i.content;

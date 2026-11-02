@@ -323,6 +323,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   İstatistikler (0186 `affiliate_clicks`, günlük ürün×site×cihaz; IP/UA SAKLANMAZ): yayın `_pa_click` metasına imzalı adres yazar
   (`clickToken.ts`, HMAC AUTH_SECRET; uygulama https adresi yoksa yazılmaz) → tema ≥0.1.1 `sendBeacon` → oturumsuz `/api/affiliate/click`
   (middleware PUBLIC; bot süzgeci + 30 sn bellek-içi tekrar süzgeci) → `recordAffiliateClick` (withTenant). Satış/komisyon Amazon panelinde.
+  Otomatik tazeleme (0187, opt-in, Platformlar): worker 10 dk'da bir kontrol, hesabın İstanbul saatinde günde bir (`affiliate-refresh:<tid>`
+  Redis anahtarı) `runAffiliateRefresh` → bayat ürünü yeniden topla + yayındaki sitelerde güncelle; KUYRUKSUZ (her ürün bağımsız, deploy'u
+  bekletmez). 404 / "şu anda mevcut değil" → `unavailable_since` → `_pa_unavailable` → tema ≥0.1.2 uyarı.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

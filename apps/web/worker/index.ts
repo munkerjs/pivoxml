@@ -33,6 +33,8 @@ import { runCompetition } from "../src/lib/competition/run";
 import { COMPAT_AI_QUEUE, enqueueCompatAi, type CompatAiJob } from "../src/lib/compat/aiQueue";
 import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
+import { listAffiliateRefreshTenants } from "@velocity/db";
+import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
 import { getCompetitionSettings, listCompetitionTenantSettings, listProductWatchEvents, createNotification } from "@velocity/db";
 import { buildWatchDigests } from "../src/lib/productWatch/digest";
 
@@ -291,6 +293,26 @@ setInterval(async () => {
     }
   } catch (e) { console.error("[compat-ai-nightly]", (e as Error).message); }
 }, 5 * 60_000);
+
+// Affiliate otomatik tazeleme (opt-in): hesabın seçtiği İstanbul saatinde günde bir, günlük sınır kadar bayat ürün yeniden
+// toplanır ve yayında olduğu sitelerde güncellenir. Kuyruksuz (her ürün bağımsız; deploy'da yarıda kalırsa kalan ertesi gece).
+let affRefreshRunning = false;
+setInterval(async () => {
+  if (affRefreshRunning) return;
+  const { date, hour } = istanbulClock(new Date());
+  affRefreshRunning = true;
+  try {
+    for (const t of await listAffiliateRefreshTenants()) {
+      if (hour !== t.hour) continue;
+      const key = `affiliate-refresh:${t.tenantId}`;
+      if ((await connection.get(key)) === date) continue;
+      await connection.set(key, date, "EX", 2 * 86400);
+      const r = await runAffiliateRefresh(t.tenantId, { olderThanDays: t.refreshDays, limit: t.dailyLimit, pauseMs: 1500 });
+      console.log(`[affiliate-refresh] ${t.tenantId}`, r);
+    }
+  } catch (e) { console.error("[affiliate-refresh]", (e as Error).message); }
+  finally { affRefreshRunning = false; }
+}, 10 * 60_000);
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 

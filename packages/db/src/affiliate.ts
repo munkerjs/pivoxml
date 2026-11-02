@@ -3,7 +3,7 @@
 // Ürünler MSC'den bağımsızdır; scraper sonucu `saveAffiliateScrape` ile yazılır (yorumlar external_id ile upsert,
 // kullanıcının "içerikte kullan" seçimi korunur).
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
-import { withTenant } from "./client";
+import { withTenant, getDb } from "./client";
 import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
 import type { AffiliateSpec, AffiliateVideo, AffiliateReviewInsights } from "./schema/affiliate";
@@ -170,6 +170,7 @@ export interface AffiliateProductListRow {
   price: string | null; currency: string | null; rating: string | null; reviewCount: number | null; savedReviews: number; hasInsights: boolean;
   videoCount: number; categoryId: string | null; categoryName: string | null; brandId: string | null; brandName: string | null;
   platformName: string | null; status: string; scrapeStatus: string; scrapeError: string | null; scrapedAt: Date | null; createdAt: Date;
+  unavailableSince: Date | null;
 }
 export async function listAffiliateProducts(tenantId: string): Promise<AffiliateProductListRow[]> {
   return withTenant(tenantId, async (tx) => {
@@ -183,6 +184,7 @@ export async function listAffiliateProducts(tenantId: string): Promise<Affiliate
       categoryId: p.categoryId, categoryName: schema.affiliateCategories.name,
       brandId: p.brandId, brandName: schema.affiliateBrands.name, platformName: schema.affiliatePlatforms.name,
       status: p.status, scrapeStatus: p.scrapeStatus, scrapeError: p.scrapeError, scrapedAt: p.scrapedAt, createdAt: p.createdAt,
+      unavailableSince: p.unavailableSince,
     }).from(p)
       .leftJoin(schema.affiliateCategories, eq(schema.affiliateCategories.id, p.categoryId))
       .leftJoin(schema.affiliateBrands, eq(schema.affiliateBrands.id, p.brandId))
@@ -224,6 +226,8 @@ export interface AffiliateScrapeData {
   title: string; price: number | null; listPrice: number | null; currency: string | null; rating: number | null; reviewCount: number | null;
   availability: string | null; rawBrand: string | null; categoryPath: string[]; images: string[]; videos: AffiliateVideo[];
   features: string[]; specs: AffiliateSpec[]; description: string; reviewInsights: AffiliateReviewInsights | null;
+  /** Sayfa "şu anda mevcut değil" diyor (0187). */
+  unavailable?: boolean;
 }
 export interface AffiliateReviewInput {
   externalId: string; author: string; rating: number | null; title: string; body: string; reviewDate: string;
@@ -262,6 +266,7 @@ export async function saveAffiliateScrape(tenantId: string, productId: string, i
         specs: d.specs.length ? d.specs : cur.specs,
         description: d.description || cur.description,
         reviewInsights: d.reviewInsights ?? cur.reviewInsights,
+        unavailableSince: d.unavailable ? (cur.unavailableSince ?? new Date()) : null,
       });
       if (!cur.categoryId && input.categoryId) patch.categoryId = input.categoryId;
       if (!cur.brandId && input.brandId) patch.brandId = input.brandId;
@@ -307,7 +312,10 @@ export async function deleteAffiliateReview(tenantId: string, reviewId: string):
 
 export type AffiliateScrapeMode = "auto" | "always";
 /** Ekrana giden hâl: token asla dönmez, yalnız varlığı + son 4 hanesi. */
-export interface AffiliateSettingsView { amazonTag: string; hasToken: boolean; tokenHint: string; scrapeMode: AffiliateScrapeMode; scrapeSuper: boolean; usageMonth: string; usageCredits: number }
+export interface AffiliateSettingsView {
+  amazonTag: string; hasToken: boolean; tokenHint: string; scrapeMode: AffiliateScrapeMode; scrapeSuper: boolean; usageMonth: string; usageCredits: number;
+  autoRefresh: boolean; refreshDays: number; refreshDailyLimit: number; refreshHour: number;
+}
 /** Sunucu içi (scraper) hâl: çözülmüş token. */
 export interface AffiliateScraperConfig { amazonTag: string; token: string | null; mode: AffiliateScrapeMode; useSuper: boolean }
 
@@ -326,6 +334,7 @@ export async function getAffiliateSettings(tenantId: string): Promise<AffiliateS
     amazonTag: r?.amazonTag ?? "", hasToken: !!r?.scrapedoTokenEnc, tokenHint: hint,
     scrapeMode: (r?.scrapeMode as AffiliateScrapeMode) ?? "auto", scrapeSuper: r?.scrapeSuper ?? false,
     usageMonth: month, usageCredits: r?.usageMonth === month ? r.usageCredits : 0,
+    autoRefresh: r?.autoRefresh ?? false, refreshDays: r?.refreshDays ?? 7, refreshDailyLimit: r?.refreshDailyLimit ?? 20, refreshHour: r?.refreshHour ?? 5,
   };
 }
 
@@ -337,7 +346,10 @@ export async function getAffiliateScraperConfig(tenantId: string): Promise<Affil
 }
 
 /** token: undefined = değiştirme, "" = sil, dolu = şifreleyip yaz. */
-export async function saveAffiliateSettings(tenantId: string, input: { amazonTag?: string; token?: string; scrapeMode?: AffiliateScrapeMode; scrapeSuper?: boolean }): Promise<void> {
+export async function saveAffiliateSettings(tenantId: string, input: {
+  amazonTag?: string; token?: string; scrapeMode?: AffiliateScrapeMode; scrapeSuper?: boolean;
+  autoRefresh?: boolean; refreshDays?: number; refreshDailyLimit?: number; refreshHour?: number;
+}): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     const s = schema.affiliateSettings;
     const set: Partial<typeof s.$inferInsert> = { updatedAt: new Date() };
@@ -345,6 +357,10 @@ export async function saveAffiliateSettings(tenantId: string, input: { amazonTag
     if (input.token !== undefined) set.scrapedoTokenEnc = input.token ? encryptSecret(input.token) : null;
     if (input.scrapeMode !== undefined) set.scrapeMode = input.scrapeMode;
     if (input.scrapeSuper !== undefined) set.scrapeSuper = input.scrapeSuper;
+    if (input.autoRefresh !== undefined) set.autoRefresh = input.autoRefresh;
+    if (input.refreshDays !== undefined) set.refreshDays = input.refreshDays;
+    if (input.refreshDailyLimit !== undefined) set.refreshDailyLimit = input.refreshDailyLimit;
+    if (input.refreshHour !== undefined) set.refreshHour = input.refreshHour;
     await tx.insert(s).values({ tenantId, ...set }).onConflictDoUpdate({ target: s.tenantId, set });
   });
 }
@@ -535,4 +551,32 @@ export async function affiliateClickStats(tenantId: string, days: number): Promi
       publishedCount: cov?.published ?? 0, clickedCount: cov?.clicked ?? 0,
     };
   });
+}
+
+// ── Otomatik tazeleme (0187) ────────────────────────────────────────────────
+
+/** WORKER (RLS-bypass): otomatik tazelemesi açık tenant'lar. */
+export async function listAffiliateRefreshTenants(): Promise<{ tenantId: string; refreshDays: number; dailyLimit: number; hour: number }[]> {
+  const rows = (await getDb().execute(sql`select tenant_id, refresh_days, refresh_daily_limit, refresh_hour from affiliate_settings where auto_refresh = true`)) as unknown as
+    { tenant_id: string; refresh_days: number; refresh_daily_limit: number; refresh_hour: number }[];
+  return rows.map((r) => ({ tenantId: String(r.tenant_id), refreshDays: Number(r.refresh_days), dailyLimit: Number(r.refresh_daily_limit), hour: Number(r.refresh_hour) }));
+}
+
+/** Tazelenmesi gereken ürünler: arşivde değil, son toplama N günden eski (yayında olanlar önce). */
+export async function listAffiliateProductsToRefresh(tenantId: string, olderThanDays: number, limit: number): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const rows = await tx.select({ id: p.id }).from(p)
+      .where(sql`${p.status} <> 'archived' and (${p.scrapedAt} is null or ${p.scrapedAt} < now() - make_interval(days => ${olderThanDays}))`)
+      .orderBy(sql`(exists (select 1 from affiliate_publications a where a.product_id = ${p.id} and a.status = 'published')) desc`, sql`${p.scrapedAt} asc nulls first`)
+      .limit(limit);
+    return rows.map((r) => r.id);
+  });
+}
+
+/** Amazon'da ürün sayfası yok (404): kaldırıldı say. */
+export async function markAffiliateUnavailable(tenantId: string, productId: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(schema.affiliateProducts)
+    .set({ unavailableSince: sql`coalesce(${schema.affiliateProducts.unavailableSince}, now())`, updatedAt: new Date() })
+    .where(eq(schema.affiliateProducts.id, productId)));
 }

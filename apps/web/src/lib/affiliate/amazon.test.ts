@@ -191,6 +191,12 @@ describe("parseAmazonHtml", () => {
     expect(only.data).toBeNull();
     expect(parseAmazonReviews(`<div data-hook="review" id="R9"><span data-hook="review-body">Güzel</span></div>`)).toHaveLength(1);
   });
+  it("satışta değil", () => {
+    expect(r.data?.unavailable).toBe(false);
+    const u = parseAmazonHtml(`<span id="productTitle">X</span><div id="availability"><span class="a-color-price">Şu anda mevcut değil.</span></div>`, "amazon.com.tr");
+    expect(u.data?.unavailable).toBe(true);
+    expect(parseAmazonHtml(`<span id="productTitle">X</span><div id="outOfStock">x</div>`, "amazon.com").data?.unavailable).toBe(true);
+  });
   it("robot sayfasını tanır", () => {
     expect(isAmazonBlocked(`<form action="/errors/validateCaptcha">`)).toBe(true);
     expect(isAmazonBlocked(PRODUCT_HTML)).toBe(false);

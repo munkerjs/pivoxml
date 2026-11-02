@@ -265,7 +265,7 @@ export {
   getAffiliateSettings, getAffiliateScraperConfig, saveAffiliateSettings, addAffiliateScrapeUsage,
   listAffiliatePublications, getAffiliatePublication, saveAffiliatePublication, affiliateCategoryChain,
   listAffiliateContents, listAffiliateContentIndex, getAffiliateContent, saveAffiliateContent, deleteAffiliateContent,
-  recordAffiliateClick, affiliateClickStats,
+  recordAffiliateClick, affiliateClickStats, listAffiliateRefreshTenants, listAffiliateProductsToRefresh, markAffiliateUnavailable,
 } from "./affiliate";
 export type {
   AffiliatePlatformRow, AffiliateReviewRow, AffiliateProductStatus, AffiliateScrapeStatus, AffiliatePlatformInput, AffiliateCategoryRow,
