@@ -48,6 +48,9 @@ export interface ChannelSettings {
   /** AI Mağaza Kurucu (Pivomart) yapılandırması + kurulum durumu (panel `PmBlueprint`). */
   pmStoreBlueprint?: unknown;
   pmStoreBlueprintAt?: string;
+  /** Affiliate mağaza kurucu taslağı + kurulum durumu (apps/web/src/lib/affiliate/storeKit.ts AfBlueprint). */
+  afStoreBlueprint?: unknown;
+  afStoreBlueprintAt?: string;
   /** Fiyat/stok senkron performans ayarları (Site>Ayarlar). batchSize: /products/batch başına ürün (Woo max 100).
    *  maxPerMin: dakikada gönderilecek EN FAZLA ürün (0/boş = sınırsız) — zorlanan siteyi korumak için throttle. */
   sync?: { batchSize?: number; maxPerMin?: number };

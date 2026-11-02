@@ -1,0 +1,273 @@
+"use server";
+// AI Mağaza Kurucu — AFFILIATE modu (PivoAffiliate). Pivomart e-ticaret sihirbazından ayrı ve sade: satış/kargo/havale/
+// mesafeli satış yok. Akış: site + dil + işleten → ürün seçimi → tasarım şablonu → kurulum fazları (her biri ayrı istek,
+// tekrar-güvenli, uzun fazlar parça parça "more") → önizleme → mağazayı aç (pmPreview/pmOpenStore ortak).
+// Durum channels.settings.afStoreBlueprint. Tema dili: tr/en paket; diğer dillerde tema İngilizce + WordPress dili seçilen dil.
+import {
+  getChannelCredentials, setChannelSettings, listChannelsPage, tenantHasModule, listAffiliateProducts, listAffiliateCategories,
+  listAffiliateContentIndex, getAffiliateSettings, getActiveAiConfigForTenant, logAuditEvents,
+} from "@velocity/db";
+import { auth } from "@/auth";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
+import { vstRequest, getVstStatus } from "@/lib/woo/client";
+import { generateText, extractJson } from "@/lib/ai/generate";
+import { pivomartZipUrl, pivoaffiliateZipUrl, PIVOMART_THEME_SLUG, PIVOMART_THEME_VERSION, PIVOAFFILIATE_THEME_SLUG, PIVOAFFILIATE_THEME_VERSION } from "@/lib/storefront/theme";
+import { publicZipSha256 } from "@/lib/storefront/zipHash";
+import { ensureWooCategoryTree, wooTermSlugs } from "@/lib/storefront/wooTerms";
+import { presetPlan, type PmCatalog } from "@/lib/storefront/pivomart/plan";
+import { composePackage } from "@/lib/storefront/pivomart/compose";
+import catalogJson from "@/lib/storefront/pivomart/catalog.generated.json";
+import { generateAffiliateContent } from "@/lib/affiliate/generateContent";
+import { publishAffiliateProduct } from "@/lib/affiliate/publish";
+import { langName } from "@/lib/affiliate/content";
+import { affiliateDigest, affiliatePages, emptyAfBuild, wpLocale, themeLang, AF_ANNOUNCEMENT, type AfBlueprint, type AfPhase, type AfSelection } from "@/lib/affiliate/storeKit";
+import { ensureSiteLatest } from "./actions";
+
+const CATALOG = catalogJson as unknown as PmCatalog;
+const CONTENT_CHUNK = 3; // AI içerik: istek başına (her biri 30–90 sn; nginx 300 sn)
+const PUBLISH_CHUNK = 5; // yayın: görsel indirme ürün başına 5–20 sn
+type Step = { step: string; ok: boolean; detail?: string };
+
+async function guard(): Promise<string> {
+  const session = await auth();
+  const user = session?.user as { isPlatformAdmin?: boolean } | undefined;
+  const tid = await currentTenantId();
+  if (!tid) throw new Error("Oturum yok.");
+  if (!user?.isPlatformAdmin && !(await tenantHasModule(tid, "affiliate"))) throw new Error("Affiliate Marketing paketinizde yok.");
+  return tid;
+}
+
+async function ctx(channelId: string) {
+  const tid = await guard();
+  const cred = await getChannelCredentials(tid, channelId);
+  if (!cred || cred.type !== "woocommerce") throw new Error("WooCommerce sitesi bulunamadı.");
+  if (cred.authMethod !== "app_password") throw new Error("Kurulum için sitede Application Password gerekir (Site > Bağlantı).");
+  return { tid, cred };
+}
+
+/** Seçime uyan, bilgisi toplanmış affiliate ürünler (kategori seçimi alt kategorileri de kapsar). */
+async function selectProducts(tid: string, s: AfSelection) {
+  const [rows, cats] = await Promise.all([listAffiliateProducts(tid), listAffiliateCategories(tid)]);
+  const catSet = new Set(s.categoryIds);
+  let grew = catSet.size > 0;
+  while (grew) { grew = false; for (const c of cats) if (c.parentId && catSet.has(c.parentId) && !catSet.has(c.id)) { catSet.add(c.id); grew = true; } }
+  const brandSet = new Set(s.brandIds), idSet = new Set(s.productIds);
+  const ok = rows.filter((r) => !!r.title && r.status !== "archived" && (s.all
+    || (r.categoryId && catSet.has(r.categoryId)) || (r.brandId && brandSet.has(r.brandId)) || idSet.has(r.id)));
+  return { products: ok.slice(0, Math.max(1, Math.min(2000, s.limit || 200))), cats };
+}
+
+// ───────────────────────── Sihirbaz verisi ─────────────────────────
+
+export async function afWizardData() {
+  const tid = await guard();
+  const [products, cats, settings] = await Promise.all([listAffiliateProducts(tid), listAffiliateCategories(tid), getAffiliateSettings(tid)]);
+  const ready = products.filter((p) => !!p.title);
+  const brandMap = new Map<string, { id: string; name: string; count: number }>();
+  for (const p of ready) if (p.brandId && p.brandName) { const b = brandMap.get(p.brandId) ?? { id: p.brandId, name: p.brandName, count: 0 }; b.count++; brandMap.set(p.brandId, b); }
+  return {
+    hasTag: !!settings.amazonTag,
+    products: ready.map((p) => ({ id: p.id, title: p.title, categoryId: p.categoryId, brandId: p.brandId, image: p.image })),
+    categories: cats.map((c) => ({ id: c.id, parentId: c.parentId, name: c.name, count: c.productCount })),
+    brands: [...brandMap.values()].sort((a, b) => b.count - a.count),
+    presets: CATALOG.presets.map((p) => ({ id: p.id, title: p.title, text: p.text })),
+  };
+}
+
+export async function afCountSelection(s: AfSelection): Promise<number> {
+  const tid = await guard();
+  return (await selectProducts(tid, s)).products.length;
+}
+
+export async function afSaveBlueprint(channelId: string, bp: AfBlueprint): Promise<{ ok: boolean }> {
+  const tid = await guard();
+  await setChannelSettings(tid, channelId, { afStoreBlueprint: bp, afStoreBlueprintAt: new Date().toISOString() });
+  return { ok: true };
+}
+
+export async function afLoadBlueprint(channelId: string): Promise<{ ok: boolean; blueprint?: AfBlueprint }> {
+  const tid = await guard();
+  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 200, kind: "site" });
+  const bp = rows.find((r) => r.id === channelId)?.settings?.afStoreBlueprint as AfBlueprint | undefined;
+  return { ok: !!bp, blueprint: bp };
+}
+
+// ───────────────────────── Kurulum fazları ─────────────────────────
+
+export async function afBuildPhase(channelId: string, bpIn: AfBlueprint, phase: AfPhase): Promise<{ ok: boolean; steps: Step[]; bp: AfBlueprint; more?: boolean; error?: string }> {
+  const steps: Step[] = [];
+  const bp = JSON.parse(JSON.stringify(bpIn)) as AfBlueprint;
+  // Kurulum durumu sitede kayıtlı olanla birleştirilir (yarıda kopan istekte tarayıcı eski durumda kalabilir).
+  const saved = (await afLoadBlueprint(channelId).catch(() => ({ ok: false } as { ok: boolean; blueprint?: AfBlueprint }))).blueprint?.build;
+  bp.build = { ...emptyAfBuild(), ...(saved ?? {}), ...(bp.build ?? {}), done: { ...(saved?.done ?? {}), ...(bp.build?.done ?? {}) } };
+  const st = bp.build;
+  let more = false;
+  const step = async (label: string, fn: () => Promise<string | void>) => {
+    try { const d = await fn(); steps.push({ step: label, ok: true, ...(d ? { detail: d } : {}) }); return true; }
+    catch (e) { steps.push({ step: label, ok: false, detail: (e as Error).message.slice(0, 400) }); return false; }
+  };
+  try {
+    const { tid, cred } = await ctx(channelId);
+    const vst = async (path: string, body?: unknown, method = "POST", timeout = 120_000) => {
+      const r = await vstRequest(cred, path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(timeout) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(`HTTP ${r.status}${(j as { message?: string }).message ? `: ${(j as { message?: string }).message}` : ""}`);
+      return j as Record<string, unknown>;
+    };
+    const { products, cats } = await selectProducts(tid, bp.selection);
+    if (!products.length && phase !== "provision" && phase !== "store") throw new Error("Seçime uyan ürün yok.");
+
+    if (phase === "provision") {
+      await step("Velocity eklentisi güncel", async () => {
+        const r = await ensureSiteLatest(channelId);
+        if (!r.ok) throw new Error(r.error ?? "güncellenemedi");
+        return r.plugin ? `v${r.plugin}` : "güncel";
+      });
+      await step("WooCommerce + Pivomart kuruldu", async () => {
+        const zip = pivomartZipUrl();
+        if (!zip) throw new Error("Panel adresi https değil; tema paketi indirilemez.");
+        const sha = await publicZipSha256(`pivomart-${PIVOMART_THEME_VERSION}.zip`);
+        const r = await vst("/provision", { plugins: ["woocommerce"], skip_proelements: true, theme: PIVOMART_THEME_SLUG, theme_zip: zip, theme_version: PIVOMART_THEME_VERSION, theme_sha256: sha ?? undefined, switch_theme: false }, "POST", 280_000);
+        if (r.ok === false) throw new Error(Object.values((r.errors ?? {}) as Record<string, string>).join("; ") || "kurulum başarısız");
+        return `Pivomart ${PIVOMART_THEME_VERSION}`;
+      });
+      await step("PivoAffiliate kuruldu ve etkinleştirildi", async () => {
+        const zip = pivoaffiliateZipUrl();
+        if (!zip) throw new Error("Panel adresi https değil; tema paketi indirilemez.");
+        const sha = await publicZipSha256(`pivoaffiliate-${PIVOAFFILIATE_THEME_VERSION}.zip`);
+        const r = await vst("/provision", { plugins: [], skip_proelements: true, theme: PIVOAFFILIATE_THEME_SLUG, theme_zip: zip, theme_version: PIVOAFFILIATE_THEME_VERSION, theme_sha256: sha ?? undefined, switch_theme: true }, "POST", 280_000);
+        if (r.ok === false) throw new Error(Object.values((r.errors ?? {}) as Record<string, string>).join("; ") || "kurulum başarısız");
+        return `PivoAffiliate ${PIVOAFFILIATE_THEME_VERSION}`;
+      });
+      await step("Durum denetimi", async () => {
+        const s = await getVstStatus(cred);
+        if (!s.pivomart?.active) throw new Error("Pivomart (ebeveyn tema) etkin görünmüyor.");
+        return `eklenti v${s.version ?? "?"}, Pivomart v${s.pivomart.version}`;
+      });
+      await step("Bakım modu açıldı (ziyaretçiler kurulumu görmez)", async () => {
+        await vst("/pivomart/settings", { values: { "maintenance.enabled": true } }, "PUT");
+      });
+    }
+
+    if (phase === "store") {
+      await step(`Site dili: ${langName(bp.lang)}`, async () => { await vst("/store-setup", { language: wpLocale(bp.lang), coming_soon: false }, "POST", 180_000); });
+      await step("Tema dili ve affiliate ayarları", async () => {
+        await vst("/pivomart/settings", { values: { "pa.lang": themeLang(bp.lang), "pa.videos": true, "pa.updated": true, "pa.sticky": true, "announcement.props.enabled": false } }, "PUT");
+        return themeLang(bp.lang) === bp.lang ? "tema metinleri hazır paketten" : "tema metinleri İngilizce paketten (bu dil için çeviri sonraki sürümde)";
+      });
+      await step("Google Merchant ürün beslemesi kapatıldı (satış sitesi değil)", async () => { await vst("/settings", { merchant_enabled: false }); });
+      await step("PivoXML: site dili + Pivomart SEO", async () => { await setChannelSettings(tid, channelId, { affiliate: { lang: bp.lang }, seo: { plugin: "pivomart" } }); });
+    }
+
+    if (phase === "terms") {
+      const used = new Set(products.map((p) => p.categoryId).filter((x): x is string => !!x));
+      const { tree, digest } = affiliateDigest(cats.map((c) => ({ id: c.id, parentId: c.parentId, name: c.name, count: c.productCount })), used);
+      await step(`Kategori ağacı (${tree.nodes.length})`, async () => {
+        if (!tree.nodes.length) return "ürünlerde kategori yok";
+        const created = await ensureWooCategoryTree(cred, tree);
+        const slugs = await wooTermSlugs(cred, "/products/categories", [...created.values()].map((x) => x.id));
+        for (const c of digest.categories) {
+          const t = created.get(c.key);
+          if (t && slugs.get(t.id)) { st.catId[c.ref] = t.id; st.catSlug[c.ref] = slugs.get(t.id)!; }
+        }
+        return `${Object.keys(st.catSlug).length} kategori`;
+      });
+    }
+
+    if (phase === "content") {
+      if (!bp.genContent) {
+        steps.push({ step: "AI içerik", ok: true, detail: "kapalı (seçilmedi)" });
+      } else {
+        const ai = await getActiveAiConfigForTenant(tid);
+        if (!ai) throw new Error("Yapay zeka bağlantısı yok (Araçlar > Entegrasyonlar).");
+        const have = new Set((await listAffiliateContentIndex(tid)).filter((i) => i.kind === "page" && i.lang === bp.lang).map((i) => i.productId));
+        const todo = products.filter((p) => !have.has(p.id));
+        const part = todo.slice(0, CONTENT_CHUNK);
+        let okN = 0; const errs: string[] = [];
+        for (const p of part) {
+          const r = await generateAffiliateContent(tid, p.id, bp.lang, "page").catch((e) => ({ ok: false, error: (e as Error).message }));
+          if (r.ok) okN++; else errs.push(`${p.title.slice(0, 40)}: ${r.error}`);
+        }
+        more = todo.length > part.length && okN > 0;
+        steps.push({ step: `AI içerik (${langName(bp.lang)})`, ok: errs.length === 0 || okN > 0, detail: `${okN} üretildi · kalan ${Math.max(0, todo.length - part.length)}${errs.length ? ` · hata: ${errs.slice(0, 2).join(" | ")}` : ""}` });
+      }
+    }
+
+    if (phase === "products") {
+      const off = st.productOffset ?? 0;
+      const part = products.slice(off, off + PUBLISH_CHUNK);
+      let okN = 0; const errs: string[] = [];
+      for (const p of part) {
+        const r = await publishAffiliateProduct(tid, p.id, channelId).catch((e) => ({ ok: false, error: (e as Error).message }));
+        if (r.ok) okN++; else errs.push(`${p.title.slice(0, 40)}: ${r.error}`);
+      }
+      st.productOffset = off + part.length;
+      st.published = (st.published ?? 0) + okN;
+      st.failed = (st.failed ?? 0) + errs.length;
+      more = st.productOffset < products.length;
+      if (!more) st.productOffset = 0;
+      steps.push({ step: "Ürünler yayınlandı", ok: errs.length < part.length || !part.length, detail: `${Math.min(off + part.length, products.length)}/${products.length}${errs.length ? ` · hata: ${errs.slice(0, 2).join(" | ")}` : ""}` });
+    }
+
+    if (phase === "pages") {
+      const date = new Date().toLocaleDateString(bp.lang === "tr" ? "tr-TR" : "en-US", { year: "numeric", month: "long", day: "numeric" });
+      let pages = affiliatePages(bp.lang, { siteName: bp.storeName, siteUrl: cred.storeUrl, operatorName: bp.operator.name, email: bp.operator.email, country: bp.operator.country, date });
+      // tr/en dışı dilde şablon İngilizce → AI ile çevirmeyi dene (yapı ve e-posta/ad korunur); olmazsa İngilizce kalır.
+      if (bp.lang !== "tr" && bp.lang !== "en") {
+        const ai = await getActiveAiConfigForTenant(tid);
+        if (ai) {
+          try {
+            const text = await generateText({ ...ai, tenantId: tid },
+              `You translate website pages into ${langName(bp.lang)}. Keep all HTML tags, links, email addresses, names and URLs exactly. Translate titles too. Keep the Amazon Associates sentence as the official local wording if you know it. Output JSON only.`,
+              `Translate these pages. Return JSON array of {"slug": same slug, "title": "...", "content": "..."}:\n${JSON.stringify(pages.map((p) => ({ slug: p.slug, title: p.title, content: p.content })))}`,
+              6000, { feature: "affiliate-content", json: true });
+            const arr = extractJson<{ slug: string; title: string; content: string }[]>(text);
+            if (Array.isArray(arr)) pages = pages.map((p) => { const t = arr.find((x) => x.slug === p.slug); return t?.title && t.content ? { ...p, title: t.title.slice(0, 120), content: t.content } : p; });
+          } catch { /* İngilizce kalır */ }
+        }
+      }
+      const put = async (slug: string, title: string, content: string, legal = false, wcPage?: string) => {
+        const r = await vst("/page", { slug, title, content, status: "publish", ...(wcPage ? { wc_page: wcPage } : {}) }, "POST", 60_000);
+        const id = Number(r.page_id ?? 0);
+        if (id) st.pages = [...st.pages.filter((p) => p.slug !== slug), { slug: String(r.slug ?? slug), title, id, legal }];
+      };
+      await step("Ürünler (mağaza) sayfası", async () => { await put(bp.lang === "tr" ? "urunler" : "products", bp.lang === "tr" ? "Ürünler" : "Products", "", false, "shop"); });
+      await step(`Kurumsal + yasal sayfalar (${pages.length})`, async () => { await Promise.all(pages.map((p) => put(p.slug, p.title, p.content, p.legal))); });
+    }
+
+    if (phase === "apply") {
+      const used = new Set(products.map((p) => p.categoryId).filter((x): x is string => !!x));
+      const { digest } = affiliateDigest(cats.map((c) => ({ id: c.id, parentId: c.parentId, name: c.name, count: c.productCount })), used);
+      const plan = presetPlan(CATALOG, bp.preset, bp.storeName, bp.tagline);
+      plan.announcement = AF_ANNOUNCEMENT;
+      plan.footerAbout = bp.tagline;
+      plan.lists = plan.lists.filter((l) => l.type !== "sale"); // indirim listesi affiliate'te anlamsız (fiyat yok)
+      if (bp.colors?.primary && /^#[0-9a-f]{6}$/i.test(bp.colors.primary)) plan.colors.primary = bp.colors.primary;
+      if (bp.colors?.secondary && /^#[0-9a-f]{6}$/i.test(bp.colors.secondary)) plan.colors.secondary = bp.colors.secondary;
+      const { pkg, missing } = composePackage(plan, { digest, catalog: CATALOG, catSlug: st.catSlug, brandSlug: {}, images: {}, facts: { formEposta: bp.operator.email }, pages: st.pages, maintenance: true });
+      await step("Paket doğrulandı", async () => {
+        const r = await vstRequest(cred, "/pivomart/apply", { method: "POST", body: JSON.stringify({ package: pkg, dry: true }), signal: AbortSignal.timeout(60_000) });
+        const j = (await r.json().catch(() => ({}))) as { errors?: string[] };
+        if (!r.ok) throw new Error((j.errors ?? []).join("; ") || `HTTP ${r.status}`);
+      });
+      if (steps.every((s) => s.ok)) {
+        await step("Tasarım, ana sayfa ve menüler kuruldu", async () => {
+          const j = await vst("/pivomart/apply", { package: pkg }, "POST", 280_000) as { missing?: string[]; written?: { layouts?: string[]; menus?: string[] } };
+          const miss = [...missing, ...(j.missing ?? [])];
+          return `${j.written?.layouts?.length ?? 0} düzen, ${j.written?.menus?.length ?? 0} menü${miss.length ? ` · ${miss.length} başvuru bulunamadı` : ""}`;
+        });
+      }
+    }
+
+    const ok = steps.every((s) => s.ok);
+    if (!more) st.done[phase] = { ok, at: new Date().toISOString(), detail: steps.map((s) => s.detail).filter(Boolean).join(" · ").slice(0, 300) };
+    await setChannelSettings(tid, channelId, { afStoreBlueprint: bp, afStoreBlueprintAt: new Date().toISOString() });
+    if (phase === "provision" && ok) {
+      const uid = await currentUserId().catch(() => null);
+      await logAuditEvents(tid, [{ userId: uid, action: "store.build", entity: "channel", entityId: channelId, meta: { note: "Mağaza Kurucu (affiliate): PivoAffiliate kuruldu" } }]).catch(() => {});
+    }
+    return { ok, steps, bp, more };
+  } catch (e) {
+    return { ok: false, steps, bp, error: (e as Error).message };
+  }
+}

@@ -326,6 +326,13 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   Otomatik tazeleme (0187, opt-in, Platformlar): worker 10 dk'da bir kontrol, hesabın İstanbul saatinde günde bir (`affiliate-refresh:<tid>`
   Redis anahtarı) `runAffiliateRefresh` → bayat ürünü yeniden topla + yayındaki sitelerde güncelle; KUYRUKSUZ (her ürün bağımsız, deploy'u
   bekletmez). 404 / "şu anda mevcut değil" → `unavailable_since` → `_pa_unavailable` → tema ≥0.1.2 uyarı.
+  Mağaza Kurucu affiliate modu (`/marketing/store-builder?tur=affiliate`, modül `affiliate`): `AffiliateWizard` + `affiliateActions.ts`
+  (Pivomart e-ticaret sihirbazına DOKUNMAZ; ayrı ve sade). Fazlar: provision (Pivomart zip switch_theme=false → PivoAffiliate zip
+  switch_theme=true, bakım modu) / store (WP dili `wpLocale`, `pa.lang` tr|en, Merchant feed kapalı `merchant_enabled:false`,
+  `affiliate.lang`) / terms (`affiliateDigest` → ensureWooCategoryTree) / content (eksik AI içerik, 3'lü parça) / products
+  (`publishAffiliateProduct`, 5'li parça) / pages (`affiliatePages` tr/en şablon; diğer dil AI çeviri, olmazsa en) / apply
+  (`presetPlan` + `composePackage`, duyuru şeridi kapalı, indirim listesi yok). Önizle/aç = `pmPreview`/`pmOpenStore`.
+  Durum `channels.settings.afStoreBlueprint`. Tema metinleri yalnız tr/en; diğer diller için `pkg.texts` çevirisi yapılmadı (açık iş).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)
