@@ -31,7 +31,7 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Pencil, Plus, X, Link2, Sparkles, Wand2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets, inlineEditManualMsc } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets, inlineEditManualMsc } from "./actions";
 import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
 
 /** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için.
@@ -96,7 +96,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     try {
       const r = await deleteMscs([del.id]);
       if (!r.ok) { toast.error(r.error ?? "Silinemedi"); return; }
-      toast.success("Ürün çöp kutusuna taşındı (30 gün içinde geri alınabilir)"); setReloadKey((k) => k + 1);
+      toast.success(`Ürün çöp kutusuna taşındı${r.siteRemoved ? ` · ${r.siteRemoved} sitede de çöpe alındı` : ""} (30 gün içinde geri alınabilir)`); setReloadKey((k) => k + 1);
     } catch { toast.error("Bağlantı hatası — tekrar deneyin."); }
     finally { setDeleting(false); setDel(null); } // reject'te bile busy temizlensin + modal kapansın (M1/M19)
   };
@@ -202,11 +202,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     finally { setBulkBusy(false); }
   };
   const runBulkDelete = async () => {
-    if (!(await confirmDialog({ title: "Seçili ürünler silinsin mi?", text: `Seçili ${selIds.length} manuel ürün çöp kutusuna taşınacak (yayında olsalar bile; listelerden ve senkrondan düşer, sitedeki ürüne dokunulmaz). 30 gün içinde geri alabilirsiniz. Devam edilsin mi?`, danger: true, confirmText: "Çöp Kutusuna Taşı" }))) return;
+    if (!(await confirmDialog({ title: "Seçili ürünler silinsin mi?", text: `Seçili ${selIds.length} ürün çöp kutusuna taşınacak ve yayında oldukları SİTELERDE de çöpe alınacak (WooCommerce çöpü; pazaryerinde stok 0). 30 gün içinde Geri Al ile panelde ve sitede birlikte geri getirebilirsiniz. Devam edilsin mi?`, danger: true, confirmText: "Çöp Kutusuna Taşı" }))) return;
     setBulkBusy(true);
     try {
       const r = await deleteMscs(selIds);
-      if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna taşındı`); setSelIds([]); setReloadKey((k) => k + 1); }
+      if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna taşındı${r.siteRemoved ? ` · ${r.siteRemoved} site yayını sitede de çöpe alındı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
       else toast.error(r.error ?? "Silinemedi");
     } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
     finally { setBulkBusy(false); }
@@ -235,16 +235,6 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       const r = await restoreMscsAction(selIds);
       if (r.ok) { toast.success(`${r.restored ?? selIds.length} ürün geri alındı${r.siteRestored ? ` · ${r.siteRestored} site yayını yeniden yayınlandı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
       else toast.error(r.error ?? "Geri alınamadı");
-    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
-    finally { setBulkBusy(false); }
-  };
-  const runBulkSiteDelete = async () => {
-    if (!(await confirmDialog({ title: "Siteden Direkt Sil", text: `Seçili ${selIds.length} ürün, YAYINDA OLDUĞU SİTELERDEN de silinecek (WooCommerce'de çöp kutusuna taşınır) ve çöp kutusuna alınacak. Geri Al'a basarsanız sitelerde yeniden yayınlanır. Devam edilsin mi?`, danger: true, confirmText: "Siteden Sil + Çöpe At" }))) return;
-    setBulkBusy(true);
-    try {
-      const r = await siteDeleteMscsAction(selIds);
-      if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna alındı${r.siteRemoved ? ` · ${r.siteRemoved} site yayını sitede çöpe taşındı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
-      else toast.error(r.error ?? "Silinemedi");
     } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
     finally { setBulkBusy(false); }
   };
@@ -449,7 +439,6 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setStudioIds([...selIds])}><Wand2 className="size-4" /> Görselleri Standartlaştır ({selIds.length})</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkUpdateFromSite}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Siteden Güncelle</Button>
           <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runBulkDelete}><Trash2 className="size-4" /> Toplu Sil ({selIds.length})</Button>
-          <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runBulkSiteDelete}><Trash2 className="size-4" /> Siteden Direkt Sil ({selIds.length})</Button>
           <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Yayınla ({selIds.length})</Button>
         </div>
       </div>
@@ -611,7 +600,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     </Modal>
     <Modal open={!!del} onClose={() => !deleting && setDel(null)} title="Ürün Kartını Sil">
       <div className="space-y-3">
-        <p className="text-sm"><strong>{del?.name || "—"}</strong> kartı <strong>çöp kutusuna</strong> taşınacak. Yayında olsa bile taşınır; listelerden ve senkrondan düşer. <strong>30 gün içinde</strong> Çöp Kutusu&apos;ndan geri alabilirsiniz, sonra otomatik kalıcı silinir. (Sitedeki ürüne dokunulmaz.)</p>
+        <p className="text-sm"><strong>{del?.name || "—"}</strong> kartı <strong>çöp kutusuna</strong> taşınacak; yayında olduğu <strong>sitelerde de çöpe alınır</strong> (WooCommerce çöpü, pazaryerinde stok 0). <strong>30 gün içinde</strong> Çöp Kutusu&apos;ndan Geri Al ile panelde ve sitede birlikte geri getirebilirsiniz, sonra otomatik kalıcı silinir.</p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setDel(null)} disabled={deleting}>Vazgeç</Button>
           <Button variant="destructive" onClick={removeMsc} disabled={deleting}>Çöp Kutusuna Taşı</Button>

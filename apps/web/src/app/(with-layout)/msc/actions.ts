@@ -3,7 +3,7 @@ import { recomputeReprices } from "@/lib/scraper/repriceRun";
 import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel, bulkSetPublicationManualStock, listManualStockTargets } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
-import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
+import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules, mscPricingOf, prCtx, syncPublishedPricesFor } from "@/lib/msc/publishCore";
 import { applyPricingRules } from "@/lib/msc/pricingRules";
@@ -58,11 +58,12 @@ export async function createManualMsc(input: ManualMscInput): Promise<{ ok: bool
 
 /** MSC sil — yayında olanlar silinmez (önce siteden yayından kaldırılmalı). */
 /** Çöp kutusuna taşı (soft delete) — yayında olsa bile. 30 gün içinde geri alınabilir, sonra kalıcı silinir. */
-export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?: number; error?: string }> {
+export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?: number; siteRemoved?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  try { const r = await softDeleteMscs(tid, ids); return { ok: true, deleted: r.deleted }; }
-  catch (e) { return { ok: false, error: (e as Error).message }; }
+  // Panelde çöpe atılan ürün SİTEDE de çöpe gider (WooCommerce çöpü / SmartStore yayından kalkar / pazaryeri stok 0) —
+  // eskiden yalnız panelde çöpe gidiyor, sitede fiyatı-stoğu donmuş halde satışta kalıyordu. Geri Al ikisini birlikte geri getirir.
+  return siteDeleteMscsAction(ids);
 }
 
 /** Siteye giden fiyat/stoku etkileyen alanlar → yayınlar senkron kuyruğuna (drain ≤5 dk). */
