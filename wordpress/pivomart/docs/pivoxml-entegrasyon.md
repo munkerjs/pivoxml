@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.26 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
+> **Güncel sürüm: Pivomart 0.2.27 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -210,6 +210,15 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.27 (03.11.2026) — alt tema uzantı noktaları
+
+- `pm_asset_files` filtresi (`Assets::paths`): alt tema CSS/JS'ini sayfa başına tek pakete ekler.
+- `pm_admin_schema` filtresi: alt tema Pivomart ayar paneline kendi sekmesini ekler (kayıt/temizleme aynı şemadan).
+- `pm_default_settings` filtresi (`Settings::defaults`): alt temanın ayar varsayılanları.
+- Ön yüzde koda gömülü Türkçe metinler (galeri/kart/arşiv ekran okuyucu etiketleri, popup hataları, benzer ürün okları) metin
+  sistemine taşındı (`a11y_*`, mevcut `cmp_prev/next`, `pd_wish`, `priv_close`, `nl_err_*`, `js_error`) — çok dilli siteler için.
+- Türkçe sitede görünür değişiklik yok. İlk kullanan: PivoAffiliate alt teması.
 
 ### 0.2.26 (01.11.2026) — fiyatı düştü: kaçtan kaça
 

@@ -8,6 +8,22 @@
 defined( 'ABSPATH' ) || exit;
 
 return array(
+	// Ekran okuyucu etiketleri (görünmez; çok dilli sitelerde çevrilir).
+	'a11y_gallery'        => array( 'g' => 'Erişilebilirlik', 'l' => 'Galeri bölgesi', 'd' => 'Ürün görselleri' ),
+	'a11y_prev_img'       => array( 'g' => 'Erişilebilirlik', 'l' => 'Önceki görsel düğmesi', 'd' => 'Önceki görsel' ),
+	'a11y_next_img'       => array( 'g' => 'Erişilebilirlik', 'l' => 'Sonraki görsel düğmesi', 'd' => 'Sonraki görsel' ),
+	'a11y_zoom'           => array( 'g' => 'Erişilebilirlik', 'l' => 'Büyüt düğmesi', 'd' => 'Büyüt' ),
+	'a11y_pick_img'       => array( 'g' => 'Erişilebilirlik', 'l' => 'Küçük resim listesi', 'd' => 'Görsel seç' ),
+	'a11y_img_n'          => array( 'g' => 'Erişilebilirlik', 'l' => 'Küçük resim ({n} = sıra)', 'd' => 'Görsel {n}' ),
+	'a11y_img_alt'        => array( 'g' => 'Erişilebilirlik', 'l' => 'Galeri görseli alt metni ({ad} = ürün adı, {n} = sıra)', 'd' => '{ad} - görsel {n}' ),
+	'a11y_viewer'         => array( 'g' => 'Erişilebilirlik', 'l' => 'Büyük görsel penceresi', 'd' => 'Görsel görüntüleyici' ),
+	'a11y_quickview'      => array( 'g' => 'Erişilebilirlik', 'l' => 'Kart: hızlı bak düğmesi', 'd' => 'Hızlı bak' ),
+	'a11y_camp_type'      => array( 'g' => 'Erişilebilirlik', 'l' => 'Liste: kampanya türü seçimi', 'd' => 'Kampanya türü' ),
+	'a11y_quick_filters'  => array( 'g' => 'Erişilebilirlik', 'l' => 'Liste: hızlı filtreler', 'd' => 'Hızlı filtreler' ),
+	'a11y_per_page'       => array( 'g' => 'Erişilebilirlik', 'l' => 'Liste: sayfa başına ürün', 'd' => 'Sayfa başına' ),
+	'a11y_active_filters' => array( 'g' => 'Erişilebilirlik', 'l' => 'Liste: seçili filtreler', 'd' => 'Seçili filtreler' ),
+	'a11y_price_max'      => array( 'g' => 'Erişilebilirlik', 'l' => 'Fiyat filtresi: en çok', 'd' => 'En çok' ),
+	'a11y_price_apply'    => array( 'g' => 'Erişilebilirlik', 'l' => 'Fiyat filtresi: uygula düğmesi', 'd' => 'Fiyatı uygula' ),
 	'search_none_title'  => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: başlık ({arama} = aranan kelime)', 'd' => '“{arama}” için sonuç bulunamadı' ),
 	'search_none_text'   => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: açıklama', 'd' => 'Yazımı kontrol edin ya da daha genel bir kelime deneyin. Aşağıdaki kategorilere ve çok satan ürünlere de göz atabilirsiniz.' ),
 	'search_none_cats'   => array( 'g' => 'Arama ve 404', 'l' => 'Sonuçsuz arama: kategori çiplerinin başlığı', 'd' => 'Popüler kategoriler' ),

@@ -114,8 +114,8 @@
 		var email = f.querySelector('[name=email]').value.trim();
 		var btn = f.querySelector('button');
 		msg.className = 'pm-pop__msg is-err';
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg.textContent = 'Geçerli bir e-posta adresi girin.'; return; }
-		if (!f.querySelector('[name=consent]').checked) { msg.textContent = 'Devam etmek için onay kutusunu işaretleyin.'; return; }
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg.textContent = (window.PM && PM.t && PM.t('nl_err_email')) || 'Geçerli bir e-posta adresi girin.'; return; }
+		if (!f.querySelector('[name=consent]').checked) { msg.textContent = (window.PM && PM.t && PM.t('nl_err_consent')) || 'Devam etmek için onay kutusunu işaretleyin.'; return; }
 		btn.disabled = true;
 		fetch(C.nl, {
 			method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
@@ -123,12 +123,12 @@
 		}).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (res) {
 			btn.disabled = false;
 			msg.className = 'pm-pop__msg ' + (res.ok ? 'is-ok' : 'is-err');
-			msg.textContent = res.d.message || (window.PM && PM.cfg ? PM.cfg.i18n.error : 'Bir sorun oluştu.');
+			msg.textContent = res.d.message || ((window.PM && PM.t && PM.t('js_error')) || 'Bir sorun oluştu.');
 			if (!res.ok) return;
 			ls.set('pm_pop_done_' + pick.id, '1');
 			f.querySelector('.pm-pop__row').hidden = true;
 			f.querySelector('.pm-pop__consent').hidden = true;
-		}).catch(function () { btn.disabled = false; msg.textContent = 'Bir sorun oluştu, lütfen tekrar deneyin.'; });
+		}).catch(function () { btn.disabled = false; msg.textContent = (window.PM && PM.t && PM.t('js_error')) || 'Bir sorun oluştu, lütfen tekrar deneyin.'; });
 	}
 
 	function arm() {

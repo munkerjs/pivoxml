@@ -21,7 +21,7 @@ $pm_upscale = (bool) \Pivomart\Settings::get( 'product.gallery_upscale', false )
 				<?php endforeach; ?>
 			</div>
 		<?php endif; ?>
-		<div class="pm-gal__track" tabindex="0" aria-label="Ürün görselleri">
+		<div class="pm-gal__track" tabindex="0" aria-label="<?php echo esc_attr( pm_txt( 'a11y_gallery' ) ); ?>">
 			<?php if ( ! $ids ) : ?>
 				<div class="pm-gal__slide"><?php echo wc_placeholder_img( 'woocommerce_single' ); // phpcs:ignore ?></div>
 			<?php endif; ?>
@@ -47,7 +47,7 @@ $pm_upscale = (bool) \Pivomart\Settings::get( 'product.gallery_upscale', false )
 							true
 						) : array(
 							'class'    => 'pm-gal__img',
-							'alt'      => sprintf( '%s - görsel %d', $title, $i + 1 ),
+							'alt'      => pm_txt( 'a11y_img_alt', array( 'ad' => $title, 'n' => $i + 1 ) ),
 							'loading'  => 'lazy',
 							'decoding' => 'async',
 							'sizes'    => '(min-width:1024px) 600px, 100vw',
@@ -58,27 +58,27 @@ $pm_upscale = (bool) \Pivomart\Settings::get( 'product.gallery_upscale', false )
 			<?php endforeach; ?>
 		</div>
 		<?php if ( $pm_n > 1 ) : ?>
-			<button type="button" class="pm-gal__nav pm-gal__prev" aria-label="Önceki görsel"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
-			<button type="button" class="pm-gal__nav pm-gal__next" aria-label="Sonraki görsel"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
+			<button type="button" class="pm-gal__nav pm-gal__prev" aria-label="<?php echo esc_attr( pm_txt( 'a11y_prev_img' ) ); ?>"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
+			<button type="button" class="pm-gal__nav pm-gal__next" aria-label="<?php echo esc_attr( pm_txt( 'a11y_next_img' ) ); ?>"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
 			<span class="pm-gal__count" aria-hidden="true"><b>1</b> / <?php echo (int) $pm_n; ?></span>
 		<?php endif; ?>
-		<button type="button" class="pm-gal__zoom" aria-label="Büyüt"><?php echo pm_icon( 'zoom-in' ); // phpcs:ignore ?></button>
+		<button type="button" class="pm-gal__zoom" aria-label="<?php echo esc_attr( pm_txt( 'a11y_zoom' ) ); ?>"><?php echo pm_icon( 'zoom-in' ); // phpcs:ignore ?></button>
 	</div>
 	<?php if ( $pm_n > 1 ) : ?>
-		<div class="pm-gal__thumbs" role="tablist" aria-label="Görsel seç">
+		<div class="pm-gal__thumbs" role="tablist" aria-label="<?php echo esc_attr( pm_txt( 'a11y_pick_img' ) ); ?>">
 			<?php foreach ( $ids as $i => $id ) : ?>
-				<button type="button" role="tab" class="pm-gal__thumb<?php echo 0 === $i ? ' is-active' : ''; ?>" data-i="<?php echo (int) $i; ?>" aria-selected="<?php echo 0 === $i ? 'true' : 'false'; ?>" aria-label="<?php echo esc_attr( sprintf( 'Görsel %d', $i + 1 ) ); ?>">
+				<button type="button" role="tab" class="pm-gal__thumb<?php echo 0 === $i ? ' is-active' : ''; ?>" data-i="<?php echo (int) $i; ?>" aria-selected="<?php echo 0 === $i ? 'true' : 'false'; ?>" aria-label="<?php echo esc_attr( pm_txt( 'a11y_img_n', array( 'n' => $i + 1 ) ) ); ?>">
 					<?php echo wp_get_attachment_image( $id, PM_IMG, false, array( 'loading' => 'lazy', 'alt' => '' ) ); ?>
 				</button>
 			<?php endforeach; ?>
 		</div>
 	<?php endif; ?>
-	<dialog class="pm-lightbox" aria-label="Görsel görüntüleyici">
-		<button type="button" class="pm-icon-btn pm-lightbox__x" aria-label="Kapat"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
+	<dialog class="pm-lightbox" aria-label="<?php echo esc_attr( pm_txt( 'a11y_viewer' ) ); ?>">
+		<button type="button" class="pm-icon-btn pm-lightbox__x" aria-label="<?php echo esc_attr( pm_txt( 'priv_close' ) ); ?>"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
 		<img class="pm-lightbox__img" alt="">
 		<?php if ( $pm_n > 1 ) : ?>
-			<button type="button" class="pm-gal__nav pm-lightbox__prev" aria-label="Önceki"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
-			<button type="button" class="pm-gal__nav pm-lightbox__next" aria-label="Sonraki"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
+			<button type="button" class="pm-gal__nav pm-lightbox__prev" aria-label="<?php echo esc_attr( pm_txt( 'cmp_prev' ) ); ?>"><?php echo pm_icon( 'chevron-left' ); // phpcs:ignore ?></button>
+			<button type="button" class="pm-gal__nav pm-lightbox__next" aria-label="<?php echo esc_attr( pm_txt( 'cmp_next' ) ); ?>"><?php echo pm_icon( 'chevron-right' ); // phpcs:ignore ?></button>
 		<?php endif; ?>
 	</dialog>
 </div>

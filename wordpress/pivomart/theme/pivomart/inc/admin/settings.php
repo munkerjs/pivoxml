@@ -34,7 +34,8 @@ function pm_admin_schema(): array {
 	}
 	$rating_opts = array( array( 'value' => 'off', 'label' => 'Gösterme' ), array( 'value' => 'reviewed', 'label' => 'Yalnız değerlendirmesi olan ürünlerde' ), array( 'value' => 'always', 'label' => 'Her üründe (değerlendirme yoksa boş yıldız)' ) );
 	$f = static fn( string $path, string $type, string $label, array $extra = array() ) => array_merge( array( 'path' => $path, 'key' => 'v', 'type' => $type, 'label' => $label ), $extra );
-	return array(
+	// Alt temalar (ör. PivoAffiliate) kendi sekmelerini pm_admin_schema filtresiyle ekler; kayıt/temizleme aynı şemadan.
+	return (array) apply_filters( 'pm_admin_schema', array(
 		'facts'   => array(
 			'title'  => 'Mağaza bilgileri',
 			'intro'  => 'Sitedeki tüm kargo, iade ve iletişim metinleri buradan ve WooCommerce kargo ayarlarından otomatik doldurulur. Ücretsiz kargo eşiği ve kargo ücreti WooCommerce → Ayarlar → Gönderim\'den okunur.',
@@ -377,7 +378,7 @@ function pm_admin_schema(): array {
 				$f( 'footer.props.social', 'repeater', 'Sosyal bağlantılar', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'select', 'options' => array( 'brand-instagram', 'brand-facebook', 'brand-youtube', 'brand-x', 'brand-linkedin', 'brand-whatsapp' ), 'default' => 'brand-instagram' ), array( 'key' => 'url', 'type' => 'link' ) ) ) ),
 			),
 		),
-	);
+	) );
 }
 
 add_action(

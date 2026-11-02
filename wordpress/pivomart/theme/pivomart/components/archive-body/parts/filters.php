@@ -78,8 +78,8 @@ $pm_mx        = pm_get_param( 'max_price' );
 			?>
 			<label><span class="pm-sr">En az</span><input type="number" name="min_price" inputmode="numeric" min="0" step="1" value="<?php echo esc_attr( $pm_mn ); ?>" placeholder="<?php echo esc_attr( (string) $filters['price']['min'] ); ?> ₺"></label>
 			<span aria-hidden="true">–</span>
-			<label><span class="pm-sr">En çok</span><input type="number" name="max_price" inputmode="numeric" min="0" step="1" value="<?php echo esc_attr( $pm_mx ); ?>" placeholder="<?php echo esc_attr( (string) $filters['price']['max'] ); ?> ₺"></label>
-			<button class="pm-btn pm-btn--sm pm-btn--dark" type="submit" aria-label="Fiyatı uygula"><?php echo pm_icon( 'arrow-right' ); // phpcs:ignore ?></button>
+			<label><span class="pm-sr"><?php echo esc_html( pm_txt( 'a11y_price_max' ) ); ?></span><input type="number" name="max_price" inputmode="numeric" min="0" step="1" value="<?php echo esc_attr( $pm_mx ); ?>" placeholder="<?php echo esc_attr( (string) $filters['price']['max'] ); ?> ₺"></label>
+			<button class="pm-btn pm-btn--sm pm-btn--dark" type="submit" aria-label="<?php echo esc_attr( pm_txt( 'a11y_price_apply' ) ); ?>"><?php echo pm_icon( 'arrow-right' ); // phpcs:ignore ?></button>
 		</form>
 	</details>
 <?php endif; ?>

@@ -37,6 +37,7 @@ services:
     volumes:
       - pm_wp:/var/www/html
       - ../theme/pivomart:/var/www/html/wp-content/themes/pivomart
+      - ../../pivoaffiliate:/var/www/html/wp-content/themes/pivoaffiliate
       - ./mu:/var/www/html/wp-content/mu-plugins
       - ${HOME}/Projects/velocity/wordpress/velocity-storefront:/var/www/html/wp-content/plugins/velocity-storefront:ro
   cli:
@@ -53,6 +54,7 @@ services:
     volumes:
       - pm_wp:/var/www/html
       - ../theme/pivomart:/var/www/html/wp-content/themes/pivomart
+      - ../../pivoaffiliate:/var/www/html/wp-content/themes/pivoaffiliate
       - ./mu:/var/www/html/wp-content/mu-plugins
       - ${HOME}/Projects/velocity/wordpress/velocity-storefront:/var/www/html/wp-content/plugins/velocity-storefront:ro
       - ./data:/data

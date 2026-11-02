@@ -614,7 +614,7 @@ function pm_part_related(): bool {
 			echo Render::structural( 'product-card', array( 'product' => $p ) ); // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 	}
-	echo '</ul><button type="button" class="pm-rail__nav pm-rail__prev" aria-label="Önceki">' . pm_icon( 'chevron-left' ) . '</button><button type="button" class="pm-rail__nav pm-rail__next" aria-label="Sonraki">' . pm_icon( 'chevron-right' ) . '</button></div></section>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '</ul><button type="button" class="pm-rail__nav pm-rail__prev" aria-label="' . esc_attr( pm_txt( 'cmp_prev' ) ) . '">' . pm_icon( 'chevron-left' ) . '</button><button type="button" class="pm-rail__nav pm-rail__next" aria-label="' . esc_attr( pm_txt( 'cmp_next' ) ) . '">' . pm_icon( 'chevron-right' ) . '</button></div></section>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	$GLOBALS['product'] = $main;
 	return true;
 }

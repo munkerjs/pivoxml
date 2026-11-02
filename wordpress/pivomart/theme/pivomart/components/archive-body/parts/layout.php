@@ -51,7 +51,7 @@ $pm_cols = sprintf(
 				<aside class="pm-archive__side" id="pm-drawer-filters" aria-label="Filtreler">
 					<div class="pm-archive__side-head">
 						<span class="pm-drawer__title"><?php echo esc_html( pm_txt( 'cat_filter_title' ) ); ?></span>
-						<button type="button" class="pm-icon-btn" data-pm-close aria-label="Kapat"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
+						<button type="button" class="pm-icon-btn" data-pm-close aria-label="<?php echo esc_attr( pm_txt( 'priv_close' ) ); ?>"><?php echo pm_icon( 'x' ); // phpcs:ignore ?></button>
 					</div>
 					<div class="pm-region pm-archive__side-body" data-pm-region="filters">
 						<?php include __DIR__ . '/filters.php'; ?>

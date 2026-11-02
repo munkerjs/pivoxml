@@ -306,6 +306,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   "tüm yorumlar" sayfasının HTML'ini yükler (aynı ayrıştırıcı, ASIN denetimi, yorumlar external_id ile birikir, `is_selected` korunur).
   Breadcrumb → kategori ağacı, byline/spec → marka (yalnız ürüne atanmamışsa). Affiliate link = `https://www.<domain>/dp/<ASIN>?tag=<platform.tracking_tag>`.
   İçerikler / Yayınlar (Woo "harici ürün", sonra Shopify) / İstatistikler henüz iskelet sayfa.
+- **PivoAffiliate teması** (affiliate mağaza; kaynak `wordpress/pivoaffiliate/`, Pivomart alt teması, önce onun CLAUDE.md'si):
+  harici (Amazon) ürün inceleme sayfası + "Amazon'dan satın al" (kimlikli link, sponsored), sepetsiz, güvenli mod (fiyat/puan/
+  birebir yorum yok), TR/EN dil paketi (`pa.lang`). Veri `_pa_*` metaları (spec `docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md`).
+  ZIP `bash scripts/build-pivoaffiliate.sh` → public/wp/pivoaffiliate-<v>.zip (`PIVOAFFILIATE_THEME_VERSION`). Sırada: Faz 2 Yayınlar
+  (affiliate_products → Woo harici ürün + metalar), Faz 3 AI içerik, Faz 4 Mağaza Kurucu affiliate modu (dil seçimi, Merchant feed kapalı).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

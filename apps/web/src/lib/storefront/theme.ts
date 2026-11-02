@@ -19,7 +19,12 @@ export const VELOCITY_PLUGIN_VERSION = "0.69.1";
 /** Pivomart teması (Woodmart + Elementor yerine hafif tema; kaynak wordpress/pivomart). ZIP: `bash scripts/build-pivomart.sh`
  *  → apps/web/public/wp/pivomart-<sürüm>.zip. Sürüm theme/pivomart/style.css ile AYNI olmalı (betik denetler). */
 export const PIVOMART_THEME_SLUG = "pivomart";
-export const PIVOMART_THEME_VERSION = "0.2.26";
+export const PIVOMART_THEME_VERSION = "0.2.27";
+
+/** PivoAffiliate: Pivomart alt teması (affiliate mağaza; kaynak wordpress/pivoaffiliate). ZIP: `bash scripts/build-pivoaffiliate.sh`
+ *  → apps/web/public/wp/pivoaffiliate-<sürüm>.zip. Sürüm style.css + functions.php PA_VERSION ile AYNI olmalı (betik denetler). */
+export const PIVOAFFILIATE_THEME_SLUG = "pivoaffiliate";
+export const PIVOAFFILIATE_THEME_VERSION = "0.1.0";
 
 /** Sihirbazdaki tema seçimi. */
 export type StoreThemeChoice = "velocity" | "astra";
@@ -44,6 +49,12 @@ export function velocityThemeZipUrl(): string | null {
 export function pivomartZipUrl(): string | null {
   const base = appHttpsBase();
   return base ? `${base}/wp/pivomart-${PIVOMART_THEME_VERSION}.zip` : null;
+}
+
+/** PivoAffiliate alt temasının indirilebilir ZIP adresi (ebeveyn Pivomart ayrıca kurulur). */
+export function pivoaffiliateZipUrl(): string | null {
+  const base = appHttpsBase();
+  return base ? `${base}/wp/pivoaffiliate-${PIVOAFFILIATE_THEME_VERSION}.zip` : null;
 }
 
 /** Eklentinin indirilebilir ZIP adresi (tema ile aynı mantık) — /self-update için. */

@@ -70,7 +70,8 @@ final class Assets {
 				$files[] = PM_DIR . '/assets/dist/c/' . $id . '.' . $ext;
 			}
 		}
-		return $files;
+		// Alt tema (ör. PivoAffiliate) kendi dosyalarını aynı pakete ekler — "sayfa başına tek CSS + tek JS" korunur.
+		return function_exists( 'apply_filters' ) ? (array) apply_filters( 'pm_asset_files', $files, $ext, $ids ) : $files;
 	}
 
 	/** Paket dosyasını (yoksa) yazar ve URL'sini döner; yazılamazsa null. */

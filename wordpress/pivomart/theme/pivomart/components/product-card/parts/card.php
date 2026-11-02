@@ -59,11 +59,11 @@ foreach ( $pm_vars as $k => $v ) {
 				<?php echo pm_card_buy_html( $product, (int) $d['id'], true ); // phpcs:ignore WordPress.Security.EscapeOutput -- Woo döngü düğmesi + sabit SVG. ?>
 			<?php endif; ?>
 			<?php if ( pm_card_opt( 'show_wish', true ) ) : ?>
-				<button type="button" class="pm-card__act" data-pm-wish="<?php echo esc_attr( $d['id'] ); ?>" aria-label="Favorilere ekle" aria-pressed="false"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?></button>
+				<button type="button" class="pm-card__act" data-pm-wish="<?php echo esc_attr( $d['id'] ); ?>" aria-label="<?php echo esc_attr( pm_txt( 'pd_wish' ) ); ?>" aria-pressed="false"><?php echo pm_icon( 'heart' ); // phpcs:ignore ?></button>
 			<?php endif; ?>
 			<?php echo function_exists( 'pm_compare_button' ) && pm_card_opt( 'show_compare', true ) ? pm_compare_button( (int) $d['id'], 'pm-card__act', false ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
 			<?php if ( pm_card_opt( 'quick_view', false ) ) : ?>
-				<button type="button" class="pm-card__act" data-pm-qv="<?php echo esc_attr( $d['id'] ); ?>" aria-label="Hızlı bak"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button>
+				<button type="button" class="pm-card__act" data-pm-qv="<?php echo esc_attr( $d['id'] ); ?>" aria-label="<?php echo esc_attr( pm_txt( 'a11y_quickview' ) ); ?>"><?php echo pm_icon( 'eye' ); // phpcs:ignore ?></button>
 			<?php endif; ?>
 		</div>
 		<?php do_action( 'woocommerce_before_shop_loop_item_title' ); ?>

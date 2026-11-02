@@ -18,7 +18,12 @@ final class Settings {
 
 	public static function defaults(): array {
 		static $d = null;
-		return $d ?? ( $d = require __DIR__ . '/defaults.php' );
+		if ( null === $d ) {
+			$d = require __DIR__ . '/defaults.php';
+			// Alt tema kendi ayar varsayılanlarını ekler (ör. PivoAffiliate "pa.*"); panel ve Settings::get aynı değeri görür.
+			$d = function_exists( 'apply_filters' ) ? (array) apply_filters( 'pm_default_settings', $d ) : $d;
+		}
+		return $d;
 	}
 
 	public static function set( ?array $all ): void {

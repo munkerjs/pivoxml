@@ -1,0 +1,1 @@
+(()=>{const e=document.querySelector("[data-pa-sbar]"),t=document.querySelector("[data-pa-cta]");if(!e||!t||!("IntersectionObserver"in window))return;new IntersectionObserver(([n])=>{const o=n.boundingClientRect.top<0;e.hidden=n.isIntersecting||!o}).observe(t)})();
