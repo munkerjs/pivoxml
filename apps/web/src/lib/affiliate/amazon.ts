@@ -3,7 +3,7 @@
 // kullanıcı oturum açıkken kaydettiği yorum sayfası HTML'i de içe aktarılabilir.
 // Worker'dan da çağrılabilir: yalnız göreli/paket import.
 import * as cheerio from "cheerio";
-import type { AffiliateScrapeData, AffiliateReviewInput, AffiliateVideo, AffiliateSpec } from "@velocity/db";
+import type { AffiliateScrapeData, AffiliateReviewInput, AffiliateVideo, AffiliateSpec, AffiliateReviewInsights, AffiliateInsightAspect } from "@velocity/db";
 
 export interface AmazonRef { domain: string; asin: string }
 
@@ -295,6 +295,54 @@ function extractSpecs($: cheerio.CheerioAPI): AffiliateSpec[] {
   return out.slice(0, 60);
 }
 
+interface RawFragment { text?: string; inertText?: string; semanticContent?: { content?: { text?: string } } }
+const fragText = (f: { fragments?: RawFragment[] } | undefined) =>
+  clean((f?.fragments ?? []).map((x) => x.inertText ?? x.text ?? x.semanticContent?.content?.text ?? "").join(""));
+
+/**
+ * "Müşteriler diyor ki / Customers say / Kunden sagen" AI özeti. Amazon bileşen verisini sayfaya base64 JSON yorumları
+ * (`<!-- k-injected k+b64 … -->`) olarak gömer: MainView → başlıklar (duygu, değinme, özet, alıntılar), SummaryFragments → genel
+ * özet. Gömülü veri yoksa görünen metne (`[data-testid="overall-summary"]`, eski `#product-summary`) düşülür.
+ */
+export function extractReviewInsights($: cheerio.CheerioAPI, html: string): AffiliateReviewInsights | null {
+  let summary = "";
+  let aspects: AffiliateInsightAspect[] = [];
+  const re = /k\+b64 ([A-Za-z0-9+/=]{20,})/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    let d: { "k-component"?: string; "k-data"?: Record<string, unknown> };
+    try { d = JSON.parse(Buffer.from(m[1], "base64").toString("utf8")); } catch { continue; }
+    const comp = d["k-component"] ?? "";
+    const data = d["k-data"];
+    if (!data) continue;
+    if (!summary && /^(SummaryFragments|FragmentTexts)/.test(comp)) summary = fragText(data as { fragments?: RawFragment[] });
+    if (!aspects.length && /^MainView/.test(comp) && Array.isArray(data.aspectsFlattened)) {
+      aspects = (data.aspectsFlattened as Record<string, unknown>[]).slice(0, 20).map((a) => ({
+        label: clean(String(a.label ?? "")),
+        sentiment: String(a.sentiment ?? ""),
+        mentions: typeof a.mentions === "number" ? a.mentions : null,
+        positive: typeof a.sentimentMentions === "number" ? a.sentimentMentions : null,
+        percent: typeof a.mentionsPercentage === "number" ? a.mentionsPercentage : null,
+        summary: clean(String(a.summary ?? "")),
+        snippets: ((a.snippets as { text?: { fragments?: RawFragment[] } }[] | undefined) ?? []).map((sn) => fragText(sn.text)).filter(Boolean).slice(0, 6),
+        images: ((a.images as unknown[] | undefined) ?? []).map((im) => (typeof im === "string" ? im : (im as { url?: string; src?: string })?.url ?? (im as { src?: string })?.src ?? ""))
+          .filter((u) => /^https?:\/\//.test(u)).map(fullSizeImage).slice(0, 8),
+      })).filter((a) => a.label);
+    }
+    if (summary && aspects.length) break;
+  }
+  if (!summary) summary = clean($('[data-testid="overall-summary"]').first().text() || $("#product-summary p").first().text());
+  if (!aspects.length) {
+    // Eski düzen: başlık düğmeleri (aria-describedby) — yalnız ad + duygu.
+    $('[data-hook="cr-insights-widget-aspects"] button, #cr-product-insights-cards [data-hook="cr-insights-aspect"]').each((_, b) => {
+      const label = clean($(b).text());
+      if (label && !aspects.some((a) => a.label === label))
+        aspects.push({ label, sentiment: /negative/i.test($(b).attr("class") ?? "") ? "negative" : "positive", mentions: null, positive: null, percent: null, summary: "", snippets: [], images: [] });
+    });
+  }
+  return summary || aspects.length ? { summary: summary.slice(0, 4000), aspects } : null;
+}
+
 /** Sayfadaki yorumlar ([data-hook="review"]); ürün sayfası ve "tüm yorumlar" sayfasında aynı yapı. */
 export function parseAmazonReviews(html: string): AffiliateReviewInput[] {
   const $ = cheerio.load(html);
@@ -405,6 +453,7 @@ export function parseAmazonHtml(html: string, domain: string): AmazonParseResult
       features: features.slice(0, 15),
       specs,
       description: description.slice(0, 10000),
+      reviewInsights: extractReviewInsights($, html),
     },
   };
 }

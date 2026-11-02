@@ -50,6 +50,12 @@ export const affiliateBrands = pgTable("affiliate_brands", {
 
 export interface AffiliateVideo { url: string; thumb?: string; title?: string }
 export interface AffiliateSpec { name: string; value: string }
+/** Amazon "Customers say" AI özeti başlığı (0182). positive = olumlu değinme sayısı, percent = başlığın yorumlardaki payı. */
+export interface AffiliateInsightAspect {
+  label: string; sentiment: "positive" | "negative" | "mixed" | string; mentions: number | null; positive: number | null;
+  percent: number | null; summary: string; snippets: string[]; images: string[];
+}
+export interface AffiliateReviewInsights { summary: string; aspects: AffiliateInsightAspect[] }
 
 /** Link ile eklenen ürün: (tenant, marketplace, external_id=ASIN) tekil; scraper verisi burada. */
 export const affiliateProducts = pgTable("affiliate_products", {
@@ -75,6 +81,7 @@ export const affiliateProducts = pgTable("affiliate_products", {
   features: jsonb("features").$type<string[]>().notNull().default([]),
   specs: jsonb("specs").$type<AffiliateSpec[]>().notNull().default([]),
   description: text("description").notNull().default(""),
+  reviewInsights: jsonb("review_insights").$type<AffiliateReviewInsights>(),
   status: text("status").notNull().default("draft"), // draft | ready | archived
   scrapeStatus: text("scrape_status").notNull().default("pending"), // pending | ok | partial | blocked | error
   scrapeError: text("scrape_error"),

@@ -3,7 +3,7 @@ import * as cheerio from "cheerio";
 import {
   readPrice, amazonMarketName, amazonRequestCookie, amazonAcceptLanguage, priceFromParts,
   parseAmazonUrl, isAmazonShortLink, buildAmazonAffiliateUrl, parseAmazonPrice, currencyOf, parseRating, parseCount, parseHelpful,
-  fullSizeImage, isAmazonBlocked, parseAmazonHtml, parseAmazonReviews,
+  fullSizeImage, isAmazonBlocked, parseAmazonHtml, parseAmazonReviews, extractReviewInsights,
 } from "./amazon";
 
 describe("parseAmazonUrl", () => {
@@ -194,5 +194,28 @@ describe("parseAmazonHtml", () => {
   it("robot sayfasını tanır", () => {
     expect(isAmazonBlocked(`<form action="/errors/validateCaptcha">`)).toBe(true);
     expect(isAmazonBlocked(PRODUCT_HTML)).toBe(false);
+  });
+});
+
+describe("extractReviewInsights (Customers say)", () => {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
+  const html = `<!-- k-injected k+b64 ${b64({ "k-component": "SummaryFragments-x", "k-data": { fragments: [{ inertText: "Müşteriler kahveyi " }, { inertText: "lezzetli buluyor." }] } })} -->
+    <!-- k-injected k+b64 ${b64({ "k-component": "MainView-y", "k-data": { aspectsFlattened: [
+      { label: "Kahve kalitesi", sentiment: "positive", mentions: 120, sentimentMentions: 110, mentionsPercentage: 92, summary: "Lezzetli ve sıcak.",
+        snippets: [{ text: { fragments: [{ text: "Kahvesi " }, { semanticContent: { strong: true, content: { text: "çok güzel" } } }] } }], images: [] },
+      { label: "Gürültü", sentiment: "negative", mentions: 30, sentimentMentions: 5, mentionsPercentage: 17, summary: "Biraz sesli.", snippets: [] },
+    ] } })} -->`;
+  it("gömülü veriden genel özet + başlıklar", () => {
+    const r = extractReviewInsights(cheerio.load(html), html);
+    expect(r?.summary).toBe("Müşteriler kahveyi lezzetli buluyor.");
+    expect(r?.aspects).toEqual([
+      { label: "Kahve kalitesi", sentiment: "positive", mentions: 120, positive: 110, percent: 92, summary: "Lezzetli ve sıcak.", snippets: ["Kahvesi çok güzel"], images: [] },
+      { label: "Gürültü", sentiment: "negative", mentions: 30, positive: 5, percent: 17, summary: "Biraz sesli.", snippets: [], images: [] },
+    ]);
+  });
+  it("gömülü veri yoksa görünen özet; hiçbiri yoksa null", () => {
+    const v = `<div data-testid="overall-summary"><span>Customers like the sound.</span></div>`;
+    expect(extractReviewInsights(cheerio.load(v), v)).toEqual({ summary: "Customers like the sound.", aspects: [] });
+    expect(extractReviewInsights(cheerio.load("<p>x</p>"), "<p>x</p>")).toBeNull();
   });
 });

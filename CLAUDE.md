@@ -296,7 +296,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `reviewTitle`/`reviewRichContentContainer`). TÜM Amazon pazaryerleri `AMAZON_MARKETS` (ad/para birimi/dil); istek `i18n-prefs=<para birimi>`
   çereziyle (yoksa Amazon fiyatı sunucu IP'sine göre TRY'ye çevirir). Fiyat `.a-price-whole/.a-price-fraction` parçalarından (ayraç bazen boş
   basılır); genel `.a-price` KULLANILMAZ (karuseller). amazon.com/.ca/.com.mx/.com.br sunucu isteklerine robot doğrulaması döner → HTML yükleme
-  (bot korumasını aşmaya ÇALIŞMA; resmi yol Amazon ürün API'si). Amazon sunucu IP'sine robot doğrulaması dönebilir → ürün `blocked`; kullanıcı ürün ya da
+  (bot korumasını aşmaya ÇALIŞMA; resmi yol Amazon ürün API'si). "Müşteriler diyor ki / Customers say" AI özeti `review_insights`
+  (0182): Amazon bileşen verisini `<!-- k-injected k+b64 … -->` base64 JSON yorumlarına gömer → `MainView` (başlık: duygu/değinme/özet/
+  alıntılar) + `SummaryFragments` (genel özet) `extractReviewInsights`; her üründe yok. İçerik üretiminin ana girdisi. Amazon sunucu IP'sine robot doğrulaması dönebilir → ürün `blocked`; kullanıcı ürün ya da
   "tüm yorumlar" sayfasının HTML'ini yükler (aynı ayrıştırıcı, ASIN denetimi, yorumlar external_id ile birikir, `is_selected` korunur).
   Breadcrumb → kategori ağacı, byline/spec → marka (yalnız ürüne atanmamışsa). Affiliate link = `https://www.<domain>/dp/<ASIN>?tag=<platform.tracking_tag>`.
   İçerikler / Yayınlar (Woo "harici ürün", sonra Shopify) / İstatistikler henüz iskelet sayfa.

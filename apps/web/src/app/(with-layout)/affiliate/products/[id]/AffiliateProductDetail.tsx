@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, RefreshCw, Upload, Save, Copy, ExternalLink, Trash2, ShieldCheck, ThumbsUp, AlertTriangle } from "lucide-react";
-import type { AffiliateProductDetail as Detail, AffiliateReviewRow } from "@velocity/db";
+import type { AffiliateProductDetail as Detail, AffiliateReviewRow, AffiliateReviewInsights } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -187,6 +187,8 @@ export function AffiliateProductDetail({ detail, affiliateUrl, categories, brand
         </Card>
       </div>
 
+      {p.reviewInsights && <Insights data={p.reviewInsights} />}
+
       {p.features.length > 0 && (
         <Section title="Öne çıkan özellikler">
           <ul className="list-disc space-y-1 pl-5 text-sm">{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
@@ -224,6 +226,48 @@ export function AffiliateProductDetail({ detail, affiliateUrl, categories, brand
 
       <Reviews productId={p.id} reviews={detail.reviews} />
     </div>
+  );
+}
+
+const SENTIMENT: Record<string, { label: string; cls: string }> = {
+  positive: { label: "Olumlu", cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" },
+  negative: { label: "Olumsuz", cls: "border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-300" },
+  mixed: { label: "Karışık", cls: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300" },
+};
+
+/** Amazon "Müşteriler diyor ki" AI özeti: genel özet + başlıklar (duygu, değinme, başlık özeti, yorum alıntıları). */
+function Insights({ data }: { data: AffiliateReviewInsights }) {
+  return (
+    <Section title="Amazon AI yorum özeti" extra={<span className="text-xs text-muted-foreground">Amazon&apos;un müşteri yorumlarından ürettiği özet; içerik üretiminin ana girdisi</span>}>
+      {data.summary && <p className="max-w-[75ch] text-sm leading-relaxed">{data.summary}</p>}
+      {data.aspects.length > 0 && (
+        <div className="space-y-2">
+          {data.aspects.map((a) => {
+            const st = SENTIMENT[a.sentiment] ?? SENTIMENT.mixed;
+            const posPct = a.mentions && a.positive != null ? Math.round((a.positive / a.mentions) * 100) : null;
+            return (
+              <details key={a.label} className="group rounded-md border">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                  <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${st.cls}`}>{st.label}</span>
+                  <span className="font-medium">{a.label}</span>
+                  {a.mentions != null && <span className="text-xs tabular-nums text-muted-foreground">{a.mentions.toLocaleString("tr-TR")} değinme{posPct != null ? ` · %${posPct} olumlu` : ""}</span>}
+                  <span className="ml-auto text-xs text-muted-foreground group-open:hidden">Ayrıntı</span>
+                </summary>
+                <div className="space-y-2 border-t px-3 py-2">
+                  {a.summary && <p className="text-sm">{a.summary}</p>}
+                  {a.snippets.length > 0 && (
+                    <ul className="space-y-1.5">
+                      {a.snippets.map((sn) => <li key={sn} className="border-l-2 pl-2 text-xs italic text-muted-foreground">“{sn}”</li>)}
+                    </ul>
+                  )}
+                  {a.images.length > 0 && <div className="flex flex-wrap gap-2">{a.images.map((src) => <img key={src} src={src} alt="" className="size-14 rounded border object-cover" loading="lazy" />)}</div>}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      )}
+    </Section>
   );
 }
 

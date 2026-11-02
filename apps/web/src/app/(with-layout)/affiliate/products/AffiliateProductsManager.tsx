@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Plus, RefreshCw, Trash2, ExternalLink, CheckCircle2, AlertTriangle, Video } from "lucide-react";
+import { Loader2, Plus, RefreshCw, Trash2, ExternalLink, CheckCircle2, AlertTriangle, Video, Sparkles } from "lucide-react";
 import type { AffiliateProductListRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -61,6 +61,7 @@ export function AffiliateProductsManager({ initialRows }: { initialRows: Affilia
       id: "reviews", header: "Yorum", sortValue: (r) => r.savedReviews, className: "tabular-nums",
       cell: (r) => <span title="Toplanan / Amazon'daki toplam değerlendirme">{r.savedReviews}{r.reviewCount != null ? <span className="text-muted-foreground"> / {r.reviewCount.toLocaleString("tr-TR")}</span> : null}</span>,
     },
+    { id: "insights", header: "AI özet", sortValue: (r) => (r.hasInsights ? 1 : 0), cell: (r) => r.hasInsights ? <Sparkles className="size-4 text-violet-600" aria-label="Amazon AI yorum özeti var" /> : <span className="text-muted-foreground">—</span> },
     { id: "videos", header: "Video", sortValue: (r) => r.videoCount, cell: (r) => r.videoCount ? <span className="inline-flex items-center gap-1"><Video className="size-3.5" />{r.videoCount}</span> : <span className="text-muted-foreground">—</span> },
     { id: "scrape", header: "Veri", sortValue: (r) => r.scrapeStatus, cell: (r) => <ScrapeBadge status={r.scrapeStatus} error={r.scrapeError} /> },
     { id: "status", header: "Durum", sortValue: (r) => r.status, cell: (r) => <StatusBadge status={r.status} /> },

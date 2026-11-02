@@ -268,4 +268,4 @@ export type {
   AffiliateCategoryInput, AffiliateBrandRow, AffiliateBrandInput, AffiliateProductListRow, AffiliateProductRow, AffiliateProductDetail,
   AffiliateScrapeData, AffiliateReviewInput,
 } from "./affiliate";
-export type { AffiliateVideo, AffiliateSpec } from "./schema/affiliate";
+export type { AffiliateVideo, AffiliateSpec, AffiliateInsightAspect, AffiliateReviewInsights } from "./schema/affiliate";

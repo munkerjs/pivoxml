@@ -5,7 +5,7 @@
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
-import type { AffiliateSpec, AffiliateVideo } from "./schema/affiliate";
+import type { AffiliateSpec, AffiliateVideo, AffiliateReviewInsights } from "./schema/affiliate";
 
 export type AffiliatePlatformRow = typeof schema.affiliatePlatforms.$inferSelect;
 export type AffiliateReviewRow = typeof schema.affiliateReviews.$inferSelect;
@@ -166,7 +166,7 @@ export async function ensureAffiliateBrand(tenantId: string, name: string): Prom
 
 export interface AffiliateProductListRow {
   id: string; title: string; marketplace: string; externalId: string; sourceUrl: string; image: string | null;
-  price: string | null; currency: string | null; rating: string | null; reviewCount: number | null; savedReviews: number;
+  price: string | null; currency: string | null; rating: string | null; reviewCount: number | null; savedReviews: number; hasInsights: boolean;
   videoCount: number; categoryId: string | null; categoryName: string | null; brandId: string | null; brandName: string | null;
   platformName: string | null; status: string; scrapeStatus: string; scrapeError: string | null; scrapedAt: Date | null; createdAt: Date;
 }
@@ -178,6 +178,7 @@ export async function listAffiliateProducts(tenantId: string): Promise<Affiliate
       image: sql<string | null>`${p.images}->>0`, price: p.price, currency: p.currency, rating: p.rating, reviewCount: p.reviewCount,
       savedReviews: sql<number>`(select count(*)::int from affiliate_reviews r where r.product_id = affiliate_products.id)`,
       videoCount: sql<number>`jsonb_array_length(${p.videos})`,
+      hasInsights: sql<boolean>`(${p.reviewInsights} is not null)`,
       categoryId: p.categoryId, categoryName: schema.affiliateCategories.name,
       brandId: p.brandId, brandName: schema.affiliateBrands.name, platformName: schema.affiliatePlatforms.name,
       status: p.status, scrapeStatus: p.scrapeStatus, scrapeError: p.scrapeError, scrapedAt: p.scrapedAt, createdAt: p.createdAt,
@@ -218,7 +219,7 @@ export async function createAffiliateProduct(tenantId: string, input: { marketpl
 export interface AffiliateScrapeData {
   title: string; price: number | null; listPrice: number | null; currency: string | null; rating: number | null; reviewCount: number | null;
   availability: string | null; rawBrand: string | null; categoryPath: string[]; images: string[]; videos: AffiliateVideo[];
-  features: string[]; specs: AffiliateSpec[]; description: string;
+  features: string[]; specs: AffiliateSpec[]; description: string; reviewInsights: AffiliateReviewInsights | null;
 }
 export interface AffiliateReviewInput {
   externalId: string; author: string; rating: number | null; title: string; body: string; reviewDate: string;
@@ -256,6 +257,7 @@ export async function saveAffiliateScrape(tenantId: string, productId: string, i
         features: d.features.length ? d.features : cur.features,
         specs: d.specs.length ? d.specs : cur.specs,
         description: d.description || cur.description,
+        reviewInsights: d.reviewInsights ?? cur.reviewInsights,
       });
       if (!cur.categoryId && input.categoryId) patch.categoryId = input.categoryId;
       if (!cur.brandId && input.brandId) patch.brandId = input.brandId;
