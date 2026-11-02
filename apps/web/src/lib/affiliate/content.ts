@@ -3,6 +3,7 @@
 // yorumları birebir alıntılanmaz), fiyat/indirim/kargo/stok iddiası yok, Amazon puanı/yorum sayısı yok, uydurma bilgi yok,
 // "en ucuz/en iyi fiyat" gibi doğrulanamaz üstünlük iddiası yok, "test ettik" gibi sahte deneyim yok.
 // Kaynak veri (Amazon AI özeti, yorumlar, özellikler) yalnız BİLGİ kaynağıdır; AI kendi cümleleriyle yazar.
+import DOMPurify from "isomorphic-dompurify";
 import type { AffiliateProductRow, AffiliateReviewRow } from "@velocity/db";
 
 export const CONTENT_LANGS: { code: string; label: string; name: string }[] = [
@@ -175,14 +176,14 @@ export function scrubText(text: string): string {
   return kept.join(" ").trim();
 }
 
-/** reviewHtml: yalnız izinli etiketler, öznitelik yok; fiyat/üstünlük cümleleri paragraflardan atılır. */
+const REVIEW_TAGS = ["h2", "h3", "p", "ul", "ol", "li", "strong", "em", "br"];
+
+/**
+ * reviewHtml: DOMPurify ile yalnız izinli etiketler, HİÇ öznitelik yok (regex temizleyici `<img/src=x onerror=…>` gibi
+ * biçimlerle atlatılabiliyordu — kaynak Amazon yorumu/AI çıktısı güvenilmez); sonra fiyat/üstünlük cümleleri paragraflardan atılır.
+ */
 export function sanitizeReviewHtml(html: string): string {
-  let h = html.replace(/<(script|style|iframe|object|embed)[\s\S]*?<\/\1>/gi, "");
-  h = h.replace(/<\/?([a-z0-9]+)(?:\s[^>]*)?>/gi, (m, tag: string) => {
-    const t = tag.toLowerCase();
-    if (!["h2", "h3", "p", "ul", "ol", "li", "strong", "em", "br"].includes(t)) return "";
-    return m.startsWith("</") ? `</${t}>` : t === "br" ? "<br>" : `<${t}>`;
-  });
+  let h = String(DOMPurify.sanitize(html ?? "", { ALLOWED_TAGS: REVIEW_TAGS, ALLOWED_ATTR: [], KEEP_CONTENT: true }));
   h = h.replace(/<(p|li)>([\s\S]*?)<\/\1>/g, (_m, t: string, inner: string) => {
     const clean = scrubText(inner.replace(/\s+/g, " ").trim());
     return clean ? `<${t}>${clean}</${t}>` : "";

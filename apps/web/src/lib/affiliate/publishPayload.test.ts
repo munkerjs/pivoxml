@@ -7,7 +7,7 @@ const base: PayloadInput = {
     title: "Philips Café Gaia", externalId: "B000ALVUM6", marketplace: "amazon.de",
     images: ["https://m.media-amazon.com/a.jpg", "https://m.media-amazon.com/b.jpg"],
     videos: [{ url: "https://x/v.mp4" }], specs: [{ name: "Farbe", value: "Schwarz" }],
-    scrapedAt: new Date("2026-11-03T10:00:00Z"), updatedAt: new Date("2026-11-03T11:00:00Z"),
+    scrapedAt: new Date("2026-11-03T12:00:00Z"), updatedAt: new Date("2026-11-03T11:00:00Z"), dataUpdatedAt: new Date("2026-11-03T10:00:00Z"),
   },
   affiliateUrl: "https://www.amazon.de/dp/B000ALVUM6?tag=magazam-21",
   country: "DE", brandName: "Philips", wooCategoryId: 42, allowed: null, isUpdate: false, sendImages: true, pivoseoSkip: null,
@@ -28,11 +28,16 @@ describe("buildAffiliateWooPayload", () => {
     });
     expect(metaOf(buildAffiliateWooPayload({ ...base, product: { ...base.product, unavailableSince: new Date() } }))._pa_unavailable).toBe("1");
   });
+  it("veri tazelenmediyse son güncelleme boş", () => {
+    expect(metaOf(buildAffiliateWooPayload({ ...base, product: { ...base.product, dataUpdatedAt: null } }))._pa_updated).toBe("");
+  });
   it("güncelleme: açıklamaya dokunmaz; görsel yalnız değiştiyse", () => {
     const b = buildAffiliateWooPayload({ ...base, isUpdate: true, sendImages: false });
     expect(b).not.toHaveProperty("description");
     expect(b).not.toHaveProperty("images");
+    expect(b).not.toHaveProperty("status");
     expect(b.name).toBe("Philips Café Gaia");
+    expect(buildAffiliateWooPayload({ ...base, isUpdate: true, sendImages: false, forcePublish: true }).status).toBe("publish");
   });
   it("PivoSEO kısıtı yalnız güncellemede: izinsiz ad/görsel/kategori/marka yazılmaz, link yine gider", () => {
     const b = buildAffiliateWooPayload({ ...base, isUpdate: true, allowed: ["price", "stock"], pivoseoSkip: "" });

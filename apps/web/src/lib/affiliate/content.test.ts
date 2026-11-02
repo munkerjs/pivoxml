@@ -12,6 +12,11 @@ describe("güvenli mod temizliği", () => {
     const h = sanitizeReviewHtml('<h2 id="x">Tasarım</h2><p class="a">Sade bir gövde.</p><script>alert(1)</script><p>Fiyatı 999 TL.</p><a href="http://x">link</a><ul><li>Hızlı</li><li>€20 indirim</li></ul><img src=x>');
     expect(h).toBe("<h2>Tasarım</h2><p>Sade bir gövde.</p>link<ul><li>Hızlı</li></ul>");
   });
+  it("öznitelik/olay işleyici atlatma biçimleri temizlenir", () => {
+    const h = sanitizeReviewHtml('<p>ok <img/src=x onerror=alert(1)> text</p><svg/onload=alert(2)><p onclick="x()">a</p><a href="javascript:alert(3)">b</a>');
+    expect(h).not.toMatch(/onerror|onload|onclick|javascript:|<img|<svg/i);
+    expect(h).toBe("<p>ok text</p><p>a</p>b");
+  });
 });
 
 describe("normalizePageContent", () => {

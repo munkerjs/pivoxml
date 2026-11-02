@@ -74,6 +74,15 @@ final class Assets {
 		return function_exists( 'apply_filters' ) ? (array) apply_filters( 'pm_asset_files', $files, $ext, $ids ) : $files;
 	}
 
+	/** Dosya yolu → adres (paket yazılamazsa tek tek yüklemede; alt tema dosyaları alt tema dizinindedir). */
+	private static function url_of( string $f ): string {
+		$child = function_exists( 'get_stylesheet_directory' ) ? get_stylesheet_directory() : '';
+		if ( '' !== $child && PM_DIR !== $child && 0 === strpos( $f, $child . '/' ) ) {
+			return get_stylesheet_directory_uri() . substr( $f, strlen( $child ) );
+		}
+		return str_replace( PM_DIR, PM_URI, $f );
+	}
+
 	/** Paket dosyasını (yoksa) yazar ve URL'sini döner; yazılamazsa null. */
 	private static function bundle( array $ids, string $ext ): ?string {
 		$up = wp_upload_dir( null, false );
@@ -109,7 +118,7 @@ final class Assets {
 			wp_enqueue_style( 'pivomart', $css, array(), null );
 		} else {
 			foreach ( self::paths( $ids, 'css' ) as $i => $f ) {
-				wp_enqueue_style( 'pivomart-' . $i, str_replace( PM_DIR, PM_URI, $f ), array(), PM_VERSION );
+				wp_enqueue_style( 'pivomart-' . $i, self::url_of( $f ), array(), PM_VERSION );
 			}
 		}
 		wp_add_inline_style( $css ? 'pivomart' : 'pivomart-0', self::font_face() . Tokens::css( (array) Settings::get( 'tokens', array() ), Settings::defaults()['tokens'] ) );
@@ -117,7 +126,7 @@ final class Assets {
 			wp_enqueue_script( 'pivomart', $js, array(), null, array( 'in_footer' => true, 'strategy' => 'defer' ) );
 		} else {
 			foreach ( self::paths( $ids, 'js' ) as $i => $f ) {
-				wp_enqueue_script( 'pivomart-' . $i, str_replace( PM_DIR, PM_URI, $f ), array(), PM_VERSION, array( 'in_footer' => true, 'strategy' => 'defer' ) );
+				wp_enqueue_script( 'pivomart-' . $i, self::url_of( $f ), array(), PM_VERSION, array( 'in_footer' => true, 'strategy' => 'defer' ) );
 			}
 		}
 		wp_localize_script( $js ? 'pivomart' : 'pivomart-0', 'PMCFG', self::js_config() );

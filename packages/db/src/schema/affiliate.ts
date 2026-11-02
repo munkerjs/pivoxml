@@ -84,6 +84,7 @@ export const affiliateProducts = pgTable("affiliate_products", {
   description: text("description").notNull().default(""),
   reviewInsights: jsonb("review_insights").$type<AffiliateReviewInsights>(),
   unavailableSince: timestamp("unavailable_since", { withTimezone: true }), // Amazon'da kalktı / satışta değil (0187)
+  dataUpdatedAt: timestamp("data_updated_at", { withTimezone: true }), // veri gerçekten tazelendi (sitede "son güncelleme"); scrapedAt = son deneme
   status: text("status").notNull().default("draft"), // draft | ready | archived
   scrapeStatus: text("scrape_status").notNull().default("pending"), // pending | ok | partial | blocked | error
   scrapeError: text("scrape_error"),

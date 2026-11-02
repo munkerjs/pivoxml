@@ -303,7 +303,8 @@ setInterval(async () => {
   affRefreshRunning = true;
   try {
     for (const t of await listAffiliateRefreshTenants()) {
-      if (hour !== t.hour) continue;
+      // hour >= seçilen saat + günlük anahtar: başka hesabın uzun turu sürerken saati geçen hesap aynı gün sonra yine çalışır.
+      if (hour < t.hour) continue;
       const key = `affiliate-refresh:${t.tenantId}`;
       if ((await connection.get(key)) === date) continue;
       await connection.set(key, date, "EX", 2 * 86400);

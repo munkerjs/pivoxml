@@ -267,6 +267,7 @@ export async function saveAffiliateScrape(tenantId: string, productId: string, i
         description: d.description || cur.description,
         reviewInsights: d.reviewInsights ?? cur.reviewInsights,
         unavailableSince: d.unavailable ? (cur.unavailableSince ?? new Date()) : null,
+        dataUpdatedAt: new Date(),
       });
       if (!cur.categoryId && input.categoryId) patch.categoryId = input.categoryId;
       if (!cur.brandId && input.brandId) patch.brandId = input.brandId;

@@ -7,7 +7,7 @@ import type { PageContent } from "./content";
 import { wooSeoMeta, type SeoPlugin } from "../msc/seoMeta";
 
 export interface PayloadInput {
-  product: Pick<AffiliateProductRow, "title" | "externalId" | "marketplace" | "images" | "videos" | "specs" | "scrapedAt" | "updatedAt"> & { unavailableSince?: Date | null };
+  product: Pick<AffiliateProductRow, "title" | "externalId" | "marketplace" | "images" | "videos" | "specs" | "scrapedAt" | "updatedAt"> & { unavailableSince?: Date | null; dataUpdatedAt?: Date | null };
   affiliateUrl: string;
   /** Ülke kodu (SKU eki), ör. "US". */
   country: string;
@@ -27,6 +27,9 @@ export interface PayloadInput {
   seoPlugin?: SeoPlugin | "none" | null;
   /** Tıklama sayacı adresi (imzalı; tema sendBeacon ile çağırır). */
   clickUrl?: string | null;
+  /** Güncellemede de yayına al (bilerek yeniden yayın; çöpteki ürünü geri getirir). Varsayılan: güncellemede durum gönderilmez
+   *  → site sahibinin taslağa/çöpe aldığı ürün gece tazelemesinde dirilmez. */
+  forcePublish?: boolean;
 }
 
 export const AFFILIATE_MAX_IMAGES = 10;
@@ -47,7 +50,8 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
     { key: "_pa_marketplace", value: i.product.marketplace },
     { key: "_pa_specs", value: JSON.stringify(i.product.specs ?? []) },
     { key: "_pa_videos", value: JSON.stringify(i.product.videos ?? []) },
-    { key: "_pa_updated", value: (i.product.scrapedAt ?? i.product.updatedAt ?? new Date()).toISOString() },
+    // Yalnız veri gerçekten tazelendiğinde (başarısız deneme "bugün güncellendi" göstermesin).
+    { key: "_pa_updated", value: i.product.dataUpdatedAt ? i.product.dataUpdatedAt.toISOString() : "" },
     { key: "_pa_unavailable", value: i.product.unavailableSince ? "1" : "" },
   ];
   if (can("brand")) meta.push({ key: "_vst_brand", value: i.brandName ?? "" });
@@ -70,7 +74,7 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
 
   const body: Record<string, unknown> = {
     type: "external",
-    status: "publish",
+    ...(!i.isUpdate || i.forcePublish ? { status: "publish" } : {}),
     external_url: i.affiliateUrl,
     button_text: "",
     regular_price: "",
