@@ -115,3 +115,15 @@ export const affiliateReviews = pgTable("affiliate_reviews", {
   uniq: uniqueIndex("affiliate_reviews_uniq").on(t.productId, t.externalId),
   byTenant: index("affiliate_reviews_tenant_idx").on(t.tenantId, t.productId),
 }));
+
+/** Affiliate hesap ayarları (0183): varsayılan Amazon Ortaklık kimliği + veri toplama sağlayıcısı. */
+export const affiliateSettings = pgTable("affiliate_settings", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  amazonTag: text("amazon_tag").notNull().default(""),
+  scrapedoTokenEnc: text("scrapedo_token_enc"),
+  scrapeMode: text("scrape_mode").notNull().default("auto"), // auto | always
+  scrapeSuper: boolean("scrape_super").notNull().default(false),
+  usageMonth: text("usage_month").notNull().default(""),
+  usageCredits: integer("usage_credits").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

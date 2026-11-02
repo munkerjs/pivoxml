@@ -1,5 +1,6 @@
 import PageHeader from "@/components/layout/PageHeader";
-import { listAffiliateProducts } from "@velocity/db";
+import Link from "next/link";
+import { listAffiliateProducts, getAffiliateSettings } from "@velocity/db";
 import { requireModule } from "@/lib/moduleGate";
 import { currentTenantId } from "@/lib/tenant";
 import { AffiliateProductsManager } from "./AffiliateProductsManager";
@@ -10,7 +11,7 @@ export const metadata = { title: "Affiliate Ürünler" };
 export default async function AffiliateProductsPage() {
   const gate = await requireModule("affiliate"); if (gate) return gate;
   const tid = await currentTenantId();
-  const rows = tid ? await listAffiliateProducts(tid) : [];
+  const [rows, settings] = tid ? await Promise.all([listAffiliateProducts(tid), getAffiliateSettings(tid)]) : [[], null];
   return (
     <div>
       <PageHeader title="Ürünler" parent="Affiliate Marketing" parentHref="/affiliate/products" />
@@ -19,6 +20,17 @@ export default async function AffiliateProductsPage() {
         yorumları otomatik toplanır. Kategori ve marka Amazon&apos;daki bilgiden oluşturulur, sonradan değiştirebilirsiniz.
         Toplanan yorum ve görseller sonraki adımda içerik (yazı, video, YouTube) üretiminde kullanılacak.
       </p>
+      {settings && !settings.amazonTag && (
+        <div className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          Ürün eklemeden önce <strong>Amazon Ortaklık kimliğinizi</strong> kaydedin; “Amazon&apos;dan satın al” bağlantıları bu kimlikle oluşur.{" "}
+          <Link href="/affiliate/platforms" className="font-medium underline">Kimliği kaydet →</Link>
+        </div>
+      )}
+      {settings && !settings.hasToken && (
+        <p className="mb-4 text-xs text-muted-foreground">
+          Amazon ABD / Kanada / Meksika / Brezilya ürünleri için <Link href="/affiliate/platforms" className="underline">scrape.do bağlayın</Link>; bağlı değilken bu ülkelerde sayfa HTML&apos;ini yüklemeniz gerekir.
+        </p>
+      )}
       <AffiliateProductsManager initialRows={rows} />
     </div>
   );

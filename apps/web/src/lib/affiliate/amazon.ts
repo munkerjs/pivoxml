@@ -67,6 +67,36 @@ export function buildAmazonAffiliateUrl(ref: AmazonRef, tag?: string | null): st
   return tag?.trim() ? `${base}?tag=${encodeURIComponent(tag.trim())}` : base;
 }
 
+/**
+ * scrape.do Amazon ucu için pazaryeri kodu + teslimat posta kodu. Posta kodu ZIP düzeyindeki pazaryerlerinde gönderilir:
+ * Amazon fiyatı/"öne çıkan teklifi" teslimat adresine göre gösterir (aksi halde yurt dışı IP'de fiyat kutusu boş gelebilir).
+ * Ülke düzeyindekilerde (tr, br, au, mx …) kendi ülkesi zaten varsayılan → konum parametresi gönderilmez.
+ */
+const SCRAPEDO_GEO: Record<string, { geo: string; zip?: string }> = {
+  "amazon.com": { geo: "us", zip: "10001" }, "amazon.ca": { geo: "ca", zip: "M5V 3L9" }, "amazon.co.uk": { geo: "gb", zip: "SW1A 1AA" },
+  "amazon.de": { geo: "de", zip: "10115" }, "amazon.fr": { geo: "fr", zip: "75001" }, "amazon.it": { geo: "it", zip: "00118" },
+  "amazon.es": { geo: "es", zip: "28001" }, "amazon.co.jp": { geo: "jp", zip: "100-0001" }, "amazon.in": { geo: "in", zip: "110001" },
+  "amazon.ie": { geo: "ie", zip: "D02 AF30" }, "amazon.co.za": { geo: "za", zip: "2196" },
+  "amazon.com.tr": { geo: "tr" }, "amazon.com.br": { geo: "br" }, "amazon.com.au": { geo: "au" }, "amazon.com.mx": { geo: "mx" },
+  "amazon.nl": { geo: "nl" }, "amazon.com.be": { geo: "be" }, "amazon.pl": { geo: "pl" }, "amazon.se": { geo: "se" },
+  "amazon.ae": { geo: "ae" }, "amazon.sa": { geo: "sa" }, "amazon.sg": { geo: "sg" }, "amazon.eg": { geo: "eg" },
+};
+
+/** scrape.do Amazon ham HTML isteği (1 kredi; super=residential 10 kredi). Desteklenmeyen pazaryerinde null. */
+export function scrapeDoAmazonUrl(token: string, ref: AmazonRef, useSuper = false): string | null {
+  const g = SCRAPEDO_GEO[ref.domain];
+  if (!g) return null;
+  const q = new URLSearchParams({ token, url: `https://www.${ref.domain}/dp/${ref.asin}`, geocode: g.geo });
+  if (g.zip) q.set("zipcode", g.zip);
+  const cur = amazonMarketCurrency(ref.domain);
+  if (cur) q.set("currency", cur);
+  if (useSuper) q.set("super", "true");
+  return `https://api.scrape.do/plugin/amazon/?${q.toString()}`;
+}
+
+/** Sunucudan doğrudan isteğe her zaman robot doğrulaması dönen pazaryerleri (kredi harcamamak için doğrudan scrape.do'ya). */
+export const AMAZON_DIRECT_BLOCKED = new Set(["amazon.com", "amazon.ca", "amazon.com.mx", "amazon.com.br"]);
+
 export function amazonMarketName(domain: string): string {
   return `Amazon ${AMAZON_MARKETS[domain]?.name ?? domain.replace(/^amazon\./, "").toUpperCase()}`;
 }

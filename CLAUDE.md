@@ -298,7 +298,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   basılır); genel `.a-price` KULLANILMAZ (karuseller). amazon.com/.ca/.com.mx/.com.br sunucu isteklerine robot doğrulaması döner → HTML yükleme
   (bot korumasını aşmaya ÇALIŞMA; resmi yol Amazon ürün API'si). "Müşteriler diyor ki / Customers say" AI özeti `review_insights`
   (0182): Amazon bileşen verisini `<!-- k-injected k+b64 … -->` base64 JSON yorumlarına gömer → `MainView` (başlık: duygu/değinme/özet/
-  alıntılar) + `SummaryFragments` (genel özet) `extractReviewInsights`; her üründe yok. İçerik üretiminin ana girdisi. Amazon sunucu IP'sine robot doğrulaması dönebilir → ürün `blocked`; kullanıcı ürün ya da
+  alıntılar) + `SummaryFragments` (genel özet) `extractReviewInsights`; her üründe yok. İçerik üretiminin ana girdisi.
+  Hesap ayarları `affiliate_settings` (0183): genel Amazon Ortaklık kimliği `amazon_tag` (ürün eklemek için ZORUNLU; link = platformun ülke
+  kimliği || genel kimlik) + scrape.do token (şifreli) — `/plugin/amazon/` ham HTML (geocode + ZIP'li ülkede posta kodu + para birimi, 1 kredi,
+  super=10). Mod `auto`: ABD/Kanada/Meksika/Brezilya doğrudan scrape.do, diğerleri önce ücretsiz doğrudan istek → engel/hata/fiyatsızsa scrape.do;
+  `always`: hep scrape.do. Kredi sayacı bizim tahminimiz (`usage_credits`, İstanbul ayı). Amazon sunucu IP'sine robot doğrulaması dönebilir → ürün `blocked`; kullanıcı ürün ya da
   "tüm yorumlar" sayfasının HTML'ini yükler (aynı ayrıştırıcı, ASIN denetimi, yorumlar external_id ile birikir, `is_selected` korunur).
   Breadcrumb → kategori ağacı, byline/spec → marka (yalnız ürüne atanmamışsa). Affiliate link = `https://www.<domain>/dp/<ASIN>?tag=<platform.tracking_tag>`.
   İçerikler / Yayınlar (Woo "harici ürün", sonra Shopify) / İstatistikler henüz iskelet sayfa.

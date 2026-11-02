@@ -17,9 +17,10 @@ import { ScrapeBadge, STATUS_LABEL, money, Stars } from "../../shared";
 
 interface Opt { id: string; name: string }
 
-export function AffiliateProductDetail({ detail, affiliateUrl, categories, brands, platforms }: {
+export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categories, brands, platforms }: {
   detail: Detail;
   affiliateUrl: string;
+  hasTag: boolean;
   categories: { id: string; parentId: string | null; name: string }[];
   brands: Opt[];
   platforms: (Opt & { domain: string; trackingTag: string })[];
@@ -148,9 +149,11 @@ export function AffiliateProductDetail({ detail, affiliateUrl, categories, brand
                 <Button variant="outline" size="sm" onClick={() => copy(affiliateUrl)} title="Kopyala"><Copy className="size-4" /></Button>
                 <a href={affiliateUrl} target="_blank" rel="noopener noreferrer sponsored" className="inline-flex h-9 items-center rounded-md border px-3 hover:bg-accent" title="Aç"><ExternalLink className="size-4" /></a>
               </div>
-              {!platform?.trackingTag && (
+              {hasTag ? (
+                <p className="text-[11px] text-muted-foreground">Sitedeki &quot;Amazon&apos;dan satın al&quot; butonu bu linki kullanır; tıklayan ziyaretçi kimliğinizle Amazon&apos;a gider.</p>
+              ) : (
                 <p className="flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
-                  <AlertTriangle className="size-3.5" /> Bu platformda takip etiketi (tag) yok; satışlar size yazılmaz.
+                  <AlertTriangle className="size-3.5" /> Amazon Ortaklık kimliğiniz kayıtlı değil; satışlar size yazılmaz.
                   <Link href="/affiliate/platforms" className="underline">Platformlar</Link>&apos;dan ekleyin.
                 </p>
               )}

@@ -5,6 +5,7 @@
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
+import { encryptSecret, decryptSecret } from "./crypto";
 import type { AffiliateSpec, AffiliateVideo, AffiliateReviewInsights } from "./schema/affiliate";
 
 export type AffiliatePlatformRow = typeof schema.affiliatePlatforms.$inferSelect;
@@ -297,4 +298,63 @@ export async function setAffiliateReviewSelected(tenantId: string, reviewId: str
 
 export async function deleteAffiliateReview(tenantId: string, reviewId: string): Promise<void> {
   await withTenant(tenantId, (tx) => tx.delete(schema.affiliateReviews).where(eq(schema.affiliateReviews.id, reviewId)));
+}
+
+// ── Hesap ayarları (0183) ───────────────────────────────────────────────────
+
+export type AffiliateScrapeMode = "auto" | "always";
+/** Ekrana giden hâl: token asla dönmez, yalnız varlığı + son 4 hanesi. */
+export interface AffiliateSettingsView { amazonTag: string; hasToken: boolean; tokenHint: string; scrapeMode: AffiliateScrapeMode; scrapeSuper: boolean; usageMonth: string; usageCredits: number }
+/** Sunucu içi (scraper) hâl: çözülmüş token. */
+export interface AffiliateScraperConfig { amazonTag: string; token: string | null; mode: AffiliateScrapeMode; useSuper: boolean }
+
+const istanbulMonth = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 7);
+
+async function settingsRow(tenantId: string) {
+  return withTenant(tenantId, async (tx) => (await tx.select().from(schema.affiliateSettings).limit(1))[0] ?? null);
+}
+
+export async function getAffiliateSettings(tenantId: string): Promise<AffiliateSettingsView> {
+  const r = await settingsRow(tenantId);
+  let hint = "";
+  if (r?.scrapedoTokenEnc) { try { hint = decryptSecret(r.scrapedoTokenEnc).slice(-4); } catch { hint = "????"; } }
+  const month = istanbulMonth();
+  return {
+    amazonTag: r?.amazonTag ?? "", hasToken: !!r?.scrapedoTokenEnc, tokenHint: hint,
+    scrapeMode: (r?.scrapeMode as AffiliateScrapeMode) ?? "auto", scrapeSuper: r?.scrapeSuper ?? false,
+    usageMonth: month, usageCredits: r?.usageMonth === month ? r.usageCredits : 0,
+  };
+}
+
+export async function getAffiliateScraperConfig(tenantId: string): Promise<AffiliateScraperConfig> {
+  const r = await settingsRow(tenantId);
+  let token: string | null = null;
+  if (r?.scrapedoTokenEnc) { try { token = decryptSecret(r.scrapedoTokenEnc); } catch { token = null; } }
+  return { amazonTag: r?.amazonTag ?? "", token, mode: (r?.scrapeMode as AffiliateScrapeMode) ?? "auto", useSuper: r?.scrapeSuper ?? false };
+}
+
+/** token: undefined = değiştirme, "" = sil, dolu = şifreleyip yaz. */
+export async function saveAffiliateSettings(tenantId: string, input: { amazonTag?: string; token?: string; scrapeMode?: AffiliateScrapeMode; scrapeSuper?: boolean }): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const s = schema.affiliateSettings;
+    const set: Partial<typeof s.$inferInsert> = { updatedAt: new Date() };
+    if (input.amazonTag !== undefined) set.amazonTag = input.amazonTag;
+    if (input.token !== undefined) set.scrapedoTokenEnc = input.token ? encryptSecret(input.token) : null;
+    if (input.scrapeMode !== undefined) set.scrapeMode = input.scrapeMode;
+    if (input.scrapeSuper !== undefined) set.scrapeSuper = input.scrapeSuper;
+    await tx.insert(s).values({ tenantId, ...set }).onConflictDoUpdate({ target: s.tenantId, set });
+  });
+}
+
+/** scrape.do kredisi sayacı (ay İstanbul saatine göre döner). */
+export async function addAffiliateScrapeUsage(tenantId: string, credits: number): Promise<void> {
+  const month = istanbulMonth();
+  await withTenant(tenantId, (tx) => tx.insert(schema.affiliateSettings).values({ tenantId, usageMonth: month, usageCredits: credits })
+    .onConflictDoUpdate({
+      target: schema.affiliateSettings.tenantId,
+      set: {
+        usageCredits: sql`case when ${schema.affiliateSettings.usageMonth} = ${month} then ${schema.affiliateSettings.usageCredits} + ${credits} else ${credits} end`,
+        usageMonth: month,
+      },
+    }));
 }

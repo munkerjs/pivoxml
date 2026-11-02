@@ -6,8 +6,8 @@ import {
   listAffiliateCategories, saveAffiliateCategory, deleteAffiliateCategory,
   listAffiliateBrands, saveAffiliateBrand, deleteAffiliateBrand,
   listAffiliateProducts, getAffiliateProduct, updateAffiliateProduct, deleteAffiliateProduct,
-  setAffiliateReviewSelected, deleteAffiliateReview,
-  type AffiliatePlatformInput, type AffiliateCategoryInput, type AffiliateBrandInput, type AffiliateProductStatus,
+  setAffiliateReviewSelected, deleteAffiliateReview, getAffiliateSettings, saveAffiliateSettings,
+  type AffiliatePlatformInput, type AffiliateScrapeMode, type AffiliateCategoryInput, type AffiliateBrandInput, type AffiliateProductStatus,
 } from "@velocity/db";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
@@ -51,6 +51,8 @@ export async function addAffiliateLinks(text: string): Promise<Res<ImportResult[
   const links = [...new Set(text.split(/[\s,]+/).map((s) => s.trim()).filter((s) => /^https?:\/\//i.test(s)))].slice(0, 25);
   if (!links.length) return { ok: false, error: "En az bir Amazon ürün linki girin." };
   return run(async (tid) => {
+    // Önce kimlik: "Amazon'dan satın al" bağlantıları bu kimlikle oluşur; kimliksiz ürün komisyonsuz kalır.
+    if (!(await getAffiliateSettings(tid)).amazonTag) throw new Error("Önce Platformlar sayfasından Amazon Ortaklık kimliğinizi (tag) kaydedin.");
     const out: ImportResult[] = [];
     for (const l of links) out.push(await importAmazonLink(tid, l));
     return out;
@@ -118,3 +120,17 @@ export async function saveAffiliatePlatformAction(input: AffiliatePlatformInput)
   return run((tid) => saveAffiliatePlatform(tid, { ...input, name, domain, trackingTag }), [`${P}/platforms`, `${P}/products`]);
 }
 export async function removeAffiliatePlatform(id: string) { return run((tid) => deleteAffiliatePlatform(tid, id), [`${P}/platforms`]); }
+
+// ── Hesap ayarları: Amazon Ortaklık kimliği + scrape.do ─────────────────────
+
+export async function getAffiliateSettingsAction() { return run((tid) => getAffiliateSettings(tid)); }
+
+/** token: undefined = değiştirme, "" = sil. */
+export async function saveAffiliateSettingsAction(input: { amazonTag?: string; token?: string; scrapeMode?: AffiliateScrapeMode; scrapeSuper?: boolean }) {
+  const amazonTag = input.amazonTag === undefined ? undefined : clip(input.amazonTag, 120);
+  if (amazonTag && !/^[\w.-]+$/.test(amazonTag)) return { ok: false as const, error: "Ortaklık kimliği yalnız harf, rakam, - ve _ içerebilir (ör. magazam-20)." };
+  const token = input.token === undefined ? undefined : input.token.trim();
+  if (token && !/^[A-Za-z0-9_-]{16,128}$/.test(token)) return { ok: false as const, error: "scrape.do token biçimi geçersiz görünüyor." };
+  if (input.scrapeMode && !["auto", "always"].includes(input.scrapeMode)) return { ok: false as const, error: "Geçersiz mod." };
+  return run(async (tid) => { await saveAffiliateSettings(tid, { ...input, amazonTag, token }); return getAffiliateSettings(tid); }, [`${P}/platforms`, `${P}/products`]);
+}

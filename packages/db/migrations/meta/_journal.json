@@ -1282,6 +1282,13 @@
 			"when": 1790929200000,
 			"tag": "0182_affiliate_review_insights",
 			"breakpoints": true
+		},
+		{
+			"idx": 183,
+			"version": "7",
+			"when": 1790932800000,
+			"tag": "0183_affiliate_settings",
+			"breakpoints": true
 		}
 	]
 }

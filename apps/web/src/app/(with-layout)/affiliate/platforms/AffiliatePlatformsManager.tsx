@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Plus, Pencil, Trash2, AlertTriangle } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 import type { AffiliatePlatformRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -58,7 +58,7 @@ export function AffiliatePlatformsManager({ initialRows }: { initialRows: Row[] 
       id: "tag", header: "Takip etiketi", sortValue: (r) => r.trackingTag,
       cell: (r) => r.trackingTag
         ? <span className="font-mono text-xs">{r.trackingTag}</span>
-        : <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><AlertTriangle className="size-3.5" /> Eksik</span>,
+        : <span className="text-xs text-muted-foreground">Genel kimlik</span>,
     },
     { id: "count", header: "Ürün", sortValue: (r) => r.productCount, className: "tabular-nums", cell: (r) => r.productCount },
     { id: "active", header: "Durum", sortValue: (r) => (r.isActive ? 1 : 0), cell: (r) => r.isActive ? <Badge variant="success">Aktif</Badge> : <Badge variant="outline">Pasif</Badge> },
@@ -95,9 +95,9 @@ export function AffiliatePlatformsManager({ initialRows }: { initialRows: Row[] 
               <div className="space-y-1.5"><Label>Alan adı</Label><Input value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} placeholder="amazon.com.tr" className="font-mono" /></div>
             </div>
             <div className="space-y-1.5">
-              <Label>Takip etiketi (Associate tag)</Label>
+              <Label>Bu ülkeye özel takip kimliği (opsiyonel)</Label>
               <Input value={form.trackingTag} onChange={(e) => setForm({ ...form, trackingTag: e.target.value })} placeholder="magazam-21" className="font-mono" />
-              <p className="text-[11px] text-muted-foreground">Amazon Ortaklık Programı panelindeki takip kimliği. Linklere <span className="font-mono">?tag=…</span> olarak eklenir.</p>
+              <p className="text-[11px] text-muted-foreground">Boşsa yukarıdaki genel Amazon Ortaklık kimliğiniz kullanılır. Linklere <span className="font-mono">?tag=…</span> olarak eklenir.</p>
             </div>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} /> Aktif</label>
             <div className="flex justify-end gap-2">

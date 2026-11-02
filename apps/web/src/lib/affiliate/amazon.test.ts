@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as cheerio from "cheerio";
 import {
-  readPrice, amazonMarketName, amazonRequestCookie, amazonAcceptLanguage, priceFromParts,
+  readPrice, scrapeDoAmazonUrl, AMAZON_DIRECT_BLOCKED, amazonMarketName, amazonRequestCookie, amazonAcceptLanguage, priceFromParts,
   parseAmazonUrl, isAmazonShortLink, buildAmazonAffiliateUrl, parseAmazonPrice, currencyOf, parseRating, parseCount, parseHelpful,
   fullSizeImage, isAmazonBlocked, parseAmazonHtml, parseAmazonReviews, extractReviewInsights,
 } from "./amazon";
@@ -217,5 +217,22 @@ describe("extractReviewInsights (Customers say)", () => {
     const v = `<div data-testid="overall-summary"><span>Customers like the sound.</span></div>`;
     expect(extractReviewInsights(cheerio.load(v), v)).toEqual({ summary: "Customers like the sound.", aspects: [] });
     expect(extractReviewInsights(cheerio.load("<p>x</p>"), "<p>x</p>")).toBeNull();
+  });
+});
+
+describe("scrape.do Amazon isteği", () => {
+  it("ZIP düzeyindeki pazaryerinde posta kodu + para birimi", () => {
+    const u = new URL(scrapeDoAmazonUrl("TOKEN123", { domain: "amazon.com", asin: "B0C7BKZ883" })!);
+    expect(u.origin + u.pathname).toBe("https://api.scrape.do/plugin/amazon/");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ token: "TOKEN123", url: "https://www.amazon.com/dp/B0C7BKZ883", geocode: "us", zipcode: "10001", currency: "USD" });
+  });
+  it("ülke düzeyinde konum yok; super isteğe bağlı", () => {
+    const u = new URL(scrapeDoAmazonUrl("T", { domain: "amazon.com.mx", asin: "B0C7BKZ883" }, true)!);
+    expect(u.searchParams.get("geocode")).toBe("mx");
+    expect(u.searchParams.has("zipcode")).toBe(false);
+    expect(u.searchParams.get("currency")).toBe("MXN");
+    expect(u.searchParams.get("super")).toBe("true");
+    expect(scrapeDoAmazonUrl("T", { domain: "amazon.cn", asin: "B0C7BKZ883" })).toBeNull();
+    expect([...AMAZON_DIRECT_BLOCKED].sort()).toEqual(["amazon.ca", "amazon.com", "amazon.com.br", "amazon.com.mx"]);
   });
 });

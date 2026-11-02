@@ -4,11 +4,12 @@
 // Worker'dan da çağrılabilsin diye göreli import.
 import {
   findOrCreateAffiliatePlatform, createAffiliateProduct, saveAffiliateScrape, ensureAffiliateCategoryPath, ensureAffiliateBrand,
-  getAffiliateProduct, type AffiliateScrapeStatus,
+  getAffiliateProduct, getAffiliateScraperConfig, addAffiliateScrapeUsage, type AffiliateScrapeStatus, type AffiliateScraperConfig,
 } from "@velocity/db";
 import { safeFetch } from "../safeFetch";
 import {
-  parseAmazonUrl, isAmazonShortLink, amazonMarketName, amazonAcceptLanguage, amazonRequestCookie, isAmazonBlocked, parseAmazonHtml, type AmazonRef,
+  parseAmazonUrl, isAmazonShortLink, amazonMarketName, amazonAcceptLanguage, amazonRequestCookie, isAmazonBlocked, parseAmazonHtml,
+  scrapeDoAmazonUrl, AMAZON_DIRECT_BLOCKED, type AmazonRef,
 } from "./amazon";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
@@ -24,7 +25,50 @@ export async function resolveAmazonLink(raw: string): Promise<AmazonRef | null> 
   } catch { return null; }
 }
 
-async function fetchAmazonHtml(ref: AmazonRef): Promise<{ html?: string; error?: string; blocked?: boolean }> {
+type Fetched = { html?: string; error?: string; blocked?: boolean; via?: "direct" | "scrapedo" };
+
+/**
+ * Sayfayı getirir. scrape.do anahtarı varsa:
+ *  - mode "always" ya da sunucuya hep robot doğrulaması dönen pazaryeri (ABD/Kanada/Meksika/Brezilya) → doğrudan scrape.do,
+ *  - diğerlerinde önce ücretsiz doğrudan istek; robot doğrulaması/hata ya da fiyat kutusu boşsa (yurt dışı teslimat) → scrape.do.
+ */
+async function fetchAmazonPage(tenantId: string, ref: AmazonRef, cfg: AffiliateScraperConfig): Promise<Fetched> {
+  if (cfg.token && (cfg.mode === "always" || AMAZON_DIRECT_BLOCKED.has(ref.domain))) return fetchViaScrapeDo(tenantId, ref, cfg);
+  const direct = await fetchDirect(ref);
+  if (!cfg.token || direct.error === "Ürün sayfası bulunamadı (404).") return direct;
+  if (!direct.html) return fetchViaScrapeDo(tenantId, ref, cfg);
+  const parsed = parseAmazonHtml(direct.html, ref.domain);
+  if (parsed.data && parsed.data.price == null) {
+    const viaApi = await fetchViaScrapeDo(tenantId, ref, cfg);
+    return viaApi.html ? viaApi : direct; // scrape.do da başarısızsa eldeki (fiyatsız) sayfayla devam
+  }
+  return direct;
+}
+
+async function fetchViaScrapeDo(tenantId: string, ref: AmazonRef, cfg: AffiliateScraperConfig): Promise<Fetched> {
+  const url = cfg.token ? scrapeDoAmazonUrl(cfg.token, ref, cfg.useSuper) : null;
+  if (!url) return { error: "Bu Amazon pazaryeri scrape.do tarafından desteklenmiyor." };
+  try {
+    const res = await safeFetch(url, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(90000) });
+    const body = await res.text();
+    // scrape.do yalnız başarılı yanıtları (2xx/400/404/410) ücretlendirir — sayaç da öyle.
+    if (res.ok || [400, 404, 410].includes(res.status)) await addAffiliateScrapeUsage(tenantId, cfg.useSuper ? 10 : 1).catch(() => {});
+    if (res.status === 401 || res.status === 403) return { error: "scrape.do anahtarı geçersiz ya da aylık kredi bitti.", via: "scrapedo" };
+    if (res.status === 429) return { error: "scrape.do istek sınırına takıldı; biraz sonra tekrar deneyin.", via: "scrapedo" };
+    if (res.status === 404) return { error: "Ürün sayfası bulunamadı (404).", via: "scrapedo" };
+    if (!res.ok) {
+      let msg = body.slice(0, 200);
+      try { const j = JSON.parse(body) as { message?: string; error?: string }; msg = j.message || j.error || msg; } catch { /* düz metin */ }
+      return { error: `scrape.do HTTP ${res.status}: ${msg}`, via: "scrapedo" };
+    }
+    if (isAmazonBlocked(body)) {
+      return { blocked: true, via: "scrapedo", error: cfg.useSuper ? "scrape.do üzerinden de robot doğrulaması geldi." : "scrape.do üzerinden de robot doğrulaması geldi; ayarlardan residential proxy'yi açmayı deneyin." };
+    }
+    return { html: body, via: "scrapedo" };
+  } catch (e) { return { error: `scrape.do: ${(e as Error).message}`, via: "scrapedo" }; }
+}
+
+async function fetchDirect(ref: AmazonRef): Promise<Fetched> {
   const url = `https://www.${ref.domain}/dp/${ref.asin}`;
   const headers: Record<string, string> = {
     "User-Agent": UA,
@@ -45,7 +89,7 @@ async function fetchAmazonHtml(ref: AmazonRef): Promise<{ html?: string; error?:
       if (res.status === 503 || res.status === 202) return { blocked: true, error: `Amazon geçici olarak yanıt vermedi (HTTP ${res.status}).` };
       if (res.status === 404) return { error: "Ürün sayfası bulunamadı (404)." };
       if (!res.ok) return { error: `Amazon HTTP ${res.status}` };
-      return { html };
+      return { html, via: "direct" };
     }
     return { error: "Sayfa alınamadı." };
   } catch (e) { return { error: (e as Error).message }; }
@@ -53,7 +97,7 @@ async function fetchAmazonHtml(ref: AmazonRef): Promise<{ html?: string; error?:
 
 export interface ImportResult {
   ok: boolean; id?: string; created?: boolean; status?: AffiliateScrapeStatus; title?: string;
-  reviewsAdded?: number; reviewsTotal?: number; error?: string;
+  reviewsAdded?: number; reviewsTotal?: number; error?: string; via?: "direct" | "scrapedo" | "html";
 }
 
 /** HTML'i ayrıştırıp ürüne yazar (çekilen sayfa ya da kullanıcının yüklediği HTML). */
@@ -97,11 +141,11 @@ export async function scrapeAffiliateProduct(tenantId: string, productId: string
   const d = await getAffiliateProduct(tenantId, productId);
   if (!d) return { ok: false, error: "Ürün bulunamadı." };
   const ref = { domain: d.product.marketplace, asin: d.product.externalId };
-  const got = await fetchAmazonHtml(ref);
+  const got = await fetchAmazonPage(tenantId, ref, await getAffiliateScraperConfig(tenantId));
   if (!got.html) {
     const status: AffiliateScrapeStatus = got.blocked ? "blocked" : "error";
     await saveAffiliateScrape(tenantId, productId, { data: null, reviews: [], status, error: got.error ?? "Sayfa alınamadı." });
-    return { ok: false, id: productId, status, error: got.error };
+    return { ok: false, id: productId, status, error: got.error, via: got.via };
   }
-  return applyAmazonHtml(tenantId, productId, ref.domain, got.html, ref.asin);
+  return { ...(await applyAmazonHtml(tenantId, productId, ref.domain, got.html, ref.asin)), via: got.via };
 }
