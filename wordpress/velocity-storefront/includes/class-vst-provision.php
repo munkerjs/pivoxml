@@ -302,12 +302,20 @@ class VST_Provision {
 			$wp_filesystem->delete( $stage, true );
 			return array( 'ok' => false, 'step' => 'verify', 'error' => sprintf( 'ZIP kökünde "%s/style.css" yok', $slug ) );
 		}
-		$data = get_file_data( $src . '/style.css', array( 'name' => 'Theme Name', 'version' => 'Version' ) );
+		$data = get_file_data( $src . '/style.css', array( 'name' => 'Theme Name', 'version' => 'Version', 'template' => 'Template' ) );
 		if ( empty( $data['name'] ) ) {
 			$wp_filesystem->delete( $stage, true );
 			return array( 'ok' => false, 'step' => 'verify', 'error' => 'style.css tema başlığı taşımıyor' );
 		}
-		if ( ! $wp_filesystem->exists( $src . '/index.php' ) && ! $wp_filesystem->exists( $src . '/templates/index.html' ) ) {
+		$parent = sanitize_key( (string) $data['template'] );
+		if ( '' !== $parent && $parent !== $slug ) {
+			// Alt tema (ör. PivoAffiliate → Pivomart): index.php'si OLMAZ, ana temanınkini kullanır. Bunun yerine ana tema
+			// kurulu mu bak — değilse WordPress alt temayı "bozuk" sayar ve etkinleştirilen site beyaz sayfa olur.
+			if ( ! wp_get_theme( $parent )->exists() ) {
+				$wp_filesystem->delete( $stage, true );
+				return array( 'ok' => false, 'step' => 'verify', 'error' => sprintf( 'alt tema: ana tema "%s" kurulu değil', $parent ) );
+			}
+		} elseif ( ! $wp_filesystem->exists( $src . '/index.php' ) && ! $wp_filesystem->exists( $src . '/templates/index.html' ) ) {
 			$wp_filesystem->delete( $stage, true );
 			return array( 'ok' => false, 'step' => 'verify', 'error' => 'geçersiz tema: index.php yok' );
 		}

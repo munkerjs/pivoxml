@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.69.1
+Stable tag: 0.69.2
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,9 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.69.2 =
+* ZIP'ten tema kurulumu alt temaları (style.css `Template:`) tanır: index.php aranmaz, ana temanın kurulu olduğu doğrulanır (PivoAffiliate kurulumu "geçersiz tema: index.php yok" hatası).
 
 = 0.69.1 =
 * /store-setup: bacs {accounts:[{account_name, bank_name, iban, bic?}]} — Havale/EFT hesapları yazılır ve ödeme yöntemi açılır (geçersiz IBAN atlanır; boş liste mevcut hesaplara dokunmaz).
