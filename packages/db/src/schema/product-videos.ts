@@ -9,10 +9,11 @@ export type VideoAiClipMode = "off" | "economy" | "quality";
 
 export interface ProductVideoOptions {
   lang: string;
-  length: "short" | "medium" | "long";
+  length: "xs" | "short" | "medium" | "long";
   aspect: "16:9" | "9:16";
   voice: { provider: VideoVoiceProvider; voiceId: string };
-  sources: { stock: boolean; aiImage: boolean; aiClip: VideoAiClipMode };
+  /** ownClips: kartın kendi video dosyalarından kesitler (ücretsiz). */
+  sources: { stock: boolean; aiImage: boolean; aiClip: VideoAiClipMode; ownClips?: boolean };
   /** En çok kaç sahne AI klibi olabilir (ücretli). */
   maxAiClips: number;
   /** Ücretli adımların toplam tavanı (USD). Aşılacaksa sahne ürün fotoğrafına düşer. */
@@ -22,7 +23,17 @@ export interface ProductVideoOptions {
   look?: VideoLook;
   /** Ek yönlendirme (ör. "ofiste kullanım, A4 belge"). */
   brief?: string;
+  /** Video tarzı şablonu (plan.ts VIDEO_TEMPLATES); yoksa "usage". */
+  template?: string;
+  /** Yardımcı ürünler (ör. laminasyon makinesine laminasyon filmi): senaryoda birlikte anlatılır, fotoğrafları sahnede kullanılabilir. */
+  companions?: VideoCompanion[];
+  /** Yardımcı ürünlerle ilgili kullanıcı notu (ör. "filmi bu makineyle kullanırken tanıt"). */
+  companionNote?: string;
+  /** Senaryo yazılırken kartın kendi video dosyaları (own_clip sahneleri bu listenin sırasını kullanır). */
+  ownVideos?: { url: string; title: string }[];
 }
+
+export interface VideoCompanion { id: string; name: string; images: string[] }
 
 export interface VideoLook {
   /** Çözünürlük: 720p daha hızlı üretilir, dosya küçük. */
@@ -47,7 +58,11 @@ export type VideoVisual =
   | { kind: "product"; image: number }
   | { kind: "stock"; query: string }
   | { kind: "ai_image"; prompt: string }
-  | { kind: "ai_clip"; image: number; prompt: string };
+  | { kind: "ai_clip"; image: number; prompt: string }
+  /** Yardımcı ürünün (options.companions[product]) fotoğrafı. */
+  | { kind: "companion"; product: number; image: number }
+  /** Kartın kendi video dosyasından kesit (start = başlangıç sn). */
+  | { kind: "own_clip"; video: number; start: number };
 
 export interface VideoScene { id: string; heading: string; narration: string; visual: VideoVisual }
 export interface ProductVideoScript { title: string; scenes: VideoScene[] }

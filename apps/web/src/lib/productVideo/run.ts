@@ -12,7 +12,7 @@ import {
   finishProductVideoJob, failProductVideoJob, logAiUsage, type ProductVideoJobRow,
 } from "@velocity/db";
 import { loadImageBytes } from "../imageStudio/io";
-import { assetKey, buildAss, normalizeLook, videoSize, PRICES, AI_CLIP_MODELS, type SceneTiming } from "./plan";
+import { assetKey, buildAss, normalizeLook, videoSize, OWN_VIDEO_RE, PRICES, AI_CLIP_MODELS, type SceneTiming } from "./plan";
 import { synthesize } from "./tts";
 import { findStockClip, geminiSceneImage, falImageToVideo, geminiImageModel } from "./visuals";
 import { composeStill, stillSegment, clipSegment, narrationTrack, finalize, posterFrame, probeDuration, retimeAudio } from "./ffmpeg";
@@ -113,7 +113,17 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
   };
 
   // 2a) Sahne görüntüleri (sırayla: ağ/ücretli adımlar, bütçe denetimi). Her sahne için kaynak belirlenir; kodlama 2b'de.
-  type Source = { kind: "still"; png: string } | { kind: "clip"; file: string; mode: "loop" | "hold"; image: number };
+  type Source = { kind: "still"; png: string } | { kind: "clip"; file: string; mode: "loop" | "hold"; image: number; start?: number };
+  // Yardımcı ürün fotoğrafları: kart (bu hesabın) her render'da tazelenir; işteki görsel listesi yalnız arayüz içindir.
+  const compImages = new Map<number, string[]>();
+  const companionImages = async (k: number): Promise<string[]> => {
+    if (!compImages.has(k)) {
+      const c = (o.companions ?? [])[k];
+      const m = c ? await getMasterStockCard(tid, c.id).catch(() => null) : null;
+      compImages.set(k, (m?.images ?? []).slice(0, 10));
+    }
+    return compImages.get(k)!;
+  };
   const used = new Set<string>();
   const sources: Source[] = [];
   let aiClips = 0;
@@ -128,6 +138,26 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
     const v = scenes[i].visual;
     try {
       if (v.kind === "product") { sources.push(await photoPng(i, v.image)); continue; }
+      if (v.kind === "companion") {
+        const imgs = await companionImages(v.product);
+        const src = imgs[Math.min(v.image, imgs.length - 1)];
+        if (!src) { ctx.notes.push(`Sahne ${i + 1}: yardımcı ürünün fotoğrafı bulunamadı, ana ürün fotoğrafı kullanıldı.`); sources.push(await photoPng(i, 0)); continue; }
+        const png = path.join(work, `kare-${i}.png`);
+        await writeFile(png, await composeStill(await loadImageBytes(src), w, h));
+        sources.push({ kind: "still", png });
+        continue;
+      }
+      if (v.kind === "own_clip") {
+        const own = (o.ownVideos ?? [])[v.video];
+        const file = own && OWN_VIDEO_RE.test(own.url) ? path.join(UPLOADS, own.url.slice("/uploads/".length)) : "";
+        if (!file || !existsSync(file)) { ctx.notes.push(`Sahne ${i + 1}: ürünün videosu bulunamadı, ürün fotoğrafı kullanıldı.`); sources.push(await photoPng(i, i)); continue; }
+        // Başlangıç videonun sonuna taşmasın (kısa videoda baştan, gerekirse döngü).
+        const dur = await probeDuration(file).catch(() => 0);
+        const start = dur > 0 ? Math.max(0, Math.min(v.start, dur - Math.min(dur, timings[i].duration))) : 0;
+        sources.push({ kind: "clip", file, mode: "loop", image: i, start });
+        ctx.notes.push(`Sahne ${i + 1}: ürünün kendi videosu (${own.title}, ${Math.round(start)}. sn).`);
+        continue;
+      }
       if (v.kind === "stock") {
         const clip = await findStockClip(v.query, o.aspect, keys, used, path.join(work, `stok-${i}.mp4`));
         if (clip) { sources.push({ kind: "clip", file: clip.file, mode: "loop", image: i }); ctx.notes.push(`Sahne ${i + 1}: stok video — ${clip.source}`); }
@@ -188,7 +218,7 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
     const src = sources[i], d = timings[i].duration, seg = segments[i];
     if (src.kind === "still") await stillSegment(src.png, seg, w, h, d, i, look);
     else {
-      try { await clipSegment(src.file, seg, w, h, d, src.mode, look.transition); }
+      try { await clipSegment(src.file, seg, w, h, d, src.mode, look.transition, src.start ?? 0); }
       catch (e) {
         // Bozuk/okunamayan klip (indirilen stok, AI çıktısı) → ürün fotoğrafı.
         ctx.notes.push(`Sahne ${i + 1}: klip işlenemedi (${(e as Error).message.slice(0, 120)}) — ürün fotoğrafı kullanıldı.`);

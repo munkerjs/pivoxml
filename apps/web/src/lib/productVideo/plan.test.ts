@@ -5,7 +5,7 @@ describe("normalizeVideoOptions", () => {
   it("varsayılan: Türkçe ücretsiz EMA sesi, ücretli kaynaklar kapalı", () => {
     const o = normalizeVideoOptions({});
     expect(o.voice).toEqual({ provider: "ema", voiceId: "ema" });
-    expect(o.sources).toEqual({ stock: false, aiImage: false, aiClip: "off" });
+    expect(o.sources).toEqual({ stock: false, aiImage: false, aiClip: "off", ownClips: false });
     expect(o.length).toBe("short");
   });
   it("dile uymayan ses düzeltilir; sınırlar uygulanır", () => {
@@ -122,5 +122,38 @@ describe("görünüm ayarları", () => {
     const script = { title: "", scenes: [{ id: "a", heading: "", narration: "bir iki üç dört beş altı yedi sekiz dokuz on on bir on iki", visual: { kind: "product" as const, image: 0 } }] };
     const base = defaultVideoOptions("tr");
     expect(estimateVideo(script, { ...base, look: { ...DEFAULT_LOOK, speechRate: 1.2 } }).seconds).toBeLessThan(estimateVideo(script, base).seconds);
+  });
+});
+
+describe("şablonlar, yardımcı ürünler, kendi videolar", () => {
+  const cid = "11111111-2222-3333-4444-555555555555";
+  it("yardımcı ürünler doğrulanır (uuid, en çok 4, güvenli adres)", () => {
+    const o = normalizeVideoOptions({ template: "together", companions: [{ id: cid, name: "Laminasyon Filmi", images: ["https://x.test/a.jpg", "javascript:alert(1)", "/uploads/b.png"] }, { id: "kötü" }], companionNote: "  filmi makineyle tanıt  " });
+    expect(o.template).toBe("together");
+    expect(o.companions).toEqual([{ id: cid, name: "Laminasyon Filmi", images: ["https://x.test/a.jpg", "/uploads/b.png"] }]);
+    expect(o.companionNote).toBe("filmi makineyle tanıt");
+    expect(normalizeVideoOptions({ template: "yok" }).template).toBe("usage");
+  });
+  it("companion ve own_clip görselleri doğrulanır", () => {
+    const opts = { ...normalizeVideoOptions({ companions: [{ id: cid, name: "Film", images: ["/a.jpg", "/b.jpg"] }] }), sources: { stock: false, aiImage: false, aiClip: "off" as const, ownClips: true } };
+    const s = normalizeVideoScript({ scenes: [
+      { narration: "Film.", visual: { kind: "companion", product: 0, image: 5 } },
+      { narration: "Yok.", visual: { kind: "companion", product: 3, image: 0 } },
+      { narration: "Klip.", visual: { kind: "own_clip", video: 1, start: 12.4 } },
+      { narration: "Taşan.", visual: { kind: "own_clip", video: 9, start: -3 } },
+    ] }, opts, 2, { ownClips: 2 });
+    expect(s.scenes.map((x) => x.visual)).toEqual([
+      { kind: "companion", product: 0, image: 0 }, { kind: "product", image: 0 }, { kind: "own_clip", video: 1, start: 12 }, { kind: "own_clip", video: 0, start: 0 },
+    ]);
+    const off = normalizeVideoScript({ scenes: [{ narration: "Klip.", visual: { kind: "own_clip", video: 0, start: 0 } }] }, { ...opts, sources: { ...opts.sources, ownClips: false } }, 2, { ownClips: 2 });
+    expect(off.scenes[0].visual.kind).toBe("product");
+  });
+  it("istem şablon akışını, yardımcı ürünü ve notu içerir", () => {
+    const o = normalizeVideoOptions({ template: "together", companionNote: "filmi tanıt", companions: [{ id: cid, name: "Film", images: [] }] });
+    const p = scriptPrompt({ name: "Makine", imageCount: 2, companions: [{ name: "Laminasyon Filmi 125 mic", imageCount: 1 }] }, o);
+    expect(p.system).toMatch(/Birlikte kullanım/);
+    expect(p.system).toMatch(/"kind":"companion"/);
+    expect(p.user).toMatch(/YARDIMCI ÜRÜN 0/);
+    expect(p.user).toMatch(/filmi tanıt/);
   });
 });

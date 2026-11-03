@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import { formatBytes } from "@/lib/msc/videos";
-import { AI_CLIP_MODELS, LENGTHS, SPEECH_RATES, VIDEO_LANGS, VOICES, defaultVideoOptions, estimateVideo, normalizeLook, voiceFits } from "@/lib/productVideo/plan";
+import { AI_CLIP_MODELS, LENGTHS, SPEECH_RATES, VIDEO_LANGS, VIDEO_TEMPLATES, VOICES, defaultVideoOptions, estimateVideo, normalizeLook, templateById, voiceFits, type VideoTemplate } from "@/lib/productVideo/plan";
+import { MscPickerModal } from "../MscPickerModal";
 import {
   getVideoStudioInfo, getElevenVoicesAction, draftVideoScriptAction, saveVideoScriptAction, renderVideoAction, getVideoJobAction,
   cancelVideoAction, deleteVideoJobAction, setVideoJobPublishedAction, type VideoStudioInfo,
@@ -20,7 +21,7 @@ type Step = "settings" | "script" | "render";
 const STAGE: Record<string, string> = { queued: "Sırada bekliyor", voice: "Seslendirme", visuals: "Sahne görüntüleri", render: "Sahneler kodlanıyor", compose: "Kurgu, ses ve altyazı" };
 const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const usd = (n: number) => `${n < 0.01 && n > 0 ? "<0,01" : n.toFixed(2).replace(".", ",")} $`;
-const visualLabel: Record<VideoVisual["kind"], string> = { product: "Ürün fotoğrafı", stock: "Stok video", ai_image: "AI görsel", ai_clip: "AI kullanım klibi" };
+const visualLabel: Record<VideoVisual["kind"], string> = { product: "Ürün fotoğrafı", stock: "Stok video", ai_image: "AI görsel", ai_clip: "AI kullanım klibi", companion: "Yardımcı ürün fotoğrafı", own_clip: "Ürünün kendi videosu" };
 
 export function ProductVideoStudio({ mscId, images, open, initialJob, publishedUrls, onClose, onPublished, onChanged }: {
   mscId: string; images: string[]; open: boolean; initialJob: ProductVideoJobRow | null; publishedUrls: string[];
@@ -33,6 +34,14 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
   const [script, setScript] = React.useState<ProductVideoScript | null>(null);
   const [busy, setBusy] = React.useState<null | "draft" | "save" | "render" | "cancel">(null);
   const [eleven, setEleven] = React.useState<{ id: string; name: string; labels: string }[] | null>(null);
+  const [picking, setPicking] = React.useState(false);
+  // Şablon seçilince önerilen süre/biçim/görünüm uygulanır (sonra değiştirilebilir).
+  const applyTemplate = (t: VideoTemplate) => setOpts((o) => ({
+    ...o, template: t.id,
+    ...(t.defaults?.length ? { length: t.defaults.length } : {}),
+    ...(t.defaults?.aspect ? { aspect: t.defaults.aspect } : {}),
+    ...(t.defaults?.look ? { look: { ...normalizeLook(o.look), ...t.defaults.look } } : {}),
+  }));
 
   React.useEffect(() => {
     if (!open) return;
@@ -138,6 +147,45 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
             <div className="space-y-4">
               {!info.aiReady && <Warn>Senaryo için bir AI modeli gerekli: Entegrasyonlar &gt; Yapay Zeka.</Warn>}
               {info.imageCount === 0 && <Warn>Üründe kayıtlı fotoğraf yok. Önce fotoğraf ekleyip ürünü kaydedin.</Warn>}
+              <Field label="Video tarzı">
+                <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Video tarzı">
+                  {VIDEO_TEMPLATES.map((t) => {
+                    const on = templateById(opts.template).id === t.id;
+                    return (
+                      <button key={t.id} type="button" role="radio" aria-checked={on} onClick={() => applyTemplate(t)}
+                        className={`flex flex-col items-start gap-0.5 rounded-lg border p-2.5 text-left transition ${on ? "border-primary bg-primary/10 ring-1 ring-primary" : "hover:bg-muted"}`}>
+                        <span className="text-sm font-medium">{t.label}</span>
+                        <span className="text-xs text-muted-foreground">{t.desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Field>
+
+              <fieldset className="space-y-2 rounded-lg border p-3">
+                <legend className="px-1 text-sm font-medium">Yardımcı ürünler (isteğe bağlı)</legend>
+                <p className="text-xs text-muted-foreground">Ana ürünle birlikte anlatılacak ürünler; ör. laminasyon makinesi için laminasyon filmi. Fotoğrafları sahnelerde kullanılabilir. En çok 4.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(opts.companions ?? []).map((c) => (
+                    <span key={c.id} className="flex max-w-xs items-center gap-2 rounded-full border bg-muted/40 py-1 pl-1 pr-2 text-xs">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {c.images[0] ? <img src={c.images[0]} alt="" className="size-6 rounded-full bg-white object-contain" /> : <span className="size-6 rounded-full bg-muted" />}
+                      <span className="truncate">{c.name}</span>
+                      <button type="button" aria-label={`${c.name} çıkar`} onClick={() => setOpts((o) => ({ ...o, companions: (o.companions ?? []).filter((x) => x.id !== c.id) }))}><X className="size-3.5" /></button>
+                    </span>
+                  ))}
+                  <Button type="button" size="sm" variant="outline" onClick={() => setPicking(true)}><Plus className="size-4" /> Ürün seç</Button>
+                </div>
+                <Field label="Not">
+                  <textarea className="min-h-[60px] w-full rounded-md border bg-background p-2 text-sm" maxLength={400} value={opts.companionNote ?? ""} onChange={(e) => setOpts((o) => ({ ...o, companionNote: e.target.value }))}
+                    placeholder="Ör. Bu laminasyon filmini bu makineyle kullanırken tanıt; A4 belgeyi filme yerleştirip makineden geçirmeyi göster." />
+                </Field>
+                {templateById(opts.template).needsCompanion && !(opts.companions ?? []).length && <Warn>&quot;{templateById(opts.template).label}&quot; tarzı için en az bir yardımcı ürün seçin.</Warn>}
+              </fieldset>
+              <MscPickerModal open={picking} onClose={() => setPicking(false)} max={4} title="Yardımcı ürünleri seç"
+                initial={(opts.companions ?? []).map((c) => ({ id: c.id, name: c.name, image: c.images[0] ?? null, brand: null, sku: null }))}
+                onApply={(ps) => { setOpts((o) => ({ ...o, companions: ps.filter((p) => p.id !== mscId).slice(0, 4).map((p) => ({ id: p.id, name: p.name, images: p.image ? [p.image] : [] })) })); setPicking(false); }} />
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Dil">
                   <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={opts.lang} onChange={(e) => setLang(e.target.value)}>
@@ -170,6 +218,9 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
               <fieldset className="space-y-2 rounded-lg border p-3">
                 <legend className="px-1 text-sm font-medium">Görüntü kaynakları</legend>
                 <label className="flex items-center gap-2 text-sm opacity-80"><input type="checkbox" checked disabled className="size-4" /> Ürün fotoğrafları — yavaş yakınlaşma ve kayma (ücretsiz, her zaman)</label>
+                <Check checked={!!opts.sources.ownClips} disabled={!info.ownVideos.length} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, ownClips: v } }))}
+                  label={`Ürünün kendi videoları — karttaki video dosyalarından kesitler (ücretsiz)${info.ownVideos.length ? ` · ${info.ownVideos.length} video` : ""}`}
+                  hint={info.ownVideos.length ? "Gerçek kullanım görüntüsü; AI hangi sahnede hangi videonun kaçıncı saniyesini kullanacağını önerir, senaryoda değiştirebilirsiniz." : "Kartta yüklü video dosyası yok (Fotoğraf & Video > Video dosyası yükle). YouTube videoları kullanılamaz."} />
                 <Check checked={opts.sources.stock} disabled={!info.keys.pexels && !info.keys.pixabay} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, stock: v } }))}
                   label="Stok video — kullanım ortamı görüntüleri (Pexels / Pixabay, ücretsiz)" hint={!info.keys.pexels && !info.keys.pixabay ? "Pexels ya da Pixabay anahtarı gerekli (Entegrasyonlar)." : "Ürünün kendisi değil; ofis, masa, eller gibi genel sahneler."} />
                 <Check checked={opts.sources.aiImage} disabled={!info.keys.gemini} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, aiImage: v } }))}
@@ -200,7 +251,7 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
               <LookSettings opts={opts} setOpts={setOpts} />
 
               <div className="flex justify-end">
-                <Button type="button" onClick={draft} disabled={busy !== null || !info.aiReady || info.imageCount === 0 || (opts.voice.provider === "elevenlabs" && !opts.voice.voiceId) || voices.length + (info.keys.elevenlabs ? 1 : 0) === 0}>
+                <Button type="button" onClick={draft} disabled={busy !== null || !info.aiReady || info.imageCount === 0 || (templateById(opts.template).needsCompanion && !(opts.companions ?? []).length) || (opts.voice.provider === "elevenlabs" && !opts.voice.voiceId) || voices.length + (info.keys.elevenlabs ? 1 : 0) === 0}>
                   {busy === "draft" ? <><Loader2 className="size-4 animate-spin" /> Senaryo yazılıyor…</> : <><Sparkles className="size-4" /> Senaryo yaz</>}
                 </Button>
               </div>
@@ -312,10 +363,13 @@ const pct = (j: ProductVideoJobRow) => {
 };
 
 function VisualEditor({ visual, images, imageCount, opts, onChange }: { visual: VideoVisual; images: string[]; imageCount: number; opts: ProductVideoOptions; onChange: (v: VideoVisual) => void }) {
-  const kinds: VideoVisual["kind"][] = ["product", ...(opts.sources.stock ? ["stock" as const] : []), ...(opts.sources.aiImage ? ["ai_image" as const] : []), ...(opts.sources.aiClip !== "off" ? ["ai_clip" as const] : [])];
+  const comps = opts.companions ?? [];
+  const own = opts.sources.ownClips ? opts.ownVideos ?? [] : [];
+  const kinds: VideoVisual["kind"][] = ["product", ...(comps.length ? ["companion" as const] : []), ...(own.length ? ["own_clip" as const] : []), ...(opts.sources.stock ? ["stock" as const] : []), ...(opts.sources.aiImage ? ["ai_image" as const] : []), ...(opts.sources.aiClip !== "off" ? ["ai_clip" as const] : [])];
   const img = "image" in visual ? visual.image : 0;
   const setKind = (k: VideoVisual["kind"]) => onChange(
-    k === "product" ? { kind: "product", image: img } : k === "stock" ? { kind: "stock", query: "" } : k === "ai_image" ? { kind: "ai_image", prompt: "" } : { kind: "ai_clip", image: img, prompt: "" });
+    k === "product" ? { kind: "product", image: img } : k === "stock" ? { kind: "stock", query: "" } : k === "ai_image" ? { kind: "ai_image", prompt: "" }
+      : k === "companion" ? { kind: "companion", product: 0, image: 0 } : k === "own_clip" ? { kind: "own_clip", video: 0, start: 0 } : { kind: "ai_clip", image: img, prompt: "" });
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <select className="h-8 rounded-md border bg-background px-2 text-sm" value={visual.kind} onChange={(e) => setKind(e.target.value as VideoVisual["kind"])} aria-label="Görüntü türü">
@@ -331,6 +385,32 @@ function VisualEditor({ visual, images, imageCount, opts, onChange }: { visual: 
             </button>
           ))}
         </div>
+      )}
+      {visual.kind === "companion" && (
+        <>
+          {comps.length > 1 && (
+            <select className="h-8 max-w-[220px] rounded-md border bg-background px-2 text-sm" value={visual.product} onChange={(e) => onChange({ kind: "companion", product: Number(e.target.value), image: 0 })} aria-label="Yardımcı ürün">
+              {comps.map((c, k) => <option key={c.id} value={k}>{c.name}</option>)}
+            </select>
+          )}
+          <div className="flex gap-1" role="radiogroup" aria-label="Yardımcı ürün fotoğrafı">
+            {(comps[visual.product]?.images ?? []).map((u, k) => (
+              <button key={k} type="button" role="radio" aria-checked={visual.image === k} aria-label={`Fotoğraf ${k + 1}`} onClick={() => onChange({ ...visual, image: k })}
+                className={`size-9 overflow-hidden rounded border bg-white ${visual.image === k ? "ring-2 ring-primary" : "opacity-70 hover:opacity-100"}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={u} alt="" className="size-full object-contain" />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {visual.kind === "own_clip" && (
+        <>
+          <select className="h-8 max-w-[240px] rounded-md border bg-background px-2 text-sm" value={visual.video} onChange={(e) => onChange({ ...visual, video: Number(e.target.value) })} aria-label="Video">
+            {own.map((v, k) => <option key={v.url} value={k}>{v.title}</option>)}
+          </select>
+          <label className="flex items-center gap-1">başlangıç <Input type="number" min={0} max={3600} value={visual.start} onChange={(e) => onChange({ ...visual, start: Math.max(0, Math.min(3600, Math.round(Number(e.target.value) || 0))) })} className="h-8 w-20" /> sn</label>
+        </>
       )}
       {visual.kind === "stock" && <Input value={visual.query} maxLength={80} onChange={(e) => onChange({ kind: "stock", query: e.target.value })} placeholder="İngilizce arama, ör. laminating documents office" className="h-8 min-w-[240px] flex-1" />}
       {(visual.kind === "ai_image" || visual.kind === "ai_clip") && (

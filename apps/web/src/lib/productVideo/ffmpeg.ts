@@ -95,8 +95,9 @@ export async function stillSegment(stillPng: string, out: string, w: number, h: 
 }
 
 /** Video klipten sahne: kapla + kırp. Stok klip kısa kalırsa döngü; AI klipte son kare dondurulur (döngü tuhaf görünür). */
-export async function clipSegment(clip: string, out: string, w: number, h: number, d: number, mode: "loop" | "hold", transition: Transition): Promise<void> {
-  const input = mode === "loop" ? ["-stream_loop", "-1", "-i", clip] : ["-i", clip];
+export async function clipSegment(clip: string, out: string, w: number, h: number, d: number, mode: "loop" | "hold", transition: Transition, start = 0): Promise<void> {
+  const ss = start > 0 ? ["-ss", start.toFixed(2)] : [];
+  const input = mode === "loop" ? [...ss, "-stream_loop", "-1", "-i", clip] : [...ss, "-i", clip];
   const vf = [
     `scale=${w}:${h}:force_original_aspect_ratio=increase`, `crop=${w}:${h}`, `fps=${FPS}`, "setsar=1",
     ...(mode === "hold" ? [`tpad=stop_mode=clone:stop_duration=${d.toFixed(3)}`] : []),

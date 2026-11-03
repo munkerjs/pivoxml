@@ -10,7 +10,9 @@ import {
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { generateText, extractJson, AiFreeExhaustedError } from "@/lib/ai/generate";
 import { stripHtml } from "@/lib/siteFeeds/xml";
-import { normalizeVideoOptions, normalizeVideoScript, scriptPrompt } from "@/lib/productVideo/plan";
+import { normalizeVideoOptions, normalizeVideoScript, ownVideosOf, scriptPrompt, type ScriptSource } from "@/lib/productVideo/plan";
+import { probeDuration } from "@/lib/productVideo/ffmpeg";
+import path from "node:path";
 import { localVoiceEngines, listElevenVoices } from "@/lib/productVideo/tts";
 import { enqueueProductVideo } from "@/lib/productVideo/queue";
 import { VIDEO_MAX } from "@/lib/msc/videos";
@@ -24,6 +26,8 @@ export interface VideoStudioInfo {
   keys: { gemini: boolean; elevenlabs: boolean; fal: boolean; pexels: boolean; pixabay: boolean };
   aiReady: boolean;
   jobs: ProductVideoJobRow[];
+  /** Kartın sahnede kullanılabilecek kendi video dosyaları (AI ile üretilenler hariç). */
+  ownVideos: { url: string; title: string }[];
 }
 
 export async function getVideoStudioInfo(mscId: string): Promise<VideoStudioInfo | { error: string }> {
@@ -39,8 +43,14 @@ export async function getVideoStudioInfo(mscId: string): Promise<VideoStudioInfo
     keys: { gemini: s.geminiKeySet, elevenlabs: s.elevenlabsKeySet, fal: s.falKeySet, pexels: s.pexelsKeySet, pixabay: s.pixabayKeySet },
     aiReady: !!ai,
     jobs,
+    ownVideos: ownVideosOf((msc.videos ?? []) as { kind: string; url?: string; title?: string; name?: string }[], aiOutputs(jobs)),
   };
 }
+
+const aiOutputs = (jobs: ProductVideoJobRow[]) => jobs.flatMap((j) => (j.output?.url ? [j.output.url] : []));
+const cardText = (m: { shortDescription?: string | null; longDescription?: string | null }) =>
+  [stripHtml(m.shortDescription), stripHtml(m.longDescription)].filter(Boolean).join("\n").replace(/\s+\n/g, "\n").trim();
+const cardSpecs = (m: { customValues?: unknown }) => Object.fromEntries(Object.entries((m.customValues ?? {}) as Record<string, string>).filter(([, v]) => typeof v === "string" && v.trim()));
 
 export async function getElevenVoicesAction(): Promise<{ ok: boolean; voices?: { id: string; name: string; labels: string }[]; error?: string }> {
   const tid = await currentTenantId();
@@ -60,6 +70,7 @@ async function effectiveOptions(tid: string, raw: unknown): Promise<ProductVideo
       stock: o.sources.stock && (s.pexelsKeySet || s.pixabayKeySet),
       aiImage: o.sources.aiImage && s.geminiKeySet,
       aiClip: s.falKeySet ? o.sources.aiClip : "off",
+      ownClips: !!o.sources.ownClips,
     },
   };
 }
@@ -74,9 +85,27 @@ export async function draftVideoScriptAction(mscId: string, rawOptions: unknown)
   const cfg = await getActiveAiConfigForTenant(tid);
   if (!cfg) return { ok: false, error: "Senaryo için bir AI modeli tanımlı değil (Entegrasyonlar)." };
   const options = await effectiveOptions(tid, rawOptions);
-  const description = [stripHtml(msc.shortDescription), stripHtml(msc.longDescription)].filter(Boolean).join("\n").replace(/\s+\n/g, "\n").trim();
-  const specs = Object.fromEntries(Object.entries((msc.customValues ?? {}) as Record<string, string>).filter(([, v]) => typeof v === "string" && v.trim()));
-  const { system, user } = scriptPrompt({ name: msc.name, brand: msc.brand, category: msc.category, description, specs, imageCount }, options);
+  // Yardımcı ürünler: yalnız bu hesabın kartları (RLS); ad/görseller karttan tazelenir. Ana ürün yardımcı olamaz.
+  const comps: NonNullable<ScriptSource["companions"]> = [];
+  const companions: NonNullable<ProductVideoOptions["companions"]> = [];
+  for (const c of options.companions ?? []) {
+    if (c.id === mscId) continue;
+    const m = await getMasterStockCard(tid, c.id);
+    if (!m) continue;
+    const images = (m.images ?? []).slice(0, 10);
+    companions.push({ id: m.id, name: m.name.slice(0, 120), images });
+    comps.push({ name: m.name, brand: m.brand, category: m.category, description: cardText(m), specs: cardSpecs(m), imageCount: images.length });
+  }
+  options.companions = companions;
+  // Kartın kendi videoları (seçiliyse): listeyi işe dondur — own_clip sahneleri bu sırayı kullanır.
+  const ownVideos = options.sources.ownClips ? ownVideosOf((msc.videos ?? []) as { kind: string; url?: string; title?: string; name?: string }[], aiOutputs(await listProductVideoJobs(tid, mscId))) : [];
+  options.ownVideos = ownVideos;
+  if (!ownVideos.length) options.sources = { ...options.sources, ownClips: false };
+  const ownClips = await Promise.all(ownVideos.map(async (v) => ({
+    title: v.title,
+    seconds: await probeDuration(path.join(process.cwd(), "public", v.url)).then((d) => Math.round(d)).catch(() => null),
+  })));
+  const { system, user } = scriptPrompt({ name: msc.name, brand: msc.brand, category: msc.category, description: cardText(msc), specs: cardSpecs(msc), imageCount, companions: comps, ownClips }, options);
   try {
     const text = await generateText({ ...cfg, userId: (await currentUserId()) ?? undefined }, system, user, 4000, { json: true, feature: "product-video" });
     const script = normalizeVideoScript(extractJson<unknown>(text), options, imageCount);
@@ -102,6 +131,13 @@ export async function saveVideoScriptAction(jobId: string, rawScript: unknown, r
   if ("error" in r) return { ok: false, error: r.error };
   const msc = await getMasterStockCard(r.tid, r.job.mscId);
   const options = await effectiveOptions(r.tid, rawOptions);
+  // Yardımcı ürünler ve kendi video listesi senaryo yazılırken sunucuda belirlenir; istemciden gelen değiştirilmez
+  // (başka kartın/kiracının dosyası işe yazılamasın). Değiştirmek = senaryoyu yeniden yazmak.
+  options.companions = r.job.options.companions ?? [];
+  options.companionNote = r.job.options.companionNote;
+  options.ownVideos = r.job.options.ownVideos ?? [];
+  if (!options.ownVideos.length) options.sources = { ...options.sources, ownClips: false };
+  options.template = r.job.options.template;
   const script: ProductVideoScript = normalizeVideoScript(rawScript, options, Math.min(10, (msc?.images ?? []).length));
   if (!script.scenes.length) return { ok: false, error: "En az bir sahne olmalı." };
   if (!(await saveProductVideoScript(r.tid, jobId, { script, options }))) return { ok: false, error: "Video üretilirken senaryo değiştirilemez." };

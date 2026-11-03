@@ -281,4 +281,4 @@ export {
   setProductVideoProgress, finishProductVideoJob, failProductVideoJob, cancelProductVideoJob, deleteProductVideoJob, productVideoSpendThisMonth,
   type ProductVideoJobRow,
 } from "./product-videos";
-export type { ProductVideoOptions, VideoLook, ProductVideoScript, VideoScene, VideoVisual, ProductVideoOutput, ProductVideoProgress, ProductVideoStatus, VideoVoiceProvider, VideoAiClipMode } from "./schema/product-videos";
+export type { ProductVideoOptions, VideoLook, VideoCompanion, ProductVideoScript, VideoScene, VideoVisual, ProductVideoOutput, ProductVideoProgress, ProductVideoStatus, VideoVoiceProvider, VideoAiClipMode } from "./schema/product-videos";

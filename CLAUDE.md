@@ -373,7 +373,10 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   EMA çökmesi (SIGILL): MKL VML dağıtıcısı çok iş parçacıklı İLK çağrıda yarışıp AVX-512 seçiyor (AVX'siz sunucu, 30'da 6) →
   `ema-say.py` `_warm_mkl_vml` tek iş parçacığında ısıtır (30/30); MKL_ENABLE_INSTRUCTIONS tek başına YETMEZ, ısınmayı kaldırma.
   Piper Türkçe sesi (dfki) CC BY-NC → KULLANILMAZ. Üretim listesinde "Sitede yayınla" anahtarı = kartın video listesine ekle/çıkar;
-  kaydedince Video 1 yoluyla sitelere. Pivomart ≥0.2.29: 2+ videoda açıklama altında "Ürün videoları" galerisi (`product.video_gallery`).
+  kaydedince Video 1 yoluyla sitelere. Video tarzı şablonları `VIDEO_TEMPLATES` (plan.ts: akış + önerilen süre/biçim/görünüm),
+  yardımcı ürünler `options.companions` (≤4 kart; senaryo + `companion` sahnesi; görseller render'da karttan TAZE okunur) + not
+  `companionNote`, kartın kendi video dosyaları `own_clip` (`options.ownVideos` taslakta sunucuda dondurulur; kaydetmede istemciden
+  gelen companions/ownVideos YOK SAYILIR — başka kartın dosyası yazılamasın). Pivomart ≥0.2.29: 2+ videoda açıklama altında "Ürün videoları" galerisi (`product.video_gallery`).
   AVF (munkerjs/AI-Video-Factory) parçaları: `spoken.ts`, `scripts/ema-say.py`, sağlayıcı istek biçimleri/fiyatları (31 Eki 2026).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
