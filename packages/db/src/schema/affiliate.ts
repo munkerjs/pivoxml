@@ -82,6 +82,13 @@ export const affiliateProducts = pgTable("affiliate_products", {
   features: jsonb("features").$type<string[]>().notNull().default([]),
   specs: jsonb("specs").$type<AffiliateSpec[]>().notNull().default([]),
   description: text("description").notNull().default(""),
+  /** Bu ürün başka bir ürünün TEKLİFİ (0192): ana ürün içerik/görsel/özellik kaynağıdır; teklif yalnız platform + ortaklık
+   *  bağlantısı + tıklama. Tek düzey (teklifin teklifi olmaz — uygulama denetler); ana ürün silinirse bağımsız ürüne döner. */
+  primaryId: uuid("primary_id").references((): AnyPgColumn => affiliateProducts.id, { onDelete: "set null" }),
+  /** İlanın dili (Etsy listing.language / eBay pazarı; 0192). Amazon'da boş (pazaryerinden çıkarılır). */
+  lang: text("lang"),
+  /** Platformun verdiği hazır ortaklık bağlantısı (eBay itemAffiliateWebUrl; 0192). */
+  affiliateUrl: text("affiliate_url"),
   reviewInsights: jsonb("review_insights").$type<AffiliateReviewInsights>(),
   unavailableSince: timestamp("unavailable_since", { withTimezone: true }), // Amazon'da kalktı / satışta değil (0187)
   dataUpdatedAt: timestamp("data_updated_at", { withTimezone: true }), // veri gerçekten tazelendi (sitede "son güncelleme"); scrapedAt = son deneme
@@ -95,6 +102,8 @@ export const affiliateProducts = pgTable("affiliate_products", {
   uniq: uniqueIndex("affiliate_products_uniq").on(t.tenantId, t.marketplace, t.externalId),
   byCategory: index("affiliate_products_category_idx").on(t.tenantId, t.categoryId),
   byBrand: index("affiliate_products_brand_idx").on(t.tenantId, t.brandId),
+  byPrimary: index("affiliate_products_primary_idx").on(t.tenantId, t.primaryId).where(sql`${t.primaryId} is not null`),
+  // CHECK (primary_id IS NULL OR primary_id <> id) — migration 0192 (affiliate_products_primary_not_self).
 }));
 
 /** Platformdan çekilen müşteri yorumu; is_selected = içerik üretiminde kullanılsın mı. */
@@ -132,6 +141,16 @@ export const affiliateSettings = pgTable("affiliate_settings", {
   refreshDays: integer("refresh_days").notNull().default(7),
   refreshDailyLimit: integer("refresh_daily_limit").notNull().default(20),
   refreshHour: integer("refresh_hour").notNull().default(5),
+  // Etsy Open API v3 (0192): x-api-key = "<keystring>:<shared secret>" (eski biçim yalnız keystring). Ortaklık Awin üzerinden.
+  etsyKeystringEnc: text("etsy_keystring_enc"),
+  etsySecretEnc: text("etsy_secret_enc"),
+  awinPublisherId: text("awin_publisher_id").notNull().default(""),
+  awinEtsyMid: text("awin_etsy_mid").notNull().default(""), // Awin'deki Etsy reklamveren kimliği (pazara göre değişir)
+  // eBay Browse API (0192): OAuth client credentials + eBay Partner Network kampanya no.
+  ebayClientId: text("ebay_client_id").notNull().default(""),
+  ebayClientSecretEnc: text("ebay_client_secret_enc"),
+  ebayCampaignId: text("ebay_campaign_id").notNull().default(""),
+  ebayMarketplace: text("ebay_marketplace").notNull().default("EBAY_US"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -170,17 +189,21 @@ export const affiliateContents = pgTable("affiliate_contents", {
   byTenant: index("affiliate_contents_tenant_idx").on(t.tenantId, t.productId),
 }));
 
-/** "Amazon'dan satın al" tıklamaları, günlük toplam (0186). IP/UA saklanmaz. */
+/** Satın alma düğmesi tıklamaları, günlük toplam (0186). IP/UA saklanmaz. product_id = sayfanın (ana) ürünü; offer_id = tıklanan
+ *  teklifin ürünü (ana ürünün kendi düğmesinde product_id ile aynı), platform = amazon | etsy | ebay (0192). */
 export const affiliateClicks = pgTable("affiliate_clicks", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   productId: uuid("product_id").notNull().references(() => affiliateProducts.id, { onDelete: "cascade" }),
   channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  offerId: uuid("offer_id").notNull(), // FK yok: teklif silinse de geçmiş tıklama kalır
+  platform: text("platform").notNull().default(""),
   day: date("day").notNull(),
   device: text("device").notNull().default("d"), // m | d
   clicks: integer("clicks").notNull().default(0),
 }, (t) => ({
-  pk: primaryKey({ columns: [t.productId, t.channelId, t.day, t.device] }),
+  pk: primaryKey({ name: "affiliate_clicks_pkey", columns: [t.productId, t.channelId, t.offerId, t.day, t.device] }),
   byDay: index("affiliate_clicks_tenant_day_idx").on(t.tenantId, t.day),
+  byPlatform: index("affiliate_clicks_tenant_platform_idx").on(t.tenantId, t.platform, t.day),
 }));
 
 /** Trend Ürün Keşfi anlık görüntüsü (0189): Amazon liste sayfası × ülke × kategori. Önbellek + "listeye yeni giren" geçmişi. */

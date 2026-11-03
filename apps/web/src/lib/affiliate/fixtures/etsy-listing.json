@@ -1,0 +1,37 @@
+{
+  "listing_id": 1234567890,
+  "user_id": 11111,
+  "shop_id": 22222,
+  "title": "Personalized Leather Wallet &#39;Classic&#39; &amp; Gift Box, Men&#39;s Bifold",
+  "description": "Handmade from full-grain leather.\r\n\r\n\r\nEach wallet is &quot;hand stitched&quot; in our workshop.",
+  "state": "active",
+  "url": "https://www.etsy.com/listing/1234567890/personalized-leather-wallet",
+  "language": "en-US",
+  "quantity": 12,
+  "price": { "amount": 4599, "divisor": 100, "currency_code": "USD" },
+  "tags": ["wallet", "leather", "gift for him"],
+  "materials": ["Leather", "Waxed thread"],
+  "style": ["Minimalist"],
+  "who_made": "i_did",
+  "when_made": "made_to_order",
+  "listing_type": "physical",
+  "is_personalizable": true,
+  "item_weight": 120.0,
+  "item_weight_unit": "g",
+  "item_length": 11.5,
+  "item_width": 9,
+  "item_height": 1.2,
+  "item_dimensions_unit": "cm",
+  "taxonomy_id": 2112,
+  "num_favorers": 431,
+  "shop": { "shop_id": 22222, "shop_name": "AtelierLeatherCo", "title": "Handmade leather goods" },
+  "images": [
+    { "listing_image_id": 2, "rank": 2, "url_570xN": "https://i.etsystatic.com/x/il_570xN.2.jpg", "url_fullxfull": "https://i.etsystatic.com/x/il_fullxfull.2.jpg" },
+    { "listing_image_id": 1, "rank": 1, "url_570xN": "https://i.etsystatic.com/x/il_570xN.1.jpg", "url_fullxfull": "https://i.etsystatic.com/x/il_fullxfull.1.jpg" },
+    { "listing_image_id": 3, "rank": 3, "url_570xN": "https://i.etsystatic.com/x/il_570xN.3.jpg", "url_fullxfull": "http://insecure.example/3.jpg" }
+  ],
+  "videos": [
+    { "video_id": 9, "video_state": "active", "thumbnail_url": "https://v.etsystatic.com/t.jpg", "video_url": "https://v.etsystatic.com/v.mp4" },
+    { "video_id": 10, "video_state": "inactive", "video_url": "https://v.etsystatic.com/old.mp4" }
+  ]
+}

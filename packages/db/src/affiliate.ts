@@ -171,6 +171,10 @@ export interface AffiliateProductListRow {
   videoCount: number; categoryId: string | null; categoryName: string | null; brandId: string | null; brandName: string | null;
   platformName: string | null; status: string; scrapeStatus: string; scrapeError: string | null; scrapedAt: Date | null; createdAt: Date;
   unavailableSince: Date | null;
+  /** Teklifse ana ürün (0192). */
+  primaryId: string | null; primaryTitle: string | null;
+  /** Ana ürünse bağlı teklif sayısı. */
+  offerCount: number;
 }
 export async function listAffiliateProducts(tenantId: string): Promise<AffiliateProductListRow[]> {
   return withTenant(tenantId, async (tx) => {
@@ -185,6 +189,9 @@ export async function listAffiliateProducts(tenantId: string): Promise<Affiliate
       brandId: p.brandId, brandName: schema.affiliateBrands.name, platformName: schema.affiliatePlatforms.name,
       status: p.status, scrapeStatus: p.scrapeStatus, scrapeError: p.scrapeError, scrapedAt: p.scrapedAt, createdAt: p.createdAt,
       unavailableSince: p.unavailableSince,
+      primaryId: p.primaryId,
+      primaryTitle: sql<string | null>`(select pp.title from affiliate_products pp where pp.id = affiliate_products.primary_id)`,
+      offerCount: sql<number>`(select count(*)::int from affiliate_products o where o.primary_id = affiliate_products.id)`,
     }).from(p)
       .leftJoin(schema.affiliateCategories, eq(schema.affiliateCategories.id, p.categoryId))
       .leftJoin(schema.affiliateBrands, eq(schema.affiliateBrands.id, p.brandId))
@@ -228,6 +235,10 @@ export interface AffiliateScrapeData {
   features: string[]; specs: AffiliateSpec[]; description: string; reviewInsights: AffiliateReviewInsights | null;
   /** Sayfa "şu anda mevcut değil" diyor (0187). */
   unavailable?: boolean;
+  /** Platformun verdiği hazır ortaklık bağlantısı (eBay itemAffiliateWebUrl; 0192). undefined = dokunma. */
+  affiliateUrl?: string | null;
+  /** İlanın dili (Etsy / eBay; 0192). undefined = dokunma. */
+  lang?: string | null;
 }
 export interface AffiliateReviewInput {
   externalId: string; author: string; rating: number | null; title: string; body: string; reviewDate: string;
@@ -269,6 +280,8 @@ export async function saveAffiliateScrape(tenantId: string, productId: string, i
         unavailableSince: d.unavailable ? (cur.unavailableSince ?? new Date()) : null,
         dataUpdatedAt: new Date(),
       });
+      if (d.affiliateUrl !== undefined) patch.affiliateUrl = d.affiliateUrl;
+      if (d.lang !== undefined) patch.lang = d.lang ?? cur.lang;
       if (!cur.categoryId && input.categoryId) patch.categoryId = input.categoryId;
       if (!cur.brandId && input.brandId) patch.brandId = input.brandId;
     }
@@ -309,6 +322,134 @@ export async function deleteAffiliateReview(tenantId: string, reviewId: string):
   await withTenant(tenantId, (tx) => tx.delete(schema.affiliateReviews).where(eq(schema.affiliateReviews.id, reviewId)));
 }
 
+// ── Teklifler: aynı ürün başka platformda (0192) ─────────────────────────────
+// Ana ürün sitede TEK inceleme sayfasıdır (içerik/görsel/özellik kaynağı); teklifler yalnız platform + ortaklık bağlantısı +
+// tıklama. Tek düzey. Bağlama her zaman kullanıcı kararıdır (otomatik birleştirme yok; öneriler yalnız liste).
+
+export interface AffiliateOffer {
+  product: AffiliateProductRow;
+  platform: AffiliatePlatformRow | null;
+  /** Teklifin KENDİ başına sitede yayında olduğu yayın sayısı (ayrı sayfa; kullanıcı isterse kaldırır). */
+  ownPublished: number;
+}
+
+/** Ana ürünün teklifleri (eklenme sırasıyla). */
+export async function listAffiliateOffers(tenantId: string, primaryId: string): Promise<AffiliateOffer[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const rows = await tx.select({
+      product: p, platform: schema.affiliatePlatforms,
+      ownPublished: sql<number>`(select count(*)::int from affiliate_publications a where a.product_id = affiliate_products.id and a.status = 'published')`,
+    }).from(p)
+      .leftJoin(schema.affiliatePlatforms, eq(schema.affiliatePlatforms.id, p.platformId))
+      .where(eq(p.primaryId, primaryId))
+      .orderBy(asc(p.createdAt));
+    return rows.map((r) => ({ product: r.product, platform: r.platform, ownPublished: r.ownPublished }));
+  });
+}
+
+/** Ürünü ana ürünün teklifi yapar. Tek düzey kuralları burada denetlenir (hata mesajı kullanıcıya gider). */
+export async function linkAffiliateOffer(tenantId: string, primaryId: string, offerId: string): Promise<void> {
+  if (primaryId === offerId) throw new Error("Ürün kendisinin teklifi olamaz.");
+  await withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const rows = await tx.select({ id: p.id, title: p.title, primaryId: p.primaryId }).from(p)
+      .where(sql`${p.id} in (${primaryId}, ${offerId})`).for("update");
+    const primary = rows.find((r) => r.id === primaryId);
+    const offer = rows.find((r) => r.id === offerId);
+    if (!primary || !offer) throw new Error("Ürün bulunamadı.");
+    if (primary.primaryId) throw new Error("Seçilen ana ürün zaten başka bir ürünün teklifi; teklifi onun ana ürününe ekleyin.");
+    if (offer.primaryId === primaryId) return;
+    if (offer.primaryId) {
+      const [other] = await tx.select({ title: p.title }).from(p).where(eq(p.id, offer.primaryId)).limit(1);
+      throw new Error(`Bu ürün zaten “${other?.title || "başka bir ürün"}” ürününün teklifi; önce oradan ayırın.`);
+    }
+    const [own] = await tx.select({ n: sql<number>`count(*)::int` }).from(p).where(eq(p.primaryId, offerId));
+    if ((own?.n ?? 0) > 0) throw new Error("Bu ürünün kendi teklifleri var; önce onları ayırın ya da bu ürünü ana ürün olarak kullanın.");
+    await tx.update(p).set({ primaryId, updatedAt: new Date() }).where(eq(p.id, offerId));
+  });
+}
+
+/** Teklifi ana üründen ayırır (bağımsız ürün olur). Eski ana ürünün id'si döner (yayınlarını güncellemek için). */
+export async function unlinkAffiliateOffer(tenantId: string, offerId: string): Promise<string | null> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const [cur] = await tx.select({ primaryId: p.primaryId }).from(p).where(eq(p.id, offerId)).limit(1);
+    if (!cur) throw new Error("Ürün bulunamadı.");
+    if (!cur.primaryId) return null;
+    await tx.update(p).set({ primaryId: null, updatedAt: new Date() }).where(eq(p.id, offerId));
+    return cur.primaryId;
+  });
+}
+
+/**
+ * Teklifi ana ürün yapar: eski ana ürün ve diğer teklifler ona bağlanır. Sitedeki inceleme sayfası (yayın kaydı) yeni ana ürüne
+ * TAŞINIR — sayfa adresi/SEO korunur, ürün yeni ana ürünün verisiyle güncellenir. Yeni ana ürünün o sitede zaten ayrı yayını varsa
+ * o site taşınmaz (iki sayfa kalır; panel uyarır). Kategori/marka sitedeki yapı bozulmasın diye eski ana üründen alınır; yeni ana
+ * üründe olmayan AI içerikleri (dil × tür) kopyalanır.
+ */
+export async function setAffiliatePrimary(tenantId: string, offerId: string): Promise<{ oldPrimaryId: string; movedChannelIds: string[]; keptChannelIds: string[] }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const [off] = await tx.select().from(p).where(eq(p.id, offerId)).limit(1).for("update");
+    if (!off) throw new Error("Ürün bulunamadı.");
+    if (!off.primaryId) throw new Error("Bu ürün zaten ana ürün.");
+    const oldId = off.primaryId;
+    const [old] = await tx.select().from(p).where(eq(p.id, oldId)).limit(1).for("update");
+    if (!old) throw new Error("Ana ürün bulunamadı.");
+    const now = new Date();
+    await tx.update(p).set({ primaryId: null, updatedAt: now,
+      ...(old.categoryId ? { categoryId: old.categoryId } : {}), ...(old.brandId ? { brandId: old.brandId } : {}) }).where(eq(p.id, offerId));
+    await tx.update(p).set({ primaryId: offerId, updatedAt: now }).where(and(eq(p.primaryId, oldId), sql`${p.id} <> ${offerId}`));
+    await tx.update(p).set({ primaryId: offerId, updatedAt: now }).where(eq(p.id, oldId));
+
+    const a = schema.affiliatePublications;
+    const oldPubs = await tx.select({ id: a.id, channelId: a.channelId }).from(a).where(eq(a.productId, oldId));
+    const mine = new Set((await tx.select({ channelId: a.channelId }).from(a).where(eq(a.productId, offerId))).map((r) => r.channelId));
+    const movedChannelIds: string[] = [];
+    const keptChannelIds: string[] = [];
+    for (const pub of oldPubs) {
+      if (mine.has(pub.channelId)) { keptChannelIds.push(pub.channelId); continue; }
+      // Görsel özeti sıfırlanır: yeni ana ürünün görselleri bir sonraki gönderimde gider.
+      await tx.update(a).set({ productId: offerId, imagesHash: null, updatedAt: now }).where(eq(a.id, pub.id));
+      movedChannelIds.push(pub.channelId);
+    }
+    await tx.execute(sql`
+      insert into affiliate_contents (tenant_id, product_id, lang, kind, data, model, edited)
+      select tenant_id, ${offerId}, lang, kind, data, model, edited from affiliate_contents where product_id = ${oldId}
+      on conflict (product_id, lang, kind) do nothing`);
+    return { oldPrimaryId: oldId, movedChannelIds, keptChannelIds };
+  });
+}
+
+export interface AffiliateOfferSuggestion { id: string; title: string; marketplace: string; image: string | null; score: number }
+
+/**
+ * Teklif ÖNERİLERİ (onaysız bağlama YOK): başka pazaryerindeki, bağımsız (teklifi olmayan, teklif olmayan) ürünler; başlık
+ * trigram benzerliği (pg_trgm) + aynı marka ve aynı model/üretici numarası (özelliklerde) artısı.
+ */
+export async function suggestAffiliateOffers(tenantId: string, productId: string, limit = 6): Promise<AffiliateOfferSuggestion[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`
+      with me as (select id, lower(title) as t, marketplace, brand_id, lower(coalesce(raw_brand, '')) as rb,
+        (select array_agg(lower(trim(s->>'value'))) from jsonb_array_elements(specs) s
+          where lower(s->>'name') ~ '(model|mpn|part number|herstellernummer|modellnummer|üretici|numéro|referencia)' and length(trim(s->>'value')) >= 4) as codes
+        from affiliate_products where id = ${productId})
+      select p.id, p.title, p.marketplace, p.images->>0 as image,
+        (similarity(lower(p.title), me.t)
+          + case when (p.brand_id is not null and p.brand_id = me.brand_id) or (me.rb <> '' and lower(coalesce(p.raw_brand, '')) = me.rb) then 0.15 else 0 end
+          + case when me.codes is not null and exists (select 1 from unnest(me.codes) c where position(c in lower(p.title || ' ' || p.specs::text)) > 0) then 0.3 else 0 end
+        )::float as score
+      from affiliate_products p, me
+      where p.id <> me.id and p.primary_id is null and p.title <> '' and p.marketplace <> me.marketplace
+        and not exists (select 1 from affiliate_products o where o.primary_id = p.id)
+        and similarity(lower(p.title), me.t) > 0.2
+      order by score desc limit ${Math.max(1, Math.min(20, limit))}`)) as unknown as { rows?: AffiliateOfferSuggestion[] } & AffiliateOfferSuggestion[];
+    const list = rows.rows ?? rows;
+    return list.filter((r) => Number(r.score) >= 0.3).map((r) => ({ ...r, score: Math.round(Number(r.score) * 100) / 100 }));
+  });
+}
+
 // ── Hesap ayarları (0183) ───────────────────────────────────────────────────
 
 export type AffiliateScrapeMode = "auto" | "always";
@@ -316,6 +457,10 @@ export type AffiliateScrapeMode = "auto" | "always";
 export interface AffiliateSettingsView {
   amazonTag: string; hasToken: boolean; tokenHint: string; scrapeMode: AffiliateScrapeMode; scrapeSuper: boolean; usageMonth: string; usageCredits: number;
   autoRefresh: boolean; refreshDays: number; refreshDailyLimit: number; refreshHour: number;
+  /** Etsy Open API v3 + Awin (0192). Anahtarlar asla dönmez; yalnız varlık + son 4 hane. */
+  etsy: { hasKey: boolean; keyHint: string; hasSecret: boolean; awinPublisherId: string; awinEtsyMid: string };
+  /** eBay Browse API + EPN (0192). */
+  ebay: { clientId: string; hasSecret: boolean; secretHint: string; campaignId: string; marketplace: string };
 }
 /** Sunucu içi (scraper) hâl: çözülmüş token. */
 export interface AffiliateScraperConfig { amazonTag: string; token: string | null; mode: AffiliateScrapeMode; useSuper: boolean }
@@ -326,16 +471,38 @@ async function settingsRow(tenantId: string) {
   return withTenant(tenantId, async (tx) => (await tx.select().from(schema.affiliateSettings).limit(1))[0] ?? null);
 }
 
+const hintOf = (enc: string | null | undefined): string => {
+  if (!enc) return "";
+  try { return decryptSecret(enc).slice(-4); } catch { return "????"; }
+};
+const plainOf = (enc: string | null | undefined): string | null => {
+  if (!enc) return null;
+  try { return decryptSecret(enc); } catch { return null; }
+};
+
 export async function getAffiliateSettings(tenantId: string): Promise<AffiliateSettingsView> {
   const r = await settingsRow(tenantId);
-  let hint = "";
-  if (r?.scrapedoTokenEnc) { try { hint = decryptSecret(r.scrapedoTokenEnc).slice(-4); } catch { hint = "????"; } }
   const month = istanbulMonth();
   return {
-    amazonTag: r?.amazonTag ?? "", hasToken: !!r?.scrapedoTokenEnc, tokenHint: hint,
+    amazonTag: r?.amazonTag ?? "", hasToken: !!r?.scrapedoTokenEnc, tokenHint: hintOf(r?.scrapedoTokenEnc),
     scrapeMode: (r?.scrapeMode as AffiliateScrapeMode) ?? "auto", scrapeSuper: r?.scrapeSuper ?? false,
     usageMonth: month, usageCredits: r?.usageMonth === month ? r.usageCredits : 0,
     autoRefresh: r?.autoRefresh ?? false, refreshDays: r?.refreshDays ?? 7, refreshDailyLimit: r?.refreshDailyLimit ?? 20, refreshHour: r?.refreshHour ?? 5,
+    etsy: { hasKey: !!r?.etsyKeystringEnc, keyHint: hintOf(r?.etsyKeystringEnc), hasSecret: !!r?.etsySecretEnc, awinPublisherId: r?.awinPublisherId ?? "", awinEtsyMid: r?.awinEtsyMid ?? "" },
+    ebay: { clientId: r?.ebayClientId ?? "", hasSecret: !!r?.ebayClientSecretEnc, secretHint: hintOf(r?.ebayClientSecretEnc), campaignId: r?.ebayCampaignId ?? "", marketplace: r?.ebayMarketplace || "EBAY_US" },
+  };
+}
+
+/** Sunucu içi (API istemcileri + bağlantı kurucu): çözülmüş Etsy / eBay anahtarları. İstemciye ASLA gönderilmez. */
+export interface AffiliateApiConfig {
+  etsy: { keystring: string | null; secret: string | null; awinPublisherId: string; awinEtsyMid: string };
+  ebay: { clientId: string; clientSecret: string | null; campaignId: string; marketplace: string };
+}
+export async function getAffiliateApiConfig(tenantId: string): Promise<AffiliateApiConfig> {
+  const r = await settingsRow(tenantId);
+  return {
+    etsy: { keystring: plainOf(r?.etsyKeystringEnc), secret: plainOf(r?.etsySecretEnc), awinPublisherId: r?.awinPublisherId ?? "", awinEtsyMid: r?.awinEtsyMid ?? "" },
+    ebay: { clientId: r?.ebayClientId ?? "", clientSecret: plainOf(r?.ebayClientSecretEnc), campaignId: r?.ebayCampaignId ?? "", marketplace: r?.ebayMarketplace || "EBAY_US" },
   };
 }
 
@@ -346,11 +513,14 @@ export async function getAffiliateScraperConfig(tenantId: string): Promise<Affil
   return { amazonTag: r?.amazonTag ?? "", token, mode: (r?.scrapeMode as AffiliateScrapeMode) ?? "auto", useSuper: r?.scrapeSuper ?? false };
 }
 
-/** token: undefined = değiştirme, "" = sil, dolu = şifreleyip yaz. */
-export async function saveAffiliateSettings(tenantId: string, input: {
+export interface AffiliateSettingsInput {
   amazonTag?: string; token?: string; scrapeMode?: AffiliateScrapeMode; scrapeSuper?: boolean;
   autoRefresh?: boolean; refreshDays?: number; refreshDailyLimit?: number; refreshHour?: number;
-}): Promise<void> {
+  etsyKeystring?: string; etsySecret?: string; awinPublisherId?: string; awinEtsyMid?: string;
+  ebayClientId?: string; ebayClientSecret?: string; ebayCampaignId?: string; ebayMarketplace?: string;
+}
+/** Gizli alanlar (token, etsyKeystring, etsySecret, ebayClientSecret): undefined = değiştirme, "" = sil, dolu = şifreleyip yaz. */
+export async function saveAffiliateSettings(tenantId: string, input: AffiliateSettingsInput): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     const s = schema.affiliateSettings;
     const set: Partial<typeof s.$inferInsert> = { updatedAt: new Date() };
@@ -362,6 +532,15 @@ export async function saveAffiliateSettings(tenantId: string, input: {
     if (input.refreshDays !== undefined) set.refreshDays = input.refreshDays;
     if (input.refreshDailyLimit !== undefined) set.refreshDailyLimit = input.refreshDailyLimit;
     if (input.refreshHour !== undefined) set.refreshHour = input.refreshHour;
+    const enc = (v: string) => (v ? encryptSecret(v) : null);
+    if (input.etsyKeystring !== undefined) set.etsyKeystringEnc = enc(input.etsyKeystring);
+    if (input.etsySecret !== undefined) set.etsySecretEnc = enc(input.etsySecret);
+    if (input.awinPublisherId !== undefined) set.awinPublisherId = input.awinPublisherId;
+    if (input.awinEtsyMid !== undefined) set.awinEtsyMid = input.awinEtsyMid;
+    if (input.ebayClientId !== undefined) set.ebayClientId = input.ebayClientId;
+    if (input.ebayClientSecret !== undefined) set.ebayClientSecretEnc = enc(input.ebayClientSecret);
+    if (input.ebayCampaignId !== undefined) set.ebayCampaignId = input.ebayCampaignId;
+    if (input.ebayMarketplace !== undefined) set.ebayMarketplace = input.ebayMarketplace;
     await tx.insert(s).values({ tenantId, ...set }).onConflictDoUpdate({ target: s.tenantId, set });
   });
 }
@@ -492,15 +671,30 @@ export async function deleteAffiliateContent(tenantId: string, productId: string
 
 // ── Tıklamalar (0186) ───────────────────────────────────────────────────────
 
-/** Tıklama +1 (gün İstanbul saatine göre). Ürün/site bu tenant'a ait değilse RLS/FK reddeder → false. */
-export async function recordAffiliateClick(tenantId: string, productId: string, channelId: string, device: "m" | "d"): Promise<boolean> {
+/** Pazaryeri alan adı → platform anahtarı (tıklama satırının `platform` sütunu; panelde `affiliateKindOf` ile aynı kural). */
+export function affiliatePlatformOfMarketplace(marketplace: string): "amazon" | "etsy" | "ebay" {
+  const h = marketplace.toLowerCase().replace(/^www\./, "");
+  return h.startsWith("etsy.") ? "etsy" : h.startsWith("ebay.") ? "ebay" : "amazon";
+}
+
+/**
+ * Tıklama +1 (gün İstanbul saatine göre). productId = sayfanın (ana) ürünü, offerId = tıklanan teklif (ana ürünün kendi düğmesi
+ * = productId). Teklif bu ürüne bağlı değilse (ya da ürün/site bu tenant'a ait değilse) sayılmaz → false.
+ */
+export async function recordAffiliateClick(tenantId: string, productId: string, channelId: string, device: "m" | "d", offerId: string = productId): Promise<boolean> {
   try {
-    await withTenant(tenantId, async (tx) => {
+    return await withTenant(tenantId, async (tx) => {
+      const p = schema.affiliateProducts;
+      const [offer] = await tx.select({ id: p.id, primaryId: p.primaryId, marketplace: p.marketplace }).from(p).where(eq(p.id, offerId)).limit(1);
+      // Sayfanın kendi ürünü ya da (hâlâ) onun teklifi sayılır; sonradan ayrılan teklifin eski düğmesi sayılmaz.
+      if (!offer || (offer.id !== productId && offer.primaryId !== productId)) return false;
       const c = schema.affiliateClicks;
-      await tx.insert(c).values({ tenantId, productId, channelId, device, clicks: 1, day: sql`(now() at time zone 'Europe/Istanbul')::date` })
-        .onConflictDoUpdate({ target: [c.productId, c.channelId, c.day, c.device], set: { clicks: sql`${c.clicks} + 1` } });
+      await tx.insert(c).values({
+        tenantId, productId, channelId, offerId, device, clicks: 1, platform: affiliatePlatformOfMarketplace(offer.marketplace),
+        day: sql`(now() at time zone 'Europe/Istanbul')::date`,
+      }).onConflictDoUpdate({ target: [c.productId, c.channelId, c.offerId, c.day, c.device], set: { clicks: sql`${c.clicks} + 1` } });
+      return true;
     });
-    return true;
   } catch { return false; }
 }
 
@@ -511,6 +705,8 @@ export interface AffiliateClickStats {
   sites: { id: string; name: string; clicks: number }[];
   categories: { name: string; clicks: number }[];
   brands: { name: string; clicks: number }[];
+  /** Platforma göre (amazon | etsy | ebay; 0192). */
+  platforms: { platform: string; clicks: number }[];
   publishedCount: number; clickedCount: number;
 }
 
@@ -544,11 +740,14 @@ export async function affiliateClickStats(tenantId: string, days: number): Promi
     const brands = await run<{ name: string; clicks: number }>(sql`
       select coalesce(b.name, '—') as name, sum(c.clicks)::int as clicks from affiliate_clicks c join affiliate_products p on p.id = c.product_id
       left join affiliate_brands b on b.id = p.brand_id where c.day >= ${since} group by 1 order by clicks desc limit 15`);
+    const platforms = await run<{ platform: string; clicks: number }>(sql`
+      select coalesce(nullif(platform, ''), 'amazon') as platform, sum(clicks)::int as clicks from affiliate_clicks
+      where day >= ${since} group by 1 order by clicks desc`);
     const [cov] = await run<{ published: number; clicked: number }>(sql`
       select (select count(distinct product_id)::int from affiliate_publications where status = 'published') as published,
              (select count(distinct product_id)::int from affiliate_clicks where day >= ${since}) as clicked`);
     return {
-      total: tot?.total ?? 0, mobile: tot?.mobile ?? 0, prevTotal: prev?.total ?? 0, daily, products, sites, categories, brands,
+      total: tot?.total ?? 0, mobile: tot?.mobile ?? 0, prevTotal: prev?.total ?? 0, daily, products, sites, categories, brands, platforms,
       publishedCount: cov?.published ?? 0, clickedCount: cov?.clicked ?? 0,
     };
   });
@@ -569,7 +768,8 @@ export async function listAffiliateProductsToRefresh(tenantId: string, olderThan
     const p = schema.affiliateProducts;
     const rows = await tx.select({ id: p.id }).from(p)
       .where(sql`${p.status} <> 'archived' and (${p.scrapedAt} is null or ${p.scrapedAt} < now() - make_interval(days => ${olderThanDays}))`)
-      .orderBy(sql`(exists (select 1 from affiliate_publications a where a.product_id = ${p.id} and a.status = 'published')) desc`, sql`${p.scrapedAt} asc nulls first`)
+      // Yayında olanlar ve yayındaki bir ürünün teklifleri önce.
+      .orderBy(sql`(exists (select 1 from affiliate_publications a where (a.product_id = ${p.id} or a.product_id = ${p.primaryId}) and a.status = 'published')) desc`, sql`${p.scrapedAt} asc nulls first`)
       .limit(limit);
     return rows.map((r) => r.id);
   });

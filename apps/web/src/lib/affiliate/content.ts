@@ -5,6 +5,7 @@
 // Kaynak veri (Amazon AI özeti, yorumlar, özellikler) yalnız BİLGİ kaynağıdır; AI kendi cümleleriyle yazar.
 import DOMPurify from "isomorphic-dompurify";
 import type { AffiliateProductRow, AffiliateReviewRow } from "@velocity/db";
+import { EBAY_MARKETS, ebayMarketForDomain } from "./ebay";
 
 export const CONTENT_LANGS: { code: string; label: string; name: string }[] = [
   { code: "tr", label: "Türkçe", name: "Turkish" },
@@ -21,8 +22,10 @@ export const CONTENT_LANGS: { code: string; label: string; name: string }[] = [
   { code: "ar", label: "العربية", name: "Arabic" },
 ];
 
-/** Pazaryerinin varsayılan içerik dili (amazon.de → de). */
+/** Pazaryerinin varsayılan içerik dili (amazon.de → de, ebay.fr → fr, etsy.com → en; ürünün kendi `lang`ı varsa o önce). */
 export function marketplaceLang(domain: string): string {
+  const ebay = ebayMarketForDomain(domain);
+  if (ebay) return EBAY_MARKETS[ebay].lang;
   const m: Record<string, string> = {
     "amazon.com.tr": "tr", "amazon.de": "de", "amazon.fr": "fr", "amazon.com.be": "fr", "amazon.es": "es", "amazon.com.mx": "es",
     "amazon.it": "it", "amazon.nl": "nl", "amazon.pl": "pl", "amazon.se": "sv", "amazon.com.br": "pt", "amazon.co.jp": "ja",
@@ -32,8 +35,16 @@ export function marketplaceLang(domain: string): string {
 }
 export const langName = (code: string) => CONTENT_LANGS.find((l) => l.code === code)?.name ?? "English";
 
-/** Amazon Ortaklık bildirimi (Associates zorunlu ifadesinin yerel karşılığı) — video açıklaması ve sabit yorumda. */
-export function disclosureFor(lang: string): string {
+/**
+ * Ortaklık bildirimi — video açıklaması ve sabit yorumda. Amazon ürününde Associates zorunlu ifadesinin yerel karşılığı; Etsy/eBay
+ * ürününde genel ortaklık cümlesi (tr/en; diğer dillerde İngilizce — AI zaten hedef dilde yazar).
+ */
+export function disclosureFor(lang: string, platform: "amazon" | "etsy" | "ebay" = "amazon"): string {
+  if (platform !== "amazon") {
+    return lang === "tr"
+      ? "Bu açıklamadaki bağlantılar ortaklık bağlantısıdır: uygun alışverişlerden, size ek maliyet olmadan komisyon kazanabilirim."
+      : "The links in this description are affiliate links: I may earn a commission from qualifying purchases, at no extra cost to you.";
+  }
   const d: Record<string, string> = {
     tr: "Bir Amazon ortağı olarak uygun alışverişlerden kazanç sağlıyorum.",
     en: "As an Amazon Associate I earn from qualifying purchases.",
@@ -78,7 +89,8 @@ const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s)
 export function sourceBlock(src: ContentSource): string {
   const p = src.product;
   const lines: string[] = [];
-  lines.push(`PRODUCT TITLE (Amazon, may be keyword-stuffed): ${p.title}`);
+  const platform = /^(www\.)?etsy\./i.test(p.marketplace) ? "Etsy listing" : /^(www\.)?ebay\./i.test(p.marketplace) ? "eBay listing" : "Amazon";
+  lines.push(`PRODUCT TITLE (${platform}, may be keyword-stuffed): ${p.title}`);
   if (src.brandName || p.rawBrand) lines.push(`BRAND / MANUFACTURER: ${src.brandName ?? p.rawBrand}`);
   if (p.categoryPath?.length) lines.push(`CATEGORY: ${p.categoryPath.join(" > ")}`);
   if (p.features?.length) lines.push(`FEATURE BULLETS (source only, do not copy):\n- ${p.features.slice(0, 12).map((f) => cut(f, 400)).join("\n- ")}`);

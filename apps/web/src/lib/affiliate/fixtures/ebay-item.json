@@ -1,0 +1,29 @@
+{
+  "itemId": "v1|204123456789|0",
+  "legacyItemId": "204123456789",
+  "title": "Philips Café Gaia HD7546/20  Filterkaffeemaschine  Schwarz",
+  "shortDescription": "Kaffeemaschine mit Glaskanne, 1,2 l.",
+  "description": "<div><style>.x{color:red}</style><p>Neu &amp; OVP.</p><p>Versand am selben Tag!</p><script>alert(1)</script></div>",
+  "price": { "value": "39.99", "currency": "EUR" },
+  "marketingPrice": { "originalPrice": { "value": "49.99", "currency": "EUR" } },
+  "categoryPath": "Haushaltsgeräte|Kaffee & Espresso|Filterkaffeemaschinen",
+  "condition": "Neu",
+  "brand": "Philips",
+  "mpn": "HD7546/20",
+  "image": { "imageUrl": "https://i.ebayimg.com/images/g/AAA/s-l1600.jpg" },
+  "additionalImages": [
+    { "imageUrl": "https://i.ebayimg.com/images/g/BBB/s-l1600.jpg" },
+    { "imageUrl": "https://i.ebayimg.com/images/g/AAA/s-l1600.jpg" }
+  ],
+  "itemWebUrl": "https://www.ebay.de/itm/204123456789",
+  "itemAffiliateWebUrl": "https://www.ebay.de/itm/204123456789?mkevt=1&mkcid=1&mkrid=707-53477-19255-0&campid=5338000000&toolid=10001",
+  "localizedAspects": [
+    { "type": "STRING", "name": "Marke", "value": "Philips" },
+    { "type": "STRING", "name": "Farbe", "value": "Schwarz" },
+    { "type": "STRING", "name": "Farbe", "value": "Doppelt" },
+    { "type": "STRING", "name": "Fassungsvermögen", "value": "1,2 l" }
+  ],
+  "estimatedAvailabilities": [{ "estimatedAvailabilityStatus": "IN_STOCK" }],
+  "seller": { "username": "kaffee_shop" },
+  "primaryProductReviewRating": { "averageRating": "4.6", "reviewCount": 87 }
+}

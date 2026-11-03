@@ -1,6 +1,8 @@
 // Affiliate ürün içe aktarma: link → (kısa link çözümü) → platform bul/aç → ürün kaydı → Amazon sayfasını çek →
 // ayrıştır → kategori yolu + marka → kaydet. Amazon sunucu IP'lerine sık robot doğrulaması döner; o zaman ürün
 // "blocked" kalır ve kullanıcı sayfanın HTML'ini (tarayıcıdan kaydedip) yükleyerek aynı ayrıştırıcıyla tamamlar.
+// Etsy / eBay (0192): sayfa ÇEKİLMEZ, yalnız resmi API (etsyApi.ts / ebayApi.ts); `importAffiliateUrl` linkin platformuna yönlendirir,
+// `scrapeAffiliateProduct` (yeniden topla + gece tazelemesi) ürünün platformuna göre doğru kaynağı çağırır.
 // Worker'dan da çağrılabilsin diye göreli import.
 import {
   findOrCreateAffiliatePlatform, createAffiliateProduct, saveAffiliateScrape, ensureAffiliateCategoryPath, ensureAffiliateBrand,
@@ -11,8 +13,56 @@ import {
   parseAmazonUrl, isAmazonShortLink, amazonMarketName, amazonAcceptLanguage, amazonRequestCookie, isAmazonBlocked, parseAmazonHtml,
   scrapeDoAmazonUrl, AMAZON_DIRECT_BLOCKED, amazonDomainOf, isAmazonListingUrl, extractListingAsins, type AmazonRef,
 } from "./amazon";
+import { parseEtsyUrl, isEtsyShortLink, type EtsyRef } from "./etsy";
+import { parseEbayUrl, isEbayShortLink, type EbayRef } from "./ebay";
+import { importEtsyRef, scrapeEtsyProduct } from "./etsyApi";
+import { importEbayRef, scrapeEbayProduct } from "./ebayApi";
+import { affiliateKindOf } from "./links";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
+
+/** Kısa linkin yönlendirdiği son adres (yalnız yönlendirme izlenir; sayfa içeriği okunmaz). */
+async function followShortLink(raw: string): Promise<string | null> {
+  try {
+    const res = await safeFetch(raw.trim(), { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) });
+    void res.body?.cancel();
+    return res.url || null;
+  } catch { return null; }
+}
+
+export type AffiliateLinkRef = { kind: "amazon"; ref: AmazonRef } | { kind: "etsy"; ref: EtsyRef } | { kind: "ebay"; ref: EbayRef };
+
+/** Link → platform referansı (Amazon / Etsy / eBay); kısa linkler (amzn.to, a.co, etsy.me, ebay.us) çözülür. */
+export async function resolveAffiliateLink(raw: string): Promise<AffiliateLinkRef | null> {
+  const direct = (u: string): AffiliateLinkRef | null => {
+    const a = parseAmazonUrl(u); if (a) return { kind: "amazon", ref: a };
+    const e = parseEtsyUrl(u); if (e) return { kind: "etsy", ref: e };
+    const b = parseEbayUrl(u); if (b) return { kind: "ebay", ref: b };
+    return null;
+  };
+  const d = direct(raw);
+  if (d) return d;
+  if (!isAmazonShortLink(raw) && !isEtsyShortLink(raw) && !isEbayShortLink(raw)) return null;
+  const final = await followShortLink(raw);
+  return final ? direct(final) : null;
+}
+
+/** Hangi platformun linki (ağsız tahmin; kısa link de sayılır) — aksiyonların ön denetimleri için. */
+export function affiliateLinkKind(raw: string): "amazon" | "etsy" | "ebay" | null {
+  if (parseAmazonUrl(raw) || isAmazonShortLink(raw) || isAmazonListingUrl(raw)) return "amazon";
+  if (parseEtsyUrl(raw) || isEtsyShortLink(raw)) return "etsy";
+  if (parseEbayUrl(raw) || isEbayShortLink(raw)) return "ebay";
+  return null;
+}
+
+/** Herhangi bir desteklenen platform linkiyle ürün ekler (varsa günceller). */
+export async function importAffiliateUrl(tenantId: string, rawUrl: string): Promise<ImportResult> {
+  const r = await resolveAffiliateLink(rawUrl);
+  if (!r) return { ok: false, error: "Desteklenen bir ürün linki değil (Amazon …/dp/ASIN, Etsy …/listing/<no>, eBay …/itm/<no>)." };
+  if (r.kind === "etsy") return importEtsyRef(tenantId, r.ref);
+  if (r.kind === "ebay") return importEbayRef(tenantId, r.ref);
+  return importAmazonRef(tenantId, r.ref);
+}
 
 /** Linki Amazon referansına çevirir; kısa linkleri (amzn.to / a.co) yönlendirmeyi izleyerek çözer. */
 export async function resolveAmazonLink(raw: string): Promise<AmazonRef | null> {
@@ -97,7 +147,7 @@ async function fetchDirect(ref: AmazonRef, pageUrl?: string): Promise<Fetched> {
 
 export interface ImportResult {
   ok: boolean; id?: string; created?: boolean; status?: AffiliateScrapeStatus; title?: string;
-  reviewsAdded?: number; reviewsTotal?: number; error?: string; via?: "direct" | "scrapedo" | "html";
+  reviewsAdded?: number; reviewsTotal?: number; error?: string; via?: "direct" | "scrapedo" | "html" | "api";
 }
 
 /** HTML'i ayrıştırıp ürüne yazar (çekilen sayfa ya da kullanıcının yüklediği HTML). */
@@ -129,6 +179,10 @@ export async function applyAmazonHtml(tenantId: string, productId: string, domai
 export async function importAmazonLink(tenantId: string, rawUrl: string): Promise<ImportResult> {
   const ref = await resolveAmazonLink(rawUrl);
   if (!ref) return { ok: false, error: "Geçerli bir Amazon ürün linki değil (…/dp/ASIN biçiminde olmalı)." };
+  return importAmazonRef(tenantId, ref);
+}
+
+async function importAmazonRef(tenantId: string, ref: AmazonRef): Promise<ImportResult> {
   const platform = await findOrCreateAffiliatePlatform(tenantId, "amazon", ref.domain, amazonMarketName(ref.domain));
   const { id, created } = await createAffiliateProduct(tenantId, {
     marketplace: ref.domain, externalId: ref.asin, sourceUrl: `https://www.${ref.domain}/dp/${ref.asin}`, platformId: platform?.id ?? null,
@@ -136,10 +190,13 @@ export async function importAmazonLink(tenantId: string, rawUrl: string): Promis
   return { ...(await scrapeAffiliateProduct(tenantId, id)), created };
 }
 
-/** Kayıtlı ürünün sayfasını yeniden çeker. */
+/** Kayıtlı ürünü kaynağından yeniden toplar: Amazon sayfası; Etsy / eBay resmi API. */
 export async function scrapeAffiliateProduct(tenantId: string, productId: string): Promise<ImportResult> {
   const d = await getAffiliateProduct(tenantId, productId);
   if (!d) return { ok: false, error: "Ürün bulunamadı." };
+  const kind = affiliateKindOf(d.product.marketplace);
+  if (kind === "etsy") return scrapeEtsyProduct(tenantId, d.product);
+  if (kind === "ebay") return scrapeEbayProduct(tenantId, d.product);
   const ref = { domain: d.product.marketplace, asin: d.product.externalId };
   const got = await fetchAmazonPage(tenantId, ref, await getAffiliateScraperConfig(tenantId));
   if (!got.html) {
