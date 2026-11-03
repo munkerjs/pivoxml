@@ -88,6 +88,13 @@ export async function geminiSceneImage(key: string, prompt: string, product: Buf
   return Buffer.from(part.data, "base64");
 }
 
+/** fal 401/403/402 gövdesinden anlaşılır hata: bakiye bitince fal 403 "User is locked. Reason: Exhausted balance" döner. */
+async function falAuthError(res: Response): Promise<Error> {
+  const body = await res.text().catch(() => "");
+  if (res.status === 402 || /exhausted balance|locked|top up/i.test(body)) return new Error("fal.ai bakiyeniz bitti (hesap kilitli). fal.ai/dashboard/billing'den bakiye yükleyin.");
+  return new Error(`fal.ai anahtarı geçersiz ya da yetkisiz (HTTP ${res.status}).`);
+}
+
 /**
  * AI klibin ilk karesi: ürün (+ yardımcı ürün) fotoğrafları referans, sahne tarifiyle fotoğraf gerçekliğinde kare (fal Nano Banana
  * edit, eşzamanlı). Gemini anahtarı gerekmez. Ürünler değiştirilmez, yazı/logo eklenmez.
@@ -101,8 +108,7 @@ export async function falSceneFrame(key: string, prompt: string, refs: Buffer[],
       image_urls: refs.slice(0, 4).map(uri), num_images: 1, aspect_ratio: aspect, output_format: "png", sync_mode: true,
     }),
   });
-  if (res.status === 401 || res.status === 403) throw new Error("fal.ai anahtarı geçersiz ya da yetkisiz.");
-  if (res.status === 402) throw new Error("fal.ai bakiyesi yetersiz.");
+  if (res.status === 401 || res.status === 402 || res.status === 403) throw await falAuthError(res);
   if (!res.ok) throw new Error(`fal.ai ilk kare üretemedi (HTTP ${res.status}): ${(await res.text().catch(() => "")).slice(0, 160)}`);
   const j = (await res.json()) as { images?: { url?: string }[] };
   const u = j.images?.[0]?.url;
@@ -123,8 +129,7 @@ export async function falImageToVideo(key: string, mode: "economy" | "quality", 
     : { prompt: motion, start_image_url: image, duration: "5", negative_prompt: "text, watermark, extra objects, deformed product, blurry", generate_audio: false };
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
   const sub = await fetch(`https://queue.fal.run/${endpoint}`, { method: "POST", headers, body: JSON.stringify(input), signal: AbortSignal.timeout(60_000) });
-  if (sub.status === 401 || sub.status === 403) throw new Error("fal.ai anahtarı geçersiz ya da yetkisiz.");
-  if (sub.status === 402) throw new Error("fal.ai bakiyesi yetersiz.");
+  if (sub.status === 401 || sub.status === 402 || sub.status === 403) throw await falAuthError(sub);
   if (!sub.ok) throw new Error(`fal.ai klip isteği reddedildi (HTTP ${sub.status}): ${(await sub.text().catch(() => "")).slice(0, 200)}`);
   const s = (await sub.json()) as { status_url: string; response_url: string; cancel_url?: string };
   const deadline = Date.now() + 10 * 60_000;
