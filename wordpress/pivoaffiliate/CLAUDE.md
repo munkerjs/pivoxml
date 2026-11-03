@@ -12,7 +12,14 @@ Amazon / Etsy / eBay … ürünleri PivoXML'den WooCommerce **harici (external) 
 - **Ürün sayfası** `woocommerce/single-product.php` → `parts/`: hero (galeri + başlık, marka/kategori, kısa karar, "kimler için",
   platform bağlantısı, not, ortaklık açıklaması, güncelleme tarihi) → "Bu sayfada" gezinmesi (≥1100 px) → highlights ("Kullanıcılar ne
   diyor": yorum ÖZETİ) → pros-cons → review (`post_content`, H2'ler gezinmede) → compare (aynı en özel kategoriden ≤3 ürün, ortak
-  `_pa_specs`; `pa_compare_rows`) → specs → videos → faq (+FAQPage) → related → sticky-cta (mobil). Boş veri → bölüm yok.
+  `_pa_specs`; `pa_compare_rows`) → specs → videos → offers ("Nereden alınır", ≥1.1.0, yalnız birden çok teklifte) → faq (+FAQPage)
+  → related → sticky-cta (mobil, ANA teklif). Boş veri → bölüm yok.
+- **Çok platform (≥1.1.0)**: aynı ürün Amazon + Etsy + eBay'de olabilir → TEK inceleme sayfası, her platform için ayrı düğme. Hero'da
+  ana düğme + "Diğer platformlar:" kısa listesi; düğme metni Amazon'da "{platform_dan} satın al" (`pa_buy`), diğerlerinde
+  "{platform_da} gör" (`pa_offer_view`). Satışta olmayan teklif (`unavailable`) gizlenir (hepsi öyleyse ana kalır). Saf mantık
+  `inc/core/offers.php` (`pa_clean_offers`, `pa_offers_resolve`, `pa_offer_text_key`, `pa_disclosure_keys`); `pa_product_data`
+  → `$d['offers']` (ilk = ana) + `$d['offer']`; `pa_buy_link` ana teklifi, `pa_offer_link` tek teklifi basar. `$d['url']`/`$d['click']`
+  ürünün KENDİ bağlantısı olarak kalır (videolar "platformda izle").
 - **Ana sayfa** `front-page.php`: üst başlık + arama, öne çıkanlar (Woo "öne çıkan", yoksa en yeni), kategoriler, son incelemeler, blog.
   Düzen `home.layout` = editorial | grid | compact. **Listeler** `woocommerce/archive-product.php` (kategori/etiket/Ürünler sayfası),
   **arama** `search.php` (ürün + yazı birlikte; `inc/woo.php` pre_get_posts), **blog** `index.php` / `single.php` (+içindekiler), `page.php`.
@@ -23,21 +30,22 @@ Amazon / Etsy / eBay … ürünleri PivoXML'den WooCommerce **harici (external) 
 - Fiyat, puan yıldızı, yorum sayısı, birebir müşteri yorumu GÖSTERİLMEZ. "Kullanıcılar ne diyor" özgün ÖZETtir (not metniyle belirtilir).
 - Yapısal veri: Article + `about` → Product (ad/marka/görsel/ASIN). `offers` / `aggregateRating` / `review` YOK; Woo'nun Product şeması kapalı.
 - Ortaklık bağlantıları: yeni sekme, `rel="sponsored nofollow noopener"`, `data-pa-click` (yalnız https `_pa_click`) → `pa.js` sendBeacon.
-- Ortaklık açıklaması her sayfada (footer) + ürün sayfasında: Amazon ürününde Amazon'un zorunlu cümlesi (`pa_disclosure_amazon`),
-  diğer platformlarda genel cümle (`pa_disclosure`). Footer'daki Amazon cümlesi `disclosure.amazon` ayarıyla (varsayılan açık).
+- Ortaklık açıklaması her sayfada (footer) + ürün sayfasında: yalnız Amazon teklifi → Amazon'un zorunlu cümlesi (`pa_disclosure_amazon`);
+  Amazon + başka platform → Amazon cümlesi + genel cümle; Amazon yok → genel cümle (`pa_disclosure`). Footer'daki Amazon cümlesi `disclosure.amazon` ayarıyla (varsayılan açık).
 
 ## Veri sözleşmesi (PivoXML yazar: `apps/web/src/lib/affiliate/publishPayload.ts`)
 Woo `type=external`, `external_url` (kimlikli bağlantı), `button_text` boş, fiyat boş. Metalar: `_pa_asin`, `_pa_marketplace`
 (ör. amazon.com.tr), `_pa_platform` (amazon|etsy|ebay…; yoksa alan adından), `_pa_verdict`, `_pa_best_for` (JSON string[]),
 `_pa_highlights` (JSON {title, tone: positive|mixed|negative, text}[]), `_pa_pros`, `_pa_cons` (JSON string[]), `_pa_specs`
 (JSON {name, value}[]), `_pa_videos` (JSON {url, thumb?, title?}[]), `_pa_faq` (JSON {q, a}[]), `_pa_updated` (ISO), `_pa_click`
-(imzalı https sayaç adresi), `_pa_unavailable` ("1"), `_vst_brand`. SEO: `_pm_seo_title|_pm_seo_desc|_pm_seo_noindex|_pm_seo_og_*|
+(imzalı https sayaç adresi), `_pa_unavailable` ("1"), `_vst_brand`, `_pa_offers` (≥1.1.0; JSON [{platform, label, marketplace, url,
+click?, unavailable?}] — ana teklif ilk; yoksa `external_url` tek teklif sayılır; her teklifin `click`'i teklif başına imzalı sayaç). SEO: `_pm_seo_title|_pm_seo_desc|_pm_seo_noindex|_pm_seo_og_*|
 _pm_seo_image` (post + term; eklentinin seo arka ucu "pivomart" bu temada da). Temizleme `inc/core/data.php` (bozuk/boş → []).
 
 ## Yapı
 ```
 style.css functions.php (PA_VERSION) inc/bootstrap.php
-inc/core/        SAF, WordPress'siz birim testli: data, platform (ad + Türkçe ekler), settings (şema/varsayılan/temizleme/belirteç CSS),
+inc/core/        SAF, WordPress'siz birim testli: data, platform (ad + Türkçe ekler), offers (çok platform teklifleri), settings (şema/varsayılan/temizleme/belirteç CSS),
                  i18n (paketler, yer tutucu), content (içindekiler, karşılaştırma, kırpma, JSON-LD), package (Mağaza Kurucu paketi doğrulama)
 inc/*.php        WP bağlantıları: options (pa_settings_update), texts (pa_t/pa_tp), setup, icons (satır içi Tabler SVG), assets, woo,
                  product (pa_product_data, pa_buy_link), template-tags (kartlar, yol, sayfalama, arama), seo, maintenance (+önizleme

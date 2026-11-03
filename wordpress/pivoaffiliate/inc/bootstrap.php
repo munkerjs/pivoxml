@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-foreach ( array( 'data', 'platform', 'settings', 'i18n', 'content', 'package' ) as $pa_f ) {
+foreach ( array( 'data', 'platform', 'offers', 'settings', 'i18n', 'content', 'package' ) as $pa_f ) {
 	require_once PA_DIR . '/inc/core/' . $pa_f . '.php';
 }
 

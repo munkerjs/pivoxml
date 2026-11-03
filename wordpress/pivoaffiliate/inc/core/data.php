@@ -162,6 +162,7 @@ function pa_clean_product_meta( array $m ): array {
 		'platform'    => strtolower( pa_str( $m['_pa_platform'] ?? '', 40 ) ),
 		'click'       => pa_https( $m['_pa_click'] ?? '' ),
 		'unavailable' => '1' === (string) ( $m['_pa_unavailable'] ?? '' ),
+		'offers_raw'  => pa_clean_offers( $m['_pa_offers'] ?? '' ),
 	);
 }
 

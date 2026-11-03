@@ -1,6 +1,6 @@
 <?php
 /**
- * Mobil yapışkan çubuk: üstteki bağlantı ekrandan yukarı çıkınca görünür (pa.js, IntersectionObserver). Yalnız mobil (CSS).
+ * Mobil yapışkan çubuk (ANA teklif): üstteki bağlantı ekrandan yukarı çıkınca görünür (pa.js, IntersectionObserver). Yalnız mobil (CSS).
  *
  * @var array $d
  * @package PivoAffiliate
@@ -8,7 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-if ( ! pa_opt( 'product.sticky', true ) || '' === $d['url'] ) {
+if ( ! pa_opt( 'product.sticky', true ) || empty( $d['offer'] ) ) {
 	return;
 }
 ?>

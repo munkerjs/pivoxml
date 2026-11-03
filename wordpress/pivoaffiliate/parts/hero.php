@@ -1,7 +1,7 @@
 <?php
 /**
- * Üst blok: galeri + başlık, marka/kategori, kısa karar, "kimler için", platform bağlantısı, not, ortaklık açıklaması,
- * son güncelleme. Güvenli mod: fiyat/puan yok.
+ * Üst blok: galeri + başlık, marka/kategori, kısa karar, "kimler için", ana platform düğmesi + "diğer platformlar" kısa listesi,
+ * not, ortaklık açıklaması, son güncelleme. Güvenli mod: fiyat/puan yok.
  *
  * @var array $d    Ürün verisi (pa_product_data).
  * @var array $args cat (WP_Term|null).
@@ -81,10 +81,22 @@ $pa_imgs = array_slice( $pa_imgs, 0, 10 );
 		<?php if ( $d['unavailable'] ) : ?>
 			<p class="pa-note pa-note--warn" role="status"><?php echo pa_icon( 'alert-triangle' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( pa_tp( 'pa_unavailable', $d['platform'] ) ); ?></span></p>
 		<?php endif; ?>
-		<?php if ( '' !== $d['url'] ) : ?>
+		<?php if ( ! empty( $d['offer'] ) ) : ?>
 			<div class="pa-cta" data-pa-cta>
 				<?php echo pa_buy_link( $d, 'pa_buy', 'pa-btn pa-btn--buy pa-btn--lg' ); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
-				<p class="pa-cta__note"><?php echo esc_html( pa_tp( 'pa_buy_note', $d['platform'] ) ); ?></p>
+				<?php if ( count( $d['offers'] ) > 1 ) : ?>
+					<div class="pa-alt">
+						<span class="pa-alt__t"><?php echo esc_html( pa_t( 'pa_other_platforms' ) ); ?></span>
+						<ul class="pa-alt__list">
+							<?php foreach ( array_slice( $d['offers'], 1 ) as $pa_o ) : ?>
+								<li><a class="pa-alt__a" href="<?php echo esc_url( $pa_o['url'] ); ?>" data-pa-buy="alt"<?php echo pa_link_attrs( $pa_o ); // phpcs:ignore WordPress.Security.EscapeOutput ?>><?php echo esc_html( $pa_o['platform']['name'] . ( ! empty( $pa_o['dup'] ) && '' !== $pa_o['marketplace'] ? ' · ' . $pa_o['marketplace'] : '' ) ); ?><?php echo pa_icon( 'external-link' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></a></li>
+							<?php endforeach; ?>
+						</ul>
+					</div>
+					<p class="pa-cta__note"><?php echo esc_html( pa_t( 'pa_buy_note_multi' ) ); ?></p>
+				<?php else : ?>
+					<p class="pa-cta__note"><?php echo esc_html( pa_tp( 'pa_buy_note', $d['offer']['platform'] ) ); ?></p>
+				<?php endif; ?>
 			</div>
 		<?php endif; ?>
 		<p class="pa-disclosure"><?php echo pa_icon( 'info-circle' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( pa_disclosure_for( $d ) ); ?></span></p>
