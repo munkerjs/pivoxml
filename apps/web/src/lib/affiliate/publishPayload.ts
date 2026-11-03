@@ -3,9 +3,12 @@
 // Tema (PivoAffiliate ≥1.0.0, kendi başına affiliate inceleme teması) `_pa_*` metalarını okur; sözleşme
 // wordpress/pivoaffiliate/CLAUDE.md + docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md. `_pa_platform` (amazon|etsy|ebay…)
 // temada düğme/not metnindeki platform adını seçer ("Amazon'dan satın al", "Etsy'den satın al"); yoksa tema alan adından çıkarır.
+// Çok platform (tema ≥1.1.0): `_pa_offers` = [{platform, label, marketplace, url, click?, unavailable?}] — ana teklif ilk sırada;
+// `external_url` + `_pa_click` ana teklifle aynı kalır (eski tema geriye uyumlu: yalnız ana düğmeyi gösterir).
 import { createHash } from "node:crypto";
 import type { AffiliateProductRow } from "@velocity/db";
 import type { PageContent } from "./content";
+import type { OfferMeta } from "./links";
 import { wooSeoMeta, type SeoPlugin } from "../msc/seoMeta";
 
 export interface PayloadInput {
@@ -32,6 +35,10 @@ export interface PayloadInput {
   /** Güncellemede de yayına al (bilerek yeniden yayın; çöpteki ürünü geri getirir). Varsayılan: güncellemede durum gönderilmez
    *  → site sahibinin taslağa/çöpe aldığı ürün gece tazelemesinde dirilmez. */
   forcePublish?: boolean;
+  /** Woo SKU (yoksa Amazon biçimi PA-<ASIN>-<ÜLKE>). */
+  sku?: string;
+  /** "Nereden alınır" teklifleri (ana ilk). Verilirse `_pa_offers` HER gönderimde yazılır (teklif çıkarıldıysa da güncellensin). */
+  offers?: OfferMeta[];
 }
 
 export const AFFILIATE_MAX_IMAGES = 10;
@@ -81,6 +88,7 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
   }
   if (i.pivoseoSkip !== null) meta.push({ key: "_pivoseo_skip", value: i.pivoseoSkip });
   if (i.clickUrl) meta.push({ key: "_pa_click", value: i.clickUrl });
+  if (i.offers) meta.push({ key: "_pa_offers", value: JSON.stringify(i.offers) });
 
   const body: Record<string, unknown> = {
     type: "external",
@@ -89,7 +97,7 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
     button_text: "",
     regular_price: "",
     sale_price: "",
-    sku: affiliateSku(i.product.externalId, i.country),
+    sku: i.sku || affiliateSku(i.product.externalId, i.country),
     meta_data: meta,
   };
   if (can("name")) body.name = c?.name || i.product.title;

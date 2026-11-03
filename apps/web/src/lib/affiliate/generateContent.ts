@@ -1,8 +1,8 @@
 // Affiliate AI içerik üretimi (ağ): kaynak veriyi toplar → istem → tenant AI modeli → doğrula/temizle → kaydet.
 // Kota/maliyet generateText'te (maxAiRequestsPerMonth, AI kullanım logu). Worker'dan da çağrılabilsin diye göreli import.
-import { getAffiliateProduct, getAffiliateSettings, getActiveAiConfigForTenant, saveAffiliateContent, getAffiliateContent, type AffiliateContentKind } from "@velocity/db";
+import { getAffiliateProduct, getAffiliateSettings, getActiveAiConfigForTenant, saveAffiliateContent, getAffiliateContent, getAffiliateApiConfig, type AffiliateContentKind } from "@velocity/db";
 import { generateText, extractJson } from "../ai/generate";
-import { buildAmazonAffiliateUrl } from "./amazon";
+import { affiliateKindOf, affiliateLinkFor } from "./links";
 import {
   pagePrompt, youtubePrompt, normalizePageContent, normalizeYoutubeContent, pageContentUsable, disclosureFor, type ContentSource,
 } from "./content";
@@ -20,9 +20,13 @@ export async function generateAffiliateContent(tenantId: string, productId: stri
   }
   const src: ContentSource = { product: detail.product, brandName: detail.brandName, reviews: detail.reviews };
   const tag = detail.platform?.trackingTag || settings.amazonTag;
-  const prompt = kind === "page"
-    ? pagePrompt(src, lang)
-    : youtubePrompt(src, lang, buildAmazonAffiliateUrl({ domain: detail.product.marketplace, asin: detail.product.externalId }, tag), disclosureFor(lang));
+  let prompt: { system: string; user: string };
+  if (kind === "page") prompt = pagePrompt(src, lang);
+  else {
+    const api = await getAffiliateApiConfig(tenantId);
+    const link = affiliateLinkFor(detail.product, { amazonTag: tag, awinPublisherId: api.etsy.awinPublisherId, awinEtsyMid: api.etsy.awinEtsyMid, ebayCampaignId: api.ebay.campaignId });
+    prompt = youtubePrompt(src, lang, link.url, disclosureFor(lang, affiliateKindOf(detail.product.marketplace)));
+  }
   let text: string;
   try {
     text = await generateText({ ...cfg, tenantId }, prompt.system, prompt.user, kind === "page" ? 7000 : 5000, { feature: "affiliate-content", json: true });

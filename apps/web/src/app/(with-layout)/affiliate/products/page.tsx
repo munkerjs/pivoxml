@@ -16,8 +16,10 @@ export default async function AffiliateProductsPage() {
     <div>
       <PageHeader title="Ürünler" parent="Affiliate Marketing" parentHref="/affiliate/products" />
       <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
-        Amazon ürün linkini ekleyin; başlık, fiyat, puan, görseller, videolar, özellikler, teknik bilgiler ve sayfadaki müşteri
-        yorumları otomatik toplanır. Kategori ve marka Amazon&apos;daki bilgiden oluşturulur, sonradan değiştirebilirsiniz.
+        Amazon, Etsy ya da eBay ürün linkini ekleyin; başlık, görseller, videolar, özellikler, teknik bilgiler ve (varsa) müşteri
+        yorumları otomatik toplanır — Etsy ve eBay&apos;de yalnız resmi API ile. Kategori ve marka platformdaki bilgiden oluşturulur,
+        sonradan değiştirebilirsiniz. Aynı ürün birden çok platformdaysa birini ana ürün yapıp diğerlerini teklif olarak bağlayın:
+        sitede tek inceleme sayfası ve her platform için ayrı satın alma düğmesi çıkar.
         Toplanan yorum ve görseller sonraki adımda içerik (yazı, video, YouTube) üretiminde kullanılacak.
       </p>
       {settings && !settings.amazonTag && (

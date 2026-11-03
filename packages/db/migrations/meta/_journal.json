@@ -1345,6 +1345,13 @@
 			"when": 1791292800000,
 			"tag": "0191_product_videos",
 			"breakpoints": true
+		},
+		{
+			"idx": 192,
+			"version": "7",
+			"when": 1791379200000,
+			"tag": "0192_affiliate_multi_platform",
+			"breakpoints": true
 		}
 	]
 }

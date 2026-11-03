@@ -1,4 +1,4 @@
-// "Amazon'dan satın al" tıklaması: PivoAffiliate teması navigator.sendBeacon ile çağırır (oturumsuz, başka origin).
+// Satın alma düğmesi ("Amazon'dan satın al", "Etsy'de gör" …) tıklaması: PivoAffiliate teması navigator.sendBeacon ile çağırır (oturumsuz, başka origin).
 // Token imzalı (tenant · ürün · site) → withTenant ile sayılır. Botlar, aynı istemcinin 30 sn içindeki tekrarı ve IP başına
 // 10 dakikada 60'ı aşan tıklama sayılmaz (şişirme sınırı; tek web süreci → bellek içi).
 // Kişisel veri saklanmaz: tekrar süzgeci yalnız bellekte, IP'nin özetiyle tutulur.
@@ -49,7 +49,7 @@ async function handle(req: Request): Promise<Response> {
       recent.delete(key); recent.set(key, now); // sona taşı (en eski başta kalsın)
       perIp.delete(ip); perIp.set(ip, { n: quota.n + 1, since: quota.since });
       trim(recent); trim(perIp);
-      after(() => recordAffiliateClick(ids.tenantId, ids.productId, ids.channelId, deviceOf(ua)).catch(() => false));
+      after(() => recordAffiliateClick(ids.tenantId, ids.productId, ids.channelId, deviceOf(ua), ids.offerId).catch(() => false));
     }
   }
   return new Response(null, { status: 204, headers: CORS });

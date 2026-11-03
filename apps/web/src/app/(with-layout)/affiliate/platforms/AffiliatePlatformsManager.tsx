@@ -13,7 +13,7 @@ import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
 import { getAffiliatePlatforms, saveAffiliatePlatformAction, removeAffiliatePlatform } from "../actions";
 
 type Row = AffiliatePlatformRow & { productCount: number };
-interface Form { id?: string; name: string; domain: string; trackingTag: string; isActive: boolean }
+interface Form { id?: string; kind?: string; name: string; domain: string; trackingTag: string; isActive: boolean }
 
 const PRESETS = [
   { name: "Amazon Türkiye", domain: "amazon.com.tr" },
@@ -34,7 +34,7 @@ export function AffiliatePlatformsManager({ initialRows }: { initialRows: Row[] 
     if (!form) return;
     setSaving(true);
     try {
-      const r = await saveAffiliatePlatformAction({ ...form, kind: "amazon" });
+      const r = await saveAffiliatePlatformAction({ ...form, kind: form.kind ?? "amazon" });
       if (!r.ok) { toast.error(r.error); return; }
       toast.success("Kaydedildi.");
       setForm(null);
@@ -56,9 +56,11 @@ export function AffiliatePlatformsManager({ initialRows }: { initialRows: Row[] 
     { id: "domain", header: "Alan adı", sortValue: (r) => r.domain, cell: (r) => <span className="font-mono text-xs">{r.domain}</span> },
     {
       id: "tag", header: "Takip etiketi", sortValue: (r) => r.trackingTag,
-      cell: (r) => r.trackingTag
-        ? <span className="font-mono text-xs">{r.trackingTag}</span>
-        : <span className="text-xs text-muted-foreground">Genel kimlik</span>,
+      cell: (r) => r.kind !== "amazon"
+        ? <span className="text-xs text-muted-foreground">{r.kind === "etsy" ? "Awin ayarından" : r.kind === "ebay" ? "EPN ayarından" : "—"}</span>
+        : r.trackingTag
+          ? <span className="font-mono text-xs">{r.trackingTag}</span>
+          : <span className="text-xs text-muted-foreground">Genel kimlik</span>,
     },
     { id: "count", header: "Ürün", sortValue: (r) => r.productCount, className: "tabular-nums", cell: (r) => r.productCount },
     { id: "active", header: "Durum", sortValue: (r) => (r.isActive ? 1 : 0), cell: (r) => r.isActive ? <Badge variant="success">Aktif</Badge> : <Badge variant="outline">Pasif</Badge> },
@@ -66,7 +68,7 @@ export function AffiliatePlatformsManager({ initialRows }: { initialRows: Row[] 
       id: "actions", header: "", hideable: false,
       cell: (r) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="sm" onClick={() => setForm({ id: r.id, name: r.name, domain: r.domain, trackingTag: r.trackingTag, isActive: r.isActive })}><Pencil className="size-4" /></Button>
+          <Button variant="ghost" size="sm" onClick={() => setForm({ id: r.id, kind: r.kind, name: r.name, domain: r.domain, trackingTag: r.trackingTag, isActive: r.isActive })}><Pencil className="size-4" /></Button>
           <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => onDelete(r)} disabled={busyId === r.id}>
             {busyId === r.id ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
           </Button>
@@ -78,7 +80,7 @@ export function AffiliatePlatformsManager({ initialRows }: { initialRows: Row[] 
   return (
     <>
       <SimpleGrid columns={columns} rows={rows} getRowId={(r) => r.id} searchText={(r) => `${r.name} ${r.domain} ${r.trackingTag}`} searchPlaceholder="Platform ara…"
-        emptyText="Henüz platform yok. İlk Amazon ürününü eklediğinizde otomatik açılır ya da buradan ekleyin."
+        emptyText="Henüz platform yok. İlk Amazon / Etsy / eBay ürününü eklediğinizde otomatik açılır ya da buradan Amazon ülkesi ekleyin."
         toolbar={<Button onClick={() => setForm({ name: "", domain: "", trackingTag: "", isActive: true })}><Plus className="size-4" /> Platform ekle</Button>} />
       {form && (
         <Modal open onClose={() => setForm(null)} title={form.id ? "Platformu düzenle" : "Yeni platform"}>
@@ -94,11 +96,17 @@ export function AffiliatePlatformsManager({ initialRows }: { initialRows: Row[] 
               <div className="space-y-1.5"><Label>Ad</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Amazon Türkiye" /></div>
               <div className="space-y-1.5"><Label>Alan adı</Label><Input value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} placeholder="amazon.com.tr" className="font-mono" /></div>
             </div>
+            {form.kind && form.kind !== "amazon" ? (
+              <p className="text-[11px] text-muted-foreground">
+                {form.kind === "etsy" ? "Etsy bağlantıları yukarıdaki Etsy kartındaki Awin kimlikleriyle oluşur." : "eBay bağlantıları yukarıdaki eBay kartındaki EPN kampanya numarasıyla oluşur."}
+              </p>
+            ) : (
             <div className="space-y-1.5">
               <Label>Bu ülkeye özel takip kimliği (opsiyonel)</Label>
               <Input value={form.trackingTag} onChange={(e) => setForm({ ...form, trackingTag: e.target.value })} placeholder="magazam-21" className="font-mono" />
               <p className="text-[11px] text-muted-foreground">Boşsa yukarıdaki genel Amazon Ortaklık kimliğiniz kullanılır. Linklere <span className="font-mono">?tag=…</span> olarak eklenir.</p>
             </div>
+            )}
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} /> Aktif</label>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setForm(null)}>Vazgeç</Button>

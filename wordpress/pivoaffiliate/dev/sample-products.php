@@ -86,6 +86,14 @@ $items = array(
 			),
 			'_pa_updated'     => gmdate( 'c' ),
 			'_pa_click'       => 'https://example.com/api/affiliate/click?t=ornek',
+			// ≥1.1.0: aynı ürün birden çok platformda — "Nereden alınır" + üst blokta "Diğer platformlar".
+			'_pa_offers'      => $j(
+				array(
+					array( 'platform' => 'amazon', 'label' => 'Amazon', 'marketplace' => 'amazon.com.tr', 'url' => 'https://www.amazon.com.tr/dp/B000ALVUM6?tag=ornek-21', 'click' => 'https://example.com/api/affiliate/click?t=ornek' ),
+					array( 'platform' => 'etsy', 'label' => 'Etsy', 'marketplace' => 'etsy.com', 'url' => 'https://www.awin1.com/cread.php?awinmid=1&awinaffid=2&ued=https%3A%2F%2Fwww.etsy.com%2Flisting%2F123456789' ),
+					array( 'platform' => 'ebay', 'label' => 'eBay', 'marketplace' => 'ebay.de', 'url' => 'https://www.ebay.de/itm/204123456789?mkcid=1&mkrid=707-53477-19255-0&campid=5338000000&toolid=10001&mkevt=1' ),
+				)
+			),
 		),
 		'desc'  => '<p>Café Gaia, günlük filtre kahve içenler için sade bir makine.</p><h2>Tasarım ve kurulum</h2><p>Kutudan çıktığı anda kullanıma hazır.</p><h2>Demleme ve lezzet</h2><p>1,3 litrelik sürahiyi yaklaşık 10 dakikada dolduruyor.</p><h2>Temizlik ve bakım</h2><p>Çıkarılabilir filtre sayesinde temizlik kolay.</p><h2>Sonuç</h2><p>Fiyat/performans arayanlar için güçlü bir seçenek.</p>',
 	),

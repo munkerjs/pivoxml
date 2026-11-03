@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Plus, RefreshCw, Trash2, ExternalLink, CheckCircle2, AlertTriangle, Video, Sparkles } from "lucide-react";
+import { Loader2, Plus, RefreshCw, Trash2, ExternalLink, CheckCircle2, AlertTriangle, Video, Sparkles, Layers, CornerDownRight } from "lucide-react";
 import type { AffiliateProductListRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
 import type { ImportResult } from "@/lib/affiliate/importProduct";
+import { affiliateKindOf, PLATFORM_LABEL, EXTERNAL_ID_LABEL } from "@/lib/affiliate/platformKind";
 import { getAffiliateProducts, importAffiliateLink, expandAffiliateListingAction, rescrapeAffiliateProduct, removeAffiliateProduct } from "../actions";
 import { ScrapeBadge, StatusBadge, money, Stars, textareaCls } from "../shared";
 
@@ -49,11 +50,23 @@ export function AffiliateProductsManager({ initialRows }: { initialRows: Affilia
           {r.image
             ? <img src={r.image} alt="" className="size-11 shrink-0 rounded border bg-white object-contain" loading="lazy" />
             : <div className="size-11 shrink-0 rounded border bg-muted" />}
-          <span className="line-clamp-2 text-sm font-medium">{r.title || <span className="text-muted-foreground">{r.externalId} — bilgi bekleniyor</span>}</span>
+          <span className="min-w-0">
+            <span className="line-clamp-2 text-sm font-medium">{r.title || <span className="text-muted-foreground">{r.externalId} — bilgi bekleniyor</span>}</span>
+            {r.primaryId ? (
+              <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground" title="Bu ürün başka bir ürünün teklifi: sitede ana ürünün sayfasında platform düğmesi olarak görünür">
+                <CornerDownRight className="size-3" /> Teklif · {r.primaryTitle || "ana ürün"}
+              </span>
+            ) : r.offerCount > 0 ? (
+              <span className="mt-0.5 flex items-center gap-1 text-[11px] text-violet-700 dark:text-violet-300"><Layers className="size-3" /> +{r.offerCount} platform</span>
+            ) : null}
+          </span>
         </Link>
       ),
     },
-    { id: "asin", header: "ASIN", sortValue: (r) => r.externalId, cell: (r) => <span className="font-mono text-xs">{r.externalId}</span> },
+    {
+      id: "asin", header: "Kimlik", sortValue: (r) => r.externalId,
+      cell: (r) => <span className="font-mono text-xs" title={EXTERNAL_ID_LABEL[affiliateKindOf(r.marketplace)]}>{r.externalId}</span>,
+    },
     { id: "platform", header: "Platform", sortValue: (r) => r.platformName ?? "", cell: (r) => <span className="whitespace-nowrap text-sm">{r.platformName ?? r.marketplace}</span> },
     { id: "brand", header: "Marka", sortValue: (r) => r.brandName ?? "", cell: (r) => r.brandName ?? <span className="text-muted-foreground">—</span> },
     { id: "category", header: "Kategori", sortValue: (r) => r.categoryName ?? "", cell: (r) => r.categoryName ?? <span className="text-muted-foreground">—</span> },
@@ -68,7 +81,7 @@ export function AffiliateProductsManager({ initialRows }: { initialRows: Affilia
     {
       id: "scrape", header: "Veri", sortValue: (r) => (r.unavailableSince ? "0" : r.scrapeStatus),
       cell: (r) => r.unavailableSince
-        ? <Badge variant="secondary" className="bg-amber-500/10 text-amber-800 dark:text-amber-300" title={`Amazon'da satışta değil (${new Date(r.unavailableSince).toLocaleDateString("tr-TR")} itibarıyla)`}>Amazon&apos;da yok</Badge>
+        ? <Badge variant="secondary" className="bg-amber-500/10 text-amber-800 dark:text-amber-300" title={`${PLATFORM_LABEL[affiliateKindOf(r.marketplace)]} üzerinde satışta değil (${new Date(r.unavailableSince).toLocaleDateString("tr-TR")} itibarıyla)`}>Satışta değil</Badge>
         : <ScrapeBadge status={r.scrapeStatus} error={r.scrapeError} />,
     },
     { id: "status", header: "Durum", sortValue: (r) => r.status, cell: (r) => <StatusBadge status={r.status} /> },
@@ -77,7 +90,7 @@ export function AffiliateProductsManager({ initialRows }: { initialRows: Affilia
       id: "actions", header: "", hideable: false,
       cell: (r) => (
         <div className="flex items-center justify-end gap-1">
-          <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" title="Amazon'da aç" className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><ExternalLink className="size-4" /></a>
+          <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" title={`${PLATFORM_LABEL[affiliateKindOf(r.marketplace)]} sayfasını aç`} className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><ExternalLink className="size-4" /></a>
           <Button variant="ghost" size="sm" title="Yeniden topla" onClick={() => onRescrape(r)} disabled={busyId === r.id}>
             {busyId === r.id ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
           </Button>
@@ -93,9 +106,9 @@ export function AffiliateProductsManager({ initialRows }: { initialRows: Affilia
         columns={columns}
         rows={rows}
         getRowId={(r) => r.id}
-        searchText={(r) => `${r.title} ${r.externalId} ${r.brandName ?? ""} ${r.categoryName ?? ""}`}
-        searchPlaceholder="Ürün, ASIN, marka ya da kategori ara…"
-        emptyText="Henüz ürün yok. “Ürün ekle” ile Amazon linki girin."
+        searchText={(r) => `${r.title} ${r.externalId} ${r.brandName ?? ""} ${r.categoryName ?? ""} ${r.marketplace} ${r.primaryTitle ?? ""}`}
+        searchPlaceholder="Ürün, ASIN / ilan no, marka, kategori ya da platform ara…"
+        emptyText="Henüz ürün yok. “Ürün ekle” ile Amazon, Etsy ya da eBay linki girin."
         toolbar={<Button onClick={() => setAddOpen(true)}><Plus className="size-4" /> Ürün ekle</Button>}
       />
       {addOpen && <AddLinksModal onClose={() => setAddOpen(false)} onDone={refresh} />}
@@ -140,17 +153,19 @@ function AddLinksModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
   };
 
   return (
-    <Modal open onClose={busy ? () => {} : onClose} title="Amazon'dan ürün ekle">
+    <Modal open onClose={busy ? () => {} : onClose} title="Ürün ekle — Amazon, Etsy, eBay">
       <div className="space-y-3">
         {!results?.length && !busy ? (
           <>
             <div className="space-y-1.5">
               <Label>Ürün ya da liste linkleri</Label>
               <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} className={textareaCls}
-                placeholder={"https://www.amazon.com/dp/B0XXXXXXXX\nhttps://www.amazon.com/s?k=coffee+maker\nhttps://www.amazon.de/gp/bestsellers/kitchen"} />
+                placeholder={"https://www.amazon.com/dp/B0XXXXXXXX\nhttps://www.amazon.com/s?k=coffee+maker\nhttps://www.etsy.com/listing/1234567890/…\nhttps://www.ebay.com/itm/204123456789"} />
               <p className="text-[11px] text-muted-foreground">
-                Her satıra bir link. Ürün linki (…/dp/ASIN, amzn.to) tek ürünü; arama, kategori ya da çok satanlar linki sayfadaki ürünleri
-                (sponsorlu sonuçlar hariç) ekler. Aynı ürün zaten ekliyse bilgisi güncellenir. ABD/Kanada/Meksika/Brezilya için scrape.do gerekir.
+                Her satıra bir link. Amazon ürün linki (…/dp/ASIN, amzn.to) tek ürünü; Amazon arama, kategori ya da çok satanlar linki sayfadaki
+                ürünleri (sponsorlu sonuçlar hariç) ekler; ABD/Kanada/Meksika/Brezilya için scrape.do gerekir. Etsy ilan linki (…/listing/&lt;no&gt;,
+                etsy.me) ve eBay ilan linki (…/itm/&lt;no&gt;, ebay.us) resmi API&apos;lerle toplanır; Platformlar&apos;da anahtarları kayıtlı olmalı.
+                Aynı ürün zaten ekliyse bilgisi güncellenir. Aynı ürünün başka platformdaki karşılığını ürün detayındaki “Platformlar” bölümünden bağlayın.
               </p>
             </div>
             <div className="flex items-center gap-2 text-sm">Liste linki başına en çok <Input type="number" min={1} max={50} value={max} onChange={(e) => setMax(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} className="h-8 w-20" /> ürün</div>
@@ -162,7 +177,7 @@ function AddLinksModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
                 {r.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />}
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{r.title || (r.id ? "Ürün kaydedildi, bilgi alınamadı" : r.url)}</div>
-                  <div className="text-xs text-muted-foreground">{r.ok ? `${r.created ? "Yeni ürün" : "Güncellendi"} · ${r.reviewsTotal ?? 0} yorum${r.via === "scrapedo" ? " · scrape.do" : ""}` : r.error}</div>
+                  <div className="text-xs text-muted-foreground">{r.ok ? `${r.created ? "Yeni ürün" : "Güncellendi"} · ${r.reviewsTotal ?? 0} yorum${r.via === "scrapedo" ? " · scrape.do" : r.via === "api" ? " · resmi API" : ""}` : r.error}</div>
                 </div>
                 {r.id && <Link href={`/affiliate/products/${r.id}`} className="shrink-0 text-xs text-primary underline">Aç</Link>}
               </li>

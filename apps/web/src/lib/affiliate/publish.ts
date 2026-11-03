@@ -1,16 +1,21 @@
 // Affiliate ürünü bir WooCommerce sitesine harici ürün olarak yayınlar / günceller / kaldırır.
 // Yaz-doğrula: mevcut kayıt sitede yoksa (woocommerce_rest_product_invalid_id) yeniden oluşturulur; SKU çakışmasında
 // sitedeki ürün bulunup güncellenir. Mevcut üründe PivoSEO kapısı (contentPolicyFor) uygulanır.
+// Çok platform (0192): ana ürünün ortaklık bağlantısı platformuna göre (Amazon tag / Etsy Awin / eBay EPN; links.ts) kurulur;
+// teklifleri (`listAffiliateOffers`) `_pa_offers` olarak gider — her teklifin kendi imzalı tıklama adresiyle. Teklif ürünü KENDİ
+// başına yeni yayına alınmaz (ana ürünün sayfasında düğmedir); zaten ayrı yayındaysa o sayfa güncellenmeye devam eder (silme
+// kullanıcı kararı).
 // Worker'dan da çağrılabilsin diye göreli import.
 import {
   getAffiliateProduct, getAffiliateSettings, getAffiliatePublication, saveAffiliatePublication, affiliateCategoryChain,
-  getChannel, getChannelCredentials, getAffiliateContent,
+  getChannel, getChannelCredentials, getAffiliateContent, getAffiliateApiConfig, listAffiliateOffers,
 } from "@velocity/db";
-import { marketplaceLang, normalizePageContent, pageContentUsable } from "./content";
+import { productLang, normalizePageContent, pageContentUsable } from "./content";
 import { wooRequest, wooSideloadImages } from "../woo/client";
 import { ensureWooCategoryTree } from "../storefront/wooTerms";
 import { contentPolicyFor } from "../channels/pivoseo";
-import { buildAmazonAffiliateUrl, amazonCountryCode } from "./amazon";
+import { amazonCountryCode } from "./amazon";
+import { affiliateKindOf, affiliateLinkFor, affiliateSkuFor, buildOffersMeta, offerMetaFor, type OfferMeta } from "./links";
 import { buildAffiliateWooPayload, imagesHash } from "./publishPayload";
 import { signClickToken, clickSecret } from "./clickToken";
 import { pingIndexNow } from "./indexnow";
@@ -21,7 +26,7 @@ function appBase(): string | null {
   return /^https:\/\//i.test(b) ? b : null;
 }
 
-export interface PublishResult { ok: boolean; wooProductId?: number; created?: boolean; permalink?: string; error?: string }
+export interface PublishResult { ok: boolean; wooProductId?: number; created?: boolean; permalink?: string; error?: string; warning?: string }
 
 type Cred = NonNullable<Awaited<ReturnType<typeof getChannelCredentials>>>;
 interface WooErr { code?: string; message?: string; data?: { resource_id?: number; status?: number } }
@@ -43,19 +48,31 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
     await saveAffiliatePublication(tenantId, { productId, channelId, status: keep ? "published" : "error", error }).catch(() => {});
     return { ok: false, error };
   };
-  const [detail, channel, settings, cred] = await Promise.all([
+  const [detail, channel, settings, cred, api] = await Promise.all([
     getAffiliateProduct(tenantId, productId), getChannel(tenantId, channelId), getAffiliateSettings(tenantId), getChannelCredentials(tenantId, channelId),
+    getAffiliateApiConfig(tenantId),
   ]);
   if (!detail) return { ok: false, error: "Ürün bulunamadı." };
   if (!channel || channel.type !== "woocommerce" || !cred) return { ok: false, error: "Site bulunamadı ya da WooCommerce sitesi değil." };
   if (channel.purpose !== "affiliate") return { ok: false, error: "Bu site bir e-ticaret sitesi; affiliate ürün yalnız affiliate türündeki sitelere yayınlanır." };
   const p = detail.product;
   if (!p.title) return fail("Ürün bilgisi henüz toplanmadı; önce ürünü yeniden toplayın ya da sayfa HTML'ini yükleyin.");
-  // Takip kimliği önceliği: bu site × pazaryeri → pazaryeri (platform) → genel kimlik.
-  const tag = channel.settings?.affiliate?.tags?.[p.marketplace] || detail.platform?.trackingTag || settings.amazonTag;
-  if (!tag) return fail("Amazon Ortaklık kimliği kayıtlı değil (Platformlar).");
-
   const pub = await getAffiliatePublication(tenantId, productId, channelId);
+  // Teklif ürünü yeni sayfa açmaz: ana ürünün sayfasında platform düğmesidir. Zaten ayrı yayınlanmışsa güncellenmeye devam eder.
+  if (p.primaryId && !(pub?.wooProductId && pub.status !== "removed")) {
+    return { ok: false, error: "Bu ürün başka bir ürünün teklifi; sitede ana ürünün inceleme sayfasında platform düğmesi olarak görünür. Ana ürünü yayınlayın." };
+  }
+  const kind = affiliateKindOf(p.marketplace);
+  // Amazon takip kimliği önceliği: bu site × pazaryeri → pazaryeri (platform) → genel kimlik.
+  const amazonTagFor = (marketplace: string, platformTag: string | null | undefined) =>
+    channel.settings?.affiliate?.tags?.[marketplace] || platformTag || settings.amazonTag;
+  const tag = kind === "amazon" ? amazonTagFor(p.marketplace, detail.platform?.trackingTag) : "";
+  if (kind === "amazon" && !tag) return fail("Amazon Ortaklık kimliği kayıtlı değil (Platformlar).");
+  const linkCfg = (amazonTag: string | null | undefined) => ({
+    amazonTag, awinPublisherId: api.etsy.awinPublisherId, awinEtsyMid: api.etsy.awinEtsyMid, ebayCampaignId: api.ebay.campaignId,
+  });
+  const link = affiliateLinkFor(p, linkCfg(tag));
+  const notes: string[] = link.warning ? [link.warning] : [];
   const policy = await contentPolicyFor(tenantId, channelId, null).catch(() => ({ allowed: null, skipFlag: null as "1" | "" | null }));
 
   // Kategori yolu sitede (yoksa) oluşturulur → yaprak kategori.
@@ -67,18 +84,34 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
   }
   const brandName = detail.brandName ?? p.rawBrand ?? null;
   // Sitenin dilindeki AI sayfa içeriği (site dili: Site ayarı affiliate.lang; yoksa ürünün pazaryeri dili).
-  const lang = channel.settings?.affiliate?.lang || marketplaceLang(p.marketplace);
+  const lang = channel.settings?.affiliate?.lang || productLang(p);
   const contentRow = await getAffiliateContent(tenantId, productId, lang, "page");
   const content = contentRow ? normalizePageContent(contentRow.data) : null;
   const seoPlugin = channel.settings?.seo?.plugin ?? "pivomart";
   const secret = clickSecret();
   const base = appBase();
-  const clickUrl = secret && base ? `${base}/api/affiliate/click?t=${signClickToken({ tenantId, productId, channelId }, secret)}` : null; // atanmış marka; yoksa Amazon'daki ham marka
+  const clickFor = (offerId: string) => (secret && base ? `${base}/api/affiliate/click?t=${signClickToken({ tenantId, productId, channelId, offerId }, secret)}` : null);
+  const clickUrl = clickFor(productId);
+  // "Nereden alınır": ana teklif + başka platformdaki karşılıkları (teklif ürününün kendi teklifi olmaz → yalnız ana üründe).
+  const offerList: OfferMeta[] = [];
+  if (!p.primaryId) {
+    for (const o of await listAffiliateOffers(tenantId, productId)) {
+      const ok = affiliateKindOf(o.product.marketplace);
+      const oTag = ok === "amazon" ? amazonTagFor(o.product.marketplace, o.platform?.trackingTag) : "";
+      if (ok === "amazon" && !oTag) { notes.push(`${o.product.marketplace} teklifi Amazon Ortaklık kimliği olmadığı için eklenmedi.`); continue; }
+      const ol = affiliateLinkFor(o.product, linkCfg(oTag));
+      if (ol.warning && !notes.includes(ol.warning)) notes.push(ol.warning);
+      offerList.push(offerMetaFor(o.product, ol, clickFor(o.product.id)));
+    }
+  }
+  const offers = buildOffersMeta(offerMetaFor(p, link, clickUrl), offerList);
   const hash = imagesHash(p.images);
   const build = (isUpdate: boolean, forcePublish = false) => buildAffiliateWooPayload({
     product: p,
-    affiliateUrl: buildAmazonAffiliateUrl({ domain: p.marketplace, asin: p.externalId }, tag),
-    country: amazonCountryCode(p.marketplace),
+    affiliateUrl: link.url,
+    country: kind === "amazon" ? amazonCountryCode(p.marketplace) : "",
+    sku: affiliateSkuFor(p),
+    offers,
     brandName, wooCategoryId, allowed: policy.allowed, isUpdate,
     sendImages: !isUpdate || pub?.imagesHash !== hash,
     pivoseoSkip: policy.skipFlag,
@@ -123,11 +156,11 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
       return { ok: false, wooProductId: id, error: "Ürün sitede çöpe taşınmış; yeniden yayınlamak için “Yeniden yayınla”yı kullanın." };
     }
     // Görseller gitmediyse özet kaydedilmez → bir sonraki gönderimde yeniden denenir.
-    await saveAffiliatePublication(tenantId, { productId, channelId, status: "published", wooProductId: id, error: imageWarning, imagesHash: imageWarning ? null : hash });
+    await saveAffiliatePublication(tenantId, { productId, channelId, status: "published", wooProductId: id, error: [imageWarning, ...notes].filter(Boolean).join(" ") || null, imagesHash: imageWarning ? null : hash });
     const permalink = typeof r.json.permalink === "string" ? r.json.permalink : undefined;
     // Yeni sayfa: arama motorlarına hemen bildir (anahtar Site > İzinler'de tanımlıysa).
     if (created && permalink) void pingIndexNow(cred.storeUrl, channel.settings?.indexnow?.key, [permalink]);
-    return { ok: true, wooProductId: id, created, permalink };
+    return { ok: true, wooProductId: id, created, permalink, ...(notes.length ? { warning: notes.join(" ") } : {}) };
   };
 
   try {

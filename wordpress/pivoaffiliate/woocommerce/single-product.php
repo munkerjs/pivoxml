@@ -4,7 +4,7 @@
  *
  * Üstte: görseller + başlık, kısa karar, "kimler için", platform bağlantısı (ör. "Amazon'dan satın al"), not, ortaklık
  * açıklaması, güncelleme tarihi. Altta (veri varsa; boş bölüm basılmaz): kullanıcılar ne diyor (yorum özeti), artılar/
- * eksiler, detaylı inceleme, karşılaştırma, teknik özellikler, videolar, SSS; ardından benzer ürünler.
+ * eksiler, detaylı inceleme, karşılaştırma, teknik özellikler, videolar, nereden alınır (birden çok platform), SSS; ardından benzer ürünler.
  * Masaüstünde solda "Bu sayfada" gezinmesi. Harici olmayan (elle eklenmiş) üründe sade içerik görünümü.
  * Woo kancaları (before/after_single_product: bildirimler, eklentiler) korunur.
  *
@@ -67,6 +67,7 @@ while ( have_posts() ) :
 			'compare'    => $pa_cmp_rows ? pa_t( 'pa_compare' ) : '',
 			'specs'      => $pa_d['specs'] ? pa_t( 'pa_specs' ) : '',
 			'videos'     => ( $pa_d['videos'] && pa_opt( 'product.videos', true ) ) ? pa_t( 'pa_videos' ) : '',
+			'offers'     => count( $pa_d['offers'] ) > 1 ? pa_t( 'pa_where_to_buy' ) : '',
 			'faq'        => $pa_d['faq'] ? pa_t( 'pa_faq' ) : '',
 		)
 	);

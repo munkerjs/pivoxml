@@ -4,6 +4,7 @@ import { affiliateClickStats } from "@velocity/db";
 import { requireModule } from "@/lib/moduleGate";
 import { currentTenantId } from "@/lib/tenant";
 import { ClicksChart } from "./ClicksChart";
+import { PLATFORM_LABEL, type AffiliateKind } from "@/lib/affiliate/platformKind";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Affiliate İstatistikler" };
@@ -25,9 +26,9 @@ export default async function AffiliateStatsPage({ searchParams }: { searchParam
       <PageHeader title="İstatistikler" parent="Affiliate Marketing" parentHref="/affiliate/products" />
       <div className="flex flex-wrap items-center gap-3">
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Sitelerinizdeki “Amazon&apos;dan satın al” butonlarına yapılan tıklamalar (PivoAffiliate teması sayar; botlar ve 30 saniye içindeki
-          tekrarlar sayılmaz, kişisel veri tutulmaz). Satış ve komisyon Amazon Ortaklık panelinizde görünür; buradaki tıklamayla karşılaştırarak
-          hangi ürün ve sitenin dönüştürdüğünü görebilirsiniz.
+          Sitelerinizdeki satın alma düğmelerine (“Amazon&apos;dan satın al”, “Etsy&apos;de gör”, “eBay&apos;de gör”) yapılan tıklamalar (PivoAffiliate
+          teması sayar; botlar ve 30 saniye içindeki tekrarlar sayılmaz, kişisel veri tutulmaz). Satış ve komisyon ilgili ortaklık panelinizde
+          (Amazon Ortaklık, Awin, eBay Partner Network) görünür; buradaki tıklamayla karşılaştırarak hangi ürün, site ve platformun dönüştürdüğünü görebilirsiniz.
         </p>
         <div className="ml-auto flex gap-1">
           {RANGES.map((r) => (
@@ -51,6 +52,7 @@ export default async function AffiliateStatsPage({ searchParams }: { searchParam
       <div className="grid gap-5 lg:grid-cols-2">
         <Ranked title="En çok tıklanan ürünler" rows={s.products.map((p) => ({ key: p.id, label: p.title, sub: [p.brandName, p.categoryName].filter(Boolean).join(" · "), value: p.clicks, href: `/affiliate/products/${p.id}`, image: p.image }))} />
         <div className="space-y-5">
+          <Ranked title="Platformlara göre" rows={s.platforms.map((x) => ({ key: x.platform, label: PLATFORM_LABEL[x.platform as AffiliateKind] ?? x.platform, value: x.clicks }))} />
           <Ranked title="Sitelere göre" rows={s.sites.map((x) => ({ key: x.id, label: x.name, value: x.clicks }))} />
           <Ranked title="Kategorilere göre" rows={s.categories.map((x) => ({ key: x.name, label: x.name, value: x.clicks }))} />
           <Ranked title="Markalara göre" rows={s.brands.map((x) => ({ key: x.name, label: x.name, value: x.clicks }))} />

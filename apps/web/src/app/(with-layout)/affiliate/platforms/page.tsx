@@ -16,8 +16,9 @@ export default async function AffiliatePlatformsPage() {
     <div>
       <PageHeader title="Platformlar" parent="Affiliate Marketing" parentHref="/affiliate/products" />
       <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
-        Önce Amazon Ortaklık kimliğinizi kaydedin; sitelerdeki “Amazon&apos;dan satın al” bağlantıları bu kimlikle oluşur. Tablodaki
-        platformlar, ürün eklediğiniz Amazon ülkeleridir (ilk üründe otomatik açılır); bir ülke için farklı kimliğiniz varsa oraya girin.
+        Önce Amazon Ortaklık kimliğinizi kaydedin; sitelerdeki “Amazon&apos;dan satın al” bağlantıları bu kimlikle oluşur. Etsy ve eBay
+        ürünleri için ilgili kartta resmi API anahtarlarınızı ve ortaklık kimliklerinizi (Etsy için Awin, eBay için Partner Network) girin.
+        Tablodaki platformlar, ürün eklediğiniz pazaryerleridir (ilk üründe otomatik açılır); bir Amazon ülkesi için farklı kimliğiniz varsa oraya girin.
       </p>
       {settings && <AffiliateSettingsCard initial={settings} />}
       <AffiliatePlatformsManager initialRows={rows} />
