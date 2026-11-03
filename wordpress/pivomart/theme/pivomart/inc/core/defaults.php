@@ -220,6 +220,11 @@ return array(
 		),
 		// Açıklama altındaki "Ürün videoları" galerisi: multi = 2+ video, always = 1+, off = gizli.
 		'video_gallery' => 'multi',
+		// Galeride video yerleşimi: button = görselin köşesinde "Videoyu İzle", thumbs = küçük resimlerin sonunda video kutusu,
+		// slide = videolar görsellerin arasında (galeride oynar).
+		'video_place'   => 'button',
+		// Üyelik kampanyası varken ürün sayfasında "Üye ol" kutusu.
+		'member_box'    => true,
 		'delivery_tab' => "Siparişleriniz {kargo_firmasi} ile gönderilir.\n{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde kargo ücreti {kargo_ucreti}.\nSiparişler {hazirlik_gunu} iş günü içinde kargoya verilir.\nÜrünü teslim aldıktan sonra {iade_suresi} gün içinde iade edebilirsiniz.",
 		'compat_attr'  => '',
 		// Özette görünecekler (varsayılanlar bugünkü sayfayla aynı).

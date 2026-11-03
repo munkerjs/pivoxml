@@ -237,6 +237,7 @@ return array(
 	'pd_wish'          => 'Add to favorites',
 	'pd_watch_video'   => 'Watch video',
 	'pd_videos'        => 'Product videos',
+	'pd_video_count'   => '{n} videos',
 	'pd_video_play'    => 'Play: {baslik}',
 	'pd_read_more'     => 'Read more',
 	'pd_related_title' => 'Similar products',

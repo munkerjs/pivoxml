@@ -10,6 +10,9 @@
  *   product_discount : uygun ürünlere sepette % indirim (ör. X ürünü Z gün %Y)
  *   buy_x_get_y      : uygun ürünlerden ≥ qty_x adet → hediye ürün (indirim değil; hediye_due)
  *   gift_over        : uygun ürün tutarı ≥ min → hediye ürün
+ *   first_order      : üyenin İLK siparişi, uygun tutar ≥ min → % (percent) ya da sabit (amount) indirim; üyelik/ilk
+ *                      sipariş denetimi sepet motorunda (inc/woo/campaigns.php), burada yalnız tutar
+ *   signup_coupon    : üye olana kişiye özel tek kullanımlık kupon (sepette kendiliğinden indirim YOK; kupon girilir)
  *
  * @package Pivomart
  */
@@ -18,7 +21,10 @@ namespace Pivomart;
 
 final class CampaignRules {
 
-	const TYPES = array( 'info', 'n_for_m', 'amount_off_over', 'percent_off_cart', 'product_discount', 'buy_x_get_y', 'gift_over' );
+	const TYPES = array( 'info', 'n_for_m', 'amount_off_over', 'percent_off_cart', 'product_discount', 'buy_x_get_y', 'gift_over', 'first_order', 'signup_coupon' );
+
+	/** Üyelikle ilgili türler (ürün sayfası "Üye ol" kutusu bunları duyurur). */
+	const MEMBER_TYPES = array( 'first_order', 'signup_coupon' );
 
 	/** Tarih aralığı ve haftanın günleri (1=Pzt … 7=Paz; boş = her gün). */
 	public static function is_active( array $c, int $now, int $weekday ): bool {
@@ -85,8 +91,46 @@ final class CampaignRules {
 				$pct = max( 0.0, min( 100.0, (float) ( $rule['percent'] ?? 0 ) ) );
 				$d   = $total >= $min ? $total * $pct / 100 : 0.0;
 				break;
+			case 'first_order':
+				$pct = max( 0.0, min( 100.0, (float) ( $rule['percent'] ?? 0 ) ) );
+				if ( $total > 0 && $total >= $min ) {
+					$d = $pct > 0 ? $total * $pct / 100 : (float) ( $rule['amount'] ?? 0 );
+				}
+				break;
 		}
 		return round( max( 0.0, min( $d, $total ) ), 2 );
+	}
+
+	/**
+	 * Üyelik kuponu tanımı (WooCommerce kuponuna çevrilir): oran varsa yüzde, yoksa sabit tutar; en az sepet; geçerlilik
+	 * günü (0 = süresiz). Değer yoksa null (kupon üretilmez).
+	 *
+	 * @return array{type:string,amount:float,min:float,expires:int}|null
+	 */
+	public static function signup_coupon( array $c, int $now ): ?array {
+		$pct = max( 0.0, min( 100.0, (float) ( $c['percent'] ?? 0 ) ) );
+		$amt = max( 0.0, (float) ( $c['amount'] ?? 0 ) );
+		if ( $pct <= 0 && $amt <= 0 ) {
+			return null;
+		}
+		$days = max( 0, (int) ( $c['valid_days'] ?? 30 ) );
+		return array(
+			'type'    => $pct > 0 ? 'percent' : 'fixed_cart',
+			'amount'  => $pct > 0 ? $pct : $amt,
+			'min'     => max( 0.0, (float) ( $c['min'] ?? 0 ) ),
+			'expires' => $days > 0 ? $now + $days * 86400 : 0,
+		);
+	}
+
+	/** Kupon kodu: önek + 6 karakter (karışmayan harf/rakam; 0/O, 1/I yok). $seed rastgele bayt olmalı. */
+	public static function coupon_code( string $prefix, string $seed ): string {
+		$abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+		$out = '';
+		for ( $i = 0; $i < 6; $i++ ) {
+			$out .= $abc[ ord( $seed[ $i % max( 1, strlen( $seed ) ) ] ?? 'A' ) % strlen( $abc ) ];
+		}
+		$prefix = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', $prefix ) );
+		return ( '' !== $prefix ? $prefix : 'UYE' ) . '-' . $out;
 	}
 
 	/** Hediye kazanıldı mı? */

@@ -6,7 +6,9 @@
 	"variants": [
 		{ "id": "thumbs-bottom", "title": "Küçük resimler altta" },
 		{ "id": "thumbs-left", "title": "Küçük resimler solda" },
-		{ "id": "grid", "title": "Izgara galeri" }
+		{ "id": "grid", "title": "Izgara galeri" },
+		{ "id": "grid-2", "title": "İkili ızgara (4'lü, tüm görseller)" },
+		{ "id": "side", "title": "Solda büyük küçük resimler" }
 	],
 	"fields": [],
 	"cache": { "ttl": 0 },

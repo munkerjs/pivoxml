@@ -162,6 +162,8 @@ function pm_admin_schema(): array {
 				$f( 'product.show_relations', 'toggle', 'Uyumlu ürünler kutusu (sepete ekle altında)' ),
 				$f( 'product.show_alternatives', 'toggle', '"Bu ürünün alternatifleri" bölümü' ),
 				$f( 'product.show_together', 'toggle', '"Sıkça birlikte alınanlar" bölümü' ),
+				$f( 'product.video_place', 'select', 'Galeride ürün videoları', array( 'options' => array( array( 'value' => 'button', 'label' => 'Görselin köşesinde "Videoyu İzle" düğmesi' ), array( 'value' => 'thumbs', 'label' => 'Küçük resimlerin sonunda video kutusu ("3 video")' ), array( 'value' => 'slide', 'label' => 'Görsellerin arasında (galeride oynar)' ) ) ) ),
+				$f( 'product.member_box', 'toggle', '"Üye ol" kutusu (Kampanyalar\'da üyelik kampanyası varken: ilk sipariş indirimi / hediye kupon)' ),
 				$f( 'product.video_gallery', 'select', '"Ürün videoları" galerisi (açıklamanın altında; PivoXML\'den gelen videolar)', array( 'options' => array( array( 'value' => 'multi', 'label' => 'Birden çok video varsa' ), array( 'value' => 'always', 'label' => 'Tek video olsa da' ), array( 'value' => 'off', 'label' => 'Gösterme (yalnız görseldeki "Videoyu İzle")' ) ) ) ),
 				$f( 'product.show_related', 'toggle', '"Benzer ürünler" bölümü' ),
 				$f( 'product.related_count', 'number', 'Benzer ürün sayısı', array( 'min' => 2, 'max' => 24 ) ),

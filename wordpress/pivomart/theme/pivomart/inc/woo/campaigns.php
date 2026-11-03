@@ -71,6 +71,7 @@ function pm_campaign( int $id ): array {
 		'min'      => (float) $m( 'min', 0 ),
 		'amount'   => (float) $m( 'amount', 0 ),
 		'percent'  => (float) $m( 'percent', 0 ),
+		'valid_days' => (int) $m( 'valid_days', 30 ),
 	);
 }
 
@@ -150,6 +151,9 @@ add_action(
 		$tax   = (float) $cart->get_subtotal_tax();
 		$ratio = $net > 0 ? 1 + $tax / $net : 1;
 		foreach ( pm_active_campaigns() as $c ) {
+			if ( 'first_order' === $c['type'] && ! pm_first_order_eligible() ) {
+				continue; // Yalnız giriş yapmış ve daha önce siparişi olmayan üye.
+			}
 			$d = CampaignRules::discount( $c, pm_campaign_lines( $cart, $c ) );
 			if ( $d > 0 ) {
 				$title = wp_strip_all_tags( $c['title'] );
@@ -233,6 +237,174 @@ add_action(
 	10,
 	3
 );
+
+/* ───────────── Üyelik kampanyaları (ilk sipariş indirimi, üye ol kupon kazan) ───────────── */
+
+/** Mağazada üyelik açık mı (Hesabım sayfasında kayıt formu)? Kapalıysa üyelik kampanyaları duyurulmaz. */
+function pm_signup_open(): bool {
+	return pm_registration_enabled() && wc_get_page_id( 'myaccount' ) > 0;
+}
+
+/** Geçerli üyelik kampanyaları (first_order / signup_coupon). */
+function pm_member_campaigns(): array {
+	return array_values( array_filter( pm_active_campaigns(), static fn( $c ) => in_array( $c['type'], CampaignRules::MEMBER_TYPES, true ) ) );
+}
+
+/**
+ * Giriş yapmış üyenin İLK siparişi mi? Hesabındaki ya da (aynı e-postayla) misafir olarak verilmiş tamamlanmış /
+ * hazırlanan / beklemedeki sipariş varsa hayır. İstek içi bellek.
+ */
+function pm_first_order_eligible(): bool {
+	static $mem = null;
+	if ( null !== $mem ) {
+		return $mem;
+	}
+	$uid = get_current_user_id();
+	if ( ! $uid ) {
+		return $mem = false;
+	}
+	$st   = array( 'wc-processing', 'wc-completed', 'wc-on-hold' );
+	$mine = wc_get_orders( array( 'customer_id' => $uid, 'status' => $st, 'limit' => 1, 'return' => 'ids' ) );
+	if ( $mine ) {
+		return $mem = false;
+	}
+	$u     = get_userdata( $uid );
+	$email = $u ? (string) $u->user_email : '';
+	$guest = '' !== $email ? wc_get_orders( array( 'billing_email' => $email, 'status' => $st, 'limit' => 1, 'return' => 'ids' ) ) : array();
+	return $mem = ! $guest;
+}
+
+/** Kampanya teklif özeti (kutu/e-posta): "%10" ya da "50 ₺". */
+function pm_member_offer_value( array $c ): string {
+	return $c['percent'] > 0 ? '%' . wc_format_localized_decimal( $c['percent'] ) : wp_strip_all_tags( wc_price( $c['amount'] ) );
+}
+
+/**
+ * Üye olana kupon: WooCommerce'in hesap açma kancası (Hesabım kaydı ve ödemede hesap açma). Kampanya başına kişiye bir kupon;
+ * kupon yalnız o e-postayla, tek kullanımlık. Kod üyeye e-postayla gider ve Hesabım panosunda görünür.
+ */
+add_action(
+	'woocommerce_created_customer',
+	static function ( $uid ) {
+		$uid = (int) $uid;
+		$u   = get_userdata( $uid );
+		if ( ! $u || ! is_email( $u->user_email ) ) {
+			return;
+		}
+		foreach ( pm_member_campaigns() as $c ) {
+			if ( 'signup_coupon' !== $c['type'] || get_user_meta( $uid, '_pm_signup_coupon_' . $c['id'], true ) ) {
+				continue;
+			}
+			$spec = CampaignRules::signup_coupon( $c, time() );
+			if ( ! $spec ) {
+				continue;
+			}
+			$code = '';
+			for ( $i = 0; $i < 5 && '' === $code; $i++ ) {
+				$try  = CampaignRules::coupon_code( 'HOSGELDIN', random_bytes( 6 ) );
+				$code = wc_get_coupon_id_by_code( $try ) ? '' : $try;
+			}
+			if ( '' === $code ) {
+				continue;
+			}
+			$k = new WC_Coupon();
+			$k->set_code( $code );
+			$k->set_discount_type( $spec['type'] );
+			$k->set_amount( $spec['amount'] );
+			$k->set_minimum_amount( $spec['min'] > 0 ? $spec['min'] : '' );
+			$k->set_usage_limit( 1 );
+			$k->set_usage_limit_per_user( 1 );
+			$k->set_email_restrictions( array( $u->user_email ) );
+			$k->set_individual_use( false );
+			$k->set_description( 'Üyelik kampanyası: ' . wp_strip_all_tags( $c['title'] ) . ' (#' . $c['id'] . ', üye #' . $uid . ')' );
+			if ( $spec['expires'] ) {
+				$k->set_date_expires( $spec['expires'] );
+			}
+			$k->save();
+			update_user_meta( $uid, '_pm_signup_coupon_' . $c['id'], $code );
+			pm_signup_coupon_mail( $u, $c, $code, $spec );
+			if ( function_exists( 'wc_add_notice' ) && did_action( 'wp_loaded' ) && WC()->session ) {
+				wc_add_notice( pm_txt( 'member_coupon_notice', array( 'kod' => $code ) ), 'success' );
+			}
+		}
+	},
+	20
+);
+
+function pm_signup_coupon_mail( WP_User $u, array $c, string $code, array $spec ): void {
+	$mailer = WC()->mailer();
+	$until  = $spec['expires'] ? pm_txt( 'camp_until', array( 'tarih' => wp_date( 'd.m.Y', $spec['expires'] ) ) ) : '';
+	$min    = $spec['min'] > 0 ? pm_txt( 'member_coupon_min', array( 'tutar' => wp_strip_all_tags( wc_price( $spec['min'] ) ) ) ) : '';
+	$body   = '<p>' . esc_html( pm_txt( 'member_coupon_mail_intro', array( 'deger' => pm_member_offer_value( $c ) ) ) ) . '</p>'
+		. '<p style="font-size:22px;font-weight:700;letter-spacing:2px;padding:12px 16px;border:2px dashed #999;display:inline-block">' . esc_html( $code ) . '</p>'
+		. '<p>' . esc_html( trim( implode( ' · ', array_filter( array( $min, $until ) ) ) ) ) . '</p>'
+		. '<p><a href="' . esc_url( wc_get_page_permalink( 'shop' ) ) . '">' . esc_html( pm_txt( 'member_coupon_mail_cta' ) ) . '</a></p>';
+	$mailer->send( $u->user_email, wp_strip_all_tags( $c['title'] ), $mailer->wrap_message( wp_strip_all_tags( $c['title'] ), $body ), array( 'Content-Type: text/html; charset=UTF-8' ) );
+}
+
+/** Üyenin kampanya kuponları (Hesabım panosu): kullanılmamış ve süresi geçmemişler. @return array<int,array{code:string,title:string,until:string}> */
+function pm_member_coupons( int $uid ): array {
+	$out = array();
+	foreach ( get_user_meta( $uid ) as $key => $vals ) {
+		if ( ! preg_match( '/^_pm_signup_coupon_(\d+)$/', (string) $key, $m ) ) {
+			continue;
+		}
+		$k = new WC_Coupon( (string) $vals[0] );
+		if ( ! $k->get_id() || $k->get_usage_count() >= max( 1, (int) $k->get_usage_limit() ) ) {
+			continue;
+		}
+		$exp = $k->get_date_expires();
+		if ( $exp && $exp->getTimestamp() < time() ) {
+			continue;
+		}
+		$out[] = array( 'code' => strtoupper( $k->get_code() ), 'title' => get_the_title( (int) $m[1] ), 'until' => $exp ? wp_date( 'd.m.Y', $exp->getTimestamp() ) : '' );
+	}
+	return $out;
+}
+
+/**
+ * Ürün sayfası "Üye ol" kutusu: misafire üyelik kampanyasını duyurur (Üye Ol → Hesabım kayıt formu); ilk siparişi
+ * olmayan üyeye "sepette uygulanır" bilgisi. Ayar: product.member_box. Değer kampanyadan gelir (uydurma metin yok).
+ */
+function pm_part_member_box(): void {
+	if ( ! \Pivomart\Settings::get( 'product.member_box', true ) || ! pm_signup_open() ) {
+		return;
+	}
+	$logged = is_user_logged_in();
+	foreach ( pm_member_campaigns() as $c ) {
+		if ( $logged && ( 'signup_coupon' === $c['type'] || ! pm_first_order_eligible() ) ) {
+			continue;
+		}
+		$text = $logged ? pm_txt( 'member_box_first_ok', array( 'deger' => pm_member_offer_value( $c ) ) ) : wp_strip_all_tags( $c['title'] );
+		echo '<div class="pm-memberbox">' . pm_icon( 'gift' ) . '<p>' . esc_html( $text ) // phpcs:ignore WordPress.Security.EscapeOutput
+			. ( $c['min'] > 0 ? '<small>' . esc_html( pm_txt( 'member_coupon_min', array( 'tutar' => wp_strip_all_tags( wc_price( $c['min'] ) ) ) ) ) . '</small>' : '' ) . '</p>';
+		if ( ! $logged ) {
+			echo '<a class="pm-btn pm-btn--primary pm-memberbox__cta" href="' . esc_url( add_query_arg( 'kayit', '1', wc_get_page_permalink( 'myaccount' ) ) ) . '">' . pm_icon( 'user' ) . '<span>' . esc_html( pm_txt( 'member_box_cta' ) ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+		echo '</div>';
+		return; // Tek kutu (ilk sıradaki kampanya).
+	}
+}
+add_action( 'woocommerce_single_product_summary', 'pm_part_member_box', 12 );
+
+// Sepet/ödeme: misafire ilk sipariş indirimini hatırlat (giriş yapınca uygulanır).
+foreach ( array( 'woocommerce_before_cart', 'woocommerce_before_checkout_form' ) as $pm_hook ) {
+	add_action(
+		$pm_hook,
+		static function () {
+			if ( is_user_logged_in() || ! pm_signup_open() ) {
+				return;
+			}
+			foreach ( pm_member_campaigns() as $c ) {
+				if ( 'first_order' === $c['type'] ) {
+					wc_print_notice( esc_html( pm_txt( 'member_cart_hint', array( 'deger' => pm_member_offer_value( $c ) ) ) ) . ' <a href="' . esc_url( add_query_arg( 'kayit', '1', wc_get_page_permalink( 'myaccount' ) ) ) . '">' . esc_html( pm_txt( 'member_box_cta' ) ) . '</a>', 'notice' );
+					return;
+				}
+			}
+		},
+		5
+	);
+}
 
 /* ───────────── Ürün sayfası: kampanya bilgisi ───────────── */
 
@@ -363,6 +535,8 @@ function pm_campaign_metabox( WP_Post $post ): void {
 		'amount_off_over'  => 'X TL üzeri alışverişte Z TL indirim',
 		'percent_off_cart' => 'Sepette % indirim (ör. hafta sonu %5)',
 		'product_discount' => 'Seçili ürünlere sepette % indirim (ör. Z gün geçerli)',
+		'first_order'      => 'Üye ol, ilk siparişine özel indirim (% ya da ₺, sepette kendiliğinden)',
+		'signup_coupon'    => 'Üye ol, hediye kupon kazan (kişiye özel tek kullanımlık kupon + e-posta)',
 	);
 	$dt    = static fn( $ts ) => $ts ? wp_date( 'Y-m-d\TH:i', $ts ) : '';
 	$sel   = static function ( string $name, array $ids, string $action, string $ph ) {
@@ -408,7 +582,14 @@ function pm_campaign_metabox( WP_Post $post ): void {
 		<input type="number" min="0" step="0.01" name="pmc[amount]" value="<?php echo esc_attr( (string) $c['amount'] ); ?>" style="width:140px">
 		<label>İndirim oranı (%)</label>
 		<input type="number" min="0" max="100" step="0.1" name="pmc[percent]" value="<?php echo esc_attr( (string) $c['percent'] ); ?>" style="width:100px">
+		<label>Kupon geçerlilik süresi (gün)</label>
+		<input type="number" min="0" max="3650" name="pmc[valid_days]" value="<?php echo (int) $c['valid_days']; ?>" style="width:100px">
+		<span class="d">Yalnız "Üye ol, hediye kupon kazan": kupon üyelikten itibaren bu kadar gün geçerli (0 = süresiz). Oran girilirse yüzde, girilmezse tutar kadar indirim.</span>
 	</div>
+	<?php if ( in_array( $c['type'], CampaignRules::MEMBER_TYPES, true ) && ! pm_signup_open() ) : ?>
+		<p class="notice notice-warning inline" style="padding:8px 12px">Üyelik kampanyası için WooCommerce → Ayarlar → Hesaplar ve Gizlilik'te <b>"Hesabım sayfasında müşterilerin hesap oluşturmasına izin ver"</b> açık olmalı; kapalıyken kampanya sitede duyurulmaz.</p>
+	<?php endif; ?>
+	<p class="description">Üyelik kampanyalarında başlık ürün sayfasındaki "Üye Ol" kutusunda görünür (ör. "Üye Ol, İlk Siparişine Özel %10 İndirim"). İlk sipariş indirimi yalnız giriş yapmış ve daha önce siparişi olmayan üyeye uygulanır.</p>
 	<p class="description">Banner = "Öne çıkan görsel" (önerilen 1200×600). Kısa açıklama = "Özet". Kullanım şartları = yazının içeriği. Sepette indirimler "Kampanya: …" satırı olarak, hediyeler 0 ₺ ürün olarak görünür.</p>
 	<?php
 }
@@ -445,6 +626,7 @@ add_action(
 			'min'      => max( 0, (float) wc_format_decimal( $in['min'] ?? 0 ) ),
 			'amount'   => max( 0, (float) wc_format_decimal( $in['amount'] ?? 0 ) ),
 			'percent'  => max( 0, min( 100, (float) wc_format_decimal( $in['percent'] ?? 0 ) ) ),
+			'valid_days' => max( 0, min( 3650, absint( $in['valid_days'] ?? 30 ) ) ),
 		);
 		foreach ( $vals as $k => $v ) {
 			update_post_meta( $post_id, '_pmc_' . $k, $v );

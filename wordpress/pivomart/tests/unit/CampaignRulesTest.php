@@ -33,3 +33,19 @@ function test_campaign_gifts_and_schedule() {
 	t_true( ! R::is_active( array( 'start' => 2000 ), 1000, 1 ), 'başlamadı' );
 	t_true( ! R::is_active( array( 'end' => 500 ), 1000, 1 ), 'bitti' );
 }
+
+function test_campaign_first_order() {
+	t_eq( 24.0, R::discount( array( 'type' => 'first_order', 'percent' => 10 ), pmc_lines() ), 'ilk sipariş %10 × 240 (uygun ürünler)' );
+	t_eq( 30.0, R::discount( array( 'type' => 'first_order', 'amount' => 30 ), pmc_lines() ), 'oran yoksa sabit tutar' );
+	t_eq( 0.0, R::discount( array( 'type' => 'first_order', 'percent' => 10, 'min' => 500 ), pmc_lines() ), 'en az sepet altı' );
+	t_eq( 0.0, R::discount( array( 'type' => 'signup_coupon', 'percent' => 10 ), pmc_lines() ), 'üyelik kuponu sepette kendiliğinden indirim yapmaz' );
+}
+
+function test_campaign_signup_coupon() {
+	t_eq( array( 'type' => 'percent', 'amount' => 10.0, 'min' => 200.0, 'expires' => 1000 + 30 * 86400 ), R::signup_coupon( array( 'percent' => 10, 'amount' => 50, 'min' => 200, 'valid_days' => 30 ), 1000 ), 'oran öncelikli' );
+	t_eq( array( 'type' => 'fixed_cart', 'amount' => 50.0, 'min' => 0.0, 'expires' => 0 ), R::signup_coupon( array( 'amount' => 50, 'valid_days' => 0 ), 1000 ), '0 gün = süresiz' );
+	t_eq( null, R::signup_coupon( array( 'percent' => 0, 'amount' => 0 ), 1000 ), 'değer yok → kupon yok' );
+	$code = R::coupon_code( 'hoş geldin!', "\x00\x01\x02\x03\x04\x05" );
+	t_true( (bool) preg_match( '/^HOGELDIN-[A-Z2-9]{6}$/', $code ), 'kod biçimi: ' . $code );
+	t_true( ! preg_match( '/[01OI]/', substr( $code, -6 ) ), 'karışan karakter yok' );
+}

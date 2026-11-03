@@ -1,5 +1,5 @@
 {
-    "version": "0.2.30",
+    "version": "0.2.31",
     "presets": [
         {
             "id": "kirtasiye",
@@ -3707,7 +3707,9 @@
             "variants": [
                 "thumbs-bottom",
                 "thumbs-left",
-                "grid"
+                "grid",
+                "grid-2",
+                "side"
             ],
             "fields": []
         },

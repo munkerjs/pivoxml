@@ -59,6 +59,18 @@ $pm_wish   = get_page_by_path( 'wishlist' );
 		<section class="pm-dash__sec pm-dash__empty"><p><?php echo esc_html( pm_txt( 'acc_dash_no_orders' ) ); ?></p><a class="pm-btn pm-btn--primary" href="<?php echo esc_url( wc_get_page_permalink( 'shop' ) ); ?>"><?php echo esc_html( pm_txt( 'acc_dash_shop' ) ); ?></a></section>
 	<?php endif; ?>
 
+	<?php $pm_coupons = function_exists( 'pm_member_coupons' ) ? pm_member_coupons( get_current_user_id() ) : array(); ?>
+	<?php if ( $pm_coupons ) : ?>
+		<section class="pm-dash__sec">
+			<div class="pm-dash__h"><h2><?php echo esc_html( pm_txt( 'acc_dash_coupons' ) ); ?></h2></div>
+			<ul class="pm-dash__coupons">
+				<?php foreach ( $pm_coupons as $k ) : ?>
+					<li><code><?php echo esc_html( $k['code'] ); ?></code><span><?php echo esc_html( $k['title'] ); ?><?php if ( $k['until'] ) : ?> · <?php echo esc_html( pm_txt( 'camp_until', array( 'tarih' => $k['until'] ) ) ); ?><?php endif; ?></span></li>
+				<?php endforeach; ?>
+			</ul>
+		</section>
+	<?php endif; ?>
+
 	<?php if ( $pm_cards ) : ?>
 		<section class="pm-dash__sec">
 			<div class="pm-dash__h"><h2><?php echo esc_html( pm_txt( 'acc_dash_camps' ) ); ?></h2><a href="<?php echo esc_url( (string) get_post_type_archive_link( 'pm_campaign' ) ); ?>"><?php echo esc_html( pm_txt( 'acc_dash_camps_all' ) ); ?></a></div>

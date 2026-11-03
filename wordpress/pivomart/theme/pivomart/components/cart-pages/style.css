@@ -350,6 +350,10 @@
 .pm-dash__orders .woocommerce-orders-table__cell-order-status { font-size: 13px; }
 .pm-dash__camps { display: grid; gap: 12px; }
 @media (min-width: 700px) { .pm-dash__camps { grid-template-columns: 1fr 1fr; } }
+.pm-dash__coupons { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pm-dash__coupons li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border: 1px dashed var(--pm-border); border-radius: var(--pm-radius); }
+.pm-dash__coupons code { padding: 4px 10px; border-radius: 6px; background: var(--pm-surface2, #f2f4f7); font-size: 15px; font-weight: 700; letter-spacing: 1px; user-select: all; }
+.pm-dash__coupons span { color: var(--pm-muted); font-size: 14px; }
 .pm-dash__camp { display: grid; gap: 4px; padding: 18px; border-radius: var(--pm-radius-lg); color: #fff !important; background: linear-gradient(135deg, var(--pm-secondary), color-mix(in srgb, var(--pm-secondary) 55%, #000)); }
 .pm-dash__camp--amber { background: linear-gradient(135deg, #ff9f1c, #e8590c); }
 .pm-dash__camp--sky { background: linear-gradient(135deg, #2f7de1, #1d4ea8); }

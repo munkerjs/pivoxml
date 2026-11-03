@@ -4,6 +4,24 @@
 	window.PM = window.PM || {};
 	PM.c = PM.c || {};
 
+	/* Oynatıcı öğesi (YouTube çerezsiz / sitenin video dosyası); yalnız oynatılacağı an kurulur. */
+	var makePlayer = function (v, label) {
+		var el;
+		if (v.type === 'youtube') {
+			el = document.createElement('iframe');
+			el.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.id) + '?autoplay=1&rel=0&playsinline=1';
+			el.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+			el.setAttribute('allowfullscreen', '');
+			el.title = v.title || label;
+		} else {
+			el = document.createElement('video');
+			el.src = v.url; el.controls = true; el.autoplay = true; el.playsInline = true; el.preload = 'metadata';
+			if (v.title) el.setAttribute('aria-label', v.title);
+		}
+		el.className = 'pm-vbox__media';
+		return el;
+	};
+
 	/* İzleme penceresi (.pm-vbox): oynatıcı yalnız açılınca kurulur, kapanınca silinir (ses/ağ durur). Görseldeki
 	   "Videoyu İzle" ve açıklama altındaki galeri aynı işlevi kullanır. Döner: open(i, opener) ya da null. */
 	var videoBox = function (vbox, vids, label) {
@@ -15,20 +33,7 @@
 			var v = vids[i];
 			if (!v) return;
 			screen.textContent = '';
-			var el;
-			if (v.type === 'youtube') {
-				el = document.createElement('iframe');
-				el.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.id) + '?autoplay=1&rel=0&playsinline=1';
-				el.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-				el.setAttribute('allowfullscreen', '');
-				el.title = v.title || label;
-			} else {
-				el = document.createElement('video');
-				el.src = v.url; el.controls = true; el.autoplay = true; el.playsInline = true; el.preload = 'metadata';
-				if (v.title) el.setAttribute('aria-label', v.title);
-			}
-			el.className = 'pm-vbox__media';
-			screen.appendChild(el);
+			screen.appendChild(makePlayer(v, label));
 			picks.forEach(function (p, k) { p.setAttribute('aria-selected', k === i ? 'true' : 'false'); p.classList.toggle('is-active', k === i); });
 		};
 		picks.forEach(function (p) { p.addEventListener('click', function () { play(Number(p.getAttribute('data-i'))); }); });
@@ -52,7 +57,23 @@
 			cur = (i + slides.length) % slides.length;
 			track.scrollTo({ left: slides[cur].offsetLeft, behavior: smooth === false ? 'auto' : 'smooth' });
 		};
+		// Video slaytı (yerleşim "slide"): kapağa tıklayınca galeride oynar; başka slayta geçince durur (kapak geri gelir).
+		var gvids = parseVids(g);
+		var stopVideos = function (except) {
+			slides.forEach(function (s, k) {
+				if (k !== except && s.__poster) { s.textContent = ''; s.appendChild(s.__poster); s.__poster = null; }
+			});
+		};
+		var playSlide = function (s) {
+			var v = gvids[Number(s.getAttribute('data-video'))];
+			var btn = s.querySelector('.pm-gal__vplay');
+			if (!v || !btn) return;
+			s.__poster = btn;
+			s.textContent = '';
+			s.appendChild(makePlayer(v, btn.getAttribute('aria-label') || ''));
+		};
 		var mark = function (i) {
+			if (i !== cur) stopVideos(i);
 			cur = i;
 			thumbs.forEach(function (t, k) { t.classList.toggle('is-active', k === i); t.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
 			if (count) count.textContent = String(i + 1);
@@ -70,7 +91,8 @@
 		track.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') go(cur - 1); if (e.key === 'ArrowRight') go(cur + 1); });
 		if (window.matchMedia('(hover: hover) and (min-width: 1024px)').matches) {
 			slides.forEach(function (s) {
-				var img = s.querySelector('img');
+				var img = s.querySelector('.pm-gal__img');
+				if (!img || s.hasAttribute('data-video')) return;
 				s.addEventListener('mousemove', function (e) {
 					var r = s.getBoundingClientRect();
 					img.style.transformOrigin = ((e.clientX - r.left) / r.width * 100) + '% ' + ((e.clientY - r.top) / r.height * 100) + '%';
@@ -79,30 +101,50 @@
 				s.addEventListener('mouseleave', function () { s.classList.remove('is-zoom'); });
 			});
 		}
+		// Tam ekran yalnız görsellerde gezinir (video slaytları atlanır).
 		var lbImg = lb && lb.querySelector('.pm-lightbox__img');
-		var showLb = function (i) {
-			if (!lb || !lb.showModal || !slides.length) return;
-			cur = (i + slides.length) % slides.length;
-			var s = slides[cur];
-			lbImg.src = s.getAttribute('data-full') || s.querySelector('img').currentSrc;
-			lbImg.alt = s.querySelector('img').alt || '';
+		var imgIdx = slides.map(function (s, k) { return s.hasAttribute('data-video') ? -1 : k; }).filter(function (k) { return k >= 0; });
+		var showLb = function (i, dir) {
+			if (!lb || !lb.showModal || !imgIdx.length) return;
+			var n = slides.length, k = (i + n) % n, guard = 0;
+			while (slides[k].hasAttribute('data-video') && guard++ < n) k = (k + (dir || 1) + n) % n;
+			var s = slides[k], img = s.querySelector('.pm-gal__img') || s.querySelector('img');
+			if (!img) return;
+			cur = k;
+			lbImg.src = s.getAttribute('data-full') || img.currentSrc;
+			lbImg.alt = img.alt || '';
 			if (!lb.open) lb.showModal();
 		};
-		slides.forEach(function (s) { s.addEventListener('click', function () { showLb(Number(s.getAttribute('data-i'))); }); });
+		slides.forEach(function (s) {
+			s.addEventListener('click', function () {
+				if (s.hasAttribute('data-video')) { if (s.querySelector('.pm-gal__vplay')) playSlide(s); return; }
+				showLb(Number(s.getAttribute('data-i')));
+			});
+		});
 		var zb = g.querySelector('.pm-gal__zoom');
 		if (zb) zb.addEventListener('click', function () { showLb(cur); });
 		if (lb) {
 			lb.querySelector('.pm-lightbox__x').addEventListener('click', function () { lb.close(); });
 			var lp = lb.querySelector('.pm-lightbox__prev'), ln = lb.querySelector('.pm-lightbox__next');
-			if (lp) lp.addEventListener('click', function () { showLb(cur - 1); });
-			if (ln) ln.addEventListener('click', function () { showLb(cur + 1); });
+			if (lp) lp.addEventListener('click', function () { showLb(cur - 1, -1); });
+			if (ln) ln.addEventListener('click', function () { showLb(cur + 1, 1); });
 			lb.addEventListener('click', function (e) { if (e.target === lb) lb.close(); });
 			lb.addEventListener('close', function () { go(cur, false); });
 		}
 		// "Videoyu İzle": oynatıcı yalnız tıklanınca kurulur (sayfa hızı değişmez); pencere kapanınca durur (öğe silinir).
-		var vb = g.querySelector('.pm-gal__video');
-		var openVideo = vb && videoBox(g.querySelector('.pm-vbox'), parseVids(vb), vb.textContent.trim());
-		if (openVideo) vb.addEventListener('click', function () { openVideo(0, vb); });
+		// Köşedeki "Videoyu İzle" ve küçük resimlerin sonundaki video kutusu aynı pencereyi açar.
+		var openers = [].slice.call(g.querySelectorAll('[data-pm-vopen]'));
+		var openVideo = openers.length && videoBox(g.querySelector('.pm-vbox'), gvids, (g.querySelector('.pm-gal__video') || openers[0]).textContent.trim());
+		if (openVideo) openers.forEach(function (b) { b.addEventListener('click', function () { openVideo(Number(b.getAttribute('data-pm-vopen')) || 0, b); }); });
+		// "Solda büyük küçük resimler": 4'ten fazla küçük resimde aşağı ok (sona gelince gizlenir).
+		var more = g.querySelector('.pm-gal__more'), tlist = g.querySelector('.pm-gal__thumbs');
+		if (more && tlist) {
+			var upd = function () { more.hidden = tlist.scrollHeight - tlist.clientHeight - tlist.scrollTop < 4; };
+			more.addEventListener('click', function () { tlist.scrollBy({ top: 124, behavior: 'smooth' }); });
+			tlist.addEventListener('scroll', upd, { passive: true });
+			window.addEventListener('resize', upd);
+			upd();
+		}
 		// Varyasyon seçilince Woo'nun görseli: ilk slaytı değiştir.
 		if (window.jQuery) {
 			window.jQuery('form.variations_form').on('found_variation', function (e, v) {

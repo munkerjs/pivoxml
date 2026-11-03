@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.30 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
+> **Güncel sürüm: Pivomart 0.2.31 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -211,6 +211,21 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.31 (03.11.2026) — yeni galeri tasarımları, video yerleşimi, üyelik kampanyaları
+
+- Ürün sayfası → Galeri: iki yeni tasarım — **İkili ızgara** (`grid-2`: masaüstünde tüm görseller iki sütunda eşit kutular) ve
+  **Solda büyük küçük resimler** (`side`: 112 px küçük resimler, 4'ten fazlasında aşağı ok, açık gri sahne, oklar sağ altta).
+  Mobilde ikisi de kaydırmalı galeri.
+- **Galeride ürün videoları** (`product.video_place`): `button` (varsayılan, köşede "Videoyu İzle"), `thumbs` (küçük resimlerin
+  sonunda video kutusu + "N video"; ızgara tasarımlarında `slide` gibi davranır), `slide` (videolar görsellerin arasında,
+  kapağa tıklayınca galeride oynar; tam ekran yalnız görsellerde gezinir). `_pm_videos` artık galeri kökünde `data-pm-videos`.
+- **Kampanyalar → iki yeni tür:** `first_order` "Üye ol, ilk siparişine özel indirim" (% ya da ₺; yalnız giriş yapmış ve daha önce
+  hazırlanan/tamamlanan/bekleyen siparişi — hesapta ya da aynı e-postayla misafir — olmayan üyeye, sepette "Kampanya: …" satırı) ve
+  `signup_coupon` "Üye ol, hediye kupon kazan" (WooCommerce hesap açılışında — Hesabım kaydı ya da ödemede hesap — kişiye özel
+  `HOSGELDIN-XXXXXX` kuponu: tek kullanımlık, yalnız o e-posta, en az sepet, geçerlilik günü `_pmc_valid_days`; e-postayla gider,
+  Hesabım panosunda "Kuponlarınız"). Ürün özetinde "Üye ol" kutusu (`product.member_box`, öncelik 12; başlık kampanya adı),
+  sepet/ödemede misafire not. Mağazada üyelik kapalıysa duyurulmaz. Metinler `member_*`, `acc_dash_coupons`, `pd_video_count`.
 
 ### 0.2.30 (03.11.2026) — benzer ürünler en özel kategoriden
 
