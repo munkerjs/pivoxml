@@ -396,15 +396,36 @@ a.pa-chip:hover { background: rgb(var(--pa-primary-rgb) / 10%); text-decoration:
 .pa-cmp__cta .pa-btn { white-space: nowrap; }
 
 /* Videolar */
-.pa-vids { list-style: none; display: grid; gap: 16px; }
-@media (min-width: 640px) { .pa-vids { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.pa-vid__media { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: calc(var(--pa-radius) + 2px); background: #0f172a; overflow: hidden; }
-.pa-vid__media img, .pa-vid__media iframe { width: 100%; height: 100%; object-fit: cover; border: 0; }
-.pa-vid__btn { color: #fff; text-decoration: none !important; }
-.pa-vid__play { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgb(0 0 0 / 60%); color: #fff; }
-.pa-vid__play .pa-ic { width: 28px; height: 28px; }
-.pa-vid__play--txt { width: auto; height: auto; padding: 10px 16px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center; font-weight: 650; place-self: center; inset: auto; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
-.pa-vid__t { margin: 8px 0 0; font-size: 14px; color: var(--pa-muted); }
+/* Videolar (Amazon tarzı galeri): solda oynatıcı, sağda liste; mobilde liste altta yatay kaydırmalı */
+.pa-vp { display: grid; gap: 14px; }
+@media (min-width: 900px) { .pa-vp--multi { grid-template-columns: minmax(0, 1fr) 260px; align-items: start; gap: 18px; } }
+.pa-vp__stage { min-width: 0; }
+.pa-vp__media { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: calc(var(--pa-radius) + 4px); background: #0b1220; overflow: hidden; color: #fff; text-decoration: none !important; }
+.pa-vp__media img, iframe.pa-vp__media, video.pa-vp__media { width: 100%; height: 100%; object-fit: cover; border: 0; }
+video.pa-vp__media { object-fit: contain; }
+.pa-vp__cover img { opacity: .92; transition: opacity .2s; }
+.pa-vp__cover:hover img { opacity: 1; }
+.pa-vp__play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: rgb(var(--pa-accent-rgb) / 92%); color: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / 35%); }
+.pa-vp__play .pa-ic { width: 30px; height: 30px; }
+.pa-vp__play--txt { width: auto; height: auto; padding: 12px 18px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center; font-weight: 650; white-space: nowrap; }
+.pa-vp__cap { margin: 8px 2px 0; font-size: 14px; font-weight: 600; }
+.pa-vp__side { min-width: 0; padding: 12px; border: 1px solid var(--pa-border); border-radius: calc(var(--pa-radius) + 4px); background: var(--pa-surface); }
+.pa-vp__lt { margin: 0 0 10px; font-size: 15px; }
+.pa-vp__lt span { color: var(--pa-muted); font-weight: 500; }
+.pa-vp__list { list-style: none; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: thin; }
+.pa-vp__list li { flex: 0 0 200px; scroll-snap-align: start; }
+@media (min-width: 900px) { .pa-vp__list { flex-direction: column; overflow: auto; max-height: 420px; } .pa-vp__list li { flex: none; } }
+.pa-vp__item { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; width: 100%; padding: 6px; border-radius: var(--pa-radius); text-align: left; border: 2px solid transparent; background: #fff; }
+.pa-vp__item:hover { border-color: var(--pa-border); }
+.pa-vp__item[aria-current="true"] { border-color: var(--pa-accent); }
+.pa-vp__thumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: calc(var(--pa-radius) - 2px); background: #0b1220; color: #fff; overflow: hidden; }
+.pa-vp__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pa-vp__thumb .pa-ic { position: relative; width: 22px; height: 22px; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 60%)); }
+.pa-vp__meta { display: grid; align-content: start; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.35; }
+.pa-vp__now { display: none; font-size: 11px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--pa-accent); }
+.pa-vp__item[aria-current="true"] .pa-vp__now { display: block; }
+.pa-vp__name { font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pa-vp__kind { color: var(--pa-muted); font-size: 12px; }
 
 /* SSS */
 .pa-faq { display: grid; gap: 10px; }

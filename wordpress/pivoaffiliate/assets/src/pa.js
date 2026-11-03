@@ -57,19 +57,79 @@
 		});
 	});
 
-	// YouTube: tıklayınca youtube-nocookie gömmesi (sayfa açılışında üçüncü taraf yükü yok).
-	d.addEventListener('click', (ev) => {
-		const b = ev.target instanceof Element ? ev.target.closest('[data-pa-yt]') : null;
-		if (!b) return;
+	// YouTube kapağı → youtube-nocookie gömmesi (sayfa açılışında üçüncü taraf yükü yok). auto=true: görünürken sessiz (mute=1).
+	const ytFrame = (b, auto) => {
 		const id = b.getAttribute('data-pa-yt') || '';
-		if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+		if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
 		const f = d.createElement('iframe');
-		f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0';
+		f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0&playsinline=1' + (auto ? '&mute=1' : '');
 		f.title = b.getAttribute('data-title') || '';
 		f.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
 		f.allowFullscreen = true;
-		f.className = 'pa-vid__media';
+		f.className = 'pa-vp__media';
 		b.replaceWith(f);
+		return f;
+	};
+	const covers = new Map(); // sahne → özgün YouTube kapağı (durdururken geri konur)
+	d.addEventListener('click', (ev) => {
+		const b = ev.target instanceof Element ? ev.target.closest('button[data-pa-yt]') : null;
+		if (!b) return;
+		const s = b.closest('[data-pa-vs]');
+		if (s) covers.set(s, b);
+		ytFrame(b, false);
+	});
+
+	// Ürün videoları galerisi: liste → ana oynatıcı; ilk video görünürken sessiz otomatik (reduced-motion'da asla).
+	const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+	d.querySelectorAll('[data-pa-vp]').forEach((vp) => {
+		const slides = Array.from(vp.querySelectorAll('[data-pa-vs]'));
+		const items = Array.from(vp.querySelectorAll('[data-pa-vi]'));
+		// HLS: tarayıcı yerel oynatabiliyorsa (Safari) "platformda izle" bağlantısı yerine <video>.
+		const probe = d.createElement('video');
+		if (probe.canPlayType && probe.canPlayType('application/vnd.apple.mpegurl')) {
+			vp.querySelectorAll('a[data-pa-hls]').forEach((a) => {
+				const src = a.getAttribute('data-pa-hls') || '';
+				if (!/^https:\/\//i.test(src)) return;
+				const v = d.createElement('video');
+				v.className = 'pa-vp__media';
+				v.controls = true; v.preload = 'none'; v.playsInline = true; v.src = src;
+				const img = a.querySelector('img');
+				if (img) v.poster = img.getAttribute('src') || '';
+				a.replaceWith(v);
+			});
+		}
+		const stop = (s) => {
+			s.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch (e) { /* yok say */ } });
+			const f = s.querySelector('iframe');
+			if (f && covers.has(s)) f.replaceWith(covers.get(s));
+		};
+		const play = (i, auto) => {
+			slides.forEach((s, k) => { if (k !== i) { stop(s); s.hidden = true; } });
+			items.forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
+			const s = slides[i];
+			if (!s) return;
+			s.hidden = false;
+			const v = s.querySelector('video');
+			if (v) {
+				v.muted = auto;
+				const p = v.play();
+				if (p && p.catch) p.catch(() => { /* tarayıcı engelledi; kullanıcı denetimlerle başlatır */ });
+				return;
+			}
+			const b = s.querySelector('button[data-pa-yt]');
+			if (b) { covers.set(s, b); ytFrame(b, auto); }
+		};
+		items.forEach((b, k) => b.addEventListener('click', () => play(k, false)));
+		if (vp.getAttribute('data-autoplay') === '1' && !reduced && 'IntersectionObserver' in window) {
+			const io = new IntersectionObserver((entries) => {
+				if (!entries.some((e) => e.isIntersecting)) return;
+				io.disconnect();
+				// Kullanıcı zaten bir şey başlattıysa dokunma.
+				if (vp.querySelector('iframe') || Array.from(vp.querySelectorAll('video')).some((v) => !v.paused)) return;
+				play(0, true);
+			}, { threshold: 0.5 });
+			io.observe(vp);
+		}
 	});
 
 	// Mobil yapışkan çubuk: üstteki bağlantı yukarı kaydırılıp ekrandan çıkınca görünür.

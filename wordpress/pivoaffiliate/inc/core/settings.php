@@ -20,7 +20,54 @@ function pa_home_layouts(): array {
 }
 
 /**
- * Ayar şeması: bölüm → alanlar. Alan: path, type (text|textarea|color|number|toggle|select), label, (options|min|max|max_len).
+ * Ana sayfa bölümleri (anahtar → panel etiketi). `home.sections` görünen bölümleri SIRAYLA tutar ("hero,cats,…");
+ * listede olmayan bölüm gizlidir. Mağaza Kurucu paketi de aynı anahtarları kullanabilir.
+ */
+function pa_home_sections(): array {
+	return array(
+		'hero'     => 'Hero (büyük görsel ya da ürün vitrini + yan kutular)',
+		'cats'     => 'Kategori şeridi',
+		'featured' => 'Öne çıkan incelemeler',
+		'tabs'     => 'Sekmeli ürün listesi (en yeni / öne çıkan / kategoriler)',
+		'banners'  => 'Banner kutuları',
+		'latest'   => 'Son incelemeler',
+		'brands'   => 'Marka şeridi',
+		'posts'    => 'Blog yazıları',
+		'content'  => 'Statik ana sayfa içeriği',
+		'trust'    => 'Bilgi şeridi (özgün inceleme, açık bildirim …)',
+	);
+}
+
+/**
+ * Sıra alanı: "a,b,c" ya da dizi → bilinen, tekil anahtarlar (sıra korunur) virgülle. Bilinmeyen anahtar atlanır;
+ * dizi/metin dışı girdi geçersizdir. Boş liste geçerli (hepsi gizli).
+ */
+function pa_sanitize_order( array $f, $v ): array {
+	if ( is_string( $v ) ) {
+		$v = explode( ',', $v );
+	}
+	if ( ! is_array( $v ) ) {
+		return array( false, null );
+	}
+	$known = array_map( 'strval', array_keys( $f['options'] ?? array() ) );
+	$out   = array();
+	foreach ( $v as $k ) {
+		$k = is_scalar( $k ) ? strtolower( trim( (string) $k ) ) : '';
+		if ( in_array( $k, $known, true ) && ! in_array( $k, $out, true ) ) {
+			$out[] = $k;
+		}
+	}
+	return array( true, implode( ',', $out ) );
+}
+
+/** Görünen ana sayfa bölümleri (sıralı). */
+function pa_home_section_list( $value ): array {
+	list( , $clean ) = pa_sanitize_order( array( 'options' => pa_home_sections() ), is_string( $value ) || is_array( $value ) ? $value : '' );
+	return '' === (string) $clean ? array() : explode( ',', (string) $clean );
+}
+
+/**
+ * Ayar şeması: bölüm → alanlar. Alan: path, type (text|textarea|color|number|toggle|select|order), label, (options|min|max|max_len).
  */
 function pa_settings_schema(): array {
 	$layouts = array();
@@ -45,18 +92,60 @@ function pa_settings_schema(): array {
 				array( 'path' => 'tokens.surface', 'type' => 'color', 'label' => 'İkincil zemin (kart/bölüm arka planı)' ),
 				array( 'path' => 'tokens.radius', 'type' => 'number', 'label' => 'Köşe yuvarlaklığı (px)', 'min' => 0, 'max' => 24 ),
 				array( 'path' => 'tokens.font', 'type' => 'select', 'label' => 'Yazı tipi', 'options' => array( array( 'value' => 'inter', 'label' => 'Inter (yerel dosya)' ), array( 'value' => 'system', 'label' => 'Sistem yazı tipi (en hızlı)' ) ) ),
+				array( 'path' => 'tokens.dark', 'type' => 'color', 'label' => 'Koyu zemin (kategori çubuğu, footer)' ),
+				array( 'path' => 'cards.style', 'type' => 'select', 'label' => 'Kart stili', 'options' => array( array( 'value' => 'shadow', 'label' => 'Gölgeli' ), array( 'value' => 'border', 'label' => 'Çerçeveli' ), array( 'value' => 'flat', 'label' => 'Düz (zeminli)' ) ) ),
+				array( 'path' => 'cards.platform', 'type' => 'toggle', 'label' => 'Kartlarda platform rozeti (Amazon, Etsy …)' ),
+				array( 'path' => 'cards.buy', 'type' => 'toggle', 'label' => 'Kartlarda platform bağlantısı düğmesi' ),
+			),
+		),
+		'header'      => array(
+			'title'  => 'Header',
+			'fields' => array(
+				array( 'path' => 'header.topbar', 'type' => 'text', 'label' => 'Üst duyuru çubuğu metni (boş = gizli; vaat/indirim yazmayın)', 'max_len' => 160 ),
+				array( 'path' => 'header.all_cats', 'type' => 'toggle', 'label' => '"Tüm Kategoriler" açılır menüsü' ),
+				array( 'path' => 'header.cats_depth', 'type' => 'number', 'label' => 'Kategori menüsünde üst kategori başına alt kategori sayısı', 'min' => 0, 'max' => 20 ),
+				array( 'path' => 'header.blog_link', 'type' => 'toggle', 'label' => 'Sağ üstte Blog bağlantısı' ),
+				array( 'path' => 'header.sticky', 'type' => 'toggle', 'label' => 'Kaydırırken header üstte sabit kalsın' ),
 			),
 		),
 		'home'        => array(
 			'title'  => 'Ana sayfa',
 			'fields' => array(
-				array( 'path' => 'home.layout', 'type' => 'select', 'label' => 'Düzen', 'options' => $layouts ),
-				array( 'path' => 'home.hero_title', 'type' => 'text', 'label' => 'Üst başlık (boş = site adı)' ),
-				array( 'path' => 'home.hero_text', 'type' => 'textarea', 'label' => 'Üst metin (boş = site sloganı)' ),
+				array( 'path' => 'home.sections', 'type' => 'order', 'label' => 'Bölümler (sıra + görünürlük)', 'options' => pa_home_sections() ),
+				array( 'path' => 'home.layout', 'type' => 'select', 'label' => 'Öne çıkan incelemeler düzeni', 'options' => $layouts ),
+				array( 'path' => 'home.hero_title', 'type' => 'text', 'label' => 'Hero başlığı — sayfanın H1\'i (boş = site adı)' ),
+				array( 'path' => 'home.hero_text', 'type' => 'textarea', 'label' => 'Hero metni (boş = site sloganı)' ),
+				array( 'path' => 'home.hero_image', 'type' => 'text', 'label' => 'Hero görsel adresi (https; boş = öne çıkan ürünlerden kaydırmalı vitrin)', 'max_len' => 500 ),
+				array( 'path' => 'home.hero_button', 'type' => 'text', 'label' => 'Hero düğme metni (boş = dil paketindeki metin)', 'max_len' => 60 ),
+				array( 'path' => 'home.hero_url', 'type' => 'text', 'label' => 'Hero düğme adresi (boş = ürünler sayfası)', 'max_len' => 500 ),
+				array( 'path' => 'home.hero_slides', 'type' => 'number', 'label' => 'Vitrindeki ürün sayısı (görsel yokken)', 'min' => 1, 'max' => 6 ),
+				array( 'path' => 'home.tabs', 'type' => 'number', 'label' => 'Sekmeli listede kategori sekmesi sayısı', 'min' => 0, 'max' => 6 ),
+				array( 'path' => 'home.tab_items', 'type' => 'number', 'label' => 'Sekme başına ürün', 'min' => 4, 'max' => 12 ),
+				array( 'path' => 'home.brands', 'type' => 'number', 'label' => 'Marka şeridinde marka sayısı', 'min' => 0, 'max' => 30 ),
 				array( 'path' => 'home.featured', 'type' => 'number', 'label' => 'Öne çıkan inceleme sayısı', 'min' => 0, 'max' => 12 ),
 				array( 'path' => 'home.categories', 'type' => 'number', 'label' => 'Kategori kutusu sayısı (0 = gizli)', 'min' => 0, 'max' => 24 ),
 				array( 'path' => 'home.latest', 'type' => 'number', 'label' => 'Son incelemeler sayısı', 'min' => 0, 'max' => 48 ),
 				array( 'path' => 'home.posts', 'type' => 'number', 'label' => 'Blog yazısı sayısı (0 = gizli)', 'min' => 0, 'max' => 12 ),
+				array( 'path' => 'home.banner1_title', 'type' => 'text', 'label' => 'Banner 1 başlığı (boş = gizli)', 'max_len' => 120 ),
+				array( 'path' => 'home.banner1_text', 'type' => 'text', 'label' => 'Banner 1 metni', 'max_len' => 200 ),
+				array( 'path' => 'home.banner1_url', 'type' => 'text', 'label' => 'Banner 1 bağlantısı', 'max_len' => 500 ),
+				array( 'path' => 'home.banner1_image', 'type' => 'text', 'label' => 'Banner 1 görsel adresi (https)', 'max_len' => 500 ),
+				array( 'path' => 'home.banner2_title', 'type' => 'text', 'label' => 'Banner 2 başlığı (boş = gizli)', 'max_len' => 120 ),
+				array( 'path' => 'home.banner2_text', 'type' => 'text', 'label' => 'Banner 2 metni', 'max_len' => 200 ),
+				array( 'path' => 'home.banner2_url', 'type' => 'text', 'label' => 'Banner 2 bağlantısı', 'max_len' => 500 ),
+				array( 'path' => 'home.banner2_image', 'type' => 'text', 'label' => 'Banner 2 görsel adresi (https)', 'max_len' => 500 ),
+				array( 'path' => 'home.banner3_title', 'type' => 'text', 'label' => 'Banner 3 başlığı (boş = gizli)', 'max_len' => 120 ),
+				array( 'path' => 'home.banner3_text', 'type' => 'text', 'label' => 'Banner 3 metni', 'max_len' => 200 ),
+				array( 'path' => 'home.banner3_url', 'type' => 'text', 'label' => 'Banner 3 bağlantısı', 'max_len' => 500 ),
+				array( 'path' => 'home.banner3_image', 'type' => 'text', 'label' => 'Banner 3 görsel adresi (https)', 'max_len' => 500 ),
+			),
+		),
+		'archive'     => array(
+			'title'  => 'Listeler',
+			'fields' => array(
+				array( 'path' => 'archive.sidebar', 'type' => 'toggle', 'label' => 'Kategori/arama sayfalarında süzgeç kenar çubuğu (alt kategori, marka, platform)' ),
+				array( 'path' => 'archive.view', 'type' => 'select', 'label' => 'Varsayılan görünüm', 'options' => array( array( 'value' => 'grid', 'label' => 'Izgara' ), array( 'value' => 'list', 'label' => 'Liste' ) ) ),
+				array( 'path' => 'archive.directory', 'type' => 'toggle', 'label' => 'Ürünler sayfasının başında tüm kategoriler dizini' ),
 			),
 		),
 		'product'     => array(
@@ -65,6 +154,7 @@ function pa_settings_schema(): array {
 				array( 'path' => 'product.compare', 'type' => 'toggle', 'label' => 'Benzer ürünlerle karşılaştırma tablosu' ),
 				array( 'path' => 'product.related', 'type' => 'number', 'label' => 'Benzer ürün sayısı (0 = gizli)', 'min' => 0, 'max' => 12 ),
 				array( 'path' => 'product.videos', 'type' => 'toggle', 'label' => 'Ürün videolarını göster' ),
+				array( 'path' => 'product.video_autoplay', 'type' => 'toggle', 'label' => 'İlk video görünür olunca sessiz otomatik oynasın (hareket azaltma tercihinde oynamaz)' ),
 				array( 'path' => 'product.updated', 'type' => 'toggle', 'label' => 'Son güncelleme tarihini göster' ),
 				array( 'path' => 'product.sticky', 'type' => 'toggle', 'label' => 'Mobilde altta sabit satın al çubuğu' ),
 			),
@@ -93,6 +183,24 @@ function pa_settings_defaults(): array {
 			'surface' => '#f5f6f8',
 			'radius'  => 10,
 			'font'    => 'inter',
+			'dark'    => '#0f172a',
+		),
+		'cards'       => array(
+			'style'    => 'shadow',
+			'platform' => true,
+			'buy'      => true,
+		),
+		'header'      => array(
+			'topbar'     => '',
+			'all_cats'   => true,
+			'cats_depth' => 8,
+			'blog_link'  => true,
+			'sticky'     => true,
+		),
+		'archive'     => array(
+			'sidebar'   => true,
+			'view'      => 'grid',
+			'directory' => true,
 		),
 		'home'        => array(
 			'layout'     => 'editorial',
@@ -102,11 +210,32 @@ function pa_settings_defaults(): array {
 			'categories' => 8,
 			'latest'     => 8,
 			'posts'      => 3,
+			'sections'   => implode( ',', array_keys( pa_home_sections() ) ),
+			'hero_image' => '',
+			'hero_button' => '',
+			'hero_url'   => '',
+			'hero_slides' => 4,
+			'tabs'       => 3,
+			'tab_items'  => 8,
+			'brands'     => 12,
+			'banner1_title' => '',
+			'banner1_text'  => '',
+			'banner1_url'   => '',
+			'banner1_image' => '',
+			'banner2_title' => '',
+			'banner2_text'  => '',
+			'banner2_url'   => '',
+			'banner2_image' => '',
+			'banner3_title' => '',
+			'banner3_text'  => '',
+			'banner3_url'   => '',
+			'banner3_image' => '',
 		),
 		'product'     => array(
 			'compare' => true,
 			'related' => 4,
 			'videos'  => true,
+			'video_autoplay' => true,
 			'updated' => true,
 			'sticky'  => true,
 		),
@@ -200,6 +329,8 @@ function pa_sanitize_field( array $f, $v ): array {
 		case 'select':
 			$opts = array_map( static fn( $o ) => is_array( $o ) ? (string) $o['value'] : (string) $o, $f['options'] ?? array() );
 			return in_array( (string) $v, $opts, true ) ? array( true, (string) $v ) : array( false, null );
+		case 'order':
+			return pa_sanitize_order( $f, $v );
 		case 'textarea':
 			return array( true, pa_plain( $v, (int) ( $f['max_len'] ?? 2000 ), true ) );
 		default:
@@ -276,7 +407,7 @@ function pa_tokens_css( array $t ): string {
 	$col   = static fn( string $k ) => pa_color( $t[ $k ] ?? null ) ?? $d[ $k ];
 	$rgb   = static fn( string $hex ) => hexdec( substr( $hex, 1, 2 ) ) . ' ' . hexdec( substr( $hex, 3, 2 ) ) . ' ' . hexdec( substr( $hex, 5, 2 ) );
 	$vars  = array();
-	foreach ( array( 'primary', 'accent', 'text', 'surface' ) as $k ) {
+	foreach ( array( 'primary', 'accent', 'text', 'surface', 'dark' ) as $k ) {
 		$hex                     = $col( $k );
 		$vars[ 'pa-' . $k ]          = $hex;
 		$vars[ 'pa-' . $k . '-rgb' ] = $rgb( $hex );
