@@ -93,7 +93,11 @@ const marginFmt = (m?: { marginType: string; marginValue: string | null }) => {
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
 export function SiteDetail({ channel }: { channel: ChannelRow }) {
-  const initialTab = useSearchParams().get("tab") ?? "products";
+  // Affiliate sitesi (purpose="affiliate"): e-ticaret sekmeleri (ürün/sipariş/senkron/devralma/feed/marka) yok.
+  const isAffiliate = channel.purpose === "affiliate";
+  const AFFILIATE_TABS = ["categories", "pages", "blog", "design", "apiload", "settings", "permissions"];
+  const qTab = useSearchParams().get("tab");
+  const initialTab = isAffiliate ? (qTab && AFFILIATE_TABS.includes(qTab) ? qTab : "design") : (qTab ?? "products");
   const [tab, setTab] = React.useState(initialTab);
   const [orphanBusy, setOrphanBusy] = React.useState(false);
   const [syncingAll, setSyncingAll] = React.useState(false);
@@ -137,18 +141,21 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
   return (
     <div className="mx-auto w-full min-w-0 max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
-        <Link href="/channels" aria-disabled={orphanBusy} onClick={event => { if (orphanBusy) event.preventDefault(); }}><ArrowLeft className="size-4" /> Siteler&apos;e Dön</Link>
+        <Link href={isAffiliate ? "/affiliate/sites" : "/channels"} aria-disabled={orphanBusy} onClick={event => { if (orphanBusy) event.preventDefault(); }}><ArrowLeft className="size-4" /> {isAffiliate ? "Affiliate Sitelere Dön" : <>Siteler&apos;e Dön</>}</Link>
       </Button>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-3 text-sm">
             <Badge variant="secondary">{channel.type === "smartstore" ? "SmartStore" : "WooCommerce"}</Badge>
+            {isAffiliate && <Badge variant="outline">Affiliate</Badge>}
             {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
             <a href={channel.storeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:underline">{channel.storeUrl} <ExternalLink className="size-3" /></a>
           </div>
         </div>
-        <div className="relative" onMouseEnter={() => setSyncHelpOpen(true)} onMouseLeave={() => setSyncHelpOpen(false)}
+        {isAffiliate ? (
+          <Button size="sm" variant="outline" asChild><Link href="/affiliate/publications">Affiliate yayınları</Link></Button>
+        ) : <div className="relative" onMouseEnter={() => setSyncHelpOpen(true)} onMouseLeave={() => setSyncHelpOpen(false)}
           onFocus={() => setSyncHelpOpen(true)} onBlur={() => setSyncHelpOpen(false)}
           onKeyDown={event => { if (event.key === "Escape") setSyncHelpOpen(false); }}
           tabIndex={syncingAll || orphanBusy ? 0 : undefined} aria-describedby={syncHelpOpen ? syncHelpId : undefined}>
@@ -162,11 +169,22 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             <p className="mt-2"><strong>XML’i okumaz, feed kurallarını çalıştırmaz.</strong> Tedarikçi XML kotasını tüketmez; siteye istek gönderir.</p>
             <p className="mt-2 text-xs text-muted-foreground">Çok ürün varsa uzun sürebilir. Güncelleme Sırası sekmesinden izleyebilirsiniz. Kapatmak için Esc.</p>
           </div>}
-        </div>
+        </div>}
       </div>
 
       <Tabs value={tab} onValueChange={value => { if (!orphanBusy) setTab(value); }}>
         <fieldset disabled={orphanBusy} className="min-w-0">
+        {isAffiliate ? (
+        <TabsList className="flex-wrap">
+          <TabsTrigger value="categories">Kategoriler</TabsTrigger>
+          <TabsTrigger value="pages">Sayfalar</TabsTrigger>
+          <TabsTrigger value="blog">Yazılar</TabsTrigger>
+          <TabsTrigger value="design">Tasarım</TabsTrigger>
+          <TabsTrigger value="apiload">REST API</TabsTrigger>
+          <TabsTrigger value="settings">Ayarlar</TabsTrigger>
+          <TabsTrigger value="permissions">İzinler</TabsTrigger>
+        </TabsList>
+        ) : (
         <TabsList className="flex-wrap">
           <TabsTrigger value="products">Ürünler</TabsTrigger>
           <TabsTrigger value="orders">Siparişler</TabsTrigger>
@@ -186,6 +204,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
           <TabsTrigger value="permissions">İzinler</TabsTrigger>
         </TabsList>
+        )}
         </fieldset>
         <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} storeUrl={channel.storeUrl} freeShipThreshold={channel.settings?.freeShipping?.threshold ?? 0} /></TabsContent>
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} isWoo={channel.type === "woocommerce"} /></TabsContent>

@@ -29,7 +29,7 @@ export async function testMarketplaceInput(input: MarketplaceInput): Promise<{ o
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!isMarketplace(input.type)) return { ok: false, error: "Geçersiz pazaryeri tipi." };
   const creds: ChannelCredentials = {
-    type: input.type, authMethod: "rest_api", storeUrl: "", pricesTaxInclusive: true, smartMatchField: "sku",
+    purpose: "store", type: input.type, authMethod: "rest_api", storeUrl: "", pricesTaxInclusive: true, smartMatchField: "sku",
     consumerKey: input.apiKey ?? null, consumerSecret: input.apiSecret ?? null,
     username: null, appPassword: null, sellerId: input.sellerId, testMode: input.testMode, status: true,
   };

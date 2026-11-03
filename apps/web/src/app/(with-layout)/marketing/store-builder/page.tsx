@@ -21,7 +21,7 @@ export default async function StoreBuilderPage({ searchParams }: { searchParams:
   const isAdmin = !!(session?.user as { isPlatformAdmin?: boolean } | undefined)?.isPlatformAdmin;
   const affiliateOn = isAdmin || (await tenantHasModule(tid, "affiliate"));
   const mode = tur === "affiliate" && affiliateOn ? "affiliate" : "shop";
-  const channels = await listBuilderChannels();
+  const channels = await listBuilderChannels(mode === "affiliate" ? "affiliate" : "store");
   const tab = (id: "shop" | "affiliate", label: string) => (
     <Link href={id === "affiliate" ? "?tur=affiliate" : "?"} className={`rounded-md border px-3 py-1.5 text-sm ${mode === id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"}`}>{label}</Link>
   );
@@ -36,7 +36,7 @@ export default async function StoreBuilderPage({ searchParams }: { searchParams:
         </div>
       )}
       {mode === "affiliate" ? (
-        <AffiliateWizard channels={channels} data={await afWizardData()} />
+        <AffiliateWizard channels={channels} data={await afWizardData()} initialChannel={channel} />
       ) : (
         <StoreBuilderShell>
           <ShopWizard tid={tid} channels={channels} channel={channel} />

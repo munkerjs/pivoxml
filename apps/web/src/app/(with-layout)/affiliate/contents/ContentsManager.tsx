@@ -3,16 +3,15 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Sparkles, CheckCircle2, AlertTriangle, Globe, PenLine } from "lucide-react";
+import { Loader2, Sparkles, CheckCircle2, AlertTriangle, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
 import { CONTENT_LANGS } from "@/lib/affiliate/content";
-import { generateAffiliateContentAction, setAffiliateSiteLangAction, setAffiliateSiteTagsAction } from "../actions";
+import { generateAffiliateContentAction } from "../actions";
 
 interface Prod { id: string; title: string; image: string | null; externalId: string; categoryName: string | null; brandName: string | null; defaultLang: string; hasInsights: boolean; savedReviews: number }
 interface Idx { productId: string; lang: string; kind: string; edited: boolean }
@@ -56,7 +55,12 @@ export function ContentsManager({ products, index, sites }: { products: Prod[]; 
 
   return (
     <div className="space-y-5">
-      {sites.length > 0 && <SiteLangs sites={sites} />}
+      {sites.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Ürün bir siteye gönderilirken o sitenin dilindeki içerik kullanılır. Site dili ve takip kimlikleri:{" "}
+          <Link href="/affiliate/sites" className="font-medium text-foreground underline underline-offset-2">Affiliate Marketing &gt; Siteler</Link>.
+        </p>
+      )}
       <SimpleGrid columns={columns} rows={products} getRowId={(r) => r.id}
         searchText={(r) => `${r.title} ${r.externalId} ${r.brandName ?? ""} ${r.categoryName ?? ""}`} searchPlaceholder="Ürün ara…"
         emptyText="İçerik üretilecek ürün yok (önce ürün ekleyip bilgisini toplayın)."
@@ -75,56 +79,6 @@ function LangBadges({ items }: { items: Idx[] }) {
           {i.lang.toUpperCase()}{i.edited && <PenLine className="size-3" />}
         </Badge>
       ))}
-    </div>
-  );
-}
-
-/** Her sitenin içerik dili: yayında o dildeki içerik gider (yoksa ürünün pazaryeri dili). */
-function SiteLangs({ sites }: { sites: Site[] }) {
-  const [vals, setVals] = React.useState<Record<string, string>>(Object.fromEntries(sites.map((s) => [s.id, s.lang])));
-  const save = async (id: string, lang: string) => {
-    setVals((v) => ({ ...v, [id]: lang }));
-    const r = await setAffiliateSiteLangAction(id, lang);
-    if (!r.ok) toast.error(r.error); else toast.success("Site dili kaydedildi.");
-  };
-  return (
-    <Card>
-      <CardContent className="space-y-3 py-4">
-        <div className="flex items-center gap-2 text-sm font-semibold"><Globe className="size-4" /> Site ayarları: içerik dili + takip kimlikleri</div>
-        <p className="text-xs text-muted-foreground">Ürün bir siteye gönderilirken o sitenin dilindeki içerik kullanılır (seçilmemişse ürünün Amazon ülkesinin dili). Her site için Amazon&apos;da ayrı takip kimliği açarsanız (ör. <span className="font-mono">kahvesitesi-20</span>) Amazon raporunda sitelerin kazancı ayrı görünür; her satıra <span className="font-mono">amazon.com=kimlik-20</span> yazın. Boşsa ülke ya da genel kimlik kullanılır.</p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {sites.map((s) => (
-            <div key={s.id} className="space-y-2 rounded-md border px-3 py-2 text-sm">
-              <label className="flex items-center justify-between gap-2">
-                <span className="truncate font-medium">{s.name}</span>
-                <select value={vals[s.id] ?? ""} onChange={(e) => save(s.id, e.target.value)} className="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
-                  <option value="" disabled>Pazaryeri dili</option>
-                  {CONTENT_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-                </select>
-              </label>
-              <SiteTags site={s} />
-            </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function SiteTags({ site }: { site: Site }) {
-  const [text, setText] = React.useState(Object.entries(site.tags).map(([d, t]) => `${d}=${t}`).join("\n"));
-  const [saving, setSaving] = React.useState(false);
-  const save = async () => {
-    const tags: Record<string, string> = {};
-    for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) { const [d, t] = line.split("="); tags[(d ?? "").trim()] = (t ?? "").trim(); }
-    setSaving(true);
-    const r = await setAffiliateSiteTagsAction(site.id, tags).finally(() => setSaving(false));
-    if (!r.ok) toast.error(r.error); else toast.success("Takip kimlikleri kaydedildi. Sitedeki ürünler güncellenince linklere yansır.");
-  };
-  return (
-    <div className="flex items-start gap-2">
-      <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="amazon.com=kahvesitesi-20" className="min-h-[52px] w-full rounded-md border border-input bg-transparent px-2 py-1 font-mono text-xs" />
-      <Button size="sm" variant="outline" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : "Kaydet"}</Button>
     </div>
   );
 }

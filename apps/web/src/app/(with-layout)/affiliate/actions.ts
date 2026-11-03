@@ -169,7 +169,7 @@ export async function saveAffiliateSettingsAction(input: {
 /** Yayın yapılabilecek siteler (WooCommerce). */
 export async function getAffiliateSites() {
   return run(async (tid) => {
-    const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site" });
+    const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site", purpose: "affiliate" });
     return rows.filter((c) => c.type === "woocommerce").map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl }));
   });
 }
@@ -215,9 +215,9 @@ export async function setAffiliateSiteLangAction(channelId: string, lang: string
   if (!LANG_CODES.has(lang)) return { ok: false as const, error: "Geçersiz dil." };
   return run(async (tid) => {
     const ch = await getChannel(tid, channelId);
-    if (!ch || ch.type !== "woocommerce") throw new Error("Site bulunamadı.");
+    if (!ch || ch.type !== "woocommerce" || ch.purpose !== "affiliate") throw new Error("Affiliate sitesi bulunamadı.");
     await setChannelSettings(tid, channelId, { affiliate: { lang } });
-  }, [`${P}/contents`, `${P}/publications`]);
+  }, [`${P}/sites`, `${P}/contents`, `${P}/publications`]);
 }
 
 /** Site × pazaryeri takip kimlikleri ("amazon.com=site-20" satırları). Boş liste = kaldır. */
@@ -233,7 +233,7 @@ export async function setAffiliateSiteTagsAction(channelId: string, tags: Record
   }
   return run(async (tid) => {
     const ch = await getChannel(tid, channelId);
-    if (!ch || ch.type !== "woocommerce") throw new Error("Site bulunamadı.");
+    if (!ch || ch.type !== "woocommerce" || ch.purpose !== "affiliate") throw new Error("Affiliate sitesi bulunamadı.");
     await setChannelSettings(tid, channelId, { affiliate: { tags: clean } });
-  }, [`${P}/contents`, `${P}/publications`]);
+  }, [`${P}/sites`, `${P}/contents`, `${P}/publications`]);
 }

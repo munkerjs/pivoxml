@@ -31,9 +31,9 @@ const fresh = (presetId: string): AfBlueprint => ({
   operator: { name: "", email: "" }, selection: { categoryIds: [], brandIds: [], productIds: [], all: true, limit: 200 }, genContent: true,
 });
 
-export function AffiliateWizard({ channels, data }: { channels: Channel[]; data: Data }) {
+export function AffiliateWizard({ channels, data, initialChannel }: { channels: Channel[]; data: Data; initialChannel?: string }) {
   const usable = channels.filter((c) => c.appPassword);
-  const [channelId, setChannelId] = React.useState(usable[0]?.id ?? "");
+  const [channelId, setChannelId] = React.useState(usable.find((c) => c.id === initialChannel)?.id ?? usable[0]?.id ?? "");
   const [bp, setBp] = React.useState<AfBlueprint>(fresh(data.presets[0]?.id ?? "market"));
   const [step, setStep] = React.useState(0);
   const [count, setCount] = React.useState<number | null>(null);
@@ -107,7 +107,7 @@ export function AffiliateWizard({ channels, data }: { channels: Channel[]; data:
   };
 
   if (!usable.length) {
-    return <Card><CardContent className="py-8 text-sm text-muted-foreground">Kurulum için Application Password ile bağlı bir WooCommerce siteniz olmalı. <Link className="underline" href="/channels">Siteler</Link> menüsünden ekleyin.</CardContent></Card>;
+    return <Card><CardContent className="py-8 text-sm text-muted-foreground">Kurulum için Application Password ile bağlı bir affiliate siteniz olmalı. <Link className="underline" href="/affiliate/sites">Affiliate Marketing &gt; Siteler</Link> menüsünden ekleyin.</CardContent></Card>;
   }
 
   return (

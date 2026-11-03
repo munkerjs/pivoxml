@@ -83,7 +83,7 @@ export async function listSyncMonitorSites(tenantId: string): Promise<SyncMonito
     from channels ch left join (msc_publications p join master_stock_cards m on m.id = p.msc_id and m.deleted_at is null)
       on p.channel_id = ch.id
     left join feed_products fp on fp.id=m.source_feed_product_id and fp.feed_id=m.feed_id
-    where ch.type in ('woocommerce','smartstore')
+    where ch.type in ('woocommerce','smartstore') and ch.purpose = 'store'
     group by ch.id order by ch.name, ch.id`)));
 }
 export async function getSyncMonitorOverview(tenantId: string, channelId: string): Promise<SyncMonitorOverview> {

@@ -1,9 +1,11 @@
 "use client";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Plus, Store, PackageSearch, ArrowLeft } from "lucide-react";
+import { Plus, Store, PackageSearch, ArrowLeft, Link2 } from "lucide-react";
+import type { ChannelPurpose } from "@velocity/db";
 import type { ChannelRow } from "@velocity/db";
 import { DataGrid, type RowAction } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
@@ -17,11 +19,17 @@ const AUTH_LABEL: Record<string, string> = { app_password: "Application Password
 const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore" };
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleString("tr-TR") : "—");
 
-export function ChannelsGrid() {
+export function ChannelsGrid({ affiliateOn = false }: { affiliateOn?: boolean }) {
+  const router = useRouter();
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<ChannelRow | null>(null);
-  const [createMode, setCreateMode] = useState<null | "choose" | "new" | "existing">(null);
+  const [createMode, setCreateMode] = useState<null | "choose" | "new" | "existing" | "affiliate">(null);
   const reload = () => setReloadKey((k) => k + 1);
+  // Affiliate sitesi bu listede görünmez → kayıttan sonra kendi sayfasına yönlendir.
+  const afterSave = (saved?: { id: string; purpose: ChannelPurpose }) => {
+    if (saved?.purpose === "affiliate") { toast.info("Affiliate sitesi Affiliate Marketing > Siteler altında yönetilir."); router.push("/affiliate/sites"); return; }
+    reload();
+  };
 
   const columns = useMemo<ColumnDef<ChannelRow, unknown>[]>(() => [
     { accessorKey: "name", header: "Site Adı", cell: ({ row }) => <Link href={`/channels/${row.original.id}`} className="font-medium text-foreground hover:underline">{row.original.name}</Link> },
@@ -53,9 +61,9 @@ export function ChannelsGrid() {
         toolbarLeft={<Button size="sm" onClick={() => setCreateMode("choose")}><Plus className="size-4" /> Yeni Site</Button>}
         bulkActions={[{ label: "Seçilenleri sil", run: deleteChannels, confirm: "Seçili siteler silinsin mi?" }]}
       />
-      <Modal open={!!createMode} onClose={() => setCreateMode(null)} title={createMode === "existing" ? "Mevcut Mağaza Bağla (WooCommerce)" : createMode === "new" ? "Yeni Mağaza" : "Site Ekle"} className="max-w-2xl">
+      <Modal open={!!createMode} onClose={() => setCreateMode(null)} title={createMode === "existing" ? "Mevcut Mağaza Bağla (WooCommerce)" : createMode === "new" ? "Yeni Mağaza" : createMode === "affiliate" ? "Affiliate Sitesi" : "Site Ekle"} className="max-w-2xl">
         {createMode === "choose" && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className={`grid gap-3 ${affiliateOn ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
             <button onClick={() => setCreateMode("existing")} className="flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors hover:border-primary/50 hover:bg-accent/40">
               <Store className="size-6 text-primary" />
               <div className="font-semibold">Mevcut Mağaza</div>
@@ -66,9 +74,17 @@ export function ChannelsGrid() {
               <div className="font-semibold">Yeni Mağaza</div>
               <p className="text-sm text-muted-foreground">Sıfır ürünle başlayan bir mağaza (WooCommerce veya SmartStore). Ürünleri havuzdan biz yayınlarız.</p>
             </button>
+            {affiliateOn && (
+              <button onClick={() => setCreateMode("affiliate")} className="flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors hover:border-primary/50 hover:bg-accent/40">
+                <Link2 className="size-6 text-primary" />
+                <div className="font-semibold">Affiliate Sitesi</div>
+                <p className="text-sm text-muted-foreground">Amazon ortaklık inceleme sitesi (WooCommerce). Yalnız <strong>Affiliate Marketing</strong> bölümünde görünür ve oradan yönetilir.</p>
+              </button>
+            )}
           </div>
         )}
-        {createMode === "new" && <ChannelForm onDone={() => { setCreateMode(null); reload(); }} />}
+        {createMode === "new" && <ChannelForm onDone={(s) => { setCreateMode(null); afterSave(s); }} />}
+        {createMode === "affiliate" && <ChannelForm defaultPurpose="affiliate" onDone={(s) => { setCreateMode(null); afterSave(s); }} />}
         {createMode === "existing" && (
           <ChannelForm lockWoo onDone={() => { setCreateMode(null); reload(); toast.info("Site eklendi. Sitedeki 'Devralma' sekmesinden test (kuru çalışma) çalıştırın."); }}
             hint={
@@ -80,7 +96,7 @@ export function ChannelsGrid() {
         )}
       </Modal>
       <Modal open={!!editing} onClose={() => setEditing(null)} title="Siteyi Düzenle" className="max-w-2xl">
-        {editing && <ChannelForm channel={editing} onDone={() => { setEditing(null); reload(); }} />}
+        {editing && <ChannelForm channel={editing} onDone={(s) => { setEditing(null); afterSave(s); }} />}
       </Modal>
     </>
   );

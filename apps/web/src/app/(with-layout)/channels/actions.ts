@@ -1,8 +1,8 @@
 "use server";
 import {
   listChannelsPage, createChannel, updateChannel, deleteChannels as dbDeleteChannels,
-  getChannelCredentials, setChannelConnected, setChannelSettings, countChannels,
-  type ChannelRow, type ChannelInput, type ChannelAuthMethod, type ChannelType, type ChannelCredentials,
+  getChannelCredentials, setChannelConnected, setChannelSettings, countChannels, getChannel, channelPurposeUsage,
+  type ChannelRow, type ChannelPurpose, type ChannelInput, type ChannelAuthMethod, type ChannelType, type ChannelCredentials,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { limitBlock } from "@/lib/planLimits";
@@ -16,13 +16,14 @@ export async function fetchChannelsPage(q: DataGridQuery): Promise<{ rows: Chann
   return listChannelsPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, kind: "site" });
 }
 
-export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id?: string; error?: string }> {
+export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id?: string; purpose?: ChannelPurpose; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const str = (k: string) => String(formData.get(k) ?? "").trim();
   const id = str("id");
+  const purpose: ChannelPurpose = str("purpose") === "affiliate" ? "affiliate" : "store";
   const input: ChannelInput = {
-    name: str("name"), type: (str("type") || "woocommerce") as ChannelType, storeUrl: str("storeUrl"),
+    name: str("name"), type: (str("type") || "woocommerce") as ChannelType, purpose, storeUrl: str("storeUrl"),
     authMethod: (str("authMethod") || "app_password") as ChannelAuthMethod,
     consumerKey: str("consumerKey") || null,
     consumerSecret: String(formData.get("consumerSecret") ?? ""),
@@ -33,6 +34,18 @@ export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id
     status: formData.get("status") === "on",
   };
   if (!input.name) return { ok: false, error: "Site adı zorunludur." };
+  if (purpose === "affiliate" && input.type !== "woocommerce") return { ok: false, error: "Affiliate siteleri yalnız WooCommerce olabilir." };
+  if (id) {
+    // Tür değişikliği: yayını olan site karşı türe çevrilirse o ürünler senkronsuz kalır → engelle.
+    const cur = await getChannel(tid, id);
+    if (cur && cur.purpose !== purpose) {
+      const u = await channelPurposeUsage(tid, id);
+      if (purpose === "affiliate" && u.storePublications > 0)
+        return { ok: false, error: `Bu sitede ${u.storePublications} yayında e-ticaret ürünü var; affiliate türüne çevrilemez. Önce ürünleri yayından kaldırın.` };
+      if (purpose === "store" && u.affiliatePublications > 0)
+        return { ok: false, error: `Bu sitede ${u.affiliatePublications} affiliate ürün yayını var; e-ticaret türüne çevrilemez. Önce yayınları kaldırın.` };
+    }
+  }
   if (!id) {
     const lim = await limitBlock(tid, "maxChannels", () => countChannels(tid), "kanal");
     if (lim) return { ok: false, error: lim };
@@ -54,7 +67,7 @@ export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id
       if (test.ok) await setChannelConnected(tid, cid);
     }
   } catch { /* test başarısızsa kayıt yine de geçerli */ }
-  return { ok: true, id: cid };
+  return { ok: true, id: cid, purpose };
 }
 
 export async function deleteChannels(ids: string[]): Promise<void> {
@@ -72,7 +85,7 @@ export async function testConnection(payload: TestPayload): Promise<WooTestResul
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const cred: ChannelCredentials = {
-    type: payload.type, authMethod: payload.authMethod, storeUrl: payload.storeUrl, pricesTaxInclusive: false,
+    purpose: "store", type: payload.type, authMethod: payload.authMethod, storeUrl: payload.storeUrl, pricesTaxInclusive: false,
     smartMatchField: "sku", sellerId: null, testMode: false, status: true,
     consumerKey: payload.consumerKey || null, consumerSecret: payload.consumerSecret || null,
     username: payload.username || null, appPassword: payload.appPassword || null,

@@ -48,6 +48,7 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
   ]);
   if (!detail) return { ok: false, error: "Ürün bulunamadı." };
   if (!channel || channel.type !== "woocommerce" || !cred) return { ok: false, error: "Site bulunamadı ya da WooCommerce sitesi değil." };
+  if (channel.purpose !== "affiliate") return { ok: false, error: "Bu site bir e-ticaret sitesi; affiliate ürün yalnız affiliate türündeki sitelere yayınlanır." };
   const p = detail.product;
   if (!p.title) return fail("Ürün bilgisi henüz toplanmadı; önce ürünü yeniden toplayın ya da sayfa HTML'ini yükleyin.");
   // Takip kimliği önceliği: bu site × pazaryeri → pazaryeri (platform) → genel kimlik.

@@ -12,7 +12,7 @@ export default async function AffiliateContentsPage() {
   const gate = await requireModule("affiliate"); if (gate) return gate;
   const tid = await currentTenantId();
   const [products, index, channels] = tid
-    ? await Promise.all([listAffiliateProducts(tid), listAffiliateContentIndex(tid), listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site" })])
+    ? await Promise.all([listAffiliateProducts(tid), listAffiliateContentIndex(tid), listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site", purpose: "affiliate" })])
     : [[], [], { rows: [] }];
   const sites = channels.rows.filter((c) => c.type === "woocommerce").map((c) => ({ id: c.id, name: c.name, lang: c.settings?.affiliate?.lang ?? "", tags: c.settings?.affiliate?.tags ?? {} }));
   return (

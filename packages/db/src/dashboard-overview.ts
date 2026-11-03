@@ -112,7 +112,7 @@ export async function dashboardOverview(tenantId: string): Promise<DashboardOver
         count(*) filter (where type in ('woocommerce','smartstore'))::int total,
         count(*) filter (where type not in ('woocommerce','smartstore'))::int mps,
         count(*) filter (where type not in ('woocommerce','smartstore') and status)::int active_mps
-      from channels`));
+      from channels where purpose = 'store'`));
 
     return {
       ...per, daily, statusToday, status7d, topProducts, channels, recent,

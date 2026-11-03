@@ -301,10 +301,11 @@ export async function suggestStoreCategories(productIds: string[], language?: st
 }
 
 /** Kurulacak hedef WooCommerce siteleri (eklenti kurulu mu bilgisiyle). */
-export async function listBuilderChannels(): Promise<{ id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean }[]> {
+/** Mağaza kurucunun site listesi: e-ticaret sihirbazı "store", affiliate sihirbazı "affiliate" türündeki siteleri görür. */
+export async function listBuilderChannels(purpose: "store" | "affiliate" = "store"): Promise<{ id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean }[]> {
   const tid = await currentTenantId();
   if (!tid) return [];
-  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100, kind: "site" });
+  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100, kind: "site", purpose });
   return rows
     .filter((r) => r.type === "woocommerce")
     // appPassword: özel velocity/v1 uçları manage_options ister; ck/cs bunu doğrulayamaz → yalnız app-password çalışır.

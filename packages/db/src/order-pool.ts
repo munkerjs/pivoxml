@@ -583,7 +583,7 @@ export async function setOrderPoolStatus(tenantId: string, ids: string[], status
 export async function listChannelsForOrderSync(db = getDb()): Promise<{ id: string; tenantId: string; type: string }[]> {
   const ch = schema.channels;
   return db.select({ id: ch.id, tenantId: ch.tenantId, type: sql<string>`${ch.type}::text` })
-    .from(ch).where(and(eq(ch.status, true), sql`${ch.type} <> 'smartstore'`));
+    .from(ch).where(and(eq(ch.status, true), eq(ch.purpose, "store"), sql`${ch.type} <> 'smartstore'`));
 }
 
 /** Tek tenant'ın senkronlanacak kanalları (aktif, SmartStore hariç). RLS'li. */
@@ -591,7 +591,7 @@ export async function listOrderSyncChannels(tenantId: string): Promise<{ id: str
   const ch = schema.channels;
   return withTenant(tenantId, (tx) =>
     tx.select({ id: ch.id, type: sql<string>`${ch.type}::text`, name: ch.name })
-      .from(ch).where(and(eq(ch.status, true), sql`${ch.type} <> 'smartstore'`)));
+      .from(ch).where(and(eq(ch.status, true), eq(ch.purpose, "store"), sql`${ch.type} <> 'smartstore'`)));
 }
 
 /** Sipariş kalemi yedek eşleşmesi: ürün sitede silinmiş ve havuzda kart bağı da yoksa, Woo'nun sakladığı

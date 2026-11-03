@@ -306,6 +306,12 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   "tüm yorumlar" sayfasının HTML'ini yükler (aynı ayrıştırıcı, ASIN denetimi, yorumlar external_id ile birikir, `is_selected` korunur).
   Breadcrumb → kategori ağacı, byline/spec → marka (yalnız ürüne atanmamışsa). Affiliate link = `https://www.<domain>/dp/<ASIN>?tag=<platform.tracking_tag>`.
   İçerikler / Yayınlar (Woo "harici ürün", sonra Shopify) / İstatistikler henüz iskelet sayfa.
+- **Site türü** (0188 `channels.purpose`: `store` | `affiliate`): affiliate siteleri e-ticaretin HİÇBİR listesinde yok
+  (`listChannelsPage` varsayılanı `purpose:"store"`; affiliate sayfaları `"affiliate"` geçer; ham SQL site listelerinde `purpose='store'`),
+  e-ticaret siteleri de affiliate tarafında yok. Affiliate > Siteler (`/affiliate/sites`): ekle/düzenle + içerik dili + takip kimlikleri.
+  Site detayı affiliate'te yalnız Kategoriler/Sayfalar/Yazılar/Tasarım/REST API/Ayarlar/İzinler. Korumalar: `publishMscToChannel`
+  affiliate siteyi, `publishAffiliateProduct`/affiliate kurucu e-ticaret sitesini reddeder (`ChannelCredentials.purpose`); yayını olan site
+  karşı türe çevrilemez (`channelPurposeUsage`). YENİ site listesi yazarsan türü filtrele.
 - **PivoAffiliate teması** (affiliate mağaza; kaynak `wordpress/pivoaffiliate/`, Pivomart alt teması, önce onun CLAUDE.md'si):
   harici (Amazon) ürün inceleme sayfası + "Amazon'dan satın al" (kimlikli link, sponsored), sepetsiz, güvenli mod (fiyat/puan/
   birebir yorum yok), TR/EN dil paketi (`pa.lang`). Veri `_pa_*` metaları (spec `docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md`).

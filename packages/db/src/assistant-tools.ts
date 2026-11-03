@@ -453,7 +453,7 @@ export async function executeAssistantQuery(
       source("XML kaynakları", "feeds");
       rows.forEach((r) => source(r.name, "feeds", r.id));
     } else if (q.tool === "sites") {
-      const where = sql`c.tenant_id=${tenantId}::uuid ${q.siteId ? sql`and c.id=${q.siteId}::uuid` : sql``} ${q.search ? sql`and c.name ilike ${like(q.search)}` : sql``}`;
+      const where = sql`c.tenant_id=${tenantId}::uuid and c.purpose='store' ${q.siteId ? sql`and c.id=${q.siteId}::uuid` : sql``} ${q.search ? sql`and c.name ilike ${like(q.search)}` : sql``}`;
       const rows = await read(
         sql`select c.id,left(c.name,200) as name,c.type,c.status,c.last_connected_at,(select count(*)::int from msc_publications p where p.channel_id=c.id and p.tenant_id=c.tenant_id and p.status='published') as published,(select count(*)::int from msc_publications p where p.channel_id=c.id and p.tenant_id=c.tenant_id and p.status='published' and p.pending_at is not null) as pending from channels c where ${where} order by c.name,c.id limit ${limit}`,
       );

@@ -307,7 +307,7 @@ export async function listSiteFacets(tenantId: string, channelId: string): Promi
 /** Feed oluşturma seçimi: tenant'ın WooCommerce siteleri. */
 export async function listWooChannelOptions(tenantId: string): Promise<{ id: string; name: string; storeUrl: string }[]> {
   return withTenant(tenantId, (tx) => tx.select({ id: schema.channels.id, name: schema.channels.name, storeUrl: schema.channels.storeUrl })
-    .from(schema.channels).where(eq(schema.channels.type, "woocommerce")).orderBy(schema.channels.name));
+    .from(schema.channels).where(and(eq(schema.channels.type, "woocommerce"), eq(schema.channels.purpose, "store"))).orderBy(schema.channels.name));
 }
 
 // ── Erişim günlüğü ──

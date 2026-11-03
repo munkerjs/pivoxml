@@ -8,6 +8,10 @@ export type ChannelType = "woocommerce" | "smartstore" | "trendyol" | "hepsibura
 export const MARKETPLACE_TYPES: readonly ChannelType[] = ["trendyol", "hepsiburada", "n11"] as const;
 export const isMarketplaceType = (t: string): boolean => (MARKETPLACE_TYPES as readonly string[]).includes(t);
 export type ChannelKind = "site" | "marketplace" | "all";
+/** Site türü: "store" = e-ticaret (ürün yayını/senkron/sipariş/feed), "affiliate" = yalnız Affiliate Marketing.
+ *  İki taraf birbirinin sitelerini GÖRMEZ; liste fonksiyonları varsayılan olarak "store" döner. */
+export type ChannelPurpose = "store" | "affiliate";
+export const CHANNEL_PURPOSES: readonly ChannelPurpose[] = ["store", "affiliate"] as const;
 export type ChannelAuthMethod = "rest_api" | "app_password";
 export type SmartMatchField = "sku" | "mpn";
 
@@ -60,7 +64,7 @@ export interface ChannelSettings {
 }
 
 export interface ChannelRow {
-  id: string; tenantId: string; name: string; type: ChannelType; storeUrl: string;
+  id: string; tenantId: string; name: string; type: ChannelType; purpose: ChannelPurpose; storeUrl: string;
   authMethod: ChannelAuthMethod; consumerKey: string | null; username: string | null;
   hasConsumerSecret: boolean; hasAppPassword: boolean; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField; settings: ChannelSettings; status: boolean;
   sellerId: string | null; testMode: boolean;
@@ -68,19 +72,19 @@ export interface ChannelRow {
 }
 
 export interface ChannelInput {
-  name: string; type?: ChannelType; storeUrl?: string; authMethod?: ChannelAuthMethod;
+  name: string; type?: ChannelType; purpose?: ChannelPurpose; storeUrl?: string; authMethod?: ChannelAuthMethod;
   consumerKey?: string | null; consumerSecret?: string; username?: string | null; appPassword?: string;
   pricesTaxInclusive?: boolean; smartMatchField?: SmartMatchField; status?: boolean;
   sellerId?: string | null; testMode?: boolean;
 }
 
 export interface ChannelCredentials {
-  type: ChannelType; authMethod: ChannelAuthMethod; storeUrl: string; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField;
+  type: ChannelType; purpose: ChannelPurpose; authMethod: ChannelAuthMethod; storeUrl: string; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField;
   consumerKey: string | null; consumerSecret: string | null; username: string | null; appPassword: string | null;
   sellerId: string | null; testMode: boolean; status: boolean;
 }
 
-const ASSIGNABLE = ["name", "type", "storeUrl", "authMethod", "consumerKey", "username", "pricesTaxInclusive", "smartMatchField", "status", "sellerId", "testMode"] as const;
+const ASSIGNABLE = ["name", "type", "purpose", "storeUrl", "authMethod", "consumerKey", "username", "pricesTaxInclusive", "smartMatchField", "status", "sellerId", "testMode"] as const;
 
 function applyInput(set: Record<string, unknown>, input: Partial<ChannelInput>) {
   for (const k of ASSIGNABLE) if (input[k] !== undefined) set[k] = input[k];
@@ -90,7 +94,7 @@ function applyInput(set: Record<string, unknown>, input: Partial<ChannelInput>) 
 
 const ROW_COLS = {
   id: schema.channels.id, tenantId: schema.channels.tenantId, name: schema.channels.name, type: schema.channels.type,
-  storeUrl: schema.channels.storeUrl, authMethod: schema.channels.authMethod, consumerKey: schema.channels.consumerKey,
+  purpose: schema.channels.purpose, storeUrl: schema.channels.storeUrl, authMethod: schema.channels.authMethod, consumerKey: schema.channels.consumerKey,
   username: schema.channels.username, pricesTaxInclusive: schema.channels.pricesTaxInclusive,
   smartMatchField: schema.channels.smartMatchField,
   sellerId: schema.channels.sellerId, testMode: schema.channels.testMode,
@@ -129,7 +133,11 @@ export async function getChannel(tenantId: string, id: string): Promise<ChannelR
   });
 }
 
-export interface ChannelsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; kind?: ChannelKind }
+export interface ChannelsPageQuery {
+  pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; kind?: ChannelKind;
+  /** Varsayılan "store": affiliate siteleri ana sistemin hiçbir listesinde görünmez. Affiliate sayfaları "affiliate" geçer. */
+  purpose?: ChannelPurpose | "all";
+}
 export async function listChannelsPage(tenantId: string, q: ChannelsPageQuery): Promise<{ rows: ChannelRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.channels;
@@ -138,12 +146,27 @@ export async function listChannelsPage(tenantId: string, q: ChannelsPageQuery): 
     // kind: site = pazaryeri OLMAYANLAR (Siteler sayfası), marketplace = yalnız pazaryerleri.
     if (q.kind === "site") conds.push(sql`${c.type} not in (${sql.join(MARKETPLACE_TYPES.map((t) => sql`${t}`), sql`, `)})`);
     if (q.kind === "marketplace") conds.push(inArray(c.type, MARKETPLACE_TYPES as ChannelType[]));
+    const purpose = q.purpose ?? "store";
+    if (purpose !== "all") conds.push(eq(c.purpose, purpose));
     const where: SQL | undefined = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
     const col = q.sort?.id === "name" ? c.name : c.createdAt;
     const order = q.sort?.desc ?? (q.sort?.id !== "name") ? desc(col) : asc(col);
     const rows = await tx.select(ROW_COLS).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: (rows as Record<string, unknown>[]).map(toRow), total };
+  });
+}
+
+/** Tür değişikliği öncesi denetim: sitede canlı e-ticaret yayını / affiliate yayını var mı?
+ *  (Yayını olan site karşı türe çevrilirse o ürünler senkronsuz kalır → çağıran engeller.) */
+export async function channelPurposeUsage(tenantId: string, id: string): Promise<{ storePublications: number; affiliatePublications: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute(sql`select
+      (select count(*)::int from msc_publications p where p.channel_id = ${id}::uuid and p.status = 'published'
+         and (p.woo_product_id is not null or p.external_sku is not null)) as store_pubs,
+      (select count(*)::int from affiliate_publications a where a.channel_id = ${id}::uuid and a.status <> 'removed') as af_pubs`);
+    const row = (((r as unknown as { rows?: unknown[] }).rows ?? (r as unknown as unknown[])) as Record<string, unknown>[])[0] ?? {};
+    return { storePublications: Number(row.store_pubs ?? 0), affiliatePublications: Number(row.af_pubs ?? 0) };
   });
 }
 
@@ -179,7 +202,7 @@ export async function channelDashboardStats(tenantId: string): Promise<ChannelDa
     const mp = sql.join(MARKETPLACE_TYPES.map((t) => sql`${t}`), sql`, `);
     const agg = await tx.execute(sql`
       select
-        (select count(*) from channels where type not in (${mp}))::int as site_count,
+        (select count(*) from channels where type not in (${mp}) and purpose = 'store')::int as site_count,
         (select count(*) from channels where type in (${mp}))::int as marketplace_count,
         (select count(distinct p.msc_id) from msc_publications p join channels c on c.id = p.channel_id
            where p.status = 'published' and c.type not in (${mp}))::int as site_published,
@@ -194,7 +217,7 @@ export async function channelDashboardStats(tenantId: string): Promise<ChannelDa
     const aRows = (agg as unknown as { rows?: unknown[] }).rows ?? (agg as unknown as unknown[]);
     const a = (aRows as Record<string, unknown>[])[0] ?? {};
 
-    const typeRows = await tx.execute(sql`select type::text as type, count(*)::int as count from channels group by type order by count desc`);
+    const typeRows = await tx.execute(sql`select type::text as type, count(*)::int as count from channels where purpose = 'store' group by type order by count desc`);
     const tRows = (typeRows as unknown as { rows?: unknown[] }).rows ?? (typeRows as unknown as unknown[]);
     const byType = (tRows as { type: string; count: number | string }[]).map((r) => ({ type: r.type as ChannelType, count: Number(r.count) }));
 
@@ -225,7 +248,7 @@ export async function getChannelCredentials(tenantId: string, id: string): Promi
     const [row] = await tx.select().from(schema.channels).where(eq(schema.channels.id, id)).limit(1);
     if (!row) return null;
     return {
-      type: row.type as ChannelType, authMethod: row.authMethod as ChannelAuthMethod, storeUrl: row.storeUrl,
+      type: row.type as ChannelType, purpose: (row.purpose === "affiliate" ? "affiliate" : "store") as ChannelPurpose, authMethod: row.authMethod as ChannelAuthMethod, storeUrl: row.storeUrl,
       pricesTaxInclusive: row.pricesTaxInclusive, smartMatchField: row.smartMatchField as SmartMatchField,
       consumerKey: row.consumerKey, consumerSecret: row.consumerSecretEnc ? decryptSecret(row.consumerSecretEnc) : null,
       username: row.username, appPassword: row.appPasswordEnc ? decryptSecret(row.appPasswordEnc) : null,

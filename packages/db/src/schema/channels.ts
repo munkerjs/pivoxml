@@ -15,6 +15,8 @@ export const channels = pgTable("channels", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   type: channelType("type").notNull().default("woocommerce"),
+  // Site türü (0188): "store" = e-ticaret (ana sistem) | "affiliate" = yalnız Affiliate Marketing'de görünür.
+  purpose: text("purpose").$type<"store" | "affiliate">().notNull().default("store"),
   storeUrl: text("store_url").notNull().default(""),
   authMethod: channelAuthMethod("auth_method").notNull().default("app_password"),
   // REST API / SmartStore public+secret: consumerKey=publicKey, consumerSecretEnc=secretKey

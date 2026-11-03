@@ -69,7 +69,7 @@ export async function getPublishFilterFacets(tenantId: string): Promise<PublishF
       distinctCol("brand"), distinctCol("category"), distinctCol("cost_currency"), distinctCol("vat_rate"),
       tx.selectDistinct({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.masterStockCards).innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.masterStockCards.supplierId)).orderBy(asc(schema.suppliers.name)),
       tx.select({ id: schema.supplierFeeds.id, name: schema.supplierFeeds.name, supplierId: schema.supplierFeeds.supplierId }).from(schema.supplierFeeds).orderBy(asc(schema.supplierFeeds.name)),
-      tx.select({ id: schema.channels.id, name: schema.channels.name }).from(schema.channels).where(sql`${schema.channels.type} in ('woocommerce','smartstore')`).orderBy(asc(schema.channels.name)),
+      tx.select({ id: schema.channels.id, name: schema.channels.name }).from(schema.channels).where(sql`${schema.channels.type} in ('woocommerce','smartstore') and ${schema.channels.purpose} = 'store'`).orderBy(asc(schema.channels.name)),
       tx.execute(sql`select coalesce(min(list_price),0) as lo, coalesce(max(list_price),0) as hi from master_stock_cards where deleted_at is null and list_price is not null`),
     ]);
     const bRows = ((bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown[])) as Record<string, unknown>[];

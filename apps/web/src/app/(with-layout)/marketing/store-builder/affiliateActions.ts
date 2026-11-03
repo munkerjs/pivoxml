@@ -42,6 +42,7 @@ async function ctx(channelId: string) {
   const tid = await guard();
   const cred = await getChannelCredentials(tid, channelId);
   if (!cred || cred.type !== "woocommerce") throw new Error("WooCommerce sitesi bulunamadı.");
+  if (cred.purpose !== "affiliate") throw new Error("Affiliate mağaza yalnız affiliate türündeki sitelere kurulur.");
   if (cred.authMethod !== "app_password") throw new Error("Kurulum için sitede Application Password gerekir (Site > Bağlantı).");
   return { tid, cred };
 }
@@ -88,7 +89,7 @@ export async function afSaveBlueprint(channelId: string, bp: AfBlueprint): Promi
 
 export async function afLoadBlueprint(channelId: string): Promise<{ ok: boolean; blueprint?: AfBlueprint }> {
   const tid = await guard();
-  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 200, kind: "site" });
+  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 200, kind: "site", purpose: "affiliate" });
   const bp = rows.find((r) => r.id === channelId)?.settings?.afStoreBlueprint as AfBlueprint | undefined;
   return { ok: !!bp, blueprint: bp };
 }

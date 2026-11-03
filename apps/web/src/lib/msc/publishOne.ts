@@ -65,6 +65,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   const c = await getChannelCredentials(tid, channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   if (c.type === "smartstore" || isMarketplace(c.type)) return { ok: false, error: "Bu çekirdek yalnız WooCommerce içindir." };
+  if (c.purpose === "affiliate") return { ok: false, error: "Bu site bir affiliate sitesi; e-ticaret ürünü yayınlanamaz (Affiliate Marketing > Siteler)." };
   let msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
 
