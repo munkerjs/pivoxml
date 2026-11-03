@@ -367,8 +367,13 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   senkron AI (`lib/productVideo/plan.ts` saf: istem, doğrulama, maliyet, ASS altyazı) → kuyruk `video-runs` (tek iş, `run.ts`) → ses
   `tts.ts` (ÜCRETSİZ: EMA Lightning TR Apache-2.0 + Piper EN joe/kristin, imajda `/opt/ema` `/opt/piper`; ücretli Gemini TTS / ElevenLabs)
   → görüntü `visuals.ts` (ürün fotoğrafı + Pexels/Pixabay stok ücretsiz; Gemini görsel / fal görsel→video ücretli, bütçe tavanı, aşınca
-  ürün fotoğrafına düşer; ücretli varlık `cache` → `/uploads/videos/assets`) → `ffmpeg.ts` (sharp kare + Ken Burns, nice/threads 2).
-  Piper Türkçe sesi (dfki) CC BY-NC → KULLANILMAZ. Sonuç "Ürüne ekle" ile form listesine; kaydedince Video 1 yoluyla sitelere.
+  ürün fotoğrafına düşer; ücretli varlık `cache` → `/uploads/videos/assets`) → `ffmpeg.ts` (sharp kare + zoompan 2×, ara parçalar
+  ultrafast, sahneler İKİŞER paralel, son kodlama veryfast; prod 45 sn video ≈ 1 dk). Görünüm/teknik ayarlar `options.look` (`normalizeLook`:
+  altyazı boyut/stil/konum, başlıklar, hareket, geçiş, anlatım hızı = atempo, 720p/1080p; eski işte yok → varsayılan; migration GEREKMEZ).
+  EMA çökmesi (SIGILL): MKL VML dağıtıcısı çok iş parçacıklı İLK çağrıda yarışıp AVX-512 seçiyor (AVX'siz sunucu, 30'da 6) →
+  `ema-say.py` `_warm_mkl_vml` tek iş parçacığında ısıtır (30/30); MKL_ENABLE_INSTRUCTIONS tek başına YETMEZ, ısınmayı kaldırma.
+  Piper Türkçe sesi (dfki) CC BY-NC → KULLANILMAZ. Üretim listesinde "Sitede yayınla" anahtarı = kartın video listesine ekle/çıkar;
+  kaydedince Video 1 yoluyla sitelere. Pivomart ≥0.2.29: 2+ videoda açıklama altında "Ürün videoları" galerisi (`product.video_gallery`).
   AVF (munkerjs/AI-Video-Factory) parçaları: `spoken.ts`, `scripts/ema-say.py`, sağlayıcı istek biçimleri/fiyatları (31 Eki 2026).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
