@@ -2,6 +2,7 @@ import type { ChannelCredentials } from "@velocity/db";
 import { safeFetch } from "../safeFetch";
 import { recordWooCall, endpointGroup } from "./apiMetrics";
 import { withHostThrottle, hostOf } from "./hostThrottle";
+import { bumpSiteCacheForWrite } from "../channels/siteCache";
 
 /** safeFetch'i sar: (1) site başına EŞ ZAMANLILIK/HIZ throttle'ı içinde çalıştır — uygulama tek siteyi boğmasın;
  *  (2) süre + durum ölçüp REST telemetrisine (Redis) fire-and-forget yaz. Throttle yalnız geciktirir, isteği
@@ -12,17 +13,25 @@ async function tracedFetch(storeUrl: string, root: "wc" | "wp" | "vst", url: str
   const pidM = path.match(/\/products\/(\d+)/);
   const pid = pidM ? Number(pidM[1]) : undefined;
   const ep = endpointGroup(path, root);
-  return withHostThrottle(hostOf(storeUrl), async () => {
-    const start = Date.now();
-    try {
-      const res = await safeFetch(url, init);
-      void recordWooCall(storeUrl, method, ep, res.status, Date.now() - start, res.ok, pid);
-      return res;
-    } catch (e) {
-      void recordWooCall(storeUrl, method, ep, 0, Date.now() - start, false, pid);
-      throw e;
-    }
-  });
+  const write = method !== "GET" && method !== "HEAD";
+  try {
+    return await withHostThrottle(hostOf(storeUrl), async () => {
+      const start = Date.now();
+      try {
+        const res = await safeFetch(url, init);
+        void recordWooCall(storeUrl, method, ep, res.status, Date.now() - start, res.ok, pid);
+        return res;
+      } catch (e) {
+        void recordWooCall(storeUrl, method, ep, 0, Date.now() - start, false, pid);
+        throw e;
+      }
+    });
+  } finally {
+    // Siteye YAZAN her istekten sonra (başarısız/zaman aşımı da — kısmen uygulanmış olabilir) site detayı önbelleğinde
+    // ilgili listeyi geçersiz kıl (ör. /products/categories POST → kategoriler). Beklenir (≤800 ms, Redis yoksa anında)
+    // ki ardından gelen okuma bayat veri görmesin; hata asla fırlatılmaz.
+    if (write) await bumpSiteCacheForWrite(storeUrl, root, path, method).catch(() => {});
+  }
 }
 
 /** WooCommerce REST kök: <mağaza>/wp-json/wc/v3 */

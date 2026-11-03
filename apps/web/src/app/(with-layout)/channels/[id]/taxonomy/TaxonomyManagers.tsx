@@ -2,7 +2,7 @@
 import React from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Pencil, Trash2, Loader2, RefreshCw, ListTree, Sparkles } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, ListTree, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,14 +14,15 @@ import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Commo
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { confirmDialog } from "@/lib/confirm";
 import {
-  listWooCategories, saveWooCategory, deleteWooCategory, type WooCat,
-  listWooBrands, saveWooBrand, deleteWooBrand, type WooBrand,
-  listWooAttributes, saveWooAttribute, deleteWooAttribute, type WooAttr,
+  saveWooCategory, deleteWooCategory, type WooCat,
+  saveWooBrand, deleteWooBrand, type WooBrand,
+  saveWooAttribute, deleteWooAttribute, type WooAttr,
   listWooAttributeTerms, saveWooAttributeTerm, deleteWooAttributeTerm, type WooTermRow,
   generateTaxonomyDescription,
 } from "../taxonomyActions";
 import { SeoEditor } from "../SeoEditor";
 import { getSeo, saveSeo, generateSeo } from "../seoActions";
+import { CacheStamp, useCachedSiteList } from "../SiteCacheContext";
 
 /** Toplu SEO doldurma (kategori/marka term'leri) — SEO'su boş olanlarda AI ile meta üretip yazar. */
 function useBulkTermSeo(channelId: string, kind: "category" | "brand") {
@@ -108,7 +109,7 @@ type CatFilters = { name: string; parent: string };
 const CAT_NF: CatFilters = { name: "", parent: "" };
 
 export function CategoryManager({ channelId }: { channelId: string }) {
-  const { rows, loading, reload } = useList<WooCat>(() => listWooCategories(channelId));
+  const { rows, loading, refreshing, reload, fetchedAt, cached } = useCachedSiteList(channelId, "categories");
   const [draft, setDraft] = React.useState<Partial<WooCat> | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
@@ -163,8 +164,8 @@ export function CategoryManager({ channelId }: { channelId: string }) {
   if (loading && rows.length === 0) return <Spinner />;
   return (
     <div className="space-y-3">
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={reload}><RefreshCw className="size-4" /> Yenile</Button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="mr-auto"><CacheStamp at={fetchedAt} cached={cached} refreshing={refreshing} onRefresh={() => void reload(true)} /></span>
         <Button variant="outline" size="sm" onClick={() => catSeo.run(rows.map((r) => ({ id: r.id, name: r.name })))} disabled={catSeo.state.running || rows.length === 0}>
           {catSeo.state.running ? <><Loader2 className="size-4 animate-spin" /> SEO {catSeo.state.done}/{catSeo.state.total}</> : <><Sparkles className="size-4" /> Tümünü AI SEO ile Doldur</>}
         </Button>
@@ -193,7 +194,7 @@ export function CategoryManager({ channelId }: { channelId: string }) {
 
 // ————————————————————————————————— Markalar —————————————————————————————————
 export function BrandManager({ channelId }: { channelId: string }) {
-  const { rows, loading, reload } = useList<WooBrand>(() => listWooBrands(channelId));
+  const { rows, loading, refreshing, reload, fetchedAt, cached } = useCachedSiteList(channelId, "brands");
   const [draft, setDraft] = React.useState<Partial<WooBrand> | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
@@ -239,8 +240,8 @@ export function BrandManager({ channelId }: { channelId: string }) {
   if (loading && rows.length === 0) return <Spinner />;
   return (
     <div className="space-y-3">
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={reload}><RefreshCw className="size-4" /> Yenile</Button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="mr-auto"><CacheStamp at={fetchedAt} cached={cached} refreshing={refreshing} onRefresh={() => void reload(true)} /></span>
         <Button variant="outline" size="sm" onClick={() => brandSeo.run(rows.map((r) => ({ id: r.id, name: r.name })))} disabled={brandSeo.state.running || rows.length === 0}>
           {brandSeo.state.running ? <><Loader2 className="size-4 animate-spin" /> SEO {brandSeo.state.done}/{brandSeo.state.total}</> : <><Sparkles className="size-4" /> Tümünü AI SEO ile Doldur</>}
         </Button>
@@ -266,18 +267,18 @@ export function BrandManager({ channelId }: { channelId: string }) {
 }
 
 // ————————————————————————————————— Nitelikler —————————————————————————————————
-function Toolbar({ q, setQ, onNew, onReload, newLabel }: { q: string; setQ: (v: string) => void; onNew: () => void; onReload: () => void; newLabel: string }) {
+function Toolbar({ q, setQ, onNew, stamp, newLabel }: { q: string; setQ: (v: string) => void; onNew: () => void; stamp?: React.ReactNode; newLabel: string }) {
   return (
-    <div className="mb-3 flex items-center gap-2">
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="max-w-xs" />
-      <Button variant="outline" size="sm" onClick={onReload}><RefreshCw className="size-4" /></Button>
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="max-w-xs" aria-label="Nitelik ara" />
+      {stamp}
       <Button size="sm" className="ml-auto" onClick={onNew}><Plus className="size-4" /> {newLabel}</Button>
     </div>
   );
 }
 
 export function AttributeManager({ channelId }: { channelId: string }) {
-  const { rows, loading, reload } = useList<WooAttr>(() => listWooAttributes(channelId));
+  const { rows, loading, refreshing, reload, fetchedAt, cached } = useCachedSiteList(channelId, "attributes");
   const [q, setQ] = React.useState("");
   const [draft, setDraft] = React.useState<Partial<WooAttr> | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -300,7 +301,8 @@ export function AttributeManager({ channelId }: { channelId: string }) {
   if (loading) return <Spinner />;
   return (
     <div>
-      <Toolbar q={q} setQ={setQ} onNew={() => setDraft({ name: "", type: "select", orderBy: "menu_order", hasArchives: false })} onReload={reload} newLabel="Yeni Nitelik" />
+      <Toolbar q={q} setQ={setQ} onNew={() => setDraft({ name: "", type: "select", orderBy: "menu_order", hasArchives: false })} newLabel="Yeni Nitelik"
+        stamp={<CacheStamp at={fetchedAt} cached={cached} refreshing={refreshing} onRefresh={() => void reload(true)} />} />
       <div className="rounded-lg border"><Table>
         <TableHeader><TableRow><TableHead>Ad</TableHead><TableHead>Slug</TableHead><TableHead>Tip</TableHead><TableHead className="text-right">İşlem</TableHead></TableRow></TableHeader>
         <TableBody>

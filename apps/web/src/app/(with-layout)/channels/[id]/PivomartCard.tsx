@@ -165,7 +165,8 @@ function FieldInput({ field, value, image, onChange }: { field: PivomartField; v
   }
 }
 
-export function PivomartCard({ channelId, appPassword }: { channelId: string; appPassword: boolean }) {
+/** affiliate: affiliate sitede (PivoAffiliate) Pivomart'ı ANA tema yapmak siteyi bozar → "Etkinleştir" sunulmaz. */
+export function PivomartCard({ channelId, appPassword, affiliate = false }: { channelId: string; appPassword: boolean; affiliate?: boolean }) {
   const [st, setSt] = React.useState<PivomartState | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -281,7 +282,7 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
                 {busy === "install" ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} {st.installed ? `Güncelle (v${st.latest})` : "Siteye kur"}
               </Button>
             )}
-            {st.supported && appPassword && st.installed && !st.active && (
+            {st.supported && appPassword && st.installed && !st.active && !affiliate && (
               <Button size="sm" variant="outline" disabled={!!busy || !st.canMigrate} onClick={() => setPlugins("activate")}
                 title={st.canMigrate ? undefined : "Önce eklentiyi ≥0.68.0'a güncelleyin (iç sayfa taşıma)"}>
                 {busy === "activate" ? <Loader2 className="size-4 animate-spin" /> : <Power className="size-4" />} Etkinleştir
@@ -300,9 +301,10 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
         </div>
 
         {!st.ok && st.error && <p className="flex items-center gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300"><AlertTriangle className="size-4" /> {st.error}</p>}
-        {!st.supported && st.ok && <p className="text-sm text-muted-foreground">Pivomart yönetimi Velocity eklentisi ≥0.67.0 ister — yukarıdaki &quot;Uzaktan Güncelle&quot; ile eklentiyi güncelleyin.</p>}
+        {!st.supported && st.ok && <p className="text-sm text-muted-foreground">Pivomart yönetimi Velocity eklentisi ≥0.67.0 ister — Tasarım &gt; Eklenti &amp; Sürümler sekmesindeki &quot;Uzaktan Güncelle&quot; ile eklentiyi güncelleyin.</p>}
         {st.supported && !appPassword && <p className="text-sm text-muted-foreground">Tema kurulumu ve ayarları için site bağlantısı WordPress Uygulama Şifresi (App Password) ile olmalı.</p>}
-        {st.installed && !st.active && <p className="text-sm text-muted-foreground">Tema kurulu ama aktif değil. Ayarlar tema aktifken düzenlenir.{st.supported && !st.canMigrate ? " Etkinleştirmeden önce eklentiyi ≥0.68.0'a güncelleyin — iç sayfa taşıma bu sürümle gelir; taşınmayan Elementor sayfaları yeni temada bozuk görünür." : ""}</p>}
+        {st.installed && !st.active && affiliate && <p className="text-sm text-muted-foreground">Affiliate sitede Pivomart ana tema olarak etkinleştirilmez (PivoAffiliate devre dışı kalırdı); tema seçimi Affiliate Mağaza Kurucu&apos;dan yapılır.</p>}
+        {st.installed && !st.active && !affiliate && <p className="text-sm text-muted-foreground">Tema kurulu ama aktif değil. Ayarlar tema aktifken düzenlenir.{st.supported && !st.canMigrate ? " Etkinleştirmeden önce eklentiyi ≥0.68.0'a güncelleyin — iç sayfa taşıma bu sürümle gelir; taşınmayan Elementor sayfaları yeni temada bozuk görünür." : ""}</p>}
         {st.active && st.pages && (st.pages.text > 0 || st.pages.layout > 0) && (
           <div className="flex flex-wrap items-start gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
