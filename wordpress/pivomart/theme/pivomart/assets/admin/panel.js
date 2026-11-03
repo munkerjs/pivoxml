@@ -141,7 +141,8 @@
 		var T = D.tabs[t];
 		T.fields.forEach(function (fd) {
 			var L = splitLabel(fd.label, fd.type), ol = (fd.options || []).length <= 12 ? opts(fd).map(function (o) { return o.l; }).join(' ') : '';
-			idx.push({ kind: 'field', l: L.main, p: T.title, t: t, path: fd.path, u: tabUrl(t) + '#pm-f=' + encodeURIComponent(fd.path), hay: fold(L.main), hay2: fold(L.help + ' ' + ol) });
+			var pp = fd.in && F[fd.in] ? fd.in : fd.path; // Gömülü alan sahibinin satırına götürür.
+			idx.push({ kind: 'field', l: L.main, p: T.title, t: t, path: pp, u: tabUrl(t) + '#pm-f=' + encodeURIComponent(pp), hay: fold(L.main), hay2: fold(L.help + ' ' + ol) });
 		});
 	});
 	// Ünsüz yumuşaması: "renk" → "rengi", "kitap" → "kitabı" da bulunsun.
@@ -268,7 +269,7 @@
 	function refresh() {
 		var d = dirty(), n = d.length, tabs = {};
 		d.forEach(function (p) { tabs[F[p].tab] = true; });
-		Object.keys(rowEls).forEach(function (p) { rowEls[p].classList.toggle('is-dirty', d.indexOf(p) > -1); });
+		Object.keys(rowEls).forEach(function (p) { rowEls[p].classList.toggle('is-dirty', d.some(function (q) { return q === p || F[q].fd.in === p; })); });
 		if (nav) nav.querySelectorAll('a[data-pm-tab]').forEach(function (a) { a.querySelector('.pm-p-nav__dot').hidden = !tabs[a.getAttribute('data-pm-tab')]; });
 		if (n) justSaved = false;
 		stEl.className = 'pm-p-bar__st' + (n ? ' is-dirty' : (justSaved ? ' is-ok' : ''));
@@ -330,6 +331,7 @@
 			case 'link': return link(id, v, set);
 			case 'repeater': return repeater(fd, id, v, set);
 			case 'order': return order(fd, id, v, set);
+			case 'checks': return checks(fd, id, v, set);
 			default:
 				w = el('input', fd.secret ? { type: 'password', id: id, 'class': 'regular-text', autocomplete: 'new-password', spellcheck: 'false' } : { type: 'text', id: id, 'class': 'regular-text' });
 				w.value = Array.isArray(v) ? v.join(', ') : (v == null ? '' : v);
@@ -636,10 +638,14 @@
 	}
 
 	/* Sıralama (ör. Ürün özeti sırası): seçeneklerin tamamı listelenir; boş değer = varsayılan sıra. Kayıtlı listede
-	   olmayan (sonradan eklenmiş) seçenek, varsayılan sıradaki komşusunun hemen arkasında gösterilir (sitede de orada). */
+	   olmayan (sonradan eklenmiş) seçenek, varsayılan sıradaki komşusunun hemen arkasında gösterilir (sitede de orada).
+	   fd.hide = eşlik eden "checks" alanının yolu (gizlenen anahtarlar): her satırda Göster anahtarı o listeyi düzenler;
+	   o alanın seçeneklerinde olmayan satır gizlenemez ("Her zaman görünür"). Sıra ve gizli liste ayrı kaydedilir. */
 	function order(fd, id, v, set) {
 		var all = opts(fd), keys = all.map(function (o) { return o.v; }), lab = {};
 		all.forEach(function (o) { lab[o.v] = o.l; });
+		var hp = fd.hide && F[fd.hide] ? fd.hide : '', hideLab = {};
+		if (hp) opts(F[hp].fd).forEach(function (o) { hideLab[o.v] = o.l; });
 		var wrap = el('div', { 'class': 'pm-ord', id: id, role: 'group', 'aria-labelledby': id + '-l' });
 		function full(list) {
 			var out = (Array.isArray(list) ? list : []).filter(function (k, i, a) { return keys.indexOf(k) > -1 && a.indexOf(k) === i; });
@@ -651,28 +657,74 @@
 			});
 			return out;
 		}
+		function hidden() { return hp && Array.isArray(cur[hp]) ? cur[hp].filter(function (k) { return k in hideLab; }) : []; }
+		function setHidden(k, hide) {
+			var h = hidden().filter(function (x) { return x !== k; });
+			if (hide) h.push(k);
+			// Seçenek sırasıyla saklanır (aynı küme = aynı değer; gereksiz "değişti" görünmesin).
+			cur[hp] = Object.keys(hideLab).filter(function (x) { return h.indexOf(x) > -1; });
+			refresh(); paint();
+		}
+		function note(k) { // Gizle seçeneğinin etiketi "Ad — ayrıca «…» ayarı açık olmalı" ise yalnız not kısmı.
+			var h = hideLab[k] || '';
+			return h.indexOf(lab[k]) === 0 ? h.slice(lab[k].length).replace(/^\s*—\s*/, '') : '';
+		}
 		var isDef = !(Array.isArray(v) && v.length), rows = full(v);
 		function commit() { isDef = false; set(rows.slice()); paint(); }
 		function paint() {
 			wrap.textContent = '';
-			var ol = el('ol', { 'class': 'pm-ord__l' });
+			var ol = el('ol', { 'class': 'pm-ord__l' }), hid = hidden();
 			rows.forEach(function (k, i) {
 				var up = btn('↑', 'Yukarı taşı', function () { rows.splice(i - 1, 0, rows.splice(i, 1)[0]); commit(); focusRow(i - 1, 0); });
 				var dn = btn('↓', 'Aşağı taşı', function () { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); commit(); focusRow(i + 1, 1); });
 				up.disabled = i === 0; dn.disabled = i + 1 === rows.length;
 				up.setAttribute('aria-label', lab[k] + ': yukarı taşı'); dn.setAttribute('aria-label', lab[k] + ': aşağı taşı');
-				ol.appendChild(el('li', { 'class': 'pm-ord__r' }, [el('span', { 'class': 'pm-ord__n', text: lab[k] }), up, dn]));
+				var off = hid.indexOf(k) > -1, n = note(k), sw = null;
+				if (hp && (k in hideLab)) {
+					var cb = el('input', { type: 'checkbox', role: 'switch', 'aria-label': lab[k] + ': ürün sayfasında göster' });
+					cb.checked = !off;
+					cb.addEventListener('change', function () {
+						setHidden(k, !cb.checked);
+						var r = wrap.querySelectorAll('.pm-ord__r')[i], c = r && r.querySelector('input');
+						if (c) c.focus();
+					});
+					sw = el('label', { 'class': 'pm-sw pm-ord__sw', title: 'Kapalıyken bu bileşen ürün sayfasında basılmaz' }, [cb, el('span', { 'class': 'pm-sw__t', 'aria-hidden': 'true' }), el('span', { 'class': 'pm-sw__s', text: off ? 'Gizli' : 'Göster' })]);
+				} else if (hp) {
+					sw = el('span', { 'class': 'pm-ord__lock', title: 'Google Merchant: ürün adı, fiyat ve satın alma yolu sayfada olmalı', text: 'Her zaman görünür' });
+				}
+				ol.appendChild(el('li', { 'class': 'pm-ord__r' + (off ? ' is-off' : '') }, [
+					el('span', { 'class': 'pm-ord__n' }, [document.createTextNode(lab[k]), n ? el('small', { 'class': 'pm-ord__note', text: n }) : null]),
+					sw, up, dn
+				]));
 			});
 			wrap.appendChild(ol);
-			var reset = btn('Varsayılan sıra', 'Bugünkü sırayı geri getirir (Kaydet\'e basana kadar kaydedilmez)', function () { isDef = true; rows = full([]); set([]); paint(); });
+			var reset = btn('Varsayılan sıra', 'Bugünkü sırayı geri getirir (Kaydet\'e basana kadar kaydedilmez; göster/gizle seçimine dokunmaz)', function () { isDef = true; rows = full([]); set([]); paint(); });
 			reset.disabled = isDef;
-			wrap.appendChild(el('div', { 'class': 'pm-ord__f' }, [reset, el('span', { 'class': 'pm-ord__st', text: isDef ? 'Varsayılan sıra kullanılıyor.' : 'Özel sıra.' })]));
+			var st = (isDef ? 'Varsayılan sıra kullanılıyor.' : 'Özel sıra.') + (hid.length ? ' ' + hid.length + ' bileşen gizli.' : '');
+			wrap.appendChild(el('div', { 'class': 'pm-ord__f' }, [reset, el('span', { 'class': 'pm-ord__st', text: st })]));
 		}
 		function focusRow(i, which) {
 			var r = wrap.querySelectorAll('.pm-ord__r')[i], b = r && r.querySelectorAll('button')[which];
 			if (b && !b.disabled) b.focus(); else if (r) r.querySelector('button:not([disabled])').focus();
 		}
 		paint();
+		return wrap;
+	}
+
+	/* Çoklu seçim (checks): seçeneklerden işaretlenenlerin listesi. Bir sıralama alanının içinde düzenleniyorsa (fd.in)
+	   kendi satırı çizilmez; tek başına kullanılırsa onay kutuları. */
+	function checks(fd, id, v, set) {
+		var list = Array.isArray(v) ? v.slice() : [], all = opts(fd);
+		var wrap = el('div', { 'class': 'pm-chk', id: id, role: 'group', 'aria-labelledby': id + '-l' });
+		all.forEach(function (o) {
+			var cb = el('input', { type: 'checkbox' });
+			cb.checked = list.indexOf(o.v) > -1;
+			cb.addEventListener('change', function () {
+				list = all.map(function (x) { return x.v; }).filter(function (x) { return x === o.v ? cb.checked : list.indexOf(x) > -1; });
+				set(list.slice());
+			});
+			wrap.appendChild(el('label', { 'class': 'pm-chk__i' }, [cb, document.createTextNode(' ' + o.l)]));
+		});
 		return wrap;
 	}
 
@@ -691,6 +743,7 @@
 	}
 	function flush() { var m = mounts; mounts = []; m.forEach(function (fn) { fn(); }); }
 	function rerender(p) {
+		if (F[p] && F[p].fd.in && F[F[p].fd.in]) p = F[p].fd.in; // Gömülü alan (ör. gizlenenler) sahibinin satırında çizilir.
 		var old = rowEls[p];
 		if (!old) return;
 		var n = buildRow(F[p].fd);
@@ -699,7 +752,10 @@
 	}
 	function buildSection(t) {
 		var T = D.tabs[t], card = el('div', { 'class': 'pm-p-card pm-p-fields' });
-		T.fields.forEach(function (fd) { rowEls[fd.path] = buildRow(fd); card.appendChild(rowEls[fd.path]); });
+		T.fields.forEach(function (fd) {
+			if (fd.in && F[fd.in]) return; // Başka alanın içinde düzenlenir (ör. Ürün özeti sırasındaki Göster anahtarları).
+			rowEls[fd.path] = buildRow(fd); card.appendChild(rowEls[fd.path]);
+		});
 		var reset = btn('', 'Bu bölümdeki ayarları varsayılan değerlerine döndürür (Kaydet\'e basana kadar kaydedilmez)', function () { resetTab(t); });
 		reset.appendChild(icon('dashicons-image-rotate'));
 		reset.appendChild(document.createTextNode(' Varsayılana dön'));

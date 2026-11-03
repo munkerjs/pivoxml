@@ -11,6 +11,13 @@
  *  - Listede olmayan (ör. sonraki sürümde eklenen) bileşen varsayılan önceliğinde kalır.
  *  - Bilinmeyen anahtar atılır, tekrar eden ilk geçtiği yerde kalır.
  *
+ * Göster/gizle (0.2.36) — ayrı ayar `product.summary_hidden` (gizli anahtar listesi; boş = hepsi görünür). Sıra listesi
+ * değişmez (eski kayıtlar aynen çalışır); gizli bileşen sayfada hiç basılmaz, yuvası boş kalır (eklenti kartları yerinde).
+ *  - Ürün adı, fiyat ve sepete ekle formu gizlenemez (LOCKED): Google Merchant açılış sayfasında ad + fiyat + satın alma
+ *    yolu ister.
+ *  - Kendi ayrı açma/kapama ayarı olan bileşenlerde (ALSO) İKİSİ DE açık olmalı: gizle listesi ek bir kapıdır, o ayarı
+ *    değiştirmez. Panel etiketi hangi ayarın ayrıca geçerli olduğunu yazar.
+ *
  * @package Pivomart
  */
 
@@ -45,6 +52,26 @@ final class SummaryOrder {
 		'trust'        => array( 45, 'Güven kutuları' ),
 	);
 
+	/** Gizlenemeyen bileşenler (Merchant: ad + fiyat + satın alma yolu sayfada olmalı). */
+	const LOCKED = array( 'title', 'price', 'add_to_cart' );
+
+	/** Kendi ayrı göster/gizle ayarı olan bileşenler → o ayarın paneldeki adı (ikisi de açık olmalı). */
+	const ALSO = array(
+		'rating'       => 'Müşteri puanı yıldızları',
+		'brand'        => 'Marka, Ürün kodu ya da Barkod',
+		'member'       => '"Üye ol" kutusu',
+		'payment'      => '"Ödeme seçenekleri" satırı ya da Kampanya kutusu metni',
+		'excerpt'      => 'Kısa açıklama',
+		'cutoff'       => '"Bugün kargoda — kalan süre" satırı',
+		'stock'        => 'Stok durumu satırı',
+		'delivery_box' => 'Teslimat kutusu',
+		'actions'      => 'Favori / karşılaştır / paylaş düğmeleri satırı',
+		'relations'    => 'Uyumlu ürünler kutusu',
+		'bulk'         => '"Kurumsal / toplu alım" satırı',
+		'meta'         => 'Alt bilgi satırları',
+		'trust'        => 'Güven kutuları',
+	);
+
 	/** Panel seçenekleri (varsayılan sırayla): [{value, label}]. */
 	public static function options(): array {
 		$out = array();
@@ -52,6 +79,37 @@ final class SummaryOrder {
 			$out[] = array( 'value' => $k, 'label' => $p[1] );
 		}
 		return $out;
+	}
+
+	/**
+	 * Gizlenebilir bileşen seçenekleri (göster/gizle listesi; kilitliler yok): [{value, label}]. Etiket, ayrı ayarı olan
+	 * bileşende "ayrıca … ayarı açık olmalı" notunu taşır.
+	 */
+	public static function hide_options(): array {
+		$out = array();
+		foreach ( self::PARTS as $k => $p ) {
+			if ( in_array( $k, self::LOCKED, true ) ) {
+				continue;
+			}
+			$out[] = array( 'value' => $k, 'label' => $p[1] . ( isset( self::ALSO[ $k ] ) ? ' — ayrıca «' . self::ALSO[ $k ] . '» ayarı açık olmalı' : '' ) );
+		}
+		return $out;
+	}
+
+	/** Gizli liste: bilinen, gizlenebilir anahtarlar; tekrarsız, varsayılan sırada. */
+	public static function clean_hidden( $v ): array {
+		$v = is_array( $v ) ? $v : array();
+		return array_values(
+			array_filter(
+				array_keys( self::PARTS ),
+				static fn( $k ) => ! in_array( $k, self::LOCKED, true ) && in_array( $k, $v, true )
+			)
+		);
+	}
+
+	/** Bileşen bu ayarla görünür mü? (Ayrı ayarı ayrıca kontrol edilir — ikisi de açık olmalı.) */
+	public static function visible( string $key, $hidden ): bool {
+		return ! in_array( $key, self::clean_hidden( $hidden ), true );
 	}
 
 	/** Bilinen anahtarlardan tekrarsız liste. */

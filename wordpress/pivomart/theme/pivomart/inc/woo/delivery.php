@@ -34,7 +34,8 @@ function pm_txt_raw( string $key ): string {
 /** Bu üründe teslimat kutusu çizilecek mi? (Ürün başına bir kez hesaplanır.) */
 function pm_dbox_active( $p ): bool {
 	static $memo = array();
-	if ( ! $p instanceof WC_Product || ! Settings::get( 'product.delivery_box', false ) ) {
+	// Ürün özeti göster/gizle listesinde gizliyse kutu kapalı sayılır: PivoXML teslimat satırı ve kesim sayacı geri gelir.
+	if ( ! $p instanceof WC_Product || ! Settings::get( 'product.delivery_box', false ) || ( function_exists( 'pm_summary_hidden' ) && in_array( 'delivery_box', pm_summary_hidden(), true ) ) ) {
 		return false;
 	}
 	$id = $p->get_id();

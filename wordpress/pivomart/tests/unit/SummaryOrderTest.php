@@ -45,3 +45,44 @@ function test_summary_order_options() {
 	t_eq( count( SummaryOrder::PARTS ), count( $o ) );
 	t_eq( array( 'value' => 'title', 'label' => 'Ürün adı' ), $o[0] );
 }
+
+function test_summary_hidden_clean() {
+	t_eq( array(), SummaryOrder::clean_hidden( null ), 'boş = hepsi görünür' );
+	t_eq( array(), SummaryOrder::clean_hidden( 'stock' ), 'liste değilse boş' );
+	// Varsayılan sıraya dizilir; bilinmeyen, tekrar, sayı ve kilitli (ad/fiyat/sepete ekle) atılır.
+	t_eq( array( 'rating', 'stock', 'trust' ), SummaryOrder::clean_hidden( array( 'trust', 'price', 'stock', 'yok', 'stock', 3, 'title', 'rating', 'add_to_cart' ) ) );
+	t_eq( false, SummaryOrder::visible( 'stock', array( 'stock' ) ) );
+	t_eq( true, SummaryOrder::visible( 'price', array( 'price' ) ), 'fiyat gizlenemez (Merchant)' );
+	t_eq( true, SummaryOrder::visible( 'stock', array() ) );
+}
+
+function test_summary_hidden_options() {
+	$o    = SummaryOrder::hide_options();
+	$vals = array_column( $o, 'value' );
+	t_eq( count( SummaryOrder::PARTS ) - count( SummaryOrder::LOCKED ), count( $o ), 'kilitliler dışında hepsi' );
+	foreach ( SummaryOrder::LOCKED as $k ) {
+		t_eq( false, in_array( $k, $vals, true ), $k . ' gizle listesinde yok' );
+	}
+	foreach ( array_keys( SummaryOrder::ALSO ) as $k ) {
+		t_eq( true, isset( SummaryOrder::PARTS[ $k ] ), $k . ' bilinen bileşen' );
+	}
+	$by = array_column( $o, 'label', 'value' );
+	t_eq( true, false !== strpos( $by['stock'], '«Stok durumu satırı» ayarı açık olmalı' ), 'ayrı ayarı etikette' );
+	t_eq( 'Kargo kesim saati sayacı — ayrıca «"Bugün kargoda — kalan süre" satırı» ayarı açık olmalı', $by['cutoff'] );
+	t_eq( '"Son 30 günde N adet satıldı"', $by['social'], 'ayrı ayarı yoksa yalın etiket' );
+}
+
+function test_summary_hidden_sira_degismez() {
+	// Gizleme sıra listesini etkilemez (eski kayıtlar aynen): öncelikler yalnız sıradan hesaplanır.
+	$order = array( 'price', 'title' );
+	t_eq( SummaryOrder::priorities( $order ), SummaryOrder::priorities( SummaryOrder::clean( $order ) ) );
+}
+
+function test_summary_hidden_schema() {
+	// Panel/PivoXML kaydı Schema::sanitize'dan geçer: "checks" yalnız gizlenebilir anahtarları kabul eder.
+	$f = array( array( 'key' => 'h', 'type' => 'checks', 'options' => SummaryOrder::hide_options() ) );
+	t_eq( array( 'h' => array( 'stock', 'trust' ) ), Pivomart\Schema::sanitize( $f, array( 'h' => array( 'stock', 'price', 'trust', 'stock', 'yok' ) ) ), 'fiyat/bilinmeyen/tekrar atılır' );
+	t_eq( array( 'h' => array() ), Pivomart\Schema::sanitize( $f, array() ), 'varsayılan boş' );
+	t_eq( array( 'h' => array( 'meta' ) ), Pivomart\Schema::sanitize( $f, array( 'h' => '["meta"]' ) ), 'JSON metin' );
+	t_eq( array( 'h' => array( 'bulk', 'oos' ) ), Pivomart\Schema::sanitize( $f, array( 'h' => 'bulk, oos' ) ), 'virgüllü metin (eski panelin düz metin kutusu)' );
+}

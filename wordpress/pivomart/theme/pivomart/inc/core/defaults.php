@@ -263,6 +263,8 @@ return array(
 		),
 		// Ürün özeti bileşen sırası (SummaryOrder anahtarları); boş = varsayılan sıra.
 		'summary_order' => array(),
+		// Ürün özetinde gizlenen bileşenler (SummaryOrder anahtarları); boş = hepsi görünür.
+		'summary_hidden' => array(),
 	),
 	'cart'         => array(
 		'drawer_suggest'         => 4,
