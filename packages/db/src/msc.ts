@@ -850,7 +850,11 @@ export async function listMscsByIdsOrSkus(tenantId: string, ids: string[], skus:
   });
 }
 
-export interface BrandCategoryFacets { brands: string[]; categories: string[] }
+export interface BrandCategoryFacets {
+  brands: string[]; categories: string[];
+  /** Marka başına: listede gösterilen yazımla BİRLEŞTİRİLEN tüm yazımlar (ör. PARKER + Parker) ve toplam kart sayısı. */
+  brandInfo?: Record<string, { variants: string[]; count: number }>;
+}
 /** Tüm ürünlerin markaları + kategorileri (kural tanımlamak için — yayınlamadan önce de). Kategoriler ayraçlardan bölünür, tekilleştirilir. */
 export async function getBrandCategoryFacets(tenantId: string): Promise<BrandCategoryFacets> {
   return withTenant(tenantId, async (tx) => {
@@ -874,8 +878,13 @@ export async function getBrandCategoryFacets(tenantId: string): Promise<BrandCat
       }
     }
     const sortTr = (a: string, b: string) => a.localeCompare(b, "tr");
-    const brands = [...brandSet.values()].map((m) => [...m].sort((a, b) => b[1] - a[1])[0][0]);
-    return { brands: brands.sort(sortTr), categories: [...catSet.values()].sort(sortTr) };
+    const brandInfo: Record<string, { variants: string[]; count: number }> = {};
+    const brands = [...brandSet.values()].map((m) => {
+      const sorted = [...m].sort((a, b) => b[1] - a[1]);
+      brandInfo[sorted[0][0]] = { variants: sorted.map(([v]) => v), count: sorted.reduce((n, [, k]) => n + k, 0) };
+      return sorted[0][0];
+    });
+    return { brands: brands.sort(sortTr), categories: [...catSet.values()].sort(sortTr), brandInfo };
   });
 }
 

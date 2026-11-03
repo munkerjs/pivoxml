@@ -315,7 +315,7 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
                 </button>
               ))}
             </div>
-            {draft.target === "brand" && <MultiSelectChips value={draft.values} onChange={(v) => setDraft((d) => ({ ...d, values: v }))} options={facets.brands} />}
+            {draft.target === "brand" && <><MultiSelectChips value={draft.values} onChange={(v) => setDraft((d) => ({ ...d, values: v }))} options={facets.brands} labels={brandLabels(facets)} /><p className="text-[11px] text-muted-foreground">Büyük/küçük harf farkı olan yazımlar tek markada birleşir (ör. “PARKER” ve “Parker”); kural hepsine uygulanır.</p></>}
             {draft.target === "category" && <><MultiSelectChips value={draft.values} onChange={(v) => setDraft((d) => ({ ...d, values: v }))} options={facets.categories} /><p className="text-[11px] text-muted-foreground">Ürünün kategori yolundaki herhangi bir adla eşleşir (ör. “Kalem” → “Yazı Gereçleri,Kalem,Versatil Kalem”).</p></>}
             {draft.target === "sku" && <SkuPicker value={draft.values} onChange={(v) => setDraft((d) => ({ ...d, values: v }))} multi />}
             {draft.target === "advanced" && (
@@ -400,9 +400,10 @@ function ConditionValue({ field, operator, value, onChange, facets }: { field: P
 
   if (field === "sku") return <SkuPicker value={value} onChange={onChange} multi={isList} />;
   if (field === "brand" || field === "category") {
+    const labels = field === "brand" ? brandLabels(facets) : undefined;
     return isList
-      ? <MultiSelectChips value={value} onChange={onChange} options={options} />
-      : <SearchSelect value={value} onChange={onChange} options={options.map((o) => ({ value: o, label: o }))} placeholder="Seç veya yaz…" allowCustom />;
+      ? <MultiSelectChips value={value} onChange={onChange} options={options} labels={labels} />
+      : <SearchSelect value={value} onChange={onChange} options={options.map((o) => ({ value: o, label: labels?.[o] ?? o, search: `${o} ${(facets.brandInfo?.[o]?.variants ?? []).join(" ")}` }))} placeholder="Seç veya yaz…" allowCustom />;
   }
   // name: serbest metin (anahtar kelime); listeli ise çoklu-etiket.
   if (isList) return <TagInput value={value} onChange={onChange} suggestions={[]} />;
@@ -410,7 +411,19 @@ function ConditionValue({ field, operator, value, onChange, facets }: { field: P
 }
 
 /** Seçenek listesinden çoklu seçim: seçilenler chip, altında ekleme için SearchSelect. */
-function MultiSelectChips({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: string[] }) {
+/** Marka seçeneği etiketi: ürün sayısı + birleşen diğer yazımlar ("PARKER · 100 ürün · Parker yazımı da dahil"). */
+function brandLabels(f: BrandCategoryFacets): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const b of f.brands) {
+    const i = f.brandInfo?.[b];
+    if (!i) continue;
+    const others = i.variants.filter((v) => v !== b);
+    out[b] = `${b} · ${i.count.toLocaleString("tr-TR")} ürün${others.length ? ` · ${others.join(", ")} yazımı da dahil` : ""}`;
+  }
+  return out;
+}
+
+function MultiSelectChips({ value, onChange, options, labels }: { value: string; onChange: (v: string) => void; options: string[]; labels?: Record<string, string> }) {
   const tags = value.split(",").map((s) => s.trim()).filter(Boolean);
   const available = options.filter((o) => !tags.some((t) => t.toLocaleLowerCase("tr") === o.toLocaleLowerCase("tr")));
   const add = (v: string) => { if (v && !tags.includes(v)) onChange([...tags, v].join(", ")); };
@@ -422,7 +435,7 @@ function MultiSelectChips({ value, onChange, options }: { value: string; onChang
           {tags.map((t) => <span key={t} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{t}<button type="button" onClick={() => remove(t)}><X className="size-3" /></button></span>)}
         </div>
       )}
-      <SearchSelect value="" onChange={add} options={available.map((o) => ({ value: o, label: o }))} placeholder={tags.length ? "Ekle…" : "Seç / yaz…"} allowCustom />
+      <SearchSelect value="" onChange={add} options={available.map((o) => ({ value: o, label: labels?.[o] ?? o, search: labels?.[o] ?? o }))} placeholder={tags.length ? "Ekle…" : "Seç / yaz…"} allowCustom />
     </div>
   );
 }

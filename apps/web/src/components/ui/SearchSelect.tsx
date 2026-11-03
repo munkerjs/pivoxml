@@ -43,7 +43,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
   const shown = filtered.slice(0, RENDER_CAP);
   const moreCount = filtered.length - shown.length;
   const qTrim = q.trim();
-  const showCustom = allowCustom && qTrim !== "" && !options.some((o) => o.label.toLowerCase() === qTrim.toLowerCase());
+  const showCustom = allowCustom && qTrim !== "" && !options.some((o) => o.label.toLowerCase() === qTrim.toLowerCase() || o.value.toLowerCase() === qTrim.toLowerCase());
   const pick = (v: string) => { onChange(v); setOpen(false); setQ(""); };
 
   const place = () => {

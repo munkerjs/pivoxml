@@ -211,7 +211,11 @@ function RuleForm({ row, productName, onDone }: { row: RepricingRuleRow | null; 
         {(f.scope === "brand" || f.scope === "category") && (
           <div className="space-y-1.5"><Label>{f.scope === "brand" ? "Marka" : "Kategori (içeren)"}</Label>
             {/* Tüm liste aranır (eskiden datalist ilk 500 ile sınırlıydı → alfabede geride kalan PARKER gibi markalar çıkmıyordu). */}
-            <SearchSelect value={f.scopeValue} onChange={(v) => set("scopeValue", v)} options={(f.scope === "brand" ? facets.brands : facets.categories).map((v) => ({ value: v, label: v }))}
+            <SearchSelect value={f.scopeValue} onChange={(v) => set("scopeValue", v)} options={(f.scope === "brand" ? facets.brands : facets.categories).map((v) => {
+                const i = f.scope === "brand" ? facets.brandInfo?.[v] : undefined;
+                const others = (i?.variants ?? []).filter((x) => x !== v);
+                return { value: v, label: i ? `${v} · ${i.count.toLocaleString("tr-TR")} ürün${others.length ? ` · ${others.join(", ")} yazımı da dahil` : ""}` : v };
+              })}
               placeholder={f.scope === "brand" ? "Marka seç ya da yaz (ör. Faber-Castell)" : "Kategori seç ya da yaz (ör. Kalem)"} allLabel="Seçimi temizle" allowCustom />
           </div>
         )}
