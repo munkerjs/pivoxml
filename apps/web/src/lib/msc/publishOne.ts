@@ -23,6 +23,7 @@ import { isMarketplace } from "../marketplace/registry";
 import type { PublishSettings } from "./publishTypes";
 import { normalizeMscVideos, videosHash, VIDEO_META } from "./videos";
 import { resolveSiteVideos, type SiteVideosResult } from "./videoPush";
+import { categoryPath, pickExistingCategories, type WooCat } from "./categoryPath";
 
 export async function errMsg(res: Response): Promise<string> {
   let m = `HTTP ${res.status}`;
@@ -57,6 +58,41 @@ export async function ensureWooCategory(c: ChannelCredentials, name: string): Pr
     if (j.data?.resource_id) return j.data.resource_id; // term_exists → mevcut id
   } catch { /* kategori atanamadı; yayın bozulmasın */ }
   return null;
+}
+
+/**
+ * Çok parçalı kategori ("A,B,C" / "A > B > C"; feed'de sıra tutarsız olabilir) → parçaları sitedeki MEVCUT kategorilerle ada
+ * göre eşle ve hepsini ata (`pickExistingCategories`). Eskiden ad tek düz kategori sayılıyordu: kart kaydedilince ürünün
+ * sitedeki düzgün kategorileri "Ciltleme Ürünleri,Ciltleme Makinası,Laminasyon Makinası" adlı TEK kategoriyle eziliyordu
+ * (faksfotokopi'de 121 düz kategori). Hiçbir parça sitede yoksa verilen sırayla ağaç kurulur (kök → yaprak).
+ * Tek parçalı adda eski davranış (ada göre bul/oluştur).
+ */
+export async function ensureWooCategoryPath(c: ChannelCredentials, name: string): Promise<number[]> {
+  const parts = categoryPath(name);
+  if (parts.length <= 1) { const id = parts[0] ? await ensureWooCategory(c, parts[0]) : null; return id ? [id] : []; }
+  const cands: WooCat[] = [];
+  for (const part of parts) {
+    try {
+      const r = await wooRequest(c, `/products/categories?search=${encodeURIComponent(part)}&per_page=100`);
+      if (r.ok) for (const t of (await r.json()) as { id?: number; name?: string; parent?: number }[]) if (t.id) cands.push({ id: Number(t.id), name: String(t.name ?? ""), parent: Number(t.parent ?? 0) });
+    } catch { /* bu parça aranamadı */ }
+  }
+  const found = pickExistingCategories(parts, cands);
+  if (found.length) return found;
+  const ids: number[] = [];
+  let parent = 0;
+  for (const part of parts) {
+    let id: number | null = null;
+    try {
+      const cr = await wooRequest(c, "/products/categories", { method: "POST", body: JSON.stringify({ name: part, parent }) });
+      const j = (await cr.json().catch(() => ({}))) as { id?: number; data?: { resource_id?: number } };
+      id = cr.ok && j.id ? j.id : j.data?.resource_id ?? null;
+    } catch { /* bu düzey oluşturulamadı */ }
+    if (!id) break;
+    ids.push(id);
+    parent = id;
+  }
+  return ids;
 }
 
 /**
@@ -136,8 +172,8 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   if (want("category")) {
     // Öncelik: seçili kategori id > ağaç/override kategori ADI (s.categoryName) > MSC'nin kendi kategorisi.
     const catName = (s.categoryName ?? "").trim() || msc.category;
-    const catId = s.categoryId ?? (catName ? await ensureWooCategory(c, catName) : null);
-    if (catId) body.categories = [{ id: catId }];
+    const catIds = s.categoryId ? [s.categoryId] : catName ? await ensureWooCategoryPath(c, catName) : [];
+    if (catIds.length) body.categories = catIds.map((id) => ({ id }));
   }
   // Marka: yayında seçilen marka; seçilmediyse KARTIN markası (geçersiz "HP;CANON"/"Noname" hariç) — önceden kart markası
   // hiç gitmiyordu, sitede ilk yayındaki (ör. XML'in yazıcı markası) kalıyordu (Merchant yanlış beyan riski).
