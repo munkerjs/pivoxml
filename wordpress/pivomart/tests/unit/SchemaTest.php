@@ -8,6 +8,16 @@ function test_schema_text_ve_varsayilan() {
 	t_eq(['title' => 'Çok satanlar'], Schema::sanitize($f, ['title' => ['dizi']]), 'tip yanlışsa varsayılan');
 }
 
+function test_schema_order_sirasi() {
+	$f = array( array( 'key' => 'o', 'type' => 'order', 'options' => array( array( 'value' => 'a', 'label' => 'A' ), array( 'value' => 'b', 'label' => 'B' ), 'c' ) ) );
+	t_eq( array( 'o' => array( 'b', 'a' ) ), Schema::sanitize( $f, array( 'o' => array( 'b', 'x', 'a', 'b', 3 ) ) ), 'bilinmeyen/tekrar atılır, sıra korunur' );
+	t_eq( array( 'o' => array() ), Schema::sanitize( $f, array() ), 'varsayılan boş (= bugünkü sıra)' );
+	t_eq( array( 'o' => array( 'c', 'a' ) ), Schema::sanitize( $f, array( 'o' => '["c","a"]' ) ), 'JSON metin' );
+	t_eq( array( 'o' => array( 'c', 'b' ) ), Schema::sanitize( $f, array( 'o' => 'c, b' ) ), 'virgüllü metin' );
+	t_eq( array( 'o' => array() ), Schema::sanitize( $f, array( 'o' => 5 ) ), 'geçersiz tür' );
+	t_eq( array( 'o' => array( 'a' ) ), Schema::sanitize( $f, array( 'o' => array( 'k' => 'a' ) ) ), 'anahtarlı dizi değerleriyle' );
+}
+
 function test_schema_bilinmeyen_anahtar_atilir() {
 	$f = [['key' => 'a', 'type' => 'text', 'default' => '']];
 	t_eq(['a' => 'x'], Schema::sanitize($f, ['a' => 'x', 'kotu' => 'y']), 'bilinmeyen atılır');

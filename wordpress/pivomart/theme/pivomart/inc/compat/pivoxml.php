@@ -11,12 +11,13 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Merchant uyumu (spec 7A): tükenmiş üründe "X iş günü içinde kargoda" tahmini gösterilmez.
  * PivoXML tahmini teslimatı öncelik 25'te basar; ürün stokta değilse o istekte kancayı kaldırırız.
+ * Teslimat kutusu (product.delivery_box) bu üründe çiziliyorsa da kaldırılır: kutu aynı bilgiyi tek yerde verir.
  */
 add_action(
 	'woocommerce_single_product_summary',
 	static function () {
 		global $product;
-		if ( ! $product instanceof WC_Product || $product->is_in_stock() || ! class_exists( 'VST_Plugin' ) || ! method_exists( 'VST_Plugin', 'instance' ) ) {
+		if ( ! $product instanceof WC_Product || ( $product->is_in_stock() && ! ( function_exists( 'pm_dbox_active' ) && pm_dbox_active( $product ) ) ) || ! class_exists( 'VST_Plugin' ) || ! method_exists( 'VST_Plugin', 'instance' ) ) {
 			return;
 		}
 		$plugin = VST_Plugin::instance();

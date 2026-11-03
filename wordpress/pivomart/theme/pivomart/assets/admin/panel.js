@@ -306,6 +306,7 @@
 			case 'image': return image(id, v, set);
 			case 'link': return link(id, v, set);
 			case 'repeater': return repeater(fd, id, v, set);
+			case 'order': return order(fd, id, v, set);
 			default:
 				w = el('input', fd.secret ? { type: 'password', id: id, 'class': 'regular-text', autocomplete: 'new-password', spellcheck: 'false' } : { type: 'text', id: id, 'class': 'regular-text' });
 				w.value = Array.isArray(v) ? v.join(', ') : (v == null ? '' : v);
@@ -611,10 +612,51 @@
 		return wrap;
 	}
 
+	/* Sıralama (ör. Ürün özeti sırası): seçeneklerin tamamı listelenir; boş değer = varsayılan sıra. Kayıtlı listede
+	   olmayan (sonradan eklenmiş) seçenek, varsayılan sıradaki komşusunun hemen arkasında gösterilir (sitede de orada). */
+	function order(fd, id, v, set) {
+		var all = opts(fd), keys = all.map(function (o) { return o.v; }), lab = {};
+		all.forEach(function (o) { lab[o.v] = o.l; });
+		var wrap = el('div', { 'class': 'pm-ord', id: id, role: 'group', 'aria-labelledby': id + '-l' });
+		function full(list) {
+			var out = (Array.isArray(list) ? list : []).filter(function (k, i, a) { return keys.indexOf(k) > -1 && a.indexOf(k) === i; });
+			keys.forEach(function (k, i) {
+				if (out.indexOf(k) > -1) return;
+				var at = 0;
+				for (var j = i - 1; j >= 0; j--) { var p = out.indexOf(keys[j]); if (p > -1) { at = p + 1; break; } }
+				out.splice(at, 0, k);
+			});
+			return out;
+		}
+		var isDef = !(Array.isArray(v) && v.length), rows = full(v);
+		function commit() { isDef = false; set(rows.slice()); paint(); }
+		function paint() {
+			wrap.textContent = '';
+			var ol = el('ol', { 'class': 'pm-ord__l' });
+			rows.forEach(function (k, i) {
+				var up = btn('↑', 'Yukarı taşı', function () { rows.splice(i - 1, 0, rows.splice(i, 1)[0]); commit(); focusRow(i - 1, 0); });
+				var dn = btn('↓', 'Aşağı taşı', function () { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); commit(); focusRow(i + 1, 1); });
+				up.disabled = i === 0; dn.disabled = i + 1 === rows.length;
+				up.setAttribute('aria-label', lab[k] + ': yukarı taşı'); dn.setAttribute('aria-label', lab[k] + ': aşağı taşı');
+				ol.appendChild(el('li', { 'class': 'pm-ord__r' }, [el('span', { 'class': 'pm-ord__n', text: lab[k] }), up, dn]));
+			});
+			wrap.appendChild(ol);
+			var reset = btn('Varsayılan sıra', 'Bugünkü sırayı geri getirir (Kaydet\'e basana kadar kaydedilmez)', function () { isDef = true; rows = full([]); set([]); paint(); });
+			reset.disabled = isDef;
+			wrap.appendChild(el('div', { 'class': 'pm-ord__f' }, [reset, el('span', { 'class': 'pm-ord__st', text: isDef ? 'Varsayılan sıra kullanılıyor.' : 'Özel sıra.' })]));
+		}
+		function focusRow(i, which) {
+			var r = wrap.querySelectorAll('.pm-ord__r')[i], b = r && r.querySelectorAll('button')[which];
+			if (b && !b.disabled) b.focus(); else if (r) r.querySelector('button:not([disabled])').focus();
+		}
+		paint();
+		return wrap;
+	}
+
 	/* ───── Satır ve bölüm ───── */
 	function rowId(p) { return 'pm-f-' + p.replace(/[^a-z0-9_]+/gi, '-'); }
 	function buildRow(fd) {
-		var L = splitLabel(fd.label, fd.type), id = rowId(fd.path), wide = !!fd.cards || fd.type === 'repeater';
+		var L = splitLabel(fd.label, fd.type), id = rowId(fd.path), wide = !!fd.cards || fd.type === 'repeater' || fd.type === 'order';
 		var groupy = wide || isSeg(fd);
 		var row = el('div', { 'class': 'pm-p-row' + (wide ? ' pm-p-row--wide' : ''), id: id, 'data-path': fd.path });
 		row.appendChild(el('div', { 'class': 'pm-p-row__l' }, [

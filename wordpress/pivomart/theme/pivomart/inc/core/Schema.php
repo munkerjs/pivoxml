@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product_source', 'repeater' );
+	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product_source', 'repeater', 'order' );
 
 	const SOURCE_TYPES = array( 'latest', 'best_selling', 'most_viewed', 'low_stock', 'on_sale', 'featured', 'category', 'brand', 'tag', 'ids', 'upsells', 'cross_sells', 'related' );
 
@@ -54,6 +54,7 @@ final class Schema {
 			case 'product_source':
 				return array( 'type' => 'latest', 'limit' => 8 );
 			case 'repeater':
+			case 'order':
 				return array();
 			default:
 				return '';
@@ -125,6 +126,23 @@ final class Schema {
 				return self::link( $v, is_array( $default ) ? $default : self::empty_for( 'link' ) );
 			case 'product_source':
 				return self::source( $v, is_array( $default ) ? $default : self::empty_for( 'product_source' ) );
+			case 'order':
+				// Sıralama: seçenek değerlerinden tekrarsız liste (boş = varsayılan sıra). Metin gelirse JSON ya da virgüllü.
+				if ( is_string( $v ) ) {
+					$j = json_decode( $v, true );
+					$v = is_array( $j ) ? $j : array_map( 'trim', explode( ',', $v ) );
+				}
+				if ( ! is_array( $v ) ) {
+					return array();
+				}
+				$opts = self::options( $f, $ctx );
+				$out  = array();
+				foreach ( array_values( $v ) as $k ) {
+					if ( is_string( $k ) && in_array( $k, $opts, true ) && ! in_array( $k, $out, true ) ) {
+						$out[] = $k;
+					}
+				}
+				return $out;
 			case 'repeater':
 				if ( ! is_array( $v ) || array_values( $v ) !== $v ) {
 					return is_array( $default ) ? array_values( array_filter( $default, 'is_array' ) ) : array();

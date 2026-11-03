@@ -19,7 +19,7 @@ export const VELOCITY_PLUGIN_VERSION = "0.70.0";
 /** Pivomart teması (Woodmart + Elementor yerine hafif tema; kaynak wordpress/pivomart). ZIP: `bash scripts/build-pivomart.sh`
  *  → apps/web/public/wp/pivomart-<sürüm>.zip. Sürüm theme/pivomart/style.css ile AYNI olmalı (betik denetler). */
 export const PIVOMART_THEME_SLUG = "pivomart";
-export const PIVOMART_THEME_VERSION = "0.2.31";
+export const PIVOMART_THEME_VERSION = "0.2.32";
 
 /** PivoAffiliate: Pivomart alt teması (affiliate mağaza; kaynak wordpress/pivoaffiliate). ZIP: `bash scripts/build-pivoaffiliate.sh`
  *  → apps/web/public/wp/pivoaffiliate-<sürüm>.zip. Sürüm style.css + functions.php PA_VERSION ile AYNI olmalı (betik denetler). */
