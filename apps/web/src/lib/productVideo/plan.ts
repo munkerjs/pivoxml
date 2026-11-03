@@ -39,7 +39,10 @@ export const PRICES = {
   aiImage: 0.067, // Gemini 3.1 Flash Image, görsel başı
   aiClipPerSec: { economy: 0.04, quality: 0.084 }, // fal MiniMax H3 Turbo / Kling v3 std
   aiClipSec: 5,
+  aiFrame: 0.039, // fal Nano Banana edit: AI klibin ilk karesi (ürün + yardımcı ürün fotoğrafları referans)
 };
+/** AI klibin ilk karesini ürün fotoğraflarından kuran model (fal, çoklu referans; Gemini anahtarı gerekmez). */
+export const AI_FRAME_MODEL = "fal-ai/nano-banana/edit";
 export const AI_CLIP_MODELS = {
   economy: { endpoint: "minimax/h3-max-turbo/image-to-video", label: "Ekonomi (MiniMax H3 Turbo, 768p)" },
   quality: { endpoint: "fal-ai/kling-video/v3/standard/image-to-video", label: "Kalite (Kling v3, 1080p)" },
@@ -128,14 +131,17 @@ export function normalizeVideoOptions(raw: unknown): ProductVideoOptions {
   } else if (!/^[A-Za-z0-9]{8,40}$/.test(voiceId)) voiceId = "";
   const voice = voiceId ? { provider, voiceId } : d.voice;
   const s = (o.sources ?? {}) as Record<string, unknown>;
-  const aiClip = (["off", "economy", "quality"] as const).find((m) => m === s.aiClip) ?? "off";
+  const aiClip0 = (["off", "economy", "quality"] as const).find((m) => m === s.aiClip) ?? "off";
+  const aiClip = o.mode === "ai" && aiClip0 === "off" ? "economy" : aiClip0;
   return {
     lang,
     length: (["xs", "short", "medium", "long"] as const).find((x) => x === o.length) ?? "short",
     aspect: o.aspect === "9:16" ? "9:16" : "16:9",
     voice,
     sources: { stock: s.stock === true, aiImage: s.aiImage === true, aiClip, ownClips: s.ownClips === true },
-    maxAiClips: Math.round(clampNum(o.maxAiClips, 0, 6, 2)),
+    // AI hareketli videoda her sahne klip olur (sınır sahne sayısı); fotoğraf modunda en çok 6 klip.
+    mode: o.mode === "ai" ? "ai" : "photo",
+    maxAiClips: o.mode === "ai" ? 16 : Math.round(clampNum(o.maxAiClips, 0, 6, 2)),
     budgetUsd: Math.round(clampNum(o.budgetUsd, 0, 50, 2) * 100) / 100,
     captions: o.captions !== false,
     look: normalizeLook(o.look),
@@ -223,7 +229,11 @@ function normalizeVisual(raw: unknown, opts: ProductVideoOptions, imageCount: nu
   if (v.kind === "ai_image" && opts.sources.aiImage) { const p = cleanLine(v.prompt, 400); return p ? { kind: "ai_image", prompt: p } : fallback; }
   if (v.kind === "ai_clip" && opts.sources.aiClip !== "off" && clipsSoFar < opts.maxAiClips && imageCount > 0) {
     const p = cleanLine(v.prompt, 400);
-    return p ? { kind: "ai_clip", image: img(v.image), prompt: p } : fallback;
+    const frame = cleanLine(v.frame, 400);
+    const cImgsN = counts.companionImages ?? (opts.companions ?? []).map((c) => c.images.length);
+    const comps = (Array.isArray(v.companions) ? v.companions : []).map((n) => Math.round(Number(n)))
+      .filter((n, i, a) => Number.isFinite(n) && n >= 0 && n < cImgsN.length && cImgsN[n] > 0 && a.indexOf(n) === i).slice(0, 3);
+    return p ? { kind: "ai_clip", image: img(v.image), prompt: p, ...(frame ? { frame } : {}), ...(comps.length ? { companions: comps } : {}) } : fallback;
   }
   return fallback;
 }
@@ -242,6 +252,8 @@ export function estimateVideo(script: ProductVideoScript, opts: ProductVideoOpti
   if (imgs) parts.push({ label: `${imgs} AI görsel`, usd: imgs * PRICES.aiImage });
   const clips = script.scenes.filter((s) => s.visual.kind === "ai_clip").length;
   if (clips && opts.sources.aiClip !== "off") parts.push({ label: `${clips} AI klip`, usd: clips * PRICES.aiClipSec * PRICES.aiClipPerSec[opts.sources.aiClip] });
+  const frames = script.scenes.filter((s) => s.visual.kind === "ai_clip" && !!s.visual.frame).length;
+  if (frames && opts.sources.aiClip !== "off") parts.push({ label: `${frames} AI ilk kare`, usd: frames * PRICES.aiFrame });
   return { seconds, costUsd: Math.round(parts.reduce((n, p) => n + p.usd, 0) * 1000) / 1000, parts };
 }
 
@@ -267,7 +279,9 @@ export function scriptPrompt(src: ScriptSource, opts: ProductVideoOptions): { sy
     clips.length ? `- {"kind":"own_clip","video":K,"start":S} → ürünün KENDİ videosundan (K: 0..${clips.length - 1}) S. saniyeden başlayan kesit. Gerçek görüntü olduğu için kullanım sahnelerinde öncelikli; farklı sahnelerde farklı S kullan.` : "",
     opts.sources.stock ? `- {"kind":"stock","query":"..."} → ücretsiz stok video araması, İNGİLİZCE 2-4 kelime (ör. "laminating documents office"). Ürünün kendisi değil, kullanım ortamı/eylemi.` : "",
     opts.sources.aiImage ? `- {"kind":"ai_image","prompt":"..."} → AI sahne görseli (İngilizce, fotoğraf gerçekliğinde, yazısız). Ürünü değiştirme, yeni parça ekleme.` : "",
-    opts.sources.aiClip !== "off" ? `- {"kind":"ai_clip","image":N,"prompt":"..."} → N numaralı ürün fotoğrafından 5 sn AI kullanım klibi (İngilizce hareket tarifi). EN ÇOK ${opts.maxAiClips} sahne; yalnız kullanımı en iyi anlatan anlara.` : "",
+    opts.sources.aiClip !== "off"
+      ? `- {"kind":"ai_clip","image":N,"frame":"...","companions":[K],"prompt":"..."} → 5 sn GERÇEK HAREKETLİ AI klip. frame: sahnenin İLK KARESİ (İngilizce; ürün(ler) nerede, eller, ortam, ör. "a closed laminator box on a clean office desk, an A4 printed sheet and a laminating pouch next to it"); companions: o karede görünecek yardımcı ürün numaraları; image: ana ürünün referans fotoğrafı; prompt: 5 saniyede olan TEK, net hareket (İngilizce, ör. "hands open the box and lift the laminator out"). ${opts.mode === "ai" ? "HER SAHNE ai_clip olmalı." : `EN ÇOK ${opts.maxAiClips} sahne; yalnız kullanımı en iyi anlatan anlara.`}`
+      : "",
   ].filter(Boolean).join("\n");
   const system = [
     `Sen e-ticaret ürün videoları yazan bir senaristsin. ${lang} dilinde, sade ve güven veren bir anlatımla "${tpl.label}" tarzında video senaryosu yazarsın.`,
@@ -278,6 +292,7 @@ export function scriptPrompt(src: ScriptSource, opts: ProductVideoOptions): { sy
     "- Anlatım konuşma dilinde, kısa cümlelerle; sahne başına 1-3 cümle. Rakam yazabilirsin (seslendirmede okunur).",
     `- Video tarzı: ${tpl.label}. Akış: ${tpl.flow}.`,
     `- ${len.min}-${len.max} sahne, toplam yaklaşık ${words} kelime (~${len.sec} sn).`,
+    opts.mode === "ai" ? "- AI HAREKETLİ VİDEO: sahneler kullanıcının notundaki eylemleri SIRAYLA, adım adım göstersin (her sahne bir eylem). Klip 5 sn → anlatım sahne başına EN ÇOK 14 kelime, tek cümle. Ekranda yazı, logo, etiket metni üretme." : "",
     comps.length ? "- Yardımcı ürünler ana ürünle BİRLİKTE anlatılır; birbirine uyumluluk (ölçü, model, kalınlık) yalnız ürün bilgilerinde ya da kullanıcının notunda yazıyorsa söylenir, yoksa genel konuş." : "",
     "- heading: sahnenin ekranda görünen kısa başlığı (en çok 5 kelime).",
     "Görsel türleri (yalnız bunlar):",

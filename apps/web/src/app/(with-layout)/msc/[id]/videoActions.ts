@@ -85,6 +85,7 @@ export async function draftVideoScriptAction(mscId: string, rawOptions: unknown)
   const cfg = await getActiveAiConfigForTenant(tid);
   if (!cfg) return { ok: false, error: "Senaryo için bir AI modeli tanımlı değil (Entegrasyonlar)." };
   const options = await effectiveOptions(tid, rawOptions);
+  if (options.mode === "ai" && options.sources.aiClip === "off") return { ok: false, error: "AI hareketli video için Entegrasyonlar'da fal.ai anahtarı gerekli." };
   // Yardımcı ürünler: yalnız bu hesabın kartları (RLS); ad/görseller karttan tazelenir. Ana ürün yardımcı olamaz.
   const comps: NonNullable<ScriptSource["companions"]> = [];
   const companions: NonNullable<ProductVideoOptions["companions"]> = [];

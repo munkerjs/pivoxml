@@ -35,6 +35,12 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
   const [busy, setBusy] = React.useState<null | "draft" | "save" | "render" | "cancel">(null);
   const [eleven, setEleven] = React.useState<{ id: string; name: string; labels: string }[] | null>(null);
   const [picking, setPicking] = React.useState(false);
+  // AI hareketli video: klip kaynağı açılır, bütçe tavanı en az 5 $ (5-6 sahne × klip + ilk kare).
+  const setMode = (mode: "photo" | "ai") => setOpts((o) => ({
+    ...o, mode,
+    sources: { ...o.sources, aiClip: mode === "ai" ? (o.sources.aiClip === "off" ? "economy" : o.sources.aiClip) : o.sources.aiClip },
+    budgetUsd: mode === "ai" ? Math.max(o.budgetUsd, 5) : o.budgetUsd,
+  }));
   // Şablon seçilince önerilen süre/biçim/görünüm uygulanır (sonra değiştirilebilir).
   const applyTemplate = (t: VideoTemplate) => setOpts((o) => ({
     ...o, template: t.id,
@@ -138,9 +144,19 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
       {!info ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Yükleniyor…</p> : (
         <div className="space-y-5">
           <ol className="flex flex-wrap gap-2 text-xs" aria-label="Adımlar">
-            {(["settings", "script", "render"] as Step[]).map((s, i) => (
-              <li key={s} className={`rounded-full border px-2.5 py-1 ${step === s ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground"}`}>{i + 1}. {s === "settings" ? "Ayarlar" : s === "script" ? "Senaryo" : "Üretim"}</li>
-            ))}
+            {(["settings", "script", "render"] as Step[]).map((s, i) => {
+              // Adımlar arasında serbest geçiş: senaryo yazıldıysa Senaryo'ya, üretim başladıysa Üretim'e dönülebilir. Ayarlara
+              // dönmek senaryoyu silmez; görünüm ayarları değişince "Senaryoya dön" ile yeniden yazmadan devam edilir.
+              const can = s === "settings" || (s === "script" && !!script) || (s === "render" && !!job && job.status !== "script");
+              return (
+                <li key={s}>
+                  <button type="button" disabled={!can} onClick={() => setStep(s)} aria-current={step === s ? "step" : undefined}
+                    className={`rounded-full border px-2.5 py-1 ${step === s ? "border-primary bg-primary/10 font-medium text-primary" : can ? "text-foreground hover:bg-muted" : "cursor-not-allowed text-muted-foreground opacity-60"}`}>
+                    {i + 1}. {s === "settings" ? "Ayarlar" : s === "script" ? "Senaryo" : "Üretim"}
+                  </button>
+                </li>
+              );
+            })}
           </ol>
 
           {step === "settings" && (
@@ -160,6 +176,27 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
                     );
                   })}
                 </div>
+              </Field>
+
+              <Field label="Video türü">
+                <Segmented value={opts.mode ?? "photo"} onChange={(v) => setMode(v as "photo" | "ai")} items={[
+                  { value: "photo", label: "Fotoğraflardan (ücretsiz) — ürün fotoğrafları, hareket efekti, seslendirme" },
+                  { value: "ai", label: "AI hareketli video (fal.ai, ücretli) — her sahne gerçek hareketli klip" },
+                ]} />
+                {opts.mode === "ai" && (
+                  <div className="mt-2 space-y-2">
+                    {!info.keys.fal && <Warn>AI hareketli video için Entegrasyonlar'da fal.ai anahtarı gerekli.</Warn>}
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span>Klip kalitesi:</span>
+                      <select className="h-8 rounded-md border bg-background px-2 text-sm" value={opts.sources.aiClip === "quality" ? "quality" : "economy"} onChange={(e) => setOpts((o) => ({ ...o, sources: { ...o.sources, aiClip: e.target.value as "economy" | "quality" } }))}>
+                        <option value="economy">{AI_CLIP_MODELS.economy.label} · ~0,24 $/sahne</option>
+                        <option value="quality">{AI_CLIP_MODELS.quality.label} · ~0,46 $/sahne</option>
+                      </select>
+                    </div>
+                    <p className="text-xs text-muted-foreground">Her sahne için önce ürün ve yardımcı ürün fotoğraflarından ilk kare oluşturulur (ör. masada kutu, yanında A4 kâğıt ve film), sonra o kareden notunuzdaki hareketi yapan 5 sn'lik video üretilir. Kısa (~45 sn) video ≈ 5-6 sahne. Üretim sahne başına 1-5 dk sürer.</p>
+                    <Warn>AI videoda ürünün şekli/rengi/düğmeleri gerçeğinden farklı görünebilir; bu Google Merchant'ta &quot;yanlış beyan&quot; sayılır. Videoyu yayından önce izleyin; hatalı sahneyi senaryoda değiştirip yeniden üretin (diğer sahneler tekrar ücretlenmez).</Warn>
+                  </div>
+                )}
               </Field>
 
               <fieldset className="space-y-2 rounded-lg border p-3">
@@ -225,7 +262,7 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
                   label="Stok video — kullanım ortamı görüntüleri (Pexels / Pixabay, ücretsiz)" hint={!info.keys.pexels && !info.keys.pixabay ? "Pexels ya da Pixabay anahtarı gerekli (Entegrasyonlar)." : "Ürünün kendisi değil; ofis, masa, eller gibi genel sahneler."} />
                 <Check checked={opts.sources.aiImage} disabled={!info.keys.gemini} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, aiImage: v } }))}
                   label="AI sahne görseli (Gemini, ~0,07 $/görsel)" hint={!info.keys.gemini ? "Gemini anahtarı gerekli." : "Ürün fotoğrafı referans verilir; ürün değiştirilmez."} />
-                <div className="flex flex-wrap items-center gap-2 text-sm">
+                {opts.mode !== "ai" && <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className={info.keys.fal ? "" : "opacity-60"}>AI kullanım klibi (fal.ai):</span>
                   <select disabled={!info.keys.fal} className="h-8 rounded-md border bg-background px-2 text-sm" value={opts.sources.aiClip} onChange={(e) => setOpts((o) => ({ ...o, sources: { ...o.sources, aiClip: e.target.value as ProductVideoOptions["sources"]["aiClip"] } }))}>
                     <option value="off">Kapalı</option>
@@ -234,8 +271,8 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
                   </select>
                   {opts.sources.aiClip !== "off" && <label className="flex items-center gap-1">en çok <Input type="number" min={1} max={6} value={opts.maxAiClips} onChange={(e) => setOpts((o) => ({ ...o, maxAiClips: Math.max(1, Math.min(6, Number(e.target.value) || 1)) }))} className="h-8 w-16" /> klip</label>}
                   {!info.keys.fal && <span className="text-xs text-muted-foreground">fal.ai anahtarı gerekli.</span>}
-                </div>
-                {opts.sources.aiClip !== "off" && <Warn>AI klibi ürünü gerçekte olmayan bir özellikle gösterebilir. Bu Google Merchant'ta &quot;yanlış beyan&quot; sayılır. Videoyu yayından önce mutlaka izleyin.</Warn>}
+                </div>}
+                {opts.sources.aiClip !== "off" && opts.mode !== "ai" && <Warn>AI klibi ürünü gerçekte olmayan bir özellikle gösterebilir. Bu Google Merchant'ta &quot;yanlış beyan&quot; sayılır. Videoyu yayından önce mutlaka izleyin.</Warn>}
               </fieldset>
 
               <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
@@ -250,8 +287,9 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
               </div>
               <LookSettings opts={opts} setOpts={setOpts} />
 
-              <div className="flex justify-end">
-                <Button type="button" onClick={draft} disabled={busy !== null || !info.aiReady || info.imageCount === 0 || (templateById(opts.template).needsCompanion && !(opts.companions ?? []).length) || (opts.voice.provider === "elevenlabs" && !opts.voice.voiceId) || voices.length + (info.keys.elevenlabs ? 1 : 0) === 0}>
+              <div className="flex flex-wrap justify-end gap-2">
+                {script && <Button type="button" variant="outline" onClick={() => setStep("script")}>Senaryoya dön (yeniden yazmadan)</Button>}
+                <Button type="button" onClick={draft} disabled={busy !== null || !info.aiReady || info.imageCount === 0 || (opts.mode === "ai" && !info.keys.fal) || (templateById(opts.template).needsCompanion && !(opts.companions ?? []).length) || (opts.voice.provider === "elevenlabs" && !opts.voice.voiceId) || voices.length + (info.keys.elevenlabs ? 1 : 0) === 0}>
                   {busy === "draft" ? <><Loader2 className="size-4 animate-spin" /> Senaryo yazılıyor…</> : <><Sparkles className="size-4" /> Senaryo yaz</>}
                 </Button>
               </div>
@@ -417,6 +455,18 @@ function VisualEditor({ visual, images, imageCount, opts, onChange }: { visual: 
         <Input value={visual.prompt} maxLength={400} onChange={(e) => onChange({ ...visual, prompt: e.target.value } as VideoVisual)}
           placeholder={visual.kind === "ai_clip" ? "Hareket (İngilizce), ör. a hand slides an A4 sheet into the laminator" : "Sahne (İngilizce), ör. laminator on a tidy office desk"} className="h-8 min-w-[240px] flex-1" />
       )}
+      {visual.kind === "ai_clip" && (
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <Input value={visual.frame ?? ""} maxLength={400} onChange={(e) => onChange({ ...visual, frame: e.target.value || undefined })}
+            placeholder="İlk kare (İngilizce, isteğe bağlı), ör. a closed laminator box on a desk, an A4 sheet and a pouch next to it" className="h-8 min-w-[240px] flex-1" />
+          {comps.length > 0 && comps.map((c, k) => (
+            <label key={c.id} className="flex items-center gap-1 text-xs">
+              <input type="checkbox" className="size-3.5" checked={(visual.companions ?? []).includes(k)} onChange={(e) => onChange({ ...visual, companions: e.target.checked ? [...(visual.companions ?? []), k] : (visual.companions ?? []).filter((x) => x !== k) })} />
+              <span className="max-w-[140px] truncate">{c.name}</span>
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -507,9 +557,12 @@ function LookSettings({ opts, setOpts, bare }: { opts: ProductVideoOptions; setO
   const yesNo = [{ value: "1", label: "Açık" }, { value: "0", label: "Kapalı" }];
   const body = (
     <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-      <Field label="Altyazı">
-        <Segmented value={opts.captions ? "1" : "0"} onChange={(v) => setOpts((o) => ({ ...o, captions: v === "1" }))} items={[{ value: "1", label: "Göm (önerilir)" }, { value: "0", label: "Altyazısız" }]} />
-        <p className="mt-1 text-xs text-muted-foreground">Sosyal medyada videoların çoğu sessiz izlenir.</p>
+      <Field label="Ekrandaki yazılar">
+        <Segmented value={!opts.captions && !look.headings && !look.titleCard ? "none" : opts.captions ? "all" : "titles"} onChange={(v) => {
+          const all = v === "all", none = v === "none";
+          setOpts((o) => ({ ...o, captions: all, look: { ...normalizeLook(o.look), headings: !none, titleCard: !none } }));
+        }} items={[{ value: "all", label: "Altyazı + başlıklar" }, { value: "titles", label: "Yalnız başlıklar" }, { value: "none", label: "Yazısız" }]} />
+        <p className="mt-1 text-xs text-muted-foreground">Sosyal medyada videoların çoğu sessiz izlenir; altyazı önerilir. Başlıkları ayrıca aşağıdan açıp kapatabilirsiniz.</p>
       </Field>
       <Field label="Altyazı görünümü">
         <div className={`space-y-2 ${opts.captions ? "" : "pointer-events-none opacity-50"}`} aria-disabled={!opts.captions}>

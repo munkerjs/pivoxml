@@ -4,7 +4,7 @@
 import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
-import { AI_CLIP_MODELS } from "./plan";
+import { AI_CLIP_MODELS, AI_FRAME_MODEL } from "./plan";
 
 const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
 export const geminiImageModel = GEMINI_IMAGE_MODEL;
@@ -80,11 +80,37 @@ export async function geminiSceneImage(key: string, prompt: string, product: Buf
   });
   if (res.status === 404) throw new Error(`Gemini görsel modeli bulunamadı (${GEMINI_IMAGE_MODEL}).`);
   if (res.status === 429) throw new Error("Gemini görsel kotası doldu.");
+  if (res.status === 402 || res.status === 403) throw new Error(`Gemini anahtarında görsel üretimi için ödeme/kota tanımlı değil (HTTP ${res.status}). Google AI Studio'da faturalandırmayı açın ya da AI hareketli video modunu (fal.ai) kullanın.`);
   if (!res.ok) throw new Error(`Gemini görsel üretemedi (HTTP ${res.status}).`);
   const j = (await res.json()) as { candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string } }[] } }[] };
   const part = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
   if (!part?.data) throw new Error("Gemini görsel döndürmedi (güvenlik filtresi olabilir).");
   return Buffer.from(part.data, "base64");
+}
+
+/**
+ * AI klibin ilk karesi: ürün (+ yardımcı ürün) fotoğrafları referans, sahne tarifiyle fotoğraf gerçekliğinde kare (fal Nano Banana
+ * edit, eşzamanlı). Gemini anahtarı gerekmez. Ürünler değiştirilmez, yazı/logo eklenmez.
+ */
+export async function falSceneFrame(key: string, prompt: string, refs: Buffer[], aspect: "16:9" | "9:16"): Promise<Buffer> {
+  const uri = (b: Buffer) => `data:${b[0] === 0xff ? "image/jpeg" : "image/png"};base64,${b.toString("base64")}`;
+  const res = await fetch(`https://fal.run/${AI_FRAME_MODEL}`, {
+    method: "POST", headers: { Authorization: `Key ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(180_000),
+    body: JSON.stringify({
+      prompt: `${prompt}. The reference photos show the exact products to place in the scene. ${SAFE_SUFFIX}`,
+      image_urls: refs.slice(0, 4).map(uri), num_images: 1, aspect_ratio: aspect, output_format: "png", sync_mode: true,
+    }),
+  });
+  if (res.status === 401 || res.status === 403) throw new Error("fal.ai anahtarı geçersiz ya da yetkisiz.");
+  if (res.status === 402) throw new Error("fal.ai bakiyesi yetersiz.");
+  if (!res.ok) throw new Error(`fal.ai ilk kare üretemedi (HTTP ${res.status}): ${(await res.text().catch(() => "")).slice(0, 160)}`);
+  const j = (await res.json()) as { images?: { url?: string }[] };
+  const u = j.images?.[0]?.url;
+  if (!u) throw new Error("fal.ai ilk kare döndürmedi (güvenlik filtresi olabilir).");
+  if (u.startsWith("data:")) return Buffer.from(u.slice(u.indexOf(",") + 1), "base64");
+  const r = await fetch(u, { signal: AbortSignal.timeout(60_000) });
+  if (!r.ok) throw new Error("Üretilen ilk kare indirilemedi.");
+  return Buffer.from(await r.arrayBuffer());
 }
 
 /** fal kuyruğunda görsel→video (5 sn). Kuyruğa gönderildikten sonra ücretlenir; zaman aşımında iptal istenir. */
