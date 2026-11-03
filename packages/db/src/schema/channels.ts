@@ -82,6 +82,8 @@ export const mscPublications = pgTable("msc_publications", {
   mpMarkupPct: numeric("mp_markup_pct", { precision: 6, scale: 2 }), // pazaryerine özel kâr marjı %: satış fiyatı = kart fiyatı × (1+%)
   status: publicationStatus("status").notNull().default("draft"),
   mediaIds: jsonb("media_ids").$type<number[]>().notNull().default([]),
+  /** Bu yayına son gönderilen video listesinin özeti (0190) — değişmedikçe videolar yeniden gönderilmez. */
+  videosHash: text("videos_hash"),
   // Siteye SON gönderilen fiyat/stok. Otomatik senkron aynıysa push ETMEZ (siteyi dövmez, cap'e takılmaz).
   lastSyncedPrice: numeric("last_synced_price", { precision: 12, scale: 2 }),
   lastSyncedStock: integer("last_synced_stock"),

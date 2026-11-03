@@ -21,6 +21,8 @@ import { customFieldMeta } from "./customFieldMeta";
 import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage, saleFields, makerBrand, wooBrandTermId, cardGtin } from "./publishCore";
 import { isMarketplace } from "../marketplace/registry";
 import type { PublishSettings } from "./publishTypes";
+import { normalizeMscVideos, videosHash, VIDEO_META } from "./videos";
+import { resolveSiteVideos, type SiteVideosResult } from "./videoPush";
 
 export async function errMsg(res: Response): Promise<string> {
   let m = `HTTP ${res.status}`;
@@ -236,6 +238,17 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   if (contentPolicy.skipFlag !== null) metaData.push({ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag });
   // Üretici markası (_vst_brand): eklenti Merchant feed'i + JSON-LD'si bunu okur → muadil ürün OEM markasıyla gitmez.
   if (!s.transientUpdateFields) metaData.push({ key: "_vst_brand", value: makerBrand(msc.brand) }, { key: "_vst_gtin", value: cardGtin(msc.barcode) });
+  // Videolar (Fotoğraf & Video → Pivomart "Videoyu İzle"): yalnız liste siteye son gidenden farklıysa (videos_hash) ve
+  // "Görseller" ya da "Videolar" güncellenecek alanlardaysa. Dosyalar sitede arka planda iner; hazır olmayan dosya
+  // meta'ya yazılmaz, yayın "videos" alanıyla senkron sırasına bırakılır (drain ≤5 dk'da tamamlar).
+  const videos = normalizeMscVideos(msc.videos);
+  const videoHash = videosHash(videos);
+  const videoGate = !s.transientUpdateFields && (!existingId || !Array.isArray(s.updateFields) || s.updateFields.includes("images") || s.updateFields.includes("videos"));
+  let videoRes: SiteVideosResult | null = null;
+  if (videoGate && (existingId ? videoHash !== (pub?.videosHash ?? "") : videos.length > 0)) {
+    videoRes = await resolveSiteVideos(c, videos);
+    metaData.push({ key: VIDEO_META, value: videoRes.meta });
+  }
   if (metaData.length) body.meta_data = metaData;
 
   try {
@@ -279,7 +292,9 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     }
     // Galeri gönderildiyse yeni medya id'lerini sakla; gönderilmediyse eskiyi koru.
     const storedMediaIds = imagesSent ? newMediaIds : (pub?.mediaIds ?? []);
-    if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date() });
+    if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date(), ...(videoRes?.complete ? { videosHash: videoHash } : {}) });
+    if (pub && videoRes?.retry) await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true, pendingField: "videos" }).catch(() => {});
+    if (videoRes?.warnings.length) await insertSyncLogs(tid, [{ channelId, mscId: msc.id, sku: msc.sku ?? String(j.id ?? ""), action: "error", source: "publish", note: videoRes.warnings.join(" · ") }]).catch(() => {});
     if (pub && want("stock")) {
       const appliedStock = j.stock_quantity == null ? NaN : Number(j.stock_quantity);
       const stockVerified = Number.isFinite(appliedStock) && (excel.managed ? appliedStock >= 0 && appliedStock <= totalStock : appliedStock === totalStock);

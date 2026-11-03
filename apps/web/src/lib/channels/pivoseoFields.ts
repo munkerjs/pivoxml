@@ -12,7 +12,7 @@ export const PIVOSEO_FIELD_OPTIONS: { key: string; label: string; group: "ticari
   { key: "shortDescription", label: "Kısa açıklama", group: "icerik" },
   { key: "metaTitle", label: "SEO başlığı", group: "icerik" },
   { key: "metaDescription", label: "SEO açıklaması", group: "icerik" },
-  { key: "images", label: "Görseller", group: "icerik" },
+  { key: "images", label: "Görseller & videolar", group: "icerik" },
   { key: "category", label: "Kategori", group: "icerik" },
   { key: "brand", label: "Marka", group: "icerik" },
   { key: "attributes", label: "Nitelikler", group: "icerik" },

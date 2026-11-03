@@ -247,6 +247,11 @@ export const feedRunEvents = pgTable("feed_run_events", {
 }));
 
 /** Master Stok Kartı (MSC): satmaya karar verdiğimiz ürün. 1:1 kaynak feed ürününe bağlı (ileride çoklu tedarikçi). */
+/** Ürün videosu: YouTube (11 karakterlik video kimliği) ya da PivoXML'e yüklenmiş dosya (/uploads/videos/…). */
+export type MscVideo =
+  | { kind: "youtube"; id: string; title?: string }
+  | { kind: "file"; url: string; name: string; size: number; mime: string; title?: string };
+
 export const masterStockCards = pgTable("master_stock_cards", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
@@ -306,6 +311,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   deliveryDays: integer("delivery_days"),
   // Görseller
   images: jsonb("images").$type<string[]>().notNull().default([]),
+  // Videolar (0190): YouTube bağlantısı ya da PivoXML'e yüklenen dosya → siteye `_pm_videos` meta'sı.
+  videos: jsonb("videos").$type<MscVideo[]>().notNull().default([]),
   // SEO
   metaTitle: text("meta_title"),
   metaDescription: text("meta_description"),

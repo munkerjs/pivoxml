@@ -235,6 +235,7 @@ return array(
 	'pd_share'         => 'Share',
 	'pd_share_copied'  => 'Link copied',
 	'pd_wish'          => 'Add to favorites',
+	'pd_watch_video'   => 'Watch video',
 	'pd_read_more'     => 'Read more',
 	'pd_related_title' => 'Similar products',
 	'pd_recent_title'  => 'Recently viewed',

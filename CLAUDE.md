@@ -352,6 +352,13 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   Durum `channels.settings.afStoreBlueprint`. Tema metinleri tr/en hazır paket; diğer dillerde "texts" fazı İngilizce paketi
   (`themeTexts.en.generated.json`, build-pivoaffiliate.sh üretir) 90'lık parçalarla AI'a çevirtip `texts.*` olarak yazar
   (`validTranslations`: yer tutucu/uzunluk denetimi; geçersiz → İngilizce kalır).
+- **Ürün videoları** (Fotoğraf & Video sekmesi, 0190 `master_stock_cards.videos` + `msc_publications.videos_hash`): YouTube kimliği
+  ya da PivoXML'e yüklenen MP4/WebM (≤500 MB, `/api/msc/videos/upload` 6 MB'lık parçalarla — nginx gövde sınırı 12 MB → `public/uploads/videos/v-<hex>`).
+  Saf `lib/msc/videos.ts` (istemci de import eder; `normalizeMscVideos` kayıtta sunucuda da çalışır). Siteye Woo meta `_pm_videos` (Pivomart ≥0.2.28
+  "Videoyu İzle", `inc/core/Videos.php`) — yalnız liste değişince (hash) ve "Görseller" güncellenecek alanlardaysa (`publishOne`, drain
+  `CONTENT_PUSH_FIELDS` "videos"). Dosya: eklenti ≥0.70.0 `POST /videos/sideload` ARKA PLANDA (WP-Cron) sitenin medyasına indirir →
+  ilk çağrı `pending` → yayın "videos" alanıyla senkron sırasında kalır, hazır olunca meta tamamlanır (`lib/msc/videoPush.ts`). Eski eklenti
+  (404) = yalnız YouTube gider + uyarı logu. Affiliate `_pa_videos` (Amazon) ayrı ve değişmedi.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

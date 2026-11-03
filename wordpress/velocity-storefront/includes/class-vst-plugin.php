@@ -149,6 +149,8 @@ final class VST_Plugin {
 		}
 		require_once VST_DIR . 'includes/class-vst-growth.php';
 		VST_Growth::hooks();
+		require_once VST_DIR . 'includes/class-vst-videos.php';
+		VST_Videos::hooks();
 		require_once VST_DIR . 'includes/class-vst-marketing-contacts.php';
 		VST_Marketing_Contacts::hooks();
 		require_once VST_DIR . 'includes/class-vst-ask-ai.php';

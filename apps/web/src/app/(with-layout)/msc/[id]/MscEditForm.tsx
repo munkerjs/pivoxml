@@ -27,6 +27,7 @@ import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPubli
 import { updateMscFromSite } from "../../channels/[id]/reconcileActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
+import { MscVideos } from "./MscVideos";
 import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
 import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
@@ -58,6 +59,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
   });
   const [supplierMargin] = React.useState(msc.supplierMargin ?? ""); // salt-okunur; tedarikçi ayarlarından gelir
   const [images, setImages] = React.useState<string[]>(msc.images ?? []);
+  const [videos, setVideos] = React.useState(msc.videos ?? []);
   const [keywords, setKeywords] = React.useState<string[]>(msc.metaKeywords ?? []);
   const [kwInput, setKwInput] = React.useState("");
   const [locked, setLocked] = React.useState<string[]>(msc.lockedFields ?? []);
@@ -328,7 +330,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
       weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
       deliveryDays: f.deliveryDays ? parseInt(f.deliveryDays) : null,
-      images,
+      images, videos,
       metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked, customValues,
     };
     try {
@@ -377,7 +379,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         <Tabs value={tab} onValueChange={onTabChange} orientation="vertical" className="md:flex-row md:items-start md:gap-4">
           <TabsList className="h-auto w-full flex-wrap justify-start md:sticky md:top-4 md:w-52 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch">
             <TabsTrigger className={vTab} value="temel">Temel Bilgiler</TabsTrigger>
-            <TabsTrigger className={vTab} value="gorsel">Görseller {images.length > 0 && <CountBadge tone="notice">{images.length}</CountBadge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="gorsel">Fotoğraf &amp; Video {images.length + videos.length > 0 && <CountBadge tone="notice">{images.length + videos.length}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="fiyat">Fiyatlandırma</TabsTrigger>
             <TabsTrigger className={vTab} value="iskonto">Kademeli İskonto</TabsTrigger>
             <TabsTrigger className={vTab} value="paket">Adet Paketi</TabsTrigger>
@@ -414,6 +416,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
 
           <TabsContent value="gorsel" className="pt-4">
             <MscImages mscId={msc.id} images={images} onChange={setImages} onLock={() => setLocked((l) => (l.includes("images") ? l : [...l, "images"]))} />
+            <MscVideos videos={videos} onChange={setVideos} />
           </TabsContent>
 
           <TabsContent value="fiyat" className="space-y-4 pt-4">

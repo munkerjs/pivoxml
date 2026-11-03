@@ -16,6 +16,7 @@ import { updateMscFromSite } from "../channels/[id]/reconcileActions";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
 import { normalizeSupplierRefreshFields } from "@/lib/msc/supplierRefreshFields";
+import { normalizeMscVideos } from "@/lib/msc/videos";
 
 export interface ManualMscInput {
   name: string; sku?: string; barcode?: string; brand?: string; category?: string; unit?: string;
@@ -466,6 +467,8 @@ export async function updateMsc(id: string, patch: Partial<MscInput>, expectedSt
     const gaps = await freeShippingGaps(tid, [id]);
     if (gaps.length) return { ok: false, error: freeShippingGapError(gaps) };
   }
+  // Videolar istemciden gelir → yalnız doğrulanmış YouTube kimliği / kendi yüklediğimiz dosya yolu yazılır.
+  if (patch.videos !== undefined) patch = { ...patch, videos: normalizeMscVideos(patch.videos) };
   const before = await _getMscForAudit(tid, id); // audit diff'i için eski hali oku
   try { await updateMasterStockCard(tid, id, patch, expectedStock); }
   catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ürün kaydedilemedi." }; }

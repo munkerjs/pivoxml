@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.27 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
+> **Güncel sürüm: Pivomart 0.2.28 + Pivomart Child 1.0.0** (01.11.2026, teslim sürümü) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -122,6 +122,7 @@ Content-Type: application/json
 
 | Veri | Nerede | Tema ne yapar |
 |---|---|---|
+| **Ürün videoları** `_pm_videos` (meta, JSON dizi: `{"type":"youtube","id":"<11 karakter>","title"?}` ya da `{"type":"file","url":"https://…/v.mp4","mime":"video/mp4","title"?}`; en çok 10) (YENİ 0.2.28) | Ürün | Galeri görselinin sağ altında "Videoyu İzle"; izleme penceresi (YouTube çerezsiz oynatıcı / sitenin kendi video dosyası, yalnız tıklanınca yüklenir); birden çok videoda alt seçiciler. Boş/bozuk meta = buton yok. Dosyayı PivoXML eklentinin `POST /videos/sideload` ucuyla (≥0.70.0) sitenin medya kütüphanesine indirir. Kod: `Pivomart\Videos::parse` (`inc/core/Videos.php`). |
 | `_pm_compat_models` (meta, metin, her satır bir model) | Ürün | "Uyumlu modeller" çipleri (ör. yazıcı model adları); aramaya bağlanır. PivoXML doldurabilir. |
 | `_vst_free_shipping` = `yes` | Ürün | "Bu ürün kargo bedava" bilgisi; ücretsiz kargo çubuğu hesabı. |
 | En az adet / artış (`woocommerce_quantity_input_args` filtresi, `VST_Bundle`) | Eklenti | Kart, sepet, çekmece ve "uyumlu ürünler" düğmeleri bu adımla artar; Store API aynı kuralla doğrular. |
@@ -210,6 +211,13 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.28 (03.11.2026) — ürün videoları
+
+- Ürüne PivoXML'den video eklenmişse (`_pm_videos`, 2. bölüm) ürün görselinin sağ altında "Videoyu İzle" butonu çıkar; tıklayınca
+  video açılır pencerede oynar (YouTube: youtube-nocookie; dosya: `<video playsinline>`). Oynatıcı yalnız tıklanınca kurulur, pencere
+  kapanınca durur. Butonun varlığında görsel sayacı sol alta geçer. Metin: `pd_watch_video` ("Videoyu İzle"), `a11y_video_n`.
+- Video eklenmemiş ürünlerde görünür değişiklik yok.
 
 ### 0.2.27 (03.11.2026) — alt tema uzantı noktaları
 

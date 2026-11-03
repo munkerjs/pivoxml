@@ -64,6 +64,39 @@
 			lb.addEventListener('click', function (e) { if (e.target === lb) lb.close(); });
 			lb.addEventListener('close', function () { go(cur, false); });
 		}
+		// "Videoyu İzle": oynatıcı yalnız tıklanınca kurulur (sayfa hızı değişmez); pencere kapanınca durur (öğe silinir).
+		var vb = g.querySelector('.pm-gal__video'), vbox = g.querySelector('.pm-vbox');
+		if (vb && vbox && vbox.showModal) {
+			var vids = [];
+			try { vids = JSON.parse(vb.getAttribute('data-pm-videos') || '[]'); } catch (e) { vids = []; }
+			var screen = vbox.querySelector('.pm-vbox__screen');
+			var picks = [].slice.call(vbox.querySelectorAll('.pm-vbox__pick'));
+			var play = function (i) {
+				var v = vids[i];
+				if (!v) return;
+				screen.textContent = '';
+				var el;
+				if (v.type === 'youtube') {
+					el = document.createElement('iframe');
+					el.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.id) + '?autoplay=1&rel=0&playsinline=1';
+					el.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+					el.setAttribute('allowfullscreen', '');
+					el.title = v.title || vb.textContent.trim();
+				} else {
+					el = document.createElement('video');
+					el.src = v.url; el.controls = true; el.autoplay = true; el.playsInline = true; el.preload = 'metadata';
+					if (v.title) el.setAttribute('aria-label', v.title);
+				}
+				el.className = 'pm-vbox__media';
+				screen.appendChild(el);
+				picks.forEach(function (p, k) { p.setAttribute('aria-selected', k === i ? 'true' : 'false'); p.classList.toggle('is-active', k === i); });
+			};
+			vb.addEventListener('click', function () { if (!vids.length) return; if (!vbox.open) vbox.showModal(); play(0); });
+			picks.forEach(function (p) { p.addEventListener('click', function () { play(Number(p.getAttribute('data-i'))); }); });
+			vbox.querySelector('.pm-vbox__x').addEventListener('click', function () { vbox.close(); });
+			vbox.addEventListener('click', function (e) { if (e.target === vbox) vbox.close(); });
+			vbox.addEventListener('close', function () { screen.textContent = ''; vb.focus(); });
+		}
 		// Varyasyon seçilince Woo'nun görseli: ilk slaytı değiştir.
 		if (window.jQuery) {
 			window.jQuery('form.variations_form').on('found_variation', function (e, v) {

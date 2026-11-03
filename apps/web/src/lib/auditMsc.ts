@@ -10,7 +10,7 @@ const FIELD_LABELS: Record<string, string> = {
   supplierMargin: "Tedarikçi Marjı (%)", marginValue: "Kâr Marjı", marginType: "Marj Tipi", vatRate: "KDV Oranı",
   stock: "Stok", minStock: "Min. Stok", maxStock: "Maks. Stok", orderIncrement: "Sipariş Katı", unit: "Birim",
   weight: "Desi/Ağırlık", en: "En", boy: "Boy", yukseklik: "Yükseklik", extraShipping: "Ek Kargo Ücreti",
-  images: "Görseller", metaTitle: "SEO Başlık", metaDescription: "SEO Açıklama", metaKeywords: "SEO Anahtar Kelimeler",
+  images: "Görseller", videos: "Videolar", metaTitle: "SEO Başlık", metaDescription: "SEO Açıklama", metaKeywords: "SEO Anahtar Kelimeler",
   sefUrl: "SEF URL", customValues: "Özel Alanlar", supplierId: "Tedarikçi",
 };
 
@@ -21,7 +21,7 @@ function fmt(field: string, v: unknown): string | null {
   if (v == null || v === "") return null;
   if (field === "published") return v ? "Yayında" : "Taslak";
   if (field === "marginType") return MARGIN_TYPE_TR[String(v)] ?? String(v);
-  if (Array.isArray(v)) return field === "images" ? `${v.length} görsel` : v.join(", ").slice(0, 120) || null;
+  if (Array.isArray(v)) return field === "images" ? `${v.length} görsel` : field === "videos" ? (v.length ? `${v.length} video` : null) : v.join(", ").slice(0, 120) || null;
   if (typeof v === "object") return "güncellendi";
   const s = String(v);
   return s.length > 120 ? s.slice(0, 117) + "…" : s;

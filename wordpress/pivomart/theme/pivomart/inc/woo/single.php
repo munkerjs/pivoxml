@@ -101,7 +101,13 @@ function pm_product_gallery(): void {
 	Render::variant(
 		Pivomart\Registry::get( 'product-body' ),
 		(string) Settings::get( 'product.variant', 'thumbs-bottom' ),
-		array( 'ids' => $ids, 'badges' => $d['badges'], 'title' => $product->get_name() )
+		array(
+			'ids'    => $ids,
+			'badges' => $d['badges'],
+			'title'  => $product->get_name(),
+			// PivoXML "Fotoğraf & Video" → görselin sağ altında "Videoyu İzle" (yoksa buton basılmaz).
+			'videos' => Pivomart\Videos::parse( (string) get_post_meta( $product->get_id(), Pivomart\Videos::META, true ) ),
+		)
 	);
 }
 

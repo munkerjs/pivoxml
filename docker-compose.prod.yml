@@ -5,6 +5,25 @@ services:
   postgres:
     image: postgres:16
     restart: unless-stopped
+    # Bellek ayarı (sunucu 8 GB RAM, DB ~1,5 GB — 2026-11-03 ölçümü). Varsayılan 128 MB shared_buffers'ta
+    # heap önbellek isabeti %62-67'ydi; DB'nin tamamı belleğe sığsın. shm_size: paralel sorgu DSM'i /dev/shm'de (vars. 64 MB).
+    shm_size: 1gb
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=5GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - random_page_cost=1.5
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-velocity}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}

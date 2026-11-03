@@ -275,3 +275,4 @@ export type {
   AffiliatePublicationStatus, AffiliatePublicationRow, AffiliatePublicationListRow, AffiliateContentKind, AffiliateContentRow, AffiliateClickStats, AffiliateTrendSnapshot,
 } from "./affiliate";
 export type { AffiliateVideo, AffiliateSpec, AffiliateInsightAspect, AffiliateReviewInsights, AffiliateTrendItem } from "./schema/affiliate";
+export type { MscVideo } from "./schema/feeds";

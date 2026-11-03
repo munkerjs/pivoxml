@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, or,
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTenant, getDb, type Database } from "./client";
 import * as schema from "./schema";
+import type { MscVideo } from "./schema";
 import { mscSalePriceExpression, mscPriceSql, type MscPriceFilterRule } from "./msc-sale-price-filter";
 import { categoryPathCond, CATEGORY_COUNT_LIMIT, type CategoryCount } from "./category-path";
 
@@ -491,6 +492,7 @@ export interface MscInput {
   weight?: string | null; en?: string | null; boy?: string | null; yukseklik?: string | null; extraShipping?: string | null;
   deliveryDays?: number | null;
   images?: string[];
+  videos?: MscVideo[];
   metaTitle?: string | null; metaDescription?: string | null; metaKeywords?: string[]; sefUrl?: string | null;
   lockedFields?: string[];
   customValues?: Record<string, string>;
@@ -498,7 +500,8 @@ export interface MscInput {
   aiFilledAt?: Date | null;
 }
 
-export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
+export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images" | "videos">> {
+  videos: MscVideo[];
   excelManaged?: boolean;
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
@@ -520,7 +523,7 @@ const ASSIGNABLE = [
   "listPrice", "costCurrency", "fxRate", "discount1", "discount2", "discount3", "discount4", "discount5",
   "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
   "askPriceWhenOutOfStock", "freeShipping", "contentOwner", "stock", "minStock", "maxStock", "orderIncrement", "unit", "aiFilledAt",
-  "weight", "en", "boy", "yukseklik", "extraShipping", "deliveryDays", "images",
+  "weight", "en", "boy", "yukseklik", "extraShipping", "deliveryDays", "images", "videos",
   "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields", "customValues",
 ] as const;
 

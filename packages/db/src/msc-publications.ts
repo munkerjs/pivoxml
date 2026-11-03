@@ -554,7 +554,7 @@ export interface PublicationRow {
   mpAttributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[] | null;
   mpBatchId: string | null; cargoCompanyId: number | null; mpShipmentTemplate: string | null; mpMaxStock: number | null; mpMarkupPct: string | null;
   manualStock: number; featured: boolean; saleEnabled: boolean; salePercent: string | null;
-  saleFrom: Date | null; saleTo: Date | null; status: PublicationStatus; mediaIds: number[];
+  saleFrom: Date | null; saleTo: Date | null; status: PublicationStatus; mediaIds: number[]; videosHash: string | null;
   lastSyncedPrice: string | null; lastSyncedStock: number | null;
   pendingAt: Date | null; pendingFields: string[] | null; syncAttempts: number; lastSyncAttemptAt: Date | null;
   lastPublishedAt: Date | null; createdAt: Date; updatedAt: Date;
@@ -685,7 +685,7 @@ export async function listPublicationsForMsc(tenantId: string, mscId: string): P
   });
 }
 
-export async function setPublicationResult(tenantId: string, id: string, r: { wooProductId?: number | null; mediaIds?: number[]; status?: PublicationStatus; lastPublishedAt?: Date | null; mpBatchId?: string | null; mpBatchAt?: Date | null }): Promise<void> {
+export async function setPublicationResult(tenantId: string, id: string, r: { wooProductId?: number | null; mediaIds?: number[]; videosHash?: string | null; status?: PublicationStatus; lastPublishedAt?: Date | null; mpBatchId?: string | null; mpBatchAt?: Date | null }): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.update(schema.mscPublications).set({ ...r, updatedAt: new Date() }).where(eq(schema.mscPublications.id, id));
   });

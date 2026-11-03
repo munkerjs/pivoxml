@@ -60,7 +60,7 @@ interface CommonProps {
 const FIELD_LABELS: Record<string, string> = {
   name: "Ürün Adı", price: "Fiyat", stock: "Stok", additionalShipping: "Ek Kargo Ücreti",
   shortDescription: "Kısa Açıklama", longDescription: "Açıklama",
-  category: "Kategori", brand: "Marka", images: "Görseller",
+  category: "Kategori", brand: "Marka", images: "Görseller & Videolar",
   barcode: "Barkod (GTIN)", modelNo: "Model No (MPN)",
   unit: "Miktar Birimi", tax: "Vergi Kategorisi",
   minOrder: "Min. Sipariş Adedi", maxOrder: "Maks. Sipariş Adedi",

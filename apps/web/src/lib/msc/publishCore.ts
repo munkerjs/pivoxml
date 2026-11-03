@@ -5,6 +5,8 @@ import type { MonitorRunItem } from "../syncMonitor/state";
 import { SyncObservation } from "../syncMonitor/telemetry";
 import { contentPolicyFor, restrictForPivoseo, PIVOSEO_SKIP_META, type ContentPolicy } from "../channels/pivoseo";
 import { pushBundlePrices } from "./bundleSync";
+import { normalizeMscVideos, videosHash, VIDEO_META } from "./videos";
+import { resolveSiteVideos, type SiteVideosResult } from "./videoPush";
 import { notePriceStock, noteProductsChanged } from "../siteFeeds/notify";
 // MSC yayın/senkron ortak çekirdeği — OTURUMDAN BAĞIMSIZ (tid parametreyle gelir).
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
@@ -79,7 +81,7 @@ import { insertSyncLogs, createNotification, type SyncLogSource } from "@velocit
 /** Site push'u 404 döndü → ürün mağazadan silinmiş. Yayından düşür (draft) + geçmişe yaz + kullanıcıyı uyar.
  *  404 Monitörü XML-kaldırılanları listeler; sitede-silinenler burada bildirim + kanal Geçmişi'nde görünür. */
 async function handleSiteNotFound(tid: string, pub: { id: string; channelId: string }, mscId: string, sku: string, productName: string, channelType: string): Promise<void> {
-  await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+  await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], videosHash: null, status: "draft", lastPublishedAt: null });
   await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku, action: "unpublish", source: "feed-sync", note: "Ürün sitede bulunamadı (404) — yayından düşürüldü" }]).catch(() => {});
   await createNotification(tid, { level: "warning", source: "system", title: `Ürün sitede bulunamadı: ${productName || sku}`, body: `${channelType} sitesinde ürün silinmiş görünüyor (404); yayından düşürüldü. Kanal > Geçmiş'ten görebilirsiniz.` }).catch(() => {});
 }
@@ -200,12 +202,16 @@ export function toAbsoluteImage(u: string): string | null {
 
 /** Hızlı senkronla siteye OTOMATİK basılabilen içerik alanları. sefUrl (URL kırar), marka/kategori
  *  (site taksonomi ID-eşlemeli), sku (eşleştirme anahtarı) bilinçli olarak dışarıda. */
-const CONTENT_PUSH_FIELDS = new Set(["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "metaKeywords", "weight", "images", "brand", "dimensions", "deliveryDays"]);
+const CONTENT_PUSH_FIELDS = new Set(["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "metaKeywords", "weight", "images", "videos", "brand", "dimensions", "deliveryDays"]);
 
 /** "Güncellenecek Alanlar" listesinde ayrı seçeneği olmayan alanın bağlı olduğu seçenek (anahtar kelime → meta başlık;
  *  teslim süresi → ilk yayında hep giden meta, seçimden bağımsız → null = her zaman). */
 const gateKey = (f: string): string | null => (f === "metaKeywords" ? "metaTitle" : f === "deliveryDays" ? null : f);
-const gateOk = (uf: string[] | null | undefined, f: string) => { const k = gateKey(f); return !Array.isArray(uf) || k === null || uf.includes(k); };
+const gateOk = (uf: string[] | null | undefined, f: string) => {
+  // Videolar: "Görseller" ya da (yeni) "Videolar" seçeneğine bağlı — eski yayınların seçim listesinde "videos" yok.
+  if (f === "videos") return !Array.isArray(uf) || uf.includes("videos") || uf.includes("images");
+  const k = gateKey(f); return !Array.isArray(uf) || k === null || uf.includes(k);
+};
 
 /** Woo marka terimi id'si (ada göre bul, yoksa oluştur) — süreç içi önbellek (kanal+ad). */
 const brandTermCache = new Map<string, number>();
@@ -431,6 +437,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     const contentPending = contentFields.length > 0;
     // Değer sitede zaten doğru VE içerik beklemiyor → istek atmadan işareti temizle (dedup).
     if (!force && !changed && !contentPending) { await clearPublicationPending(tid, pub.id, pend).catch(() => {}); continue; }
+    let videoRes: SiteVideosResult | null = null, videoHash = "";
     if (contentPending) {
       if (contentFields.includes("name") && (msc.name ?? "").trim()) body.name = msc.name;
       if (contentFields.includes("shortDescription")) body.short_description = msc.shortDescription ?? "";
@@ -472,6 +479,13 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // (fiyat/stok yine gitsin; 404 görsel zaten güncellenemez, Woo'daki mevcut görsel korunur).
           if (mediaIds.length > 0) body.images = mediaIds.map((id) => ({ id }));
         }
+      }
+      if (contentFields.includes("videos")) {
+        // Videolar (dosyalar sitede arka planda iner): hazır olanlar meta'ya; eksik kalırsa aşağıda yeniden sıraya alınır.
+        const vids = normalizeMscVideos(msc.videos);
+        videoRes = await resolveSiteVideos(c, vids);
+        videoHash = videosHash(vids);
+        body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: VIDEO_META, value: videoRes.meta }];
       }
       if (contentFields.includes("metaTitle") || contentFields.includes("metaDescription") || contentFields.includes("metaKeywords")) {
         // SEO meta yalnız kanalda eklenti seçiliyse gidebilir (anahtar adları eklentiye göre).
@@ -540,6 +554,12 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // düşer, "uygulanana kadar dene" vaadi kırılırdı). Uygulamayan siteye istekler
           // 5dk→…→5sa aralıkla sürer — sonsuz spam yok, vazgeçme de yok.
           await completePublicationSync(tid, pub.id, pend, priceMismatch ? applied : wooPriceToSync, wantStock ? (stockMismatch || excel?.managed ? appliedStock : wooQty) : null, { keepPending: mismatch }).catch(() => {});
+          if (videoRes) {
+            // Tüm videolar sitede hazır → özet kaydedilir (değişmedikçe yeniden gönderilmez); indirme sürüyorsa yeniden sıraya.
+            if (videoRes.complete) await setPublicationResult(tid, pub.id, { videosHash: videoHash }).catch(() => {});
+            else if (videoRes.retry) await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true, pendingField: "videos" }).catch(() => {});
+            if (videoRes.warnings.length) await writeLog([{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: videoRes.warnings.join(" · ") }]).catch(() => {});
+          }
           // XML feed aynası: fiyat/stok Woo yanıtından; içerik de gittiyse ürün siteden yeniden okunur.
           if (pub.wooProductId) {
             await notePriceStock(tid, pub.channelId, pub.wooProductId, j);
