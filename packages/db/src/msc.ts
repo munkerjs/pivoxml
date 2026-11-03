@@ -1491,6 +1491,9 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
     const [mcard] = await tx.select({ id: msc.id, name: msc.name, sku: msc.sku, barcode: msc.barcode, feedId: msc.feedId, supplierId: msc.supplierId, sourceFeedProductId: msc.sourceFeedProductId, listPrice: msc.listPrice, stock: msc.stock })
       .from(msc).where(and(eq(msc.id, mscId), eq(msc.tenantId, tenantId))).limit(1).for("update");
     if (!mcard) return { ok: false, error: "Ürün bulunamadı." };
+    // Çöpteki karta kaynak bağlamak / birleştirmek ürünü listelerden gizler (yayın çöpte kalır) → reddet.
+    const [trashed] = await tx.select({ id: msc.id }).from(msc).where(and(eq(msc.id, mscId), sql`${msc.deletedAt} is not null`)).limit(1);
+    if (trashed) return { ok: false, error: "Bu kart çöp kutusunda; önce geri alın." };
     let previousOwnerId: string | null = null;
     const [owner] = await tx.select({ id: msc.id, name: msc.name, sku: msc.sku, barcode: msc.barcode, listPrice: msc.listPrice, stock: msc.stock })
       .from(msc).where(and(eq(msc.tenantId, tenantId), eq(msc.sourceFeedProductId, feedProductId))).limit(1).for("update");

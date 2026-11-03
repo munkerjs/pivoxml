@@ -2,7 +2,7 @@
 // Toplu yayın başarısızlıkları: nedenleri ürün bilgisiyle anlaşılır hale getir + "sitedeki ürünle eşleştir" çözümü.
 import {
   getChannelCredentials, getMasterStockCard, listMscsByIdsOrSkus, upsertPublication, setPublicationResult, findPublicationByWooId, insertSyncLogs,
-  linkMscToFeedProduct, sameGtin, logAuditEvents,
+  linkMscToFeedProduct, sameGtin, logAuditEvents, movePublicationToMsc,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
@@ -62,6 +62,17 @@ export async function linkExistingBySku(mscId: string, channelId: string): Promi
     // aynı ürünün iki kartı var. Yeni ürün açmak yerine kartları BİRLEŞTİR: manuel kart sitedeki bağıyla kalır, XML
     // tedarikçi kaynağı ona bağlanır (fiyat/stok artık XML'den), kopya XML kartı geri alınabilir çöpe gider.
     const other = await getMasterStockCard(tid, owner.mscId);
+    // Sahip kart ÇÖPTEYSE (ör. eski manuel kart çöpe atılmış ama sitedeki ürün açık kalmış): ona birleştirmek ürünü
+    // çöpe gömer (hiçbir listede görünmez). Bunun yerine sitedeki bağ bu canlı karta taşınır; çöpteki kart çöpte kalır.
+    if (other?.deletedAt) {
+      const mv = await movePublicationToMsc(tid, owner.id, mscId);
+      if (!mv.ok) return { ok: false, error: mv.error };
+      const uid = await currentUserId().catch(() => null);
+      await logAuditEvents(tid, [{ userId: uid, action: "msc.publication.move", entity: "msc", entityId: mscId, meta: { name: m.name, note: `Sitedeki #${hit.id} çöpteki “${other.name}” kartına bağlıydı; bu karta taşındı.` } }]).catch(() => {});
+      await insertSyncLogs(tid, [{ channelId, mscId, sku: m.sku, action: "link", source: "publish", note: `Sitedeki #${hit.id} çöpteki karttan bu karta taşındı.` }]).catch(() => {});
+      await syncPublishedPrices(mscId).catch(() => null);
+      return { ok: true, wooProductId: hit.id };
+    }
     const same = !!other && ((!!m.sku && !!other.sku && m.sku.trim().toLocaleLowerCase("tr") === other.sku.trim().toLocaleLowerCase("tr"))
       || (!!m.barcode && !!other.barcode && sameGtin(m.barcode, other.barcode)));
     const otherManual = !!other && !other.feedId && !other.sourceFeedProductId && !other.supplierId;

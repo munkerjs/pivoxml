@@ -880,6 +880,26 @@ export async function markPublicationsPendingFields(tenantId: string, mscIds: st
 }
 
 /** Bir kanalda Woo ürün id'sine bağlı yayın (hangi karta bağlı?) — "sitedeki ürünle eşleştir" çakışma kontrolü. */
+/** Bir yayın kaydını (sitedeki ürün bağı) başka karta taşır. Çöpteki karta bağlı kalmış canlı yayını, aynı ürünün
+ *  canlı kartına almak için (aksi halde yayın çöpteki kartta kalır → ürün hiçbir listede görünmez). Hedef kartın aynı
+ *  sitedeki CANLI OLMAYAN kaydı (ör. "mükerrer SKU" ile başarısız yeni ürün denemesi) düşürülür; hedefte canlı kayıt varsa
+ *  taşınmaz. Fiyat/stok hemen senkron kuyruğuna işaretlenir. */
+export async function movePublicationToMsc(tenantId: string, publicationId: string, toMscId: string): Promise<{ ok: boolean; error?: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications;
+    const [pub] = await tx.select({ id: p.id, channelId: p.channelId, mscId: p.mscId }).from(p).where(eq(p.id, publicationId)).limit(1).for("update");
+    if (!pub) return { ok: false, error: "Yayın kaydı bulunamadı." };
+    if (pub.mscId === toMscId) return { ok: true };
+    const live = sql`(${p.wooProductId} is not null or (coalesce(${p.externalSku}, '') <> '' and ${p.status} = 'published'))`;
+    const [clash] = await tx.select({ id: p.id }).from(p).where(and(eq(p.mscId, toMscId), eq(p.channelId, pub.channelId), live)).limit(1);
+    if (clash) return { ok: false, error: "Hedef kartın bu sitede zaten canlı bir yayını var." };
+    await tx.delete(p).where(and(eq(p.mscId, toMscId), eq(p.channelId, pub.channelId), sql`not ${live}`));
+    await tx.update(p).set({ mscId: toMscId, status: "published", pendingAt: new Date(), syncAttempts: 0, lastSyncAttemptAt: null, updatedAt: new Date() })
+      .where(eq(p.id, pub.id));
+    return { ok: true };
+  });
+}
+
 export async function findPublicationByWooId(tenantId: string, channelId: string, wooProductId: number): Promise<{ id: string; mscId: string; mscName: string | null } | null> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.mscPublications, m = schema.masterStockCards;
