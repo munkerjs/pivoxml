@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
-  ArrowLeft, ChevronDown, ChevronRight, CornerDownLeft, Loader2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Rows3, Search, ShieldCheck, Undo2, X,
+  ArrowLeft, ChevronDown, ChevronRight, ChevronsDownUp, CornerDownLeft, Loader2, LogOut, Menu, PanelLeftOpen, Rows3, Search, ShieldCheck, Undo2, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -35,6 +35,8 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [cmdOpen, setCmdOpen] = React.useState(false);
+  // "Tümünü kapat": her basışta artan sayaç → SideNav açık grupları kapatır.
+  const [closeAllSignal, setCloseAllSignal] = React.useState(0);
   React.useEffect(() => { try { setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1"); } catch { /* yoksay */ } }, []);
   const toggleCollapsed = React.useCallback(() => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch { /* yoksay */ } return !c; }), []);
   // Kısayollar: ⌘K / Ctrl+K komut araması, ⌘B / Ctrl+B kenar menüyü daralt.
@@ -131,11 +133,18 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
 
       {/* ── Kenar menü (masaüstü) ── */}
       <aside className={cn("fixed bottom-0 left-0 top-12 z-30 hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:block", sideW)}>
-        <SideNav groups={m.groups} activeHref={m.activeHref} counts={m.inAdmin ? undefined : m.counts} collapsed={collapsed} onExpand={() => { if (collapsed) toggleCollapsed(); }} />
-        <button type="button" onClick={toggleCollapsed} title={collapsed ? "Menüyü genişlet (⌘B)" : "Menüyü daralt (⌘B)"}
-          className="absolute bottom-2 left-2 grid size-8 place-items-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground">
-          {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-        </button>
+        <SideNav groups={m.groups} activeHref={m.activeHref} counts={m.inAdmin ? undefined : m.counts} collapsed={collapsed} closeAllSignal={closeAllSignal} onExpand={() => { if (collapsed) toggleCollapsed(); }} />
+        {collapsed ? (
+          <button type="button" onClick={toggleCollapsed} title="Menüyü genişlet (⌘B)" aria-label="Menüyü genişlet"
+            className="absolute bottom-2 left-2 grid size-8 place-items-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+            <PanelLeftOpen className="size-4" />
+          </button>
+        ) : (
+          <button type="button" onClick={() => setCloseAllSignal((n) => n + 1)} title="Açık menü gruplarının hepsini kapat"
+            className="absolute right-2 bottom-2 left-2 flex h-8 items-center gap-2 rounded-md px-2 text-[12px] text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+            <ChevronsDownUp className="size-4 shrink-0" /> Tümünü kapat
+          </button>
+        )}
       </aside>
 
       {/* ── Kenar menü (mobil çekmece) ── */}
@@ -144,7 +153,7 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
           <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-[260px] border-r border-sidebar-border bg-sidebar pt-2">
             <button type="button" onClick={() => setMobileOpen(false)} className="absolute top-2 right-2 grid size-8 place-items-center rounded-md hover:bg-sidebar-accent" aria-label="Kapat"><X className="size-4" /></button>
-            <SideNav groups={m.groups} activeHref={m.activeHref} counts={m.inAdmin ? undefined : m.counts} collapsed={false} onExpand={() => {}} />
+            <SideNav groups={m.groups} activeHref={m.activeHref} counts={m.inAdmin ? undefined : m.counts} collapsed={false} closeAllSignal={closeAllSignal} onExpand={() => {}} />
           </aside>
         </div>
       )}
@@ -163,8 +172,8 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
 }
 
 // ── Kenar menü ─────────────────────────────────────────────────────────────────
-function SideNav({ groups, activeHref, counts, collapsed, onExpand }: {
-  groups: NavGroup[]; activeHref: string | null; counts?: Record<string, number>; collapsed: boolean; onExpand: () => void;
+function SideNav({ groups, activeHref, counts, collapsed, closeAllSignal, onExpand }: {
+  groups: NavGroup[]; activeHref: string | null; counts?: Record<string, number>; collapsed: boolean; closeAllSignal: number; onExpand: () => void;
 }) {
   const [q, setQ] = React.useState("");
   const activeGroup = groups.find((g) => !g.href && g.items.some((i) => i.href === activeHref))?.label ?? null;
@@ -175,6 +184,12 @@ function SideNav({ groups, activeHref, counts, collapsed, onExpand }: {
     try { saved = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]"); } catch { /* yoksay */ }
     setOpen(new Set([...saved, ...(activeGroup ? [activeGroup] : [])]));
   }, [activeGroup]);
+  // "Tümünü kapat" (ilk render'da çalışmaz: sayaç 0).
+  React.useEffect(() => {
+    if (!closeAllSignal) return;
+    setOpen(new Set());
+    try { localStorage.setItem(OPEN_KEY, "[]"); } catch { /* yoksay */ }
+  }, [closeAllSignal]);
   const toggle = (label: string) => setOpen((s) => {
     const n = new Set(s); if (n.has(label)) n.delete(label); else n.add(label);
     try { localStorage.setItem(OPEN_KEY, JSON.stringify([...n])); } catch { /* yoksay */ }
