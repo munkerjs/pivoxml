@@ -13,6 +13,7 @@ import { categoryPathLabels } from "@/lib/affiliate/taxonomy";
 import { AF_PHASES, type AfBlueprint, type AfPhase } from "@/lib/affiliate/storeKit";
 import { PIVOAFFILIATE_THEME_VERSION } from "@/lib/storefront/theme";
 import { afBuildPhase, afCountSelection, afLoadBlueprint, afOpenStore, afPreview, afSaveBlueprint } from "./affiliateActions";
+import { ensureSiteLatest } from "./actions";
 
 interface Channel { id: string; name: string; storeUrl: string; appPassword: boolean }
 interface Data {
@@ -103,6 +104,21 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
   const provDone = bp.build?.done?.provision;
   const siteThemeVer = /PivoAffiliate v?(\d+\.\d+\.\d+)/.exec(provDone?.detail ?? "")?.[1] ?? null;
   const stale = !!provDone && siteThemeVer !== PIVOAFFILIATE_THEME_VERSION;
+  // Tema/eklenti değişikliği için baştan kurulum GEREKMEZ: yalnız eklenti + PivoAffiliate güncellenir (ayarlar, sayfalar, ürünler aynen).
+  const [updatingSite, setUpdatingSite] = React.useState(false);
+  const updateSite = async () => {
+    setUpdatingSite(true);
+    const r = await ensureSiteLatest(channelId).catch((e) => ({ ok: false, error: (e as Error).message } as Awaited<ReturnType<typeof ensureSiteLatest>>));
+    setUpdatingSite(false);
+    if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); return; }
+    toast.success(`Güncellendi${r.plugin ? ` · eklenti v${r.plugin}` : ""}${r.theme ? ` · PivoAffiliate v${r.theme}` : ""}`);
+    // Kurulum kaydındaki sürümü tazele (eski sürüm uyarısı kalksın).
+    const prov = bp.build?.done?.provision;
+    if (r.theme && prov && bp.build) {
+      const next: AfBlueprint = { ...bp, build: { ...bp.build, done: { ...bp.build.done, provision: { ...prov, detail: `PivoAffiliate ${r.theme} · eklenti v${r.plugin ?? "?"} · ${prov.detail ?? ""}` } } } };
+      setBp(next); void save(next);
+    }
+  };
   const rebuild = () => {
     if (!window.confirm("Tüm adımlar baştan çalıştırılacak: eklenti güncellenir, PivoAffiliate kurulur/güncellenir, ayarlar, kategoriler, ürün sayfaları, sayfalar ve menüler yeniden uygulanır. Sitedeki ürünler silinmez. Kurulum sırasında site bakım modunda olur. Devam edilsin mi?")) return;
     void runAll("provision");
@@ -219,8 +235,9 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
               {stale && (
                 <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                   <AlertTriangle className="size-4 shrink-0" />
-                  <span className="flex-1">Bu site daha önce eski sürümle kurulmuş (PivoAffiliate {siteThemeVer ?? "?"}); güncel sürüm {PIVOAFFILIATE_THEME_VERSION}. Yeni temaya geçmek için tüm adımları baştan çalıştırın — eklenti de güncellenir.</span>
-                  <Button size="sm" disabled={!!running} onClick={rebuild}>Baştan kur</Button>
+                  <span className="flex-1">Sitedeki kurulum eski sürümle yapılmış (PivoAffiliate {siteThemeVer ?? "?"}); güncel sürüm {PIVOAFFILIATE_THEME_VERSION}. Yalnız tema/eklentiyi yenilemek için &quot;Temayı ve eklentiyi güncelle&quot; yeterli. 0.1.x (eski alt tema) sürümünden ilk geçişte menüler/ayarlar da yeni yapıya geçsin diye bir kez &quot;Baştan kur&quot; önerilir.</span>
+                  <Button size="sm" disabled={!!running || updatingSite} onClick={updateSite}>{updatingSite ? <Loader2 className="size-4 animate-spin" /> : null} Temayı ve eklentiyi güncelle</Button>
+                  <Button size="sm" variant="outline" disabled={!!running || updatingSite} onClick={rebuild}>Baştan kur</Button>
                 </div>
               )}
               <ul className="space-y-2">
@@ -250,6 +267,7 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
                   ? <Button variant="outline" onClick={() => { stop.current = true; }}>Durdur</Button>
                   : <>
                       <Button onClick={() => runAll()}><Play className="size-4" /> Kurulumu başlat / devam et</Button>
+                      {provDone && <Button variant="outline" disabled={updatingSite} onClick={updateSite}>{updatingSite ? <Loader2 className="size-4 animate-spin" /> : null} Temayı ve eklentiyi güncelle</Button>}
                       {provDone && <Button variant="outline" onClick={rebuild}>Baştan kur (tüm adımlar)</Button>}
                     </>}
                 <Button variant="outline" disabled={!!running || busy === "preview"} onClick={async () => {

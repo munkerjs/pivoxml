@@ -48,7 +48,8 @@ import { PIVOSEO_ALL_FIELDS, PIVOSEO_SAFE_FIELDS } from "@/lib/channels/pivoseoF
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
-import { velocityPluginZipUrl, velocityThemeZipUrl, VELOCITY_PLUGIN_VERSION, VELOCITY_THEME_VERSION } from "@/lib/storefront/theme";
+import { velocityPluginZipUrl, velocityThemeZipUrl, VELOCITY_PLUGIN_VERSION, VELOCITY_THEME_VERSION, PIVOAFFILIATE_THEME_SLUG } from "@/lib/storefront/theme";
+import { ensureSiteLatest } from "../../marketing/store-builder/actions";
 import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { smartRequest } from "@/lib/smartstore/client";
 
@@ -904,6 +905,15 @@ export async function selfUpdatePluginAction(channelId: string): Promise<{ ok: b
   if (!pluginZip && !themeZip) return { ok: false, error: "Güncelleme paketi üretilemedi — pivoxml adresi https değil (lokal/http'de uzaktan güncelleme yapılamaz)." };
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site kimliği yok (Application Password gerekli)." };
+  // PivoAffiliate sitesi: eklenti + PivoAffiliate teması (iki adımlı; Mağaza Kurucu ile aynı yol). Baştan kurulum GEREKMEZ.
+  const pre = await getVstStatus(c).catch(() => null);
+  if (pre?.theme === PIVOAFFILIATE_THEME_SLUG || pre?.pivoaffiliate?.active) {
+    const r = await ensureSiteLatest(channelId);
+    if (!r.ok) return { ok: false, error: r.error ?? "Güncellenemedi." };
+    const status = await getVstStatus(c).catch(() => null);
+    if (status) await setChannelSettings(tid, channelId, { velocityPlugin: { installed: status.installed, version: status.version, wcActive: status.wcActive, elementor: status.elementor, theme: status.theme, checkedAt: new Date().toISOString() } });
+    return { ok: true, plugin: status?.version ?? r.plugin, theme: r.theme };
+  }
   try {
     const r = await vstRequest(c, "/self-update", {
       method: "POST",

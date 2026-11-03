@@ -14,7 +14,7 @@ import { generateLegalPages } from "@/lib/ai/legalContent";
 import { generateContentImages } from "../../channels/[id]/blogActions";
 import { uiStrings, TR_LEGAL_LABELS } from "@/lib/storefront/i18n";
 import { withStoreDefaults } from "@/lib/storefront/design";
-import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION, pivomartZipUrl, PIVOMART_THEME_SLUG, PIVOMART_THEME_VERSION, PIVOAFFILIATE_THEME_SLUG } from "@/lib/storefront/theme";
+import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION, pivomartZipUrl, PIVOMART_THEME_SLUG, PIVOMART_THEME_VERSION, PIVOAFFILIATE_THEME_SLUG, PIVOAFFILIATE_THEME_VERSION, pivoaffiliateZipUrl } from "@/lib/storefront/theme";
 import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
 import { factUsps, merchantChecklist, storeFacts } from "@/lib/storefront/merchantFacts";
@@ -234,10 +234,40 @@ export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean
       const msg = j.errors ? Object.entries(j.errors).map(([k, v]) => `${k}: ${v}`).join("; ") : "güncellenemedi";
       return { ok: false, error: msg };
     }
+    // PivoAffiliate sitesi: eklenti güncellendikten sonra tema AYRI istekle (eklenti ≥0.71.0 pivoaffiliate slug'ını tanır;
+    // aynı istekte eski eklenti temayı reddederdi). Tema zaten güncelse gönderilmez.
+    if (st?.theme === PIVOAFFILIATE_THEME_SLUG || st?.pivoaffiliate?.active) {
+      const pa = await updatePivoaffiliateTheme(cred);
+      if (!pa.ok) return { ok: false, plugin: j.results?.plugin?.version, error: pa.error };
+      return { ok: true, plugin: j.results?.plugin?.version, theme: pa.version, themeName: "PivoAffiliate" };
+    }
     return { ok: true, plugin: j.results?.plugin?.version, theme: j.results?.theme?.version, themeName: theme?.name };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
+}
+
+const verNum = (v: string | null | undefined) => (v ?? "0").split(".").map((x) => parseInt(x, 10) || 0);
+const verLt = (a: string | null | undefined, b: string) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0); } return false; };
+
+/** PivoAffiliate temasını sitede güncelle (eklentinin /self-update'i, theme_slug=pivoaffiliate; eklenti ≥0.71.0). Güncelse dokunmaz. */
+async function updatePivoaffiliateTheme(cred: NonNullable<Awaited<ReturnType<typeof getChannelCredentials>>>): Promise<{ ok: boolean; version?: string; error?: string }> {
+  const st = await getVstStatus(cred).catch(() => null);
+  const cur = st?.pivoaffiliate?.version ?? null;
+  if (cur === PIVOAFFILIATE_THEME_VERSION) return { ok: true, version: cur };
+  if (verLt(st?.version, "0.71.0")) return { ok: false, error: `Sitedeki eklenti v${st?.version ?? "?"} PivoAffiliate güncellemesini desteklemiyor (≥0.71.0); eklenti güncellenemedi.` };
+  const zip = pivoaffiliateZipUrl();
+  if (!zip) return { ok: false, error: "Panel adresi https değil; tema paketi indirilemez." };
+  const res = await vstRequest(cred, "/self-update", {
+    method: "POST",
+    body: JSON.stringify({ theme_zip: zip, theme_slug: PIVOAFFILIATE_THEME_SLUG, theme_version: PIVOAFFILIATE_THEME_VERSION, theme_sha256: (await publicZipSha256(`pivoaffiliate-${PIVOAFFILIATE_THEME_VERSION}.zip`)) ?? undefined }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) return { ok: false, error: `PivoAffiliate güncellenemedi (HTTP ${res.status}).` };
+  const j = (await res.json().catch(() => ({}))) as { ok?: boolean; errors?: Record<string, string>; results?: { theme?: { version?: string } } };
+  if (j.ok === false) return { ok: false, error: j.errors ? Object.entries(j.errors).map(([k, v]) => `${k}: ${v}`).join("; ") : "PivoAffiliate güncellenemedi" };
+  try { await vstRequest(cred, "/purge", { method: "POST", body: "{}" }); } catch { /* /purge yoksa atla */ }
+  return { ok: true, version: j.results?.theme?.version ?? PIVOAFFILIATE_THEME_VERSION };
 }
 
 /** Sihirbaz yapılandırmasını (blueprint) siteye KAYDET — sonradan dönüp tema rengi/font/menü vb.
