@@ -1,12 +1,14 @@
 <?php
 /**
  * Kategoriler: panelden elle seçilenler (ikon/ad ile) ya da otomatik olarak en çok ürünü olandan başlayarak.
- * Kendi görseli olmayanlar için ilk ürün görseli kullanılır; hiç görsel bulunamayan kategori gösterilmez.
+ * Görsel önceliği (CategoryShowcase::image): öğenin görseli > "görsel için ürün"ün fotoğrafı > kategori görseli > ilk ürün.
+ * Hiç görsel bulunamayan kategori gösterilmez. Varyantlar: circle, box, chips, slider (variants/slider.php).
  *
  * @package Pivomart
  */
 
 use Pivomart\Cache;
+use Pivomart\CategoryShowcase;
 use Pivomart\Render;
 
 defined( 'ABSPATH' ) || exit;
@@ -26,14 +28,24 @@ $first_img = static function ( int $term_id ): int {
 };
 $picked = array_filter( (array) $props['items'], static fn( $it ) => ! empty( $it['term'] ) );
 if ( $picked ) {
-	// Elle seçim: sıra, ikon ve ad panelden. Görsel önceliği: seçilen ikon → kategori görseli (WooCommerce) → ilk ürün.
+	// Elle seçim: sıra, ikon, ad ve görsel için ürün panelden. Seçilen ürün silinmiş/yayından kalkmışsa otomatik davranışa düşer.
+	$product_img = static function ( int $pid ): int {
+		if ( $pid <= 0 || 'product' !== get_post_type( $pid ) || 'publish' !== get_post_status( $pid ) ) {
+			return 0;
+		}
+		return (int) get_post_thumbnail_id( $pid );
+	};
 	foreach ( $picked as $it ) {
 		$t = get_term( (int) $it['term'], 'product_cat' );
 		if ( ! $t instanceof WP_Term ) {
 			continue;
 		}
-		$img = (int) $it['image'] ? (int) $it['image'] : (int) get_term_meta( $t->term_id, 'thumbnail_id', true );
-		$img = $img ? $img : $first_img( $t->term_id );
+		$img = CategoryShowcase::image(
+			(int) $it['image'],
+			$product_img( (int) ( $it['img_product'] ?? 0 ) ),
+			(int) get_term_meta( $t->term_id, 'thumbnail_id', true ),
+			static fn() => $first_img( $t->term_id )
+		);
 		if ( ! $img ) {
 			continue; // Görseli bulunamayan kategori vitrinde gösterilmez.
 		}
@@ -45,8 +57,7 @@ if ( $picked ) {
 		if ( in_array( $t->slug, array( 'uncategorized', 'kategorisiz' ), true ) ) {
 			continue;
 		}
-		$img = (int) get_term_meta( $t->term_id, 'thumbnail_id', true );
-		$img = $img ? $img : $first_img( $t->term_id );
+		$img = CategoryShowcase::image( 0, 0, (int) get_term_meta( $t->term_id, 'thumbnail_id', true ), static fn() => $first_img( $t->term_id ) );
 		if ( ! $img ) {
 			continue; // Görseli bulunamayan kategori vitrinde gösterilmez.
 		}

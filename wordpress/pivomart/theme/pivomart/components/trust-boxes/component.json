@@ -5,7 +5,7 @@
 	"description": "Kargo, iade, güvenli ödeme gibi vaatler — yalnız mağaza bilgilerinden; değeri olmayan kutu gösterilmez.",
 	"variants": [ { "id": "row", "title": "Tek satır" }, { "id": "cards", "title": "Kartlar" } ],
 	"fields": [
-		{ "key": "items", "type": "repeater", "label": "Kutular", "max": 6, "default": [], "fields": [
+		{ "key": "items", "type": "repeater", "label": "Kutular", "row": "Kutu", "max": 6, "default": [], "fields": [
 			{ "key": "icon", "type": "icon", "label": "İkon", "default": "truck" },
 			{ "key": "title", "type": "text", "label": "Başlık" },
 			{ "key": "text", "type": "text", "label": "Açıklama" }

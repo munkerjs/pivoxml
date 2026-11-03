@@ -88,7 +88,7 @@ function ItemFields({ item, comp, onChange, digest, lists, icons, imageOk }: { i
       case "product_source": return <SourceEditor value={val as Src | undefined} onChange={put} digest={digest} />;
       case "repeater": {
         const rows = (Array.isArray(val) ? val : []) as Record<string, unknown>[];
-        const sub = (f.fields ?? []).filter((x) => x.type !== "image");
+        const sub = (f.fields ?? []).filter((x) => x.type !== "image" && x.type !== "product"); // tek ürün alanı sitedeki düzenleyicide seçilir
         const hasImg = (f.fields ?? []).some((x) => x.type === "image");
         return (
           <div className="space-y-2">
@@ -114,7 +114,7 @@ function ItemFields({ item, comp, onChange, digest, lists, icons, imageOk }: { i
   const key = `${item.id}`;
   return (
     <div className="grid gap-2 sm:grid-cols-2">
-      {comp.fields.filter((f) => f.type !== "image" && f.type !== "color").map((f) => (
+      {comp.fields.filter((f) => f.type !== "image" && f.type !== "color" && f.type !== "product").map((f) => (
         <div key={f.key} className={["product_source", "repeater", "richtext", "textarea"].includes(f.type) ? "sm:col-span-2" : ""}>
           <Label className="text-xs">{f.label ?? f.key}</Label>
           {field(f, p[f.key], (v) => set(f.key, v), key)}

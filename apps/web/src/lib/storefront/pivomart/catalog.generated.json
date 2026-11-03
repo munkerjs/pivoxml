@@ -1,5 +1,5 @@
 {
-    "version": "0.2.34",
+    "version": "0.2.35",
     "presets": [
         {
             "id": "kirtasiye",
@@ -2942,7 +2942,8 @@
             "variants": [
                 "circle",
                 "box",
-                "chips"
+                "chips",
+                "slider"
             ],
             "fields": [
                 {
@@ -2976,6 +2977,7 @@
                     "key": "items",
                     "type": "repeater",
                     "label": "Elle seçilen kategoriler (boş = otomatik, en çok ürünlüler)",
+                    "row": "Kategori",
                     "max": 24,
                     "default": [],
                     "fields": [
@@ -2988,7 +2990,12 @@
                         {
                             "key": "image",
                             "type": "image",
-                            "label": "İkon / görsel (boş = kategori görseli)"
+                            "label": "İkon / görsel (boş = aşağıdaki ürünün ya da kategorinin görseli)"
+                        },
+                        {
+                            "key": "img_product",
+                            "type": "product",
+                            "label": "Görsel için ürün (görsel seçilmediyse bu ürünün fotoğrafı; boş = otomatik)"
                         },
                         {
                             "key": "label",
@@ -2996,6 +3003,105 @@
                             "label": "Görünen ad (boş = kategori adı)"
                         }
                     ]
+                },
+                {
+                    "key": "look",
+                    "type": "select",
+                    "label": "Öğe görünümü",
+                    "variants": [
+                        "slider"
+                    ],
+                    "options": [
+                        {
+                            "value": "circle",
+                            "label": "Yuvarlak"
+                        },
+                        {
+                            "value": "box",
+                            "label": "Kutu"
+                        }
+                    ],
+                    "default": "circle"
+                },
+                {
+                    "key": "per_lg",
+                    "type": "number",
+                    "label": "Görünür öğe — masaüstü",
+                    "variants": [
+                        "slider"
+                    ],
+                    "min": 2,
+                    "max": 10,
+                    "default": 6
+                },
+                {
+                    "key": "per_md",
+                    "type": "number",
+                    "label": "Görünür öğe — tablet",
+                    "variants": [
+                        "slider"
+                    ],
+                    "min": 1,
+                    "max": 8,
+                    "default": 4
+                },
+                {
+                    "key": "per_sm",
+                    "type": "number",
+                    "label": "Görünür öğe — telefon",
+                    "variants": [
+                        "slider"
+                    ],
+                    "min": 1,
+                    "max": 5,
+                    "default": 3
+                },
+                {
+                    "key": "autoplay",
+                    "type": "toggle",
+                    "label": "Otomatik geçiş",
+                    "variants": [
+                        "slider"
+                    ],
+                    "default": false
+                },
+                {
+                    "key": "autoplay_delay",
+                    "type": "number",
+                    "label": "Otomatik geçiş süresi (saniye)",
+                    "variants": [
+                        "slider"
+                    ],
+                    "min": 2,
+                    "max": 20,
+                    "default": 5
+                },
+                {
+                    "key": "arrows",
+                    "type": "toggle",
+                    "label": "Okları göster (tablet ve masaüstü)",
+                    "variants": [
+                        "slider"
+                    ],
+                    "default": true
+                },
+                {
+                    "key": "dots",
+                    "type": "toggle",
+                    "label": "Noktaları göster",
+                    "variants": [
+                        "slider"
+                    ],
+                    "default": false
+                },
+                {
+                    "key": "loop",
+                    "type": "toggle",
+                    "label": "Döngü (sona gelince başa dön)",
+                    "variants": [
+                        "slider"
+                    ],
+                    "default": true
                 }
             ]
         },
@@ -3250,6 +3356,7 @@
                     "key": "items",
                     "type": "repeater",
                     "label": "Sorular",
+                    "row": "Soru",
                     "max": 60,
                     "default": [
                         {
@@ -3308,6 +3415,7 @@
                     "key": "social",
                     "type": "repeater",
                     "label": "Sosyal bağlantılar",
+                    "row": "Hesap",
                     "max": 6,
                     "default": [],
                     "fields": [
@@ -3358,6 +3466,7 @@
                     "key": "links",
                     "type": "repeater",
                     "label": "Yasal bağlantılar",
+                    "row": "Bağlantı",
                     "max": 10,
                     "default": [],
                     "fields": [
@@ -3442,6 +3551,7 @@
                     "key": "links",
                     "type": "repeater",
                     "label": "Bağlantılar",
+                    "row": "Bağlantı",
                     "max": 20,
                     "default": [],
                     "fields": [
@@ -3478,6 +3588,7 @@
                     "key": "slides",
                     "type": "repeater",
                     "label": "Slaytlar",
+                    "row": "Slayt",
                     "max": 8,
                     "default": [],
                     "fields": [
@@ -3612,6 +3723,7 @@
                     "key": "items",
                     "type": "repeater",
                     "label": "Öğeler",
+                    "row": "Öğe",
                     "max": 10,
                     "default": [],
                     "fields": [
@@ -3765,6 +3877,7 @@
                     "key": "tabs",
                     "type": "repeater",
                     "label": "Sekmeler (Sekmeli varyant)",
+                    "row": "Sekme",
                     "max": 6,
                     "default": [],
                     "fields": [
@@ -3940,6 +4053,7 @@
                     "key": "items",
                     "type": "repeater",
                     "label": "Kutular",
+                    "row": "Kutu",
                     "max": 6,
                     "default": [],
                     "fields": [

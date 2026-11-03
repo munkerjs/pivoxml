@@ -94,7 +94,19 @@ function test_schema_toggle_icon_menu_term() {
 	t_eq(['on' => false, 'i' => 'phone', 'm' => 0, 'k' => 0], Schema::sanitize($f, ['on' => '0', 'i' => 'phone', 'm' => 4, 'k' => 8], $ctx));
 }
 
+function test_schema_tek_urun() {
+	$f = [['key' => 'p', 'type' => 'product', 'default' => 0]];
+	$ctx = ['product_exists' => fn($id) => 42 === $id];
+	t_eq(['p' => 42], Schema::sanitize($f, ['p' => '42'], $ctx), 'var olan ürün');
+	t_eq(['p' => 0], Schema::sanitize($f, ['p' => 43], $ctx), 'silinmiş/ürün olmayan kimlik → 0');
+	t_eq(['p' => 0], Schema::sanitize($f, ['p' => 'abc'], $ctx), 'sayı değil → 0');
+	t_eq(['p' => 0], Schema::sanitize($f, ['p' => -3], $ctx), 'negatif → 0');
+	t_eq(['p' => 0], Schema::sanitize($f, [], $ctx), 'varsayılan boş');
+	t_eq(['p' => 9], Schema::sanitize($f, ['p' => 9]), 'bağlam yoksa yalnız sayı denetimi');
+}
+
 function test_schema_bilinen_tipler() {
+	t_true(Schema::is_type('product'));
 	t_true(Schema::is_type('product_source'));
 	t_true(!Schema::is_type('eval'));
 }

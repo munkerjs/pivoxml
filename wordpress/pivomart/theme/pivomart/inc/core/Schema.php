@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product_source', 'repeater', 'order' );
+	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product', 'product_source', 'repeater', 'order' );
 
 	const SOURCE_TYPES = array( 'latest', 'best_selling', 'most_viewed', 'low_stock', 'on_sale', 'featured', 'category', 'brand', 'tag', 'ids', 'upsells', 'cross_sells', 'related' );
 
@@ -25,7 +25,7 @@ final class Schema {
 	/**
 	 * @param array $fields Alan tanımları (component.json "fields").
 	 * @param array $input  Ham girdi.
-	 * @param array $ctx    kses, attachment_exists, menu_exists, term_exists, icons, lists.
+	 * @param array $ctx    kses, attachment_exists, menu_exists, term_exists, product_exists, icons, lists.
 	 */
 	public static function sanitize( array $fields, array $input, array $ctx = array() ): array {
 		$out = array();
@@ -46,6 +46,7 @@ final class Schema {
 			case 'image':
 			case 'menu':
 			case 'term':
+			case 'product':
 				return 0;
 			case 'toggle':
 				return false;
@@ -116,6 +117,9 @@ final class Schema {
 				$tax = (string) ( $f['taxonomy'] ?? 'product_cat' );
 				$cb  = $ctx['term_exists'] ?? null;
 				return self::id_check( $v, is_callable( $cb ) ? fn( $id ) => $cb( $id, $tax ) : null, $is_default );
+			case 'product':
+				// Tek ürün kimliği (ör. kategori vitrininde "görsel için ürün"). Var olmayan/ürün olmayan kimlik → 0.
+				return self::id_check( $v, $ctx['product_exists'] ?? null, $is_default );
 			case 'icon':
 				$icons = $ctx['icons'] ?? null;
 				if ( ! is_string( $v ) || ! preg_match( '/^[a-z0-9-]{1,40}$/', $v ) ) {
@@ -267,6 +271,7 @@ final class Schema {
 			'attachment_exists' => fn( $id ) => 'attachment' === get_post_type( $id ),
 			'menu_exists'       => fn( $id ) => (bool) wp_get_nav_menu_object( $id ),
 			'term_exists'       => fn( $id, $tax ) => (bool) term_exists( (int) $id, $tax ),
+			'product_exists'    => fn( $id ) => 'product' === get_post_type( (int) $id ),
 			'icons'             => Icons::names(),
 			'lists'             => Registry::lists(),
 		);

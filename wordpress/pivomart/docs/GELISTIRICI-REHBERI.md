@@ -73,7 +73,7 @@ theme/pivomart/
 
 | Dosya | Görev |
 |---|---|
-| `core/Schema.php` | Alan şeması: bileşen props'ları ve ayarların **tek temizleme merkezi** (text, textarea, richtext, number, toggle, select, color, image, menu, term, icon, link, product_source, repeater, order) |
+| `core/Schema.php` | Alan şeması: bileşen props'ları ve ayarların **tek temizleme merkezi** (text, textarea, richtext, number, toggle, select, color, image, menu, term, icon, link, product (tek ürün), product_source, repeater, order). Bileşen alanında `"variants": [..]` = yalnız o görünümlerde (düzenleyicide Görünüm sekmesinde); tekrarlayıcıda `"row"` = satır adı (akordeon başlığı) |
 | `core/Registry.php` | `components/<id>/component.json` manifestlerini okur ve doğrular |
 | `core/Render.php` | Öğe → props temizliği → (önbellekli) `components/<id>/render.php`; `Render::variant()`, `Render::structural()` |
 | `core/Layout.php` | Düzen modeli: bölüm (section) → öğe (item); 12 sütun (`span.lg/md/sm`); container boxed/wide/full; boşluk none/sm/md/lg |
@@ -128,6 +128,14 @@ theme/pivomart/
 | `inc/custom-code.php` | Özel CSS/JS (cihaz başına, panel) — alan türü `code` (`Schema`) |
 | `components/cookie-notice/` | Çerez yöneticisi (şerit/kutu, tercihler) — ayarlar `cookie` sekmesi |
 | `inc/blog.php`, `index.php`, `single.php`, `components/blog/script.js` | Blog ayarları (`blog.*`), içindekiler, ilerleme çubuğu |
+
+### 0.2.35 ile gelenler
+
+| Dosya | Görev |
+|---|---|
+| `inc/core/CategoryShowcase.php` | Kategori vitrini: görsel önceliği (öğe görseli > "görsel için ürün" > kategori görseli > otomatik) + slider ayarları (testli) |
+| `components/category-showcase/variants/slider.php`, `script.js`, `slider.js` | Slider varyantı; `slider.js` saf sayfa hesabı (`tests/js/category-slider.test.mjs`) |
+| `assets/admin/layout-editor.{js,css}` | Geniş ayar paneli + "Paneli genişlet", tekrarlayıcı akordeonu (kapalı satırın alanları DOM'da yok; `rteFlush` önce state'e yazar), tek ürün seçici (`productOne`) |
 
 ### 0.2.32 ile gelenler
 

@@ -18,6 +18,7 @@
 			"key": "slides",
 			"type": "repeater",
 			"label": "Slaytlar",
+			"row": "Slayt",
 			"max": 8,
 			"default": [],
 			"fields": [
