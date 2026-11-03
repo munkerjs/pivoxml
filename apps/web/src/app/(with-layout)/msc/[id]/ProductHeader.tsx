@@ -11,6 +11,7 @@ import type { MscRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { fmtTRY } from "@/lib/msc/pricing";
 import { aiRouteSummary } from "../../tools/ai/providerActions";
 
@@ -25,7 +26,7 @@ const TONE: Record<Chip["tone"], React.CSSProperties> = {
 };
 
 export function ProductHeader(p: {
-  msc: MscRow; name: string; brand: string; sku: string; barcode: string; image: string | null; published: boolean; stock: number;
+  msc: MscRow; name: string; brand: string; sku: string; barcode: string; image: string | null; images: string[]; published: boolean; stock: number;
   isManual: boolean; lockedCount: number; orderIncrement: number; repriceActive: boolean; siteCount: number; mpCount: number;
   price: { incVat: number; exVat: number; profit: number; profitPct: number; note: string };
   siteLinks: { name: string; url: string }[];
@@ -36,6 +37,7 @@ export function ProductHeader(p: {
   /** Ücretsiz Kargo: çipe tıklayınca anında açılıp kapanır (kaydedilir + sitelere gönderilir). */
   freeShipping: boolean; freeShippingBusy: boolean; onFreeShipping: (on: boolean) => void;
 }) {
+  const [zoom, setZoom] = React.useState(false);
   const [route, setRoute] = React.useState<{ label: string; free: boolean }[] | null>(null);
   const loadRoute = () => { if (!route) aiRouteSummary("content").then((r) => setRoute(r.steps)).catch(() => setRoute([])); };
   const copy = (v: string, what: string) => { void navigator.clipboard?.writeText(v).then(() => toast.success(`${what} kopyalandı`)); };
@@ -66,9 +68,12 @@ export function ProductHeader(p: {
     <header className="mb-4 rounded-xl border bg-card">
       <div className="flex flex-wrap items-start gap-4 p-4">
         {p.image
-          // eslint-disable-next-line @next/next/no-img-element -- ürün görseli harici URL
-          ? <img src={p.image} alt="" className="size-16 shrink-0 rounded-lg border bg-white object-contain" />
+          ? <button type="button" onClick={() => setZoom(true)} className="size-16 shrink-0 cursor-zoom-in rounded-lg border bg-white" title="Büyütmek için tıklayın" aria-label="Görseli büyüt">
+              {/* eslint-disable-next-line @next/next/no-img-element -- ürün görseli harici URL */}
+              <img src={p.image} alt="" className="size-full rounded-lg object-contain" />
+            </button>
           : <button type="button" onClick={() => p.onTab("gorsel")} className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed text-muted-foreground hover:bg-muted/40" title="Görsel ekle"><Boxes className="size-6" /></button>}
+        {zoom && <ImageLightbox images={p.images.length ? p.images : p.image ? [p.image] : []} title={p.name} onClose={() => setZoom(false)} />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
             {p.brand && <span className="font-semibold tracking-wide uppercase">{p.brand}</span>}

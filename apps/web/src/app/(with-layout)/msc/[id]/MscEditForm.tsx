@@ -354,7 +354,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         <Link href={backHref}><ArrowLeft className="size-4" /> {backLabel}&apos;e Dön</Link>
       </Button>
       <ProductHeader
-        msc={msc} name={f.name} brand={f.brand} sku={f.sku} barcode={f.barcode} image={images[0] ?? null} published={f.published}
+        msc={msc} name={f.name} brand={f.brand} sku={f.sku} barcode={f.barcode} image={images[0] ?? null} images={images} published={f.published}
         stock={parseInt(f.stock) || 0} orderIncrement={Math.max(1, parseInt(f.orderIncrement) || 1)} isManual={isManual} lockedCount={locked.length} repriceActive={repriceActive}
         siteCount={publishedSiteCount} mpCount={publishedMpCount}
         price={{
