@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { categoryPathLabels } from "@/lib/affiliate/taxonomy";
 import { rescrapeAffiliateProduct, importAffiliateHtml, saveAffiliateProductMeta, removeAffiliateProduct, toggleAffiliateReview, removeAffiliateReview } from "../../actions";
 import { ScrapeBadge, STATUS_LABEL, money, Stars } from "../../shared";
@@ -30,6 +31,7 @@ export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categorie
   const [form, setForm] = React.useState({ title: p.title, categoryId: p.categoryId ?? "", brandId: p.brandId ?? "", status: p.status });
   const [busy, setBusy] = React.useState<null | "save" | "scrape" | "html" | "delete">(null);
   const [img, setImg] = React.useState(0);
+  const [zoom, setZoom] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const catLabels = React.useMemo(() => categoryPathLabels(categories), [categories]);
   const platform = platforms.find((x) => x.id === p.platformId);
@@ -110,9 +112,11 @@ export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categorie
           <CardContent className="space-y-3 py-4">
             {p.images.length ? (
               <>
-                <div className="flex aspect-square items-center justify-center rounded-md border bg-white p-2">
+                <button type="button" onClick={() => setZoom(true)} aria-label="Görseli büyüt" title="Büyütmek için tıklayın"
+                  className="flex aspect-square w-full cursor-zoom-in items-center justify-center rounded-md border bg-white p-2">
                   <img src={p.images[img] ?? p.images[0]} alt={p.title} className="max-h-full max-w-full object-contain" />
-                </div>
+                </button>
+                {zoom && <ImageLightbox images={p.images} startIndex={img} title={p.title} onClose={() => setZoom(false)} />}
                 <div className="flex flex-wrap gap-2">
                   {p.images.map((src, i) => (
                     <button key={src} type="button" onClick={() => setImg(i)} aria-label={`Görsel ${i + 1}`}
