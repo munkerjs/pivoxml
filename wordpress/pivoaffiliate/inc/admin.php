@@ -105,6 +105,21 @@ function pa_admin_page(): void {
 							case 'number':
 								echo '<input type="number" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $v ) . '" min="' . esc_attr( (string) ( $f['min'] ?? '' ) ) . '" max="' . esc_attr( (string) ( $f['max'] ?? '' ) ) . '">';
 								break;
+							case 'order':
+								// Sıra + görünürlük: işaretli = görünür; oklarla sıra. JS gizli alana "a,b,c" yazar (JS yoksa metin alanı).
+								$on   = pa_home_section_list( $v );
+								$keys = array_merge( $on, array_values( array_diff( array_keys( $f['options'] ), $on ) ) );
+								echo '<div class="pa-order" data-pa-order>';
+								echo '<input class="regular-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $v ) . '" data-pa-order-value>';
+								echo '<ol style="margin:8px 0 0;max-width:640px">';
+								foreach ( $keys as $k ) {
+									echo '<li data-key="' . esc_attr( $k ) . '" style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin:0 0 4px;background:#fff;border:1px solid #dcdcde;border-radius:4px">'
+										. '<label style="flex:1"><input type="checkbox"' . checked( in_array( $k, $on, true ), true, false ) . '> ' . esc_html( $f['options'][ $k ] ) . ' <code>' . esc_html( $k ) . '</code></label>'
+										. '<button type="button" class="button button-small" data-dir="-1" aria-label="Yukarı">↑</button>'
+										. '<button type="button" class="button button-small" data-dir="1" aria-label="Aşağı">↓</button></li>';
+								}
+								echo '</ol><p class="description">İşaretli bölümler bu sırayla görünür; işareti kaldırılan gizlenir.</p></div>';
+								break;
 							case 'color':
 								echo '<input type="color" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $v ) . '">';
 								break;
@@ -118,7 +133,27 @@ function pa_admin_page(): void {
 			</table>
 			<?php submit_button( 'Kaydet' ); ?>
 		</form>
-		<p class="description">Logo: Görünüm → Özelleştir → Site kimliği. Menüler: Görünüm → Menüler (Ana menü / Alt menü).</p>
+		<p class="description">Logo: Görünüm → Özelleştir → Site kimliği. Menüler: Görünüm → Menüler (Ana menü / Alt menü). Tüm kategoriler sayfası: yeni sayfa → Şablon "Tüm kategoriler".</p>
 	</div>
+	<script>
+	document.querySelectorAll('[data-pa-order]').forEach(function (box) {
+		var input = box.querySelector('[data-pa-order-value]');
+		var list = box.querySelector('ol');
+		input.type = 'hidden';
+		var sync = function () {
+			input.value = Array.prototype.filter.call(list.children, function (li) { return li.querySelector('input').checked; })
+				.map(function (li) { return li.getAttribute('data-key'); }).join(',');
+		};
+		list.addEventListener('change', sync);
+		list.addEventListener('click', function (ev) {
+			var b = ev.target.closest('button[data-dir]');
+			if (!b) return;
+			var li = b.closest('li');
+			if (b.getAttribute('data-dir') === '-1' && li.previousElementSibling) list.insertBefore(li, li.previousElementSibling);
+			if (b.getAttribute('data-dir') === '1' && li.nextElementSibling) list.insertBefore(li.nextElementSibling, li);
+			sync();
+		});
+	});
+	</script>
 	<?php
 }
