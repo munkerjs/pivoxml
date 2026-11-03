@@ -9,10 +9,12 @@
 
 use Pivomart\Cache;
 use Pivomart\Icons;
+use Pivomart\Provinces;
 use Pivomart\Registry;
 use Pivomart\Schema;
 use Pivomart\Settings;
 use Pivomart\Slots;
+use Pivomart\SummaryOrder;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -31,6 +33,10 @@ function pm_admin_schema(): array {
 	$pages = array( array( 'value' => '0', 'label' => '— Seçilmedi —' ) );
 	foreach ( get_pages( array( 'sort_column' => 'post_title' ) ) as $pg ) {
 		$pages[] = array( 'value' => (string) $pg->ID, 'label' => $pg->post_title );
+	}
+	$il_opts = array( array( 'value' => '', 'label' => 'Mağaza bilgilerindeki adresten' ) );
+	foreach ( Provinces::LIST as $i => $p ) {
+		$il_opts[] = array( 'value' => (string) ( $i + 1 ), 'label' => sprintf( '%02d %s', $i + 1, $p[0] ) );
 	}
 	$rating_opts = array( array( 'value' => 'off', 'label' => 'Gösterme' ), array( 'value' => 'reviewed', 'label' => 'Yalnız değerlendirmesi olan ürünlerde' ), array( 'value' => 'always', 'label' => 'Her üründe (değerlendirme yoksa boş yıldız)' ) );
 	$f = static fn( string $path, string $type, string $label, array $extra = array() ) => array_merge( array( 'path' => $path, 'key' => 'v', 'type' => $type, 'label' => $label ), $extra );
@@ -147,6 +153,22 @@ function pm_admin_schema(): array {
 				$f( 'product.show_tax', 'toggle', 'Fiyatın yanında "KDV dahil" notu' ),
 				$f( 'product.show_stock', 'toggle', 'Stok durumu satırı' ),
 				$f( 'product.show_cutoff', 'toggle', '"Bugün kargoda — kalan süre" satırı (Mağaza bilgilerinde kesim saati varsa)' ),
+				$f( 'product.delivery_box', 'toggle', 'Teslimat kutusu (Sepete Ekle altında: "1 sa 52 dk içinde sipariş verirsen bugün kargoda", tahmini teslim günü, teslimat ili seçimi) — açıkken PivoXML\'in "X iş günü içinde kargoda" satırı ve kesim saati sayacı gizlenir. Stokta olmayan, ön siparişli ve mağazadan uzun hazırlık süreli üründe kutu çıkmaz (eski satırlar kalır). Süreler Mağaza bilgilerindeki kesim saati ve kargoya veriliş süresinden; resmi tatiller ve bayramlar otomatik' ),
+				$f( 'product.dbox.logo', 'image', '— Kargo firması logosu (yoksa kamyon simgesi)' ),
+				$f( 'product.dbox.carrier', 'text', '— Kargo firması adı (logonun açıklaması)' ),
+				$f( 'product.dbox.origin', 'select', '— Gönderim ili', array( 'options' => $il_opts ) ),
+				$f( 'product.dbox.saturday', 'toggle', '— Cumartesi de kargoya verilir' ),
+				$f( 'product.dbox.deliver_sat', 'toggle', '— Kargo cumartesi teslim eder (pazar hiç sayılmaz)' ),
+				$f( 'product.dbox.closed', 'textarea', '— Ek kapalı günler — kargo çıkışı ve teslimat olmayan günler, her satıra bir tarih (YYYY-AA-GG, ör. 2026-12-31). Resmi tatiller ve bayram arifeleri zaten sayılır' ),
+				$f( 'product.dbox.same_min', 'number', '— Yol süresi, aynı il: en az (gün)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.dbox.same_max', 'number', '— Yol süresi, aynı il: en çok (gün)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.dbox.region_min', 'number', '— Yol süresi, aynı bölge: en az (gün)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.dbox.region_max', 'number', '— Yol süresi, aynı bölge: en çok (gün)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.dbox.other_min', 'number', '— Yol süresi, diğer iller: en az (gün)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.dbox.other_max', 'number', '— Yol süresi, diğer iller: en çok (gün)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.dbox.far_min', 'number', '— Yol süresi, Doğu ve Güneydoğu Anadolu: en az (gün)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.dbox.far_max', 'number', '— Yol süresi, Doğu ve Güneydoğu Anadolu: en çok (gün)', array( 'min' => 0, 'max' => 15 ) ),
+				$f( 'product.summary_order', 'order', 'Ürün özeti sırası (sağ sütun) — yukarı/aşağı oklarla sıralayın; "Varsayılan sıra" bugünkü düzene döner. PivoXML eklentisinin kartları (ücretsiz kargo rozeti, teslimat satırı, Yapay zekâya sor, WhatsApp, Yetkili satıcı) kendi yerlerinde kalır: hangi bileşenler arasında duruyorlarsa o sırada', array( 'options' => SummaryOrder::options() ) ),
 				$f( 'product.show_actions', 'toggle', 'Favori / karşılaştır / paylaş düğmeleri satırı' ),
 				$f( 'product.act_wish', 'toggle', '— Favorilere ekle' ),
 				$f( 'product.act_compare', 'toggle', '— Karşılaştır (karşılaştırma açıksa)' ),

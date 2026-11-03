@@ -73,7 +73,7 @@ theme/pivomart/
 
 | Dosya | Görev |
 |---|---|
-| `core/Schema.php` | Alan şeması: bileşen props'ları ve ayarların **tek temizleme merkezi** (text, textarea, richtext, number, toggle, select, color, image, menu, term, icon, link, product_source, repeater) |
+| `core/Schema.php` | Alan şeması: bileşen props'ları ve ayarların **tek temizleme merkezi** (text, textarea, richtext, number, toggle, select, color, image, menu, term, icon, link, product_source, repeater, order) |
 | `core/Registry.php` | `components/<id>/component.json` manifestlerini okur ve doğrular |
 | `core/Render.php` | Öğe → props temizliği → (önbellekli) `components/<id>/render.php`; `Render::variant()`, `Render::structural()` |
 | `core/Layout.php` | Düzen modeli: bölüm (section) → öğe (item); 12 sütun (`span.lg/md/sm`); container boxed/wide/full; boşluk none/sm/md/lg |
@@ -92,7 +92,7 @@ theme/pivomart/
 | `core/Newsletter.php`, `woo/newsletter.php` | Bülten aboneliği (`wp_pm_subscribers`, İYS sütunlu CSV) |
 | `core/WebPush.php`, `push.php` | PWA + kendi Web Push'umuz (RFC 8291; dış servis yok) |
 | `core/ContentClean.php`, `migrate.php` | Elementor/Woodmart sayfalarını sade HTML'e taşıma (`wp pivomart migrate_pages`) |
-| `core/Cutoff.php` | Kargo kesim saati sayacı |
+| `core/Cutoff.php` | Kargo kesim saati sayacı (teslimat kutusu açıkken o üründe basılmaz) |
 | `core/Maps.php` | İletişim haritası: adres / arama / koordinat / Google Haritalar bağlantısı → iframe adresi |
 | `core/Qty.php` | Adet kuralları: en az adet stoğu aşarsa stok kadar (`cap_min`); PivoXML `_vst_min_qty` süzgeci `compat/pivoxml.php`'de |
 | `woo/setup.php`, `woo/loop.php` | Woo kurulumu, ürün kartı verisi |
@@ -128,6 +128,19 @@ theme/pivomart/
 | `inc/custom-code.php` | Özel CSS/JS (cihaz başına, panel) — alan türü `code` (`Schema`) |
 | `components/cookie-notice/` | Çerez yöneticisi (şerit/kutu, tercihler) — ayarlar `cookie` sekmesi |
 | `inc/blog.php`, `index.php`, `single.php`, `components/blog/script.js` | Blog ayarları (`blog.*`), içindekiler, ilerleme çubuğu |
+
+### 0.2.32 ile gelenler
+
+| Dosya | Görev |
+|---|---|
+| `inc/core/Delivery.php` + `components/product-body/delivery.js` | Teslimat kutusu hesabı (kargo günü, tahmini teslimat, tatil tablosu 2026-2030, etiketler). **İkisi aynı algoritma**: biri değişirse öteki de; ortak vakalar `tests/unit/fixtures/delivery-cases.json` (`npm test` PHP + `node tests/js/delivery.test.mjs`) |
+| `inc/core/Provinces.php` | 81 il: bölge + merkez koordinatı, adresten il, `TRnn` → plaka, yol sınıfı, en yakın il |
+| `inc/woo/delivery.php` | Kutunun çizimi, uygunluk (`pm_dbox_active`), sayfaya gömülen yapılandırma |
+| `inc/core/SummaryOrder.php` + `inc/woo/single.php` `pm_summary_apply()` | Ürün özeti sırası (yuva modeli, `docs/pivoxml-entegrasyon.md` §3) |
+| `Schema` alan türü `order` | Sıralı anahtar listesi (panel.js `order()`, PivoXML `PivomartCard` `OrderInput`) |
+
+Derleme: JS girişleri artık esbuild ile **paketlenir** (`bundle: true`); bir bileşen betiği saf bir modülü `import` edebilir
+(çıktı yine bileşen başına tek dosya). CSS eskisi gibi paketlenmez.
 
 ### 0.2.24 ile gelenler (PivoXML Mağaza Kurucu)
 

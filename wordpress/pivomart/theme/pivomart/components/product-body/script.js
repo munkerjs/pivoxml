@@ -1,4 +1,5 @@
 /* Ürün detay sayfası etkileşimleri. Kullanıcı/ürün verisi DOM'a yalnız textContent ile yazılır. */
+import { estimate, dayLabel, rangeLabel, leftLabel, transitClass, nearest, fold } from './delivery.js';
 (function () {
 	'use strict';
 	window.PM = window.PM || {};
@@ -397,4 +398,119 @@
 		d.appendChild(b);
 	};
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
+
+/* Teslimat kutusu (inc/woo/delivery.php): sunucu ilk metni basar, burada güncel saatle yeniden hesaplanır (önbellekli
+   sayfada da doğru). İl seçimi: liste (aranabilir) ya da "Konumumu kullan" — konum yalnız tarayıcıda en yakın il
+   merkezine çevrilir, hiçbir yere gönderilmez. Seçim localStorage'da (pm_dbox_il). */
+(function () {
+	'use strict';
+	window.PM = window.PM || {};
+	PM.c = PM.c || {};
+	var KEY = 'pm_dbox_il';
+	var readPick = function () { try { var v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && v.p >= 1 && v.p <= 81 ? Number(v.p) : 0; } catch (e) { return 0; } };
+	var savePick = function (p) { try { localStorage.setItem(KEY, JSON.stringify({ p: p })); } catch (e) { /* özel mod */ } };
+	/* Şablon → düğümler; {değişken} değerleri <b> içinde (textContent). */
+	var fill = function (el, tpl, vars) {
+		el.textContent = '';
+		String(tpl).split(/(\{[a-z_]+\})/).forEach(function (part) {
+			var k = part.replace(/^\{|\}$/g, '');
+			if (part === '{' + k + '}' && Object.prototype.hasOwnProperty.call(vars, k)) {
+				var b = document.createElement('b'); b.textContent = vars[k]; el.appendChild(b);
+			} else if (part) el.appendChild(document.createTextNode(part));
+		});
+	};
+	PM.c.dbox = function (root) {
+		var data = root.querySelector('.pm-dbox__d'), c;
+		try { c = JSON.parse(data.textContent); } catch (e) { return; }
+		var tx = c.tx, names = { today: tx.today, tomorrow: tx.tomorrow, days: tx.days, months: tx.months };
+		var shipT = root.querySelector('.pm-dbox__ship .pm-dbox__t');
+		var etaR = root.querySelector('.pm-dbox__eta'), etaT = etaR && etaR.querySelector('.pm-dbox__t');
+		var addr = root.querySelector('.pm-dbox__addr'), addrT = addr && addr.querySelector('.pm-dbox__t');
+		var panel = root.querySelector('.pm-dbox__p');
+		var pick = readPick(), plate = pick || c.u || 0;
+		var district = !pick || pick === c.u ? c.ud : '';
+
+		var render = function () {
+			var cls = plate && c.o ? transitClass(c.p, c.o, plate) : '';
+			var est = estimate({ now: Date.now() / 1000, lead: c.lead, cut: c.cut, ship: c.ship, deliv: c.deliv, closed: c.closed, transit: cls ? c.t[cls] : null });
+			if (!est) { root.hidden = true; return; }
+			var gun = dayLabel(est.ship, est.today, names);
+			if (est.left !== null && tx.cut) fill(shipT, tx.cut, { sure: leftLabel(est.left, tx.left, tx.left_min), gun: gun });
+			else fill(shipT, tx.ship, { gun: gun });
+			if (etaR) {
+				var one = est.eta && est.eta[0] === est.eta[1], tpl = est.eta ? tx[one ? 'eta' : 'eta_range'] : '';
+				etaR.hidden = !tpl;
+				if (tpl) fill(etaT, tpl, { tarih: rangeLabel(est.eta[0], est.eta[1], names) });
+			}
+			if (addr) {
+				var place = plate ? (district ? district + ', ' : '') + c.p[plate - 1][0] : '';
+				if (plate && tx.addr) fill(addrT, tx.addr, { adres: place });
+				else if (!plate && tx.addr_none) addrT.textContent = tx.addr_none;
+				addr.hidden = plate ? !tx.addr : !tx.addr_none;
+			}
+		};
+
+		var close = function (focus) {
+			if (!panel || panel.hidden) return;
+			panel.hidden = true; addr.setAttribute('aria-expanded', 'false');
+			if (focus) addr.focus();
+		};
+		var choose = function (p) {
+			plate = p; district = p === c.u ? c.ud : ''; savePick(p); render(); close(true);
+		};
+		var build = function () { // İl listesi DOM'a yalnız panel ilk açıldığında basılır.
+			var mk = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+			var head = mk('div', 'pm-dbox__ph');
+			head.appendChild(mk('b', '', tx.pick));
+			var x = mk('button', 'pm-dbox__x'); x.type = 'button'; x.setAttribute('aria-label', tx.close); x.textContent = '×';
+			x.addEventListener('click', function () { close(true); });
+			head.appendChild(x);
+			var q = mk('input', 'pm-dbox__q'); q.type = 'search'; q.placeholder = tx.search; q.setAttribute('aria-label', tx.search); q.autocomplete = 'off';
+			var geo = mk('button', 'pm-dbox__geo', tx.geo); geo.type = 'button';
+			var msg = mk('p', 'pm-dbox__msg'); msg.setAttribute('role', 'status'); msg.hidden = true;
+			var ul = mk('ul', 'pm-dbox__l');
+			var items = c.p.map(function (p, i) {
+				var li = mk('li'), b = mk('button', '', p[0]); b.type = 'button'; b.setAttribute('data-il', String(i + 1));
+				if (i + 1 === plate) b.setAttribute('aria-current', 'true');
+				li.appendChild(b); ul.appendChild(li);
+				return { li: li, key: fold(p[0]) };
+			});
+			q.addEventListener('input', function () {
+				var v = fold(q.value.trim());
+				items.forEach(function (it) { it.li.hidden = !!v && it.key.indexOf(v) !== 0 && it.key.indexOf(' ' + v) < 0; });
+			});
+			ul.addEventListener('click', function (e) { var b = e.target.closest('[data-il]'); if (b) choose(Number(b.getAttribute('data-il'))); });
+			geo.addEventListener('click', function () {
+				if (!navigator.geolocation) { msg.textContent = tx.geo_err; msg.hidden = !tx.geo_err; return; }
+				msg.textContent = tx.geo_wait; msg.hidden = !tx.geo_wait; geo.disabled = true;
+				navigator.geolocation.getCurrentPosition(function (pos) {
+					geo.disabled = false; msg.hidden = true;
+					var p = nearest(c.p, pos.coords.latitude, pos.coords.longitude);
+					if (p) choose(p);
+				}, function () {
+					geo.disabled = false; msg.textContent = tx.geo_err; msg.hidden = !tx.geo_err;
+				}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+			});
+			panel.appendChild(head);
+			panel.appendChild(q);
+			if (tx.geo) panel.appendChild(geo);
+			panel.appendChild(msg);
+			panel.appendChild(ul);
+			panel.setAttribute('role', 'dialog');
+			panel.setAttribute('aria-label', tx.pick);
+		};
+		if (addr && panel) {
+			addr.addEventListener('click', function () {
+				if (!panel.hidden) { close(false); return; }
+				if (!panel.firstChild) build();
+				panel.hidden = false; addr.setAttribute('aria-expanded', 'true');
+				var q = panel.querySelector('.pm-dbox__q'); if (q) q.focus();
+			});
+			panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(true); });
+			document.addEventListener('click', function (e) { if (!panel.hidden && !root.contains(e.target)) close(false); });
+		}
+		render();
+		setInterval(render, 30000);
+	};
 })();

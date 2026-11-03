@@ -408,22 +408,20 @@ foreach ( array( 'woocommerce_before_cart', 'woocommerce_before_checkout_form' )
 
 /* ───────────── Ürün sayfası: kampanya bilgisi ───────────── */
 
-add_action(
-	'woocommerce_single_product_summary',
-	static function () {
-		global $product;
-		if ( ! $product instanceof WC_Product ) {
-			return;
-		}
-		foreach ( pm_campaigns_for_product( $product ) as $c ) {
-			$label = 'product_discount' === $c['type'] ? pm_txt( 'camp_note_percent', array( 'oran' => wc_format_localized_decimal( $c['percent'] ) ) ) : $c['title'];
-			$until = $c['end'] ? pm_txt( 'camp_until', array( 'tarih' => wp_date( 'd.m.Y', $c['end'] ) ) ) : '';
-			$until = '' !== $until ? ' · ' . $until : '';
-			echo '<a class="pm-camp-note" href="' . esc_url( get_permalink( $c['id'] ) ) . '">' . pm_icon( 'discount' ) . '<span><b>' . esc_html( $label ) . '</b>' . esc_html( $until ) . '</span>' . pm_icon( 'chevron-right' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
-		}
-	},
-	13
-);
+/** Ürüne uyan kampanyaların notu (özet öncelik 13; sırası Ürün özeti sırasıyla değişebilir — adı SummaryOrder'da). */
+function pm_part_campaign_note(): void {
+	global $product;
+	if ( ! $product instanceof WC_Product ) {
+		return;
+	}
+	foreach ( pm_campaigns_for_product( $product ) as $c ) {
+		$label = 'product_discount' === $c['type'] ? pm_txt( 'camp_note_percent', array( 'oran' => wc_format_localized_decimal( $c['percent'] ) ) ) : $c['title'];
+		$until = $c['end'] ? pm_txt( 'camp_until', array( 'tarih' => wp_date( 'd.m.Y', $c['end'] ) ) ) : '';
+		$until = '' !== $until ? ' · ' . $until : '';
+		echo '<a class="pm-camp-note" href="' . esc_url( get_permalink( $c['id'] ) ) . '">' . pm_icon( 'discount' ) . '<span><b>' . esc_html( $label ) . '</b>' . esc_html( $until ) . '</span>' . pm_icon( 'chevron-right' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+}
+add_action( 'woocommerce_single_product_summary', 'pm_part_campaign_note', 13 );
 
 /* ───────────── Sayfalar: /kampanyalar/ ve /kampanya/<ad>/ ───────────── */
 

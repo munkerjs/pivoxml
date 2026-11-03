@@ -179,7 +179,13 @@ function pm_part_relations(): void {
 	}
 	echo '</section>';
 }
-add_action( 'woocommerce_single_product_summary', static fn() => pm_part_on( 'relations' ) && pm_part_relations(), 33 );
+/** Özet kancası (adlı: Ürün özeti sırası bunu taşıyabilir). */
+function pm_part_relations_hook(): void {
+	if ( pm_part_on( 'relations' ) ) {
+		pm_part_relations();
+	}
+}
+add_action( 'woocommerce_single_product_summary', 'pm_part_relations_hook', 33 );
 
 /* ───────────── Yönetim: ürün düzenleme → Bağlantılı ürünler sekmesi ───────────── */
 

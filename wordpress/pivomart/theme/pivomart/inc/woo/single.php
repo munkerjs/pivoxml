@@ -39,20 +39,19 @@ add_action(
 			'cutoff'    => 26,
 			'stock'     => 28,
 			'oos'       => 31,
+			'delivery_box' => 31, // Sepete Ekle formunun altı (oos ile aynı öncelik; ikisi aynı üründe hiç birlikte çıkmaz).
 			'actions'   => 32,
 			'bulk'      => 34,
 			'trust'     => 45,
 		);
 		foreach ( $parts as $name => $prio ) {
-			add_action(
-				'woocommerce_single_product_summary',
-				static function () use ( $name ) {
-					if ( pm_part_on( $name ) ) {
-						call_user_func( 'pm_part_' . str_replace( '-', '_', $name ) );
-					}
-				},
-				$prio
-			);
+			// Geri çağırım saklanır: ürün özeti sırası (product.summary_order) bunu kaldırıp yeni öncelikle ekler.
+			$GLOBALS['pm_summary_cbs'][ $name ] = static function () use ( $name ) {
+				if ( pm_part_on( $name ) ) {
+					call_user_func( 'pm_part_' . str_replace( '-', '_', $name ) );
+				}
+			};
+			add_action( 'woocommerce_single_product_summary', $GLOBALS['pm_summary_cbs'][ $name ], $prio );
 		}
 		add_action( 'woocommerce_after_add_to_cart_button', 'pm_part_buy_now', 5 );
 		// Özette görünecekler (Pivomart → Ürün sayfası): kısa açıklama (20) ve alt bilgi satırları (40).
@@ -91,6 +90,65 @@ add_action(
 		add_filter( 'woocommerce_get_stock_html', static fn( $html ) => ( is_product() && did_action( 'woocommerce_before_single_product_summary' ) && ! did_action( 'woocommerce_after_single_product_summary' ) ) ? '' : $html );
 	}
 );
+
+/* ───────────── Ürün özeti sırası (Pivomart → Ürün sayfası → Ürün özeti sırası) ───────────── */
+
+/**
+ * Sıralanabilir özet bileşenlerinin geri çağırımları (SummaryOrder anahtarı → callable). WooCommerce'in kendi parçaları
+ * adıyla; tema parçaları single.php döngüsünün sakladığı kapanışlarla; diğer dosyalardakiler adlı işlevlerle.
+ */
+function pm_summary_callbacks(): array {
+	return array_merge(
+		(array) ( $GLOBALS['pm_summary_cbs'] ?? array() ),
+		array(
+			'title'       => 'woocommerce_template_single_title',
+			'rating'      => 'pm_part_rating',
+			'price'       => 'woocommerce_template_single_price',
+			'member'      => 'pm_part_member_box',
+			'campaign'    => 'pm_part_campaign_note',
+			'excerpt'     => 'woocommerce_template_single_excerpt',
+			'add_to_cart' => 'woocommerce_template_single_add_to_cart',
+			'relations'   => 'pm_part_relations_hook',
+			'meta'        => 'woocommerce_template_single_meta',
+		)
+	);
+}
+
+/**
+ * Paneldeki sırayı uygular (boşsa hiçbir şey yapmaz = bugünkü sıra). Ürün içeriği basılmadan hemen önce çalışır; böylece
+ * başka bir eklentinin/alt temanın init'te yaptığı kaldırma (remove_action … 30) hâlâ bildiği öncelikte işe yarar.
+ * Yalnız VARSAYILAN önceliğinde duran geri çağırım taşınır: kapatılmış (ayar/eklenti kaldırmış) ya da başkasınca
+ * taşınmış bileşene dokunulmaz. PivoXML ve diğer eklentilerin kancaları hiç değişmez (SummaryOrder: yuva modeli).
+ */
+function pm_summary_apply(): void {
+	static $done = false;
+	if ( $done ) {
+		return;
+	}
+	$done  = true;
+	$order = Pivomart\SummaryOrder::clean( Settings::get( 'product.summary_order', array() ) );
+	if ( ! $order ) {
+		return;
+	}
+	$hook  = 'woocommerce_single_product_summary';
+	$prio  = Pivomart\SummaryOrder::priorities( $order );
+	$cbs   = pm_summary_callbacks();
+	$moved = array();
+	foreach ( $order as $k ) {
+		$cb = $cbs[ $k ] ?? null;
+		if ( $cb && Pivomart\SummaryOrder::PARTS[ $k ][0] === has_action( $hook, $cb ) ) {
+			remove_action( $hook, $cb, Pivomart\SummaryOrder::PARTS[ $k ][0] );
+			$moved[ $k ] = $cb;
+		}
+	}
+	foreach ( $order as $k ) { // Aynı öncelikte liste sırası korunsun diye hepsi kaldırıldıktan sonra sırayla eklenir.
+		if ( isset( $moved[ $k ] ) ) {
+			add_action( $hook, $moved[ $k ], $prio[ $k ] );
+		}
+	}
+}
+add_action( 'woocommerce_before_single_product', 'pm_summary_apply', 99 );
+add_action( 'woocommerce_before_single_product_summary', 'pm_summary_apply', 0 ); // Şablonu farklı olan sayfalar için yedek.
 
 /* ───────────── Galeri ───────────── */
 
@@ -261,6 +319,9 @@ function pm_part_compat(): void {
 
 function pm_part_cutoff(): void {
 	global $product;
+	if ( function_exists( 'pm_dbox_active' ) && pm_dbox_active( $product ) ) {
+		return; // Teslimat kutusu aynı bilgiyi (kalan süre) kendi içinde gösterir.
+	}
 	$cut = (string) Facts::get( 'kesim_saati' );
 	// "Bugün kargoda" yalnız stoktan hemen gönderilebilen üründe: ön sipariş/tedarikli ya da mağaza genelinden uzun
 	// hazırlık süresi olan üründe gösterilmez.

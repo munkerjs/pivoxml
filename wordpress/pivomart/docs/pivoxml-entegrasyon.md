@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.31 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
+> **Güncel sürüm: Pivomart 0.2.32 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -149,11 +149,26 @@ Content-Type: application/json
 | Öncelik | Ne | Not |
 |---|---|---|
 | 5 / 10 | Başlık, fiyat (Woo) | Fiyat `woocommerce_get_price_html` filtresiyle tema tarafından yeniden biçimlenir (%-indirim etiketi + üstü çizili yasal referans). Bu filtreyi **daha yüksek öncelikte ezmeyin.** |
-| 13 | Tema: kampanya notu | |
-| 15 | PivoXML yetkili satıcı kartı | Tema eklentinin 36'daki `auto_render`'ını 15'e taşır. Öncelik/metot adı değişirse bize haber verin. |
-| 25 | PivoXML tahmini teslimat (`delivery->auto_render`) | Tükenmiş üründe tema bu kancayı kaldırır (Merchant). |
+| 6 / 7 | Tema: puan, marka satırı | |
+| 11 | PivoXML ücretsiz kargo rozeti (`VST_Free_Shipping::badge`) | |
+| 12 / 13 / 14 / 16 | Tema: "Üye ol" kutusu + fiyat notları, kampanya notu, ödeme satırı, satış sayısı | |
+| 20 / 22 | Kısa açıklama (Woo), tema: uyumlu modeller | |
+| 25 | PivoXML tahmini teslimat (`delivery->auto_render`) | Tükenmiş üründe ve **teslimat kutusu çizilen** üründe (0.2.32) tema bu kancayı o istekte kaldırır (24'te). |
+| 26 / 28 | Tema: kesim saati sayacı, stok | Teslimat kutusu çizilen üründe sayaç basılmaz. |
 | 30 | Sepete ekle formu (Woo) | Adet kutusu `woocommerce_quantity_input_args` ile; **min = step** kuralı. |
-| 33 | Tema: uyumlu ürünler (`_pm_related`) | |
+| 31 | Tema: tükendi formu / **teslimat kutusu** (0.2.32) | İkisi aynı üründe hiç birlikte çıkmaz. |
+| 32 / 33 / 34 | Tema: eylemler, uyumlu ürünler (`_pm_related`), toplu alım | |
+| 35 / 38 | PivoXML "Yapay zekâya sor", WhatsApp kartı | |
+| 39 | PivoXML yetkili satıcı kartı | Tema eklentinin 36'daki `auto_render`'ını 39'a (WhatsApp'ın altına) taşır. Öncelik/metot adı değişirse bize haber verin. |
+| 40 / 45 | Alt bilgi (Woo `single_meta`), tema: güven kutuları | |
+
+**Ürün özeti sırası (0.2.32, `product.summary_order`).** Mağaza sahibi yukarıdaki TEMA ve WooCommerce bileşenlerinin sırasını
+panelden değiştirebilir (anahtarlar `Pivomart\SummaryOrder::PARTS`). Kural: listedeki bileşenler kendi varsayılan önceliklerinin
+kümesini yeni sırayla paylaşır (kullanılan öncelik "yuvaları" aynı kalır); listede olmayan bileşen varsayılan önceliğinde kalır;
+boş liste = yukarıdaki tablo aynen. **Eklenti kancalarının (11, 25, 35, 38, 39 ve tema dışı her şey) önceliği hiç değişmez** —
+bulundukları yuva arasında kalırlar. Taşıma ürün içeriği basılmadan hemen önce (`woocommerce_before_single_product`, 99) yapılır
+ve yalnız varsayılan önceliğinde duran geri çağırım taşınır: init'te kaldırılmış ya da başkasınca taşınmış bir bileşene dokunulmaz.
+Eklenti bu bileşenlerin önceliğine **dayanmasın**; kendi kartını sabit öncelikte basmaya devam etsin.
 
 `woocommerce_after_single_product_summary`: 6 birlikte alınanlar, 8 alternatifler, 10 sekmeler, 20 benzer ürünler,
 25 son bakılanlar (tema). Woo'nun `upsell_display` (15) ve `output_related_products` (20) kancaları tema tarafından
@@ -211,6 +226,33 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.32 (03.11.2026) — teslimat kutusu, ürün özeti sırası
+
+- **Teslimat kutusu** (`product.delivery_box`, varsayılan KAPALI; Ürün sayfası ayarları): Sepete Ekle'nin altında (öncelik 31)
+  "**1 sa 52 dk** içinde sipariş verirsen tahmini **bugün** kargoda" / "Tahmini **Perşembe, 6 Kasım** kapında" (ya da "**6-7 Kasım** arası")
+  / "Teslimat adresi: **Şişli, İstanbul** ›" (adres yoksa "Adresini seç…" → aranabilir 81 il listesi + "Konumumu kullan").
+  Açıkken ve kutu çizilen üründe PivoXML'in "X iş günü içinde kargoda" satırı (`VST_Delivery`, 25) ve kesim saati sayacı gizlenir;
+  stokta olmayan / ön siparişli / mağazadan uzun hazırlık süreli (`_vt_delivery_days` > `hazirlik_gunu`) üründe kutu YOK, o üründe
+  eski satırlar aynen kalır. Kapalıyken sayfa 0.2.31 ile birebir aynı.
+  - Hesap: hazırlık = `max(hazirlik_gunu, _vt_delivery_days)` iş günü (`pm_product_lead_days`, değişmedi), kesim saati Facts
+    `kesim_saati`; kesim saati yoksa sayım ertesi çıkış gününden başlar. Kargo çıkışı Pzt-Cum (`product.dbox.saturday` ile Cmt),
+    teslimat Pzt-Cmt (`product.dbox.deliver_sat`), pazar hiç. Resmi tatiller + Ramazan/Kurban bayramları ve arifeleri + 28 Ekim
+    (yarım günler tam kapalı sayılır) 2026-2030 gömülü (`Pivomart\Delivery::RELIGIOUS`, kaynak Diyanet "Resmi Tatil Günleri" tabloları);
+    mağaza ek kapalı gün girer (`product.dbox.closed`, satır başına YYYY-AA-GG). Yol süresi: gönderim ili (`product.dbox.origin`;
+    boşsa Mağaza bilgileri adresindeki il) → alıcı ili: aynı il / aynı bölge / diğer / Doğu-Güneydoğu (`product.dbox.{same,region,other,far}_{min,max}`,
+    varsayılan 1-1, 1-2, 2-3, 3-4 gün).
+  - Hesap tarayıcıda yeniden yapılır (önbellekli sayfada saat doğru kalır; Türkiye UTC+3). PHP (`inc/core/Delivery.php`) ve JS
+    (`components/product-body/delivery.js`) aynı test vakalarıyla doğrulanır (`tests/unit/fixtures/delivery-cases.json`).
+  - Alıcı ili: üyenin kayıtlı teslimat (yoksa fatura) adresindeki il/ilçe (WooCommerce `TRnn` il kodu); misafirde localStorage
+    `pm_dbox_il`. "Konumumu kullan" konum iznini yalnız düğmeye basınca ister; konum tarayıcıda 81 il merkezinden en yakın ile
+    çevrilir, hiçbir sunucuya/servise gitmez (KVKK). Kargo firması logosu/adı yalnız ayardan (`product.dbox.logo`, `product.dbox.carrier`).
+  - Metinler `dbox_*` (Metinler → "Teslimat kutusu"; boş bırakılan satır gizlenir). Ek dosya yüklenmez: ürün sayfası paketine
+    ~6 KB JS + ~2,6 KB CSS (sıkıştırmasız), kutu açıkken sayfaya ~3 KB JSON.
+- **Ürün özeti sırası** (`product.summary_order`, yeni alan türü `order`): sağ sütundaki tema/WooCommerce bileşenlerinin sırası
+  panelden (tema paneli ve PivoXML Site > Tasarım > Pivomart) yukarı/aşağı oklarla değişir; boş = bugünkü sıra. Kurallar 3. bölümde.
+  PivoXML paneli `order` alanını çizer (`PivomartCard.tsx`), kayıt `PUT /pivomart/settings` → temanın `Schema::sanitize`'ı
+  (bilinmeyen anahtar atılır).
 
 ### 0.2.31 (03.11.2026) — yeni galeri tasarımları, video yerleşimi, üyelik kampanyaları
 

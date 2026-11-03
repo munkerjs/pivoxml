@@ -72,20 +72,24 @@ function copyFonts() {
 buildIcons();
 copyFonts();
 
-const opts = {
-	entryPoints: entries(),
+const common = {
 	outdir: dist,
-	bundle: false,
 	minify: true,
 	target: ['es2019', 'safari13'],
 	format: 'iife',
 	logLevel: 'info',
 	legalComments: 'none',
 };
+const all = entries();
+// CSS paketlenmez (url()'ler olduğu gibi kalır). JS paketlenir: bileşen betiği saf bir modülü import edebilir
+// (ör. product-body/delivery.js — aynı dosyayı birim testi de node ile çalıştırır). Import'suz betiklerin çıktısı değişmez.
+const builds = [
+	{ ...common, entryPoints: all.filter((e) => e.in.endsWith('.css')), bundle: false },
+	{ ...common, entryPoints: all.filter((e) => e.in.endsWith('.js')), bundle: true },
+];
 
 if (watch) {
-	const ctx = await esbuild.context(opts);
-	await ctx.watch();
+	for (const o of builds) await (await esbuild.context(o)).watch();
 } else {
-	await esbuild.build(opts);
+	for (const o of builds) await esbuild.build(o);
 }

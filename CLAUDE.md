@@ -267,6 +267,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (`/pivomart/restore`) / "Yedeği sil". Geçiş akışında eklenti SİLME yok (yalnız pasifle) — silinen eklenti geri getirilemez.
   Tema `VST_Plugin::instance()->delivery` / `->authorized_seller` (36→15) özelliklerine güvenir; adlarını değiştirme. ZIP'i tema
   repo'su ilerledikçe YENİDEN üret (sürüm aynı kalsa bile içerik değişir).
+- Pivomart 0.2.32 ürün sayfası: **Teslimat kutusu** (`product.delivery_box`, varsayılan KAPALI; açıkken eklentinin `VST_Delivery`
+  satırı + kesim sayacı o üründe gizlenir) — hesap PHP `inc/core/Delivery.php` + JS `components/product-body/delivery.js` AYNI algoritma,
+  ortak vakalar `tests/unit/fixtures/delivery-cases.json` (`npm test` ikisini de koşar); bayram tablosu 2026-2030 (Diyanet), 2031+ eklenmeli.
+  **Ürün özeti sırası** (`product.summary_order`, Schema türü `order`; PivomartCard `OrderInput` çizer): listedekiler varsayılan
+  önceliklerini yeniden paylaşır, eklenti kancaları (11/25/35/38/39) yerinde kalır (`SummaryOrder`, entegrasyon §3).
 - AI Mağaza Kurucu (Pazarlama > `/marketing/store-builder`, 2026-11-01'den YALNIZ Pivomart): `PivomartWizard` (Başlangıç → Ürünler: çoklu
   marka/kategori/ürün + `listStoreBuilderCards` → katalog özeti `lib/storefront/pivomart/digest.ts` (C#/B#/P# numaralı) → Tasarım: AI planı
   `plan.ts` (temanın şablonlarından biri + TÜM bileşen içerikleri, şemaya göre doğrulama, Merchant `textClaims`) ya da AI'sız `presetPlan` →

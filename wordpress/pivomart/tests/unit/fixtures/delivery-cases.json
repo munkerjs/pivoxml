@@ -1,0 +1,68 @@
+{
+	"_": "Teslimat kutusu ortak test vakaları: PHP (DeliveryTest.php) ve JS (tests/js/delivery.test.mjs) AYNI dosyayı okur. now = Türkiye saati 'YYYY-MM-DD SS:DD'. closed verilmezse o yılların resmi tatilleri (Delivery::holidays) + extra kullanılır.",
+	"names": {
+		"today": "bugün",
+		"tomorrow": "yarın",
+		"days": ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"],
+		"months": ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+	},
+	"holidays": {
+		"2026": ["2026-01-01", "2026-03-19", "2026-03-20", "2026-03-21", "2026-03-22", "2026-04-23", "2026-05-01", "2026-05-19", "2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-07-15", "2026-08-30", "2026-10-28", "2026-10-29"],
+		"2027": ["2027-01-01", "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11", "2027-04-23", "2027-05-01", "2027-05-15", "2027-05-16", "2027-05-17", "2027-05-18", "2027-05-19", "2027-07-15", "2027-08-30", "2027-10-28", "2027-10-29"]
+	},
+	"estimate": [
+		{ "name": "salı kesimden önce", "now": "2026-11-03 10:15", "lead": 1, "cut": "15:00", "transit": [1, 2], "expect": { "today": "2026-11-03", "ship": "2026-11-03", "left": 17100, "eta": ["2026-11-04", "2026-11-05"] } },
+		{ "name": "salı kesimden sonra", "now": "2026-11-03 16:00", "lead": 1, "cut": "15:00", "transit": [1, 1], "expect": { "today": "2026-11-03", "ship": "2026-11-04", "left": null, "eta": ["2026-11-05", "2026-11-05"] } },
+		{ "name": "cuma kesimden sonra → pazartesi", "now": "2026-11-06 16:00", "lead": 1, "cut": "15:00", "transit": [1, 2], "expect": { "today": "2026-11-06", "ship": "2026-11-09", "left": null, "eta": ["2026-11-10", "2026-11-11"] } },
+		{ "name": "cuma kesimden önce, cumartesi teslimat", "now": "2026-11-06 09:00", "lead": 1, "cut": "15:00", "transit": [1, 1], "expect": { "today": "2026-11-06", "ship": "2026-11-06", "left": 21600, "eta": ["2026-11-07", "2026-11-07"] } },
+		{ "name": "cumartesi çıkış yok", "now": "2026-11-07 10:00", "lead": 1, "cut": "15:00", "transit": null, "expect": { "today": "2026-11-07", "ship": "2026-11-09", "left": null, "eta": null } },
+		{ "name": "cumartesi çıkış açık, pazar teslimat yok", "now": "2026-11-07 10:00", "lead": 1, "cut": "15:00", "ship": [1, 2, 3, 4, 5, 6], "transit": [1, 2], "expect": { "today": "2026-11-07", "ship": "2026-11-07", "left": 18000, "eta": ["2026-11-09", "2026-11-10"] } },
+		{ "name": "kesim saati yok → sıradaki çıkış günü", "now": "2026-11-03 10:15", "lead": 1, "cut": "", "transit": null, "expect": { "today": "2026-11-03", "ship": "2026-11-04", "left": null, "eta": null } },
+		{ "name": "hazırlık 2 gün, kesimden önce", "now": "2026-11-03 10:15", "lead": 2, "cut": "15:00", "transit": null, "expect": { "today": "2026-11-03", "ship": "2026-11-04", "left": 17100, "eta": null } },
+		{ "name": "hazırlık 3 gün, cuma kesimden sonra", "now": "2026-11-06 16:00", "lead": 3, "cut": "15:00", "transit": null, "expect": { "today": "2026-11-06", "ship": "2026-11-11", "left": null, "eta": null } },
+		{ "name": "28 Ekim arife + 29 Ekim", "now": "2026-10-27 16:00", "lead": 1, "cut": "15:00", "transit": [1, 1], "expect": { "today": "2026-10-27", "ship": "2026-10-30", "left": null, "eta": ["2026-10-31", "2026-10-31"] } },
+		{ "name": "Kurban Bayramı 2026 (arife 26 Mayıs)", "now": "2026-05-22 16:00", "lead": 1, "cut": "15:00", "transit": [1, 2], "expect": { "today": "2026-05-22", "ship": "2026-05-25", "left": null, "eta": ["2026-06-01", "2026-06-02"] } },
+		{ "name": "Ramazan Bayramı 2026 (arife 19 Mart)", "now": "2026-03-18 16:00", "lead": 1, "cut": "15:00", "transit": [2, 3], "expect": { "today": "2026-03-18", "ship": "2026-03-23", "left": null, "eta": ["2026-03-25", "2026-03-26"] } },
+		{ "name": "yılbaşı", "now": "2026-12-31 16:00", "lead": 1, "cut": "15:00", "transit": [3, 4], "expect": { "today": "2026-12-31", "ship": "2027-01-04", "left": null, "eta": ["2027-01-07", "2027-01-08"] } },
+		{ "name": "mağazanın eklediği kapalı gün", "now": "2026-11-03 16:00", "lead": 1, "cut": "15:00", "extra": ["2026-11-04"], "transit": null, "expect": { "today": "2026-11-03", "ship": "2026-11-05", "left": null, "eta": null } },
+		{ "name": "gece 23:59", "now": "2026-11-03 23:59", "lead": 1, "cut": "15:00", "transit": null, "expect": { "today": "2026-11-03", "ship": "2026-11-04", "left": null, "eta": null } },
+		{ "name": "gece 00:01 yeni gün", "now": "2026-11-04 00:01", "lead": 1, "cut": "15:00", "transit": null, "expect": { "today": "2026-11-04", "ship": "2026-11-04", "left": 53940, "eta": null } },
+		{ "name": "bugün resmi tatil", "now": "2026-10-29 10:00", "lead": 1, "cut": "15:00", "transit": null, "expect": { "today": "2026-10-29", "ship": "2026-10-30", "left": null, "eta": null } },
+		{ "name": "aynı il, 0 gün yol", "now": "2026-11-03 10:15", "lead": 1, "cut": "15:00", "transit": [0, 1], "expect": { "today": "2026-11-03", "ship": "2026-11-03", "left": 17100, "eta": ["2026-11-03", "2026-11-04"] } },
+		{ "name": "çıkış günü yok", "now": "2026-11-03 10:15", "lead": 1, "cut": "15:00", "ship": [], "transit": null, "expect": null }
+	],
+	"day_label": [
+		{ "s": "2026-11-03", "today": "2026-11-03", "expect": "bugün" },
+		{ "s": "2026-11-04", "today": "2026-11-03", "expect": "yarın" },
+		{ "s": "2026-11-09", "today": "2026-11-03", "expect": "Pazartesi" },
+		{ "s": "2026-11-10", "today": "2026-11-03", "expect": "Salı, 10 Kasım" }
+	],
+	"range_label": [
+		{ "a": "2026-11-06", "b": "2026-11-06", "expect": "Cuma, 6 Kasım" },
+		{ "a": "2026-11-06", "b": "2026-11-07", "expect": "6-7 Kasım" },
+		{ "a": "2026-10-30", "b": "2026-11-02", "expect": "30 Ekim - 2 Kasım" }
+	],
+	"left_label": [
+		{ "sec": 17100, "expect": "4 sa 45 dk" },
+		{ "sec": 3120, "expect": "52 dk" },
+		{ "sec": 30, "expect": "1 dk" },
+		{ "sec": 3900, "expect": "1 sa 05 dk" }
+	],
+	"transit": [
+		{ "from": 34, "to": 34, "expect": "same" },
+		{ "from": 34, "to": 16, "expect": "region" },
+		{ "from": 34, "to": 6, "expect": "other" },
+		{ "from": 34, "to": 65, "expect": "far" },
+		{ "from": 65, "to": 34, "expect": "far" },
+		{ "from": 65, "to": 25, "expect": "region" },
+		{ "from": 21, "to": 65, "expect": "far" },
+		{ "from": 0, "to": 34, "expect": "" }
+	],
+	"nearest": [
+		{ "lat": 40.99, "lon": 29.03, "expect": 34 },
+		{ "lat": 38.42, "lon": 27.14, "expect": 35 },
+		{ "lat": 39.92, "lon": 32.85, "expect": 6 },
+		{ "lat": 38.49, "lon": 43.40, "expect": 65 },
+		{ "lat": 41.00, "lon": 39.70, "expect": 61 }
+	]
+}

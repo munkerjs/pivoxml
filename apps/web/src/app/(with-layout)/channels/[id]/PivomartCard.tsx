@@ -73,6 +73,50 @@ function RepeaterInput({ field, value, onChange }: { field: PivomartField & { fi
   );
 }
 
+// Sıralama alanı (tema ≥0.2.32, ör. "Ürün özeti sırası"): tüm seçenekler listelenir, oklarla taşınır. Boş değer = temanın
+// varsayılan sırası. Kayıtlı listede olmayan seçenek varsayılan sıradaki komşusunun arkasında gösterilir (sitede de orada).
+function orderFull(keys: string[], v: unknown): string[] {
+  const out = (Array.isArray(v) ? v : []).filter((k, i, a): k is string => typeof k === "string" && keys.includes(k) && a.indexOf(k) === i);
+  keys.forEach((k, i) => {
+    if (out.includes(k)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) { const p = out.indexOf(keys[j]); if (p > -1) { at = p + 1; break; } }
+    out.splice(at, 0, k);
+  });
+  return out;
+}
+
+function OrderInput({ field, value, onChange }: { field: PivomartField; value: unknown; onChange: (v: string[]) => void }) {
+  const opts = field.options ?? [];
+  const keys = opts.map((o) => o.value);
+  const label = Object.fromEntries(opts.map((o) => [o.value, o.label]));
+  const isDefault = !(Array.isArray(value) && value.length);
+  const rows = orderFull(keys, value);
+  const move = (i: number, d: -1 | 1) => {
+    const next = rows.slice();
+    next.splice(i + d, 0, next.splice(i, 1)[0]);
+    onChange(next);
+  };
+  return (
+    <div className="space-y-2">
+      <ol className="space-y-1">
+        {rows.map((k, i) => (
+          <li key={k} className="flex items-center gap-2 rounded-md border px-2 py-1 text-sm">
+            <span className="w-6 text-xs text-muted-foreground">{i + 1}.</span>
+            <span className="min-w-0 flex-1 truncate">{label[k] ?? k}</span>
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2" disabled={i === 0} aria-label={`${label[k] ?? k}: yukarı taşı`} onClick={() => move(i, -1)}>↑</Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2" disabled={i === rows.length - 1} aria-label={`${label[k] ?? k}: aşağı taşı`} onClick={() => move(i, 1)}>↓</Button>
+          </li>
+        ))}
+      </ol>
+      <div className="flex items-center gap-3">
+        <Button type="button" variant="outline" size="sm" disabled={isDefault} onClick={() => onChange([])}>Varsayılan sıra</Button>
+        <span className="text-xs text-muted-foreground">{isDefault ? "Varsayılan sıra kullanılıyor." : "Özel sıra."}</span>
+      </div>
+    </div>
+  );
+}
+
 function FieldInput({ field, value, image, onChange }: { field: PivomartField; value: unknown; image?: string; onChange: (v: unknown) => void }) {
   switch (field.type) {
     case "textarea":
@@ -110,6 +154,8 @@ function FieldInput({ field, value, image, onChange }: { field: PivomartField; v
       return <LinkInput value={value} onChange={onChange} />;
     case "repeater":
       return <RepeaterInput field={field} value={value} onChange={onChange} />;
+    case "order":
+      return <OrderInput field={field} value={value} onChange={onChange} />;
     default:
       return <Input value={String(value ?? "")} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
   }
@@ -287,7 +333,7 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
             {current.intro && <p className="text-xs text-muted-foreground">{current.intro}</p>}
             <div className="grid gap-4 md:grid-cols-2">
               {current.fields.map((f) => (
-                <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "textarea" || f.type === "link" ? "md:col-span-2" : ""}`}>
+                <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "order" || f.type === "textarea" || f.type === "link" ? "md:col-span-2" : ""}`}>
                   <Label className="text-sm">{f.label}</Label>
                   <FieldInput field={f} value={val(f.path)} image={st.images[f.path]} onChange={(v) => setDirty((d) => {
                     const next = { ...d };

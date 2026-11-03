@@ -242,6 +242,26 @@ return array(
 		'act_share'    => true,
 		'act_whatsapp' => true,
 		'show_trust'   => true,
+		// Teslimat kutusu (Sepete Ekle altında; açıkken PivoXML "X iş günü içinde kargoda" satırı ve kesim sayacı gizlenir).
+		'delivery_box' => false,
+		'dbox'         => array(
+			'logo'        => 0,     // Kargo firması logosu (ek dosya); yoksa kamyon ikonu.
+			'carrier'     => '',    // Logonun alt metni (firma adı).
+			'origin'      => '',    // Gönderim ili plakası; boş = Mağaza bilgileri adresindeki il.
+			'saturday'    => false, // Cumartesi kargo çıkışı.
+			'deliver_sat' => true,  // Cumartesi teslimat (pazar hiç yok).
+			'closed'      => '',    // Ek kapalı günler: satır başına YYYY-AA-GG.
+			'same_min'    => 1,
+			'same_max'    => 1,
+			'region_min'  => 1,
+			'region_max'  => 2,
+			'other_min'   => 2,
+			'other_max'   => 3,
+			'far_min'     => 3,
+			'far_max'     => 4,
+		),
+		// Ürün özeti bileşen sırası (SummaryOrder anahtarları); boş = varsayılan sıra.
+		'summary_order' => array(),
 	),
 	'cart'         => array(
 		'drawer_suggest'         => 4,
