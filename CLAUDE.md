@@ -322,10 +322,22 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `trendsRun.ts` (çekim `fetchAmazonListPage` = ürünle aynı doğrudan/scrape.do stratejisi; 6 sa önbellek, "Yenile" ≥15 dk; "listeye yeni
   giren" = ≥5 gün önceki görüntüde olmayan; liste başına son 30 görüntü). amazon.com.tr'de Yükselenler çoğu kategoride BOŞ döner (Amazon
   "en iyi performans gösteren ürün yok") → ekran açıklar. Ekleme mevcut `importAffiliateLink` döngüsüyle (ürün başına ayrı toplama).
-- **PivoAffiliate teması** (affiliate mağaza; kaynak `wordpress/pivoaffiliate/`, Pivomart alt teması, önce onun CLAUDE.md'si):
-  harici (Amazon) ürün inceleme sayfası + "Amazon'dan satın al" (kimlikli link, sponsored), sepetsiz, güvenli mod (fiyat/puan/
-  birebir yorum yok), TR/EN dil paketi (`pa.lang`). Veri `_pa_*` metaları (spec `docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md`).
-  ZIP `bash scripts/build-pivoaffiliate.sh` → public/wp/pivoaffiliate-<v>.zip (`PIVOAFFILIATE_THEME_VERSION`).
+- **PivoAffiliate teması** (affiliate İNCELEME/BLOG sitesi; kaynak `wordpress/pivoaffiliate/`, önce onun CLAUDE.md'si). **≥1.0.0 KENDİ
+  BAŞINA çalışan ana tema** (2026-11-03; Pivomart'a kod/çalışma zamanı bağımlılığı YOK, alt tema değil — 0.1.x Pivomart alt temasıydı).
+  Ürün sayfası satış sayfası değil inceleme yazısı: görseller + kısa karar + "kimler için" + platform bağlantısı ("Amazon'dan / Etsy'den
+  satın al", `rel="sponsored nofollow noopener"`, `_pa_click` → sendBeacon) → kullanıcılar ne diyor (`_pa_highlights` özeti), artı/eksi,
+  detaylı inceleme (+"Bu sayfada" gezinmesi), karşılaştırma tablosu (aynı kategoriden ortak `_pa_specs`, fiyatsız), teknik özellikler,
+  videolar (mp4 / YouTube tıklayınca / m3u8 → platformda izle), SSS (+FAQPage). Ana sayfa blog düzeni (öne çıkan/son incelemeler,
+  kategoriler, blog yazıları; `home.layout` editorial|grid|compact), kategori listeleri, ürün+yazı ARAMASI, blog kısa kodları
+  `[pa_product id]` / `[pa_compare ids]`. Güvenli mod: fiyat/puan/birebir yorum YOK; JSON-LD = Article + about Product (offers/rating YOK).
+  Platform: `_pa_platform` → `_pa_marketplace` → bağlantı alan adı (`inc/core/platform.php`, Türkçe ekler). Ayarlar `pa_settings`
+  (şema/temizleme `inc/core/settings.php`, WP Görünüm → PivoAffiliate); metinler `lang/en.php` (KAYNAK, anahtar listesi) + `tr.php`,
+  geçersiz kılma `texts.<anahtar>`. SEO meta anahtarları `_pm_seo_*` (sözleşme; eklenti seo arka ucu "pivomart" bu temada da).
+  Uzaktan yönetim eklenti ≥0.71.0 `VST_PivoAffiliate`: `GET /pivoaffiliate`, `PUT /pivoaffiliate/settings`, `POST /pivoaffiliate/apply`
+  (temanın `pa_apply_package`: ayar + menüler + statik ana sayfa/blog sayfası), `POST /pivoaffiliate/preview` (bakım modu önizleme);
+  `/status.pivoaffiliate {active, standalone, api}`. ZIP `bash scripts/build-pivoaffiliate.sh` → public/wp/pivoaffiliate-<v>.zip
+  (sürüm 3 yerde: style.css + functions.php PA_VERSION + theme.ts `PIVOAFFILIATE_THEME_VERSION`). Yerel: `wordpress/pivoaffiliate/dev`
+  (ayrı docker, :8092). Testler `php tests/run.php`.
   Yayınlar (0184 `affiliate_publications`, `lib/affiliate/publish.ts` + saf `publishPayload.ts`): Woo **harici** ürün, SKU `PA-<ASIN>-<ÜLKE>`,
   fiyatsız, Amazon açıklaması GÖNDERİLMEZ; kategori yolu `ensureWooCategoryTree`, marka `_vst_brand`, `_pa_specs/_pa_videos/_pa_updated`.
   Görseller yalnız değişince (images_hash) — Woo her gönderimde medyaya kopya indirir. Tek görsel inemezse Woo ürünü REDDEDER →
@@ -336,22 +348,24 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (tenant AI, feature "affiliate-content", kota generateText'te). Yayın sitenin diliyle (`channels.settings.affiliate.lang`, yoksa
   `marketplaceLang`) eşleşen page içeriğini gönderir (takip kimliği önceliği: `channels.settings.affiliate.tags[pazaryeri]` → platform →
   genel; yeni üründe IndexNow ping `indexnow.ts`): ad, açıklama=inceleme, kısa açıklama=karar, `_pa_verdict/_best_for/_highlights/_pros/
-  _cons/_faq`, SEO metaları (`wooSeoMeta`, site SEO eklentisi; varsayılan pivomart). Elle düzenlenen içerik `edited` → yeniden üretim onay ister.
+  _cons/_faq`, `_pa_platform` (amazon|etsy|ebay…), SEO metaları (`wooSeoMeta`, site SEO eklentisi; varsayılan pivomart = `_pm_seo_*`). Elle düzenlenen içerik `edited` → yeniden üretim onay ister.
   İstatistikler (0186 `affiliate_clicks`, günlük ürün×site×cihaz; IP/UA SAKLANMAZ): yayın `_pa_click` metasına imzalı adres yazar
-  (`clickToken.ts`, HMAC AUTH_SECRET; uygulama https adresi yoksa yazılmaz) → tema ≥0.1.1 `sendBeacon` → oturumsuz `/api/affiliate/click`
+  (`clickToken.ts`, HMAC AUTH_SECRET; uygulama https adresi yoksa yazılmaz) → tema `sendBeacon` → oturumsuz `/api/affiliate/click`
   (middleware PUBLIC; bot süzgeci + 30 sn bellek-içi tekrar süzgeci) → `recordAffiliateClick` (withTenant). Satış/komisyon Amazon panelinde.
   Otomatik tazeleme (0187, opt-in, Platformlar): worker 10 dk'da bir kontrol, hesabın İstanbul saatinde günde bir (`affiliate-refresh:<tid>`
   Redis anahtarı) `runAffiliateRefresh` → bayat ürünü yeniden topla + yayındaki sitelerde güncelle; KUYRUKSUZ (her ürün bağımsız, deploy'u
-  bekletmez). 404 / "şu anda mevcut değil" → `unavailable_since` → `_pa_unavailable` → tema ≥0.1.2 uyarı.
+  bekletmez). 404 / "şu anda mevcut değil" → `unavailable_since` → `_pa_unavailable` → tema uyarısı.
   Mağaza Kurucu affiliate modu (`/marketing/store-builder?tur=affiliate`, modül `affiliate`): `AffiliateWizard` + `affiliateActions.ts`
-  (Pivomart e-ticaret sihirbazına DOKUNMAZ; ayrı ve sade). Fazlar: provision (Pivomart zip switch_theme=false → PivoAffiliate zip
-  switch_theme=true, bakım modu) / store (WP dili `wpLocale`, `pa.lang` tr|en, Merchant feed kapalı `merchant_enabled:false`,
-  `affiliate.lang`) / terms (`affiliateDigest` → ensureWooCategoryTree) / content (eksik AI içerik, 3'lü parça) / products
-  (`publishAffiliateProduct`, 5'li parça) / pages (`affiliatePages` tr/en şablon; diğer dil AI çeviri, olmazsa en) / apply
-  (`presetPlan` + `composePackage`, duyuru şeridi kapalı, indirim listesi yok). Önizle/aç = `pmPreview`/`pmOpenStore`.
+  (Pivomart e-ticaret sihirbazına DOKUNMAZ; ayrı ve sade; Pivomart KURULMAZ). Fazlar: provision (eklenti güncel → WooCommerce +
+  PivoAffiliate zip switch_theme=true → `/status.pivoaffiliate` standalone+api denetimi → bakım modu `/pivoaffiliate/settings`) / store
+  (WP dili `wpLocale`, tema `lang` tr|en + ürün sayfası ayarları, Merchant feed kapalı `merchant_enabled:false`, `affiliate.lang`) / texts /
+  terms (`affiliateDigest` → ensureWooCategoryTree) / content (eksik AI içerik, 3'lü parça) / products (`publishAffiliateProduct`, 5'li
+  parça) / pages (`affiliatePages` tr/en şablon; diğer dil AI çeviri, olmazsa en) / apply (`affiliateThemePackage` saf → `/pivoaffiliate/apply`
+  önce dry: düzen `AF_PRESETS`, renkler, başlık/slogan, ana menü = üst kategoriler + Blog, alt menü = kurumsal/yasal sayfalar, statik ana
+  sayfa + blog sayfası). Önizle/aç = `afPreview`/`afOpenStore`. `ensureSiteLatest` PivoAffiliate sitesine tema GÖNDERMEZ (yalnız eklenti).
   Durum `channels.settings.afStoreBlueprint`. Tema metinleri tr/en hazır paket; diğer dillerde "texts" fazı İngilizce paketi
   (`themeTexts.en.generated.json`, build-pivoaffiliate.sh üretir) 90'lık parçalarla AI'a çevirtip `texts.*` olarak yazar
-  (`validTranslations`: yer tutucu/uzunluk denetimi; geçersiz → İngilizce kalır).
+  (`validTranslations`: yer tutucu/uzunluk denetimi — `{platform}` dahil; geçersiz → İngilizce kalır).
 - **Ürün videoları** (Fotoğraf & Video sekmesi, 0190 `master_stock_cards.videos` + `msc_publications.videos_hash`): YouTube kimliği
   ya da PivoXML'e yüklenen MP4/WebM (≤500 MB, `/api/msc/videos/upload` 6 MB'lık parçalarla — nginx gövde sınırı 12 MB → `public/uploads/videos/v-<hex>`).
   Saf `lib/msc/videos.ts` (istemci de import eder; `normalizeMscVideos` kayıtta sunucuda da çalışır). Siteye Woo meta `_pm_videos` (Pivomart ≥0.2.28

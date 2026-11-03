@@ -109,6 +109,8 @@ export interface VstStatus {
   elementor?: boolean; elementorPro?: boolean; theme?: string; error?: string;
   /** Pivomart teması (eklenti ≥0.67): kurulu mu, ana tema olarak etkin mi (alt tema etkinken de true), sürüm. */
   pivomart?: { installed: boolean; active: boolean; version: string | null } | null;
+  /** PivoAffiliate teması (eklenti ≥0.71): etkin mi, kendi başına (≥1.0.0) mı, /pivoaffiliate/* API'si var mı. */
+  pivoaffiliate?: { installed: boolean; active: boolean; version: string | null; standalone: boolean; api: boolean } | null;
 }
 
 /** Velocity Storefront eklentisi kurulu mu + yetenekleri (/status public'tir, yoksa {installed:false}). */
@@ -130,6 +132,9 @@ export async function getVstStatus(cred: ChannelCredentials): Promise<VstStatus>
       theme: j.theme ? String(j.theme) : undefined,
       pivomart: j.pivomart && typeof j.pivomart === "object"
         ? { installed: !!(j.pivomart as Record<string, unknown>).installed, active: !!(j.pivomart as Record<string, unknown>).active, version: ((j.pivomart as Record<string, unknown>).version as string | null) ?? null }
+        : null,
+      pivoaffiliate: j.pivoaffiliate && typeof j.pivoaffiliate === "object"
+        ? (({ installed, active, version, standalone, api }) => ({ installed: !!installed, active: !!active, version: (version as string | null) ?? null, standalone: !!standalone, api: !!api }))(j.pivoaffiliate as Record<string, unknown>)
         : null,
     };
   } catch (e) {

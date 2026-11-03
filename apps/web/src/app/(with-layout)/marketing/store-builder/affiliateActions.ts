@@ -1,8 +1,10 @@
 "use server";
 // AI Mağaza Kurucu — AFFILIATE modu (PivoAffiliate). Pivomart e-ticaret sihirbazından ayrı ve sade: satış/kargo/havale/
-// mesafeli satış yok. Akış: site + dil + işleten → ürün seçimi → tasarım şablonu → kurulum fazları (her biri ayrı istek,
-// tekrar-güvenli, uzun fazlar parça parça "more") → önizleme → mağazayı aç (pmPreview/pmOpenStore ortak).
-// Durum channels.settings.afStoreBlueprint. Tema dili: tr/en paket; diğer dillerde tema İngilizce + WordPress dili seçilen dil.
+// mesafeli satış yok. Akış: site + dil + işleten → ürün seçimi → ana sayfa düzeni → kurulum fazları (her biri ayrı istek,
+// tekrar-güvenli, uzun fazlar parça parça "more") → önizleme (afPreview) → siteyi aç (afOpenStore).
+// Tema: PivoAffiliate ≥1.0.0 KENDİ BAŞINA çalışır (Pivomart kurulmaz). Ayar/paket/önizleme eklentinin (≥0.71.0)
+// `/pivoaffiliate/*` uçlarıyla; doğrulama temanın kendi şemasında. Durum channels.settings.afStoreBlueprint.
+// Tema dili: tr/en paket; diğer dillerde tema İngilizce + WordPress dili seçilen dil + "texts" fazı AI çevirisi.
 import {
   getChannelCredentials, setChannelSettings, listChannelsPage, tenantHasModule, listAffiliateProducts, listAffiliateCategories,
   listAffiliateContentIndex, getAffiliateSettings, getActiveAiConfigForTenant, logAuditEvents,
@@ -11,20 +13,16 @@ import { auth } from "@/auth";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { vstRequest, getVstStatus } from "@/lib/woo/client";
 import { generateText, extractJson } from "@/lib/ai/generate";
-import { pivomartZipUrl, pivoaffiliateZipUrl, PIVOMART_THEME_SLUG, PIVOMART_THEME_VERSION, PIVOAFFILIATE_THEME_SLUG, PIVOAFFILIATE_THEME_VERSION } from "@/lib/storefront/theme";
+import { pivoaffiliateZipUrl, PIVOAFFILIATE_THEME_SLUG, PIVOAFFILIATE_THEME_VERSION } from "@/lib/storefront/theme";
 import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { ensureWooCategoryTree, wooTermSlugs } from "@/lib/storefront/wooTerms";
-import { presetPlan, type PmCatalog } from "@/lib/storefront/pivomart/plan";
-import { composePackage } from "@/lib/storefront/pivomart/compose";
-import catalogJson from "@/lib/storefront/pivomart/catalog.generated.json";
 import { generateAffiliateContent } from "@/lib/affiliate/generateContent";
 import { publishAffiliateProduct } from "@/lib/affiliate/publish";
 import { langName } from "@/lib/affiliate/content";
-import { affiliateDigest, affiliatePages, emptyAfBuild, wpLocale, themeLang, AF_ANNOUNCEMENT, type AfBlueprint, type AfPhase, type AfSelection } from "@/lib/affiliate/storeKit";
+import { affiliateDigest, affiliatePages, affiliateThemePackage, emptyAfBuild, wpLocale, themeLang, AF_PRESETS, type AfBlueprint, type AfPhase, type AfSelection } from "@/lib/affiliate/storeKit";
 import { ensureSiteLatest } from "./actions";
 import { textChunks, textPrompt, validTranslations } from "@/lib/affiliate/themeTexts";
 
-const CATALOG = catalogJson as unknown as PmCatalog;
 const CONTENT_CHUNK = 3; // AI içerik: istek başına (her biri 30–90 sn; nginx 300 sn)
 const PUBLISH_CHUNK = 5; // yayın: görsel indirme ürün başına 5–20 sn
 type Step = { step: string; ok: boolean; detail?: string };
@@ -72,7 +70,7 @@ export async function afWizardData() {
     products: ready.map((p) => ({ id: p.id, title: p.title, categoryId: p.categoryId, brandId: p.brandId, image: p.image })),
     categories: cats.map((c) => ({ id: c.id, parentId: c.parentId, name: c.name, count: c.productCount })),
     brands: [...brandMap.values()].sort((a, b) => b.count - a.count),
-    presets: CATALOG.presets.map((p) => ({ id: p.id, title: p.title, text: p.text })),
+    presets: AF_PRESETS.map((p) => ({ id: p.id, title: p.title, text: p.text })),
   };
 }
 
@@ -125,41 +123,38 @@ export async function afBuildPhase(channelId: string, bpIn: AfBlueprint, phase: 
         if (!r.ok) throw new Error(r.error ?? "güncellenemedi");
         return r.plugin ? `v${r.plugin}` : "güncel";
       });
-      await step("WooCommerce + Pivomart kuruldu", async () => {
-        const zip = pivomartZipUrl();
-        if (!zip) throw new Error("Panel adresi https değil; tema paketi indirilemez.");
-        const sha = await publicZipSha256(`pivomart-${PIVOMART_THEME_VERSION}.zip`);
-        const r = await vst("/provision", { plugins: ["woocommerce"], skip_proelements: true, theme: PIVOMART_THEME_SLUG, theme_zip: zip, theme_version: PIVOMART_THEME_VERSION, theme_sha256: sha ?? undefined, switch_theme: false }, "POST", 280_000);
-        if (r.ok === false) throw new Error(Object.values((r.errors ?? {}) as Record<string, string>).join("; ") || "kurulum başarısız");
-        return `Pivomart ${PIVOMART_THEME_VERSION}`;
-      });
-      await step("PivoAffiliate kuruldu ve etkinleştirildi", async () => {
+      // Yalnız WooCommerce + PivoAffiliate (kendi başına tema; Pivomart KURULMAZ). Eski sürüm (Pivomart alt teması 0.1.x)
+      // kuruluysa aynı klasöre 1.0.0 yazılır ve etkinleşir; sitede kalan Pivomart'a dokunulmaz.
+      await step("WooCommerce + PivoAffiliate kuruldu ve etkinleştirildi", async () => {
         const zip = pivoaffiliateZipUrl();
         if (!zip) throw new Error("Panel adresi https değil; tema paketi indirilemez.");
         const sha = await publicZipSha256(`pivoaffiliate-${PIVOAFFILIATE_THEME_VERSION}.zip`);
-        const r = await vst("/provision", { plugins: [], skip_proelements: true, theme: PIVOAFFILIATE_THEME_SLUG, theme_zip: zip, theme_version: PIVOAFFILIATE_THEME_VERSION, theme_sha256: sha ?? undefined, switch_theme: true }, "POST", 280_000);
+        const r = await vst("/provision", { plugins: ["woocommerce"], skip_proelements: true, theme: PIVOAFFILIATE_THEME_SLUG, theme_zip: zip, theme_version: PIVOAFFILIATE_THEME_VERSION, theme_sha256: sha ?? undefined, switch_theme: true }, "POST", 280_000);
         if (r.ok === false) throw new Error(Object.values((r.errors ?? {}) as Record<string, string>).join("; ") || "kurulum başarısız");
         return `PivoAffiliate ${PIVOAFFILIATE_THEME_VERSION}`;
       });
       await step("Durum denetimi", async () => {
         const s = await getVstStatus(cred);
-        if (!s.pivomart?.active) throw new Error("Pivomart (ebeveyn tema) etkin görünmüyor.");
-        return `eklenti v${s.version ?? "?"}, Pivomart v${s.pivomart.version}`;
+        const pa = s.pivoaffiliate;
+        if (!pa?.active) throw new Error(`PivoAffiliate etkin görünmüyor (etkin tema: ${s.theme ?? "?"}).`);
+        if (!pa.standalone || !pa.api) throw new Error(`Sitedeki PivoAffiliate v${pa.version ?? "?"} eski (alt tema) ya da eklenti eski; kurulumu tekrar çalıştırın.`);
+        return `eklenti v${s.version ?? "?"}, PivoAffiliate v${pa.version}`;
       });
       await step("Bakım modu açıldı (ziyaretçiler kurulumu görmez)", async () => {
-        // Başlık sitenin dilinde (alan daha önce e-ticaret sihirbazından Türkçe kalmış olabilir).
-        await vst("/pivomart/settings", { values: { "maintenance.enabled": true, "maintenance.title": bp.lang === "tr" ? "Sitemiz hazırlanıyor" : "Coming soon" } }, "PUT");
+        // Başlık/metin boş = temanın seçili dildeki varsayılanı ("Sitemiz hazırlanıyor" / "Coming soon").
+        await vst("/pivoaffiliate/settings", { values: { "maintenance.enabled": true, "maintenance.title": "", "maintenance.text": "" } }, "PUT");
       });
     }
 
     if (phase === "store") {
       await step(`Site dili: ${langName(bp.lang)}`, async () => { await vst("/store-setup", { language: wpLocale(bp.lang), coming_soon: false }, "POST", 180_000); });
-      await step("Tema dili ve affiliate ayarları", async () => {
-        await vst("/pivomart/settings", { values: { "pa.lang": themeLang(bp.lang), "pa.videos": true, "pa.updated": true, "pa.sticky": true, "announcement.props.enabled": false } }, "PUT");
+      await step("Tema dili ve ürün sayfası ayarları", async () => {
+        await vst("/pivoaffiliate/settings", { values: { lang: themeLang(bp.lang), "product.videos": true, "product.updated": true, "product.sticky": true, "product.compare": true, "disclosure.amazon": true } }, "PUT");
         return themeLang(bp.lang) === bp.lang ? "tema metinleri hazır paketten" : "tema İngilizce paketten; sonraki adım seçilen dile çevirir";
       });
       await step("Google Merchant ürün beslemesi kapatıldı (satış sitesi değil)", async () => { await vst("/settings", { merchant_enabled: false }); });
-      await step("PivoXML: site dili + Pivomart SEO", async () => { await setChannelSettings(tid, channelId, { affiliate: { lang: bp.lang }, seo: { plugin: "pivomart" } }); });
+      // SEO meta anahtarları `_pm_seo_*` ("pivomart" arka ucu) PivoAffiliate'in dahili SEO'su tarafından da okunur.
+      await step("PivoXML: site dili + tema SEO'su", async () => { await setChannelSettings(tid, channelId, { affiliate: { lang: bp.lang }, seo: { plugin: "pivomart" } }); });
     }
 
     if (phase === "texts") {
@@ -177,7 +172,7 @@ export async function afBuildPhase(channelId: string, bpIn: AfBlueprint, phase: 
             const text = await generateText({ ...ai, tenantId: tid }, p.system, p.user, 6000, { feature: "affiliate-content", json: true });
             const tr = validTranslations(chunk, extractJson<unknown>(text));
             const values = Object.fromEntries(Object.entries(tr).map(([k, v]) => [`texts.${k}`, v]));
-            if (Object.keys(values).length) await vst("/pivomart/settings", { values }, "PUT");
+            if (Object.keys(values).length) await vst("/pivoaffiliate/settings", { values }, "PUT");
             return `${Object.keys(tr).length}/${Object.keys(chunk).length} metin (geçersiz çeviriler İngilizce kalır)`;
           });
         }
@@ -266,23 +261,21 @@ export async function afBuildPhase(channelId: string, bpIn: AfBlueprint, phase: 
     if (phase === "apply") {
       const used = new Set(products.map((p) => p.categoryId).filter((x): x is string => !!x));
       const { digest } = affiliateDigest(cats.map((c) => ({ id: c.id, parentId: c.parentId, name: c.name, count: c.productCount })), used);
-      const plan = presetPlan(CATALOG, bp.preset, bp.storeName, bp.tagline);
-      plan.announcement = AF_ANNOUNCEMENT;
-      plan.footerAbout = bp.tagline;
-      plan.lists = plan.lists.filter((l) => l.type !== "sale"); // indirim listesi affiliate'te anlamsız (fiyat yok)
-      if (bp.colors?.primary && /^#[0-9a-f]{6}$/i.test(bp.colors.primary)) plan.colors.primary = bp.colors.primary;
-      if (bp.colors?.secondary && /^#[0-9a-f]{6}$/i.test(bp.colors.secondary)) plan.colors.secondary = bp.colors.secondary;
-      const { pkg, missing } = composePackage(plan, { digest, catalog: CATALOG, catSlug: st.catSlug, brandSlug: {}, images: {}, facts: { formEposta: bp.operator.email }, pages: st.pages, maintenance: true });
+      const pkg = affiliateThemePackage(bp, {
+        categories: digest.categories.map((c) => ({ slug: st.catSlug[c.ref] ?? "", count: c.count, top: !c.parentRef })),
+        // Ürünler (Woo mağaza) sayfası menüde değil; alt menü = kurumsal + yasal sayfalar.
+        pages: st.pages.filter((p) => p.slug !== "urunler" && p.slug !== "products").map((p) => ({ slug: p.slug, title: p.title, legal: p.legal })),
+      });
       await step("Paket doğrulandı", async () => {
-        const r = await vstRequest(cred, "/pivomart/apply", { method: "POST", body: JSON.stringify({ package: pkg, dry: true }), signal: AbortSignal.timeout(60_000) });
-        const j = (await r.json().catch(() => ({}))) as { errors?: string[] };
-        if (!r.ok) throw new Error((j.errors ?? []).join("; ") || `HTTP ${r.status}`);
+        const r = await vstRequest(cred, "/pivoaffiliate/apply", { method: "POST", body: JSON.stringify({ package: pkg, dry: true }), signal: AbortSignal.timeout(60_000) });
+        const j = (await r.json().catch(() => ({}))) as { errors?: string[]; message?: string };
+        if (!r.ok) throw new Error((j.errors ?? []).join("; ") || j.message || `HTTP ${r.status}`);
       });
       if (steps.every((s) => s.ok)) {
-        await step("Tasarım, ana sayfa ve menüler kuruldu", async () => {
-          const j = await vst("/pivomart/apply", { package: pkg }, "POST", 280_000) as { missing?: string[]; written?: { layouts?: string[]; menus?: string[] } };
-          const miss = [...missing, ...(j.missing ?? [])];
-          return `${j.written?.layouts?.length ?? 0} düzen, ${j.written?.menus?.length ?? 0} menü${miss.length ? ` · ${miss.length} başvuru bulunamadı` : ""}`;
+        await step("Tasarım, ana sayfa, blog sayfası ve menüler kuruldu", async () => {
+          const j = await vst("/pivoaffiliate/apply", { package: pkg }, "POST", 280_000) as { missing?: string[]; written?: { settings?: number; menus?: string[] } };
+          const miss = j.missing ?? [];
+          return `${j.written?.settings ?? 0} ayar, ${j.written?.menus?.length ?? 0} menü${miss.length ? ` · ${miss.length} menü öğesi bulunamadı` : ""}`;
         });
       }
     }
@@ -298,4 +291,31 @@ export async function afBuildPhase(channelId: string, bpIn: AfBlueprint, phase: 
   } catch (e) {
     return { ok: false, steps, bp, error: (e as Error).message };
   }
+}
+
+// ───────────────────────── Önizleme / siteyi aç ─────────────────────────
+
+/** Bakım modundaki siteyi gösteren süreli (1 sa) önizleme bağlantısı (temanın belirteci). */
+export async function afPreview(channelId: string): Promise<{ ok: boolean; url?: string; error?: string }> {
+  try {
+    const { cred } = await ctx(channelId);
+    const r = await vstRequest(cred, "/pivoaffiliate/preview", { method: "POST", body: JSON.stringify({ ttl: 3600 }) });
+    const j = (await r.json().catch(() => ({}))) as { url?: string; message?: string };
+    return r.ok && j.url ? { ok: true, url: j.url } : { ok: false, error: j.message ?? `HTTP ${r.status}` };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Siteyi ziyaretçilere aç (bakım modu kapanır). */
+export async function afOpenStore(channelId: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { tid, cred } = await ctx(channelId);
+    const r = await vstRequest(cred, "/pivoaffiliate/settings", { method: "PUT", body: JSON.stringify({ values: { "maintenance.enabled": false } }) });
+    if (!r.ok) {
+      const j = (await r.json().catch(() => ({}))) as { message?: string };
+      return { ok: false, error: j.message ?? `HTTP ${r.status}` };
+    }
+    const uid = await currentUserId().catch(() => null);
+    await logAuditEvents(tid, [{ userId: uid, action: "store.open", entity: "channel", entityId: channelId, meta: { note: "Mağaza Kurucu (affiliate): site ziyaretçilere açıldı (bakım modu kapandı)" } }]).catch(() => {});
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

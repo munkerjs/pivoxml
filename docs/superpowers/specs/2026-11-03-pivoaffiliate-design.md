@@ -2,6 +2,10 @@
 
 Tarih: 2026-11-03 · Durum: tasarım onaylandı (mimari + güvenli mod), uygulama Faz 1'den başlıyor.
 
+> **Güncelleme (2026-11-03, tema 1.0.0):** "Pivomart alt teması" mimarisi bırakıldı. PivoAffiliate artık **kendi başına çalışan
+> ana temadır** (blog/inceleme düzeni, Pivomart bağımlılığı yok); ayar/paket/önizleme eklentinin `/pivoaffiliate/*` uçlarıyla.
+> Aşağıdaki veri sözleşmesi ve güvenli mod kuralları geçerli; mimari/dosya yapısı için `wordpress/pivoaffiliate/CLAUDE.md`.
+
 ## Amaç
 
 PivoXML'de Affiliate Marketing modülüyle toplanan Amazon ürünlerini, Pivomart'a benzeyen ama satış yerine Amazon'a

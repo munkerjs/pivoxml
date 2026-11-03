@@ -1,19 +1,20 @@
 // Affiliate mağaza kurucu — SAF (istemci de import eder: tipler + sabitler + şablonlar; db/ağ yok).
-// Pivomart sihirbazından AYRI ve sade: satış/kargo/havale/mesafeli satış yok. Site WooCommerce + Pivomart + PivoAffiliate
-// (alt tema) ile kurulur, ürünler harici (Amazon) ürün olarak yayınlanır, içerik seçilen dilde AI ile üretilir.
-import type { CatalogDigest } from "../storefront/pivomart/digest";
+// Pivomart sihirbazından AYRI ve sade: satış/kargo/havale/mesafeli satış yok. Site WooCommerce + PivoAffiliate (≥1.0.0,
+// KENDİ BAŞINA çalışan affiliate inceleme/blog teması; Pivomart KURULMAZ) ile kurulur, ürünler harici ürün olarak yayınlanır,
+// içerik seçilen dilde AI ile üretilir. Tasarım/menü/ana sayfa = temanın kendi paketi (affiliateThemePackage →
+// eklenti `POST /pivoaffiliate/apply` → temanın pa_apply_package; biçim wordpress/pivoaffiliate/inc/core/package.php).
 import type { CategoryTree } from "../storefront/types";
 
 export type AfPhase = "provision" | "store" | "texts" | "terms" | "content" | "products" | "pages" | "apply";
 export const AF_PHASES: { id: AfPhase; label: string }[] = [
-  { id: "provision", label: "WooCommerce + Pivomart + PivoAffiliate kurulumu (bakım modu açık)" },
+  { id: "provision", label: "WooCommerce + PivoAffiliate teması kurulumu (bakım modu açık)" },
   { id: "store", label: "Dil, affiliate ayarları, Merchant beslemesi kapalı" },
   { id: "texts", label: "Tema metinleri çevirisi (Türkçe/İngilizce dışındaki dillerde, AI)" },
   { id: "terms", label: "Kategori ağacı" },
   { id: "content", label: "Eksik ürün içerikleri (AI, seçilen dilde)" },
   { id: "products", label: "Ürünlerin yayını (harici ürün, ortaklık kimlikli link)" },
   { id: "pages", label: "Hakkımızda, iletişim, gizlilik, çerez, ortaklık bildirimi" },
-  { id: "apply", label: "Pivomart tasarımı (ana sayfa, menüler, renkler)" },
+  { id: "apply", label: "Tema tasarımı (ana sayfa düzeni, menüler, renkler, blog sayfası)" },
 ];
 
 export interface AfSelection { categoryIds: string[]; brandIds: string[]; productIds: string[]; all: boolean; limit: number }
@@ -43,15 +44,25 @@ export function wpLocale(lang: string): string {
   return m[lang] ?? "en_US";
 }
 
-/** Tema metin paketi: tr ve en hazır; diğer dillerde tema İngilizce paketi kullanır (pa.lang = en). */
+/** Tema metin paketi: tr ve en hazır; diğer dillerde tema İngilizce paketi kullanır (tema ayarı lang = en; "texts" fazı çevirir). */
 export const themeLang = (lang: string) => (lang === "tr" ? "tr" : "en");
 
-// ── Kategori özeti (Pivomart compose/menus bunu bekler) ─────────────────────
+// ── Ana sayfa düzenleri (temanın home.layout seçenekleri; wordpress/pivoaffiliate/inc/core/settings.php) ──────
+
+export const AF_PRESETS: { id: "editorial" | "grid" | "compact"; title: string; text: string }[] = [
+  { id: "editorial", title: "Dergi", text: "Büyük öne çıkan inceleme + yanında iki inceleme; altında kategoriler, son incelemeler ve blog yazıları." },
+  { id: "grid", title: "Izgara", text: "Öne çıkan incelemeler eşit kartlarla; görsel ağırlıklı, çok ürünlü siteler için." },
+  { id: "compact", title: "Sade liste", text: "Görsel + başlık satırları; az görselli ya da metin ağırlıklı siteler için." },
+];
+export const afPresetId = (id: string | undefined) => (AF_PRESETS.some((p) => p.id === id) ? id! : "editorial");
+
+// ── Kategori özeti ─────────────────────────────────────────────────────────
 
 export interface AfCat { id: string; parentId: string | null; name: string; count: number }
+export interface AfDigestCat { ref: string; key: string; name: string; path: string; parentRef: string | null; count: number }
 
 /** Seçili ürünlerin kategorileri + ataları → CategoryTree (key = kategori id) ve C# başvurulu özet. */
-export function affiliateDigest(cats: AfCat[], usedIds: Set<string>): { tree: CategoryTree; digest: CatalogDigest } {
+export function affiliateDigest(cats: AfCat[], usedIds: Set<string>): { tree: CategoryTree; digest: { categories: AfDigestCat[] } } {
   const byId = new Map(cats.map((c) => [c.id, c]));
   const keep = new Set<string>();
   for (const id of usedIds) {
@@ -70,11 +81,8 @@ export function affiliateDigest(cats: AfCat[], usedIds: Set<string>): { tree: Ca
     tree: { nodes: nodes.map((c) => ({ key: c.id, name: c.name, ...(c.parentId && keep.has(c.parentId) ? { parentKey: c.parentId } : {}) })), assign: {} },
     digest: {
       categories: nodes.map((c) => ({
-        ref: ref.get(c.id)!, key: c.id, name: c.name, path: pathOf(c), parentRef: c.parentId ? ref.get(c.parentId) ?? null : null,
-        count: c.count, inStock: c.count, priceMin: null, priceMax: null, brands: [],
+        ref: ref.get(c.id)!, key: c.id, name: c.name, path: pathOf(c), parentRef: c.parentId ? ref.get(c.parentId) ?? null : null, count: c.count,
       })),
-      brands: [], products: [],
-      stats: { cards: 0, inStock: 0, withImage: 0, noImage: 0, priceMin: null, priceMax: null, priceMedian: null },
     },
   };
 }
@@ -110,5 +118,51 @@ export function affiliatePages(lang: string, c: AfPageCtx): AfPage[] {
   ];
 }
 
-/** Bülten/duyuru şeridi: affiliate sitesinde kargo vaadi yok → şerit kapalı (boş). */
-export const AF_ANNOUNCEMENT = "";
+// ── Tema paketi (POST /pivoaffiliate/apply) ─────────────────────────────────
+
+export interface AfThemePackage {
+  settings: Record<string, string | number | boolean>;
+  menus: { primary: AfMenuItem[]; footer: AfMenuItem[] };
+  front: { home: { slug: string; title: string }; blog: { slug: string; title: string } };
+}
+export type AfMenuItem = { type: "cat" | "page"; slug: string; title?: string } | { type: "blog" | "home" | "shop"; title?: string };
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Kurulumun "apply" fazı: ayarlar (dil, düzen, renkler, başlık/slogan, ürün sayfası bölümleri) + menüler (ana: ürün sayısı en
+ * çok üst kategoriler + Blog; alt: kurumsal/yasal sayfalar) + statik ana sayfa ve blog sayfası. Tema her şeyi önce doğrular.
+ * Blog menü öğesi yalnız sitede yayında yazı varsa eklenir (tema karar verir).
+ */
+export function affiliateThemePackage(
+  bp: Pick<AfBlueprint, "lang" | "storeName" | "tagline" | "preset" | "colors">,
+  ctx: { categories: { slug: string; count: number; top: boolean }[]; pages: { slug: string; title: string; legal?: boolean }[] },
+): AfThemePackage {
+  const tr = bp.lang === "tr";
+  const settings: AfThemePackage["settings"] = {
+    lang: themeLang(bp.lang),
+    "home.layout": afPresetId(bp.preset),
+    "home.hero_title": bp.storeName.trim().slice(0, 300),
+    "home.hero_text": bp.tagline.trim().slice(0, 2000),
+    "footer.about": bp.tagline.trim().slice(0, 2000),
+    "disclosure.amazon": true,
+    "product.compare": true,
+    "product.videos": true,
+    "product.updated": true,
+    "product.sticky": true,
+  };
+  if (bp.colors?.primary && HEX.test(bp.colors.primary)) settings["tokens.primary"] = bp.colors.primary;
+  if (bp.colors?.secondary && HEX.test(bp.colors.secondary)) settings["tokens.accent"] = bp.colors.secondary;
+  const top = ctx.categories.filter((c) => c.top && c.slug).sort((a, b) => b.count - a.count).slice(0, 6);
+  return {
+    settings,
+    menus: {
+      primary: [...top.map((c) => ({ type: "cat" as const, slug: c.slug })), { type: "blog" as const, title: "Blog" }],
+      footer: ctx.pages.filter((p) => p.slug).slice(0, 12).map((p) => ({ type: "page" as const, slug: p.slug, title: p.title })),
+    },
+    front: {
+      home: tr ? { slug: "ana-sayfa", title: "Ana sayfa" } : { slug: "home", title: "Home" },
+      blog: { slug: "blog", title: "Blog" },
+    },
+  };
+}
