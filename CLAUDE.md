@@ -434,6 +434,20 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `companionNote`, kartın kendi video dosyaları `own_clip` (`options.ownVideos` taslakta sunucuda dondurulur; kaydetmede istemciden
   gelen companions/ownVideos YOK SAYILIR — başka kartın dosyası yazılamasın). Pivomart ≥0.2.29: 2+ videoda açıklama altında "Ürün videoları" galerisi (`product.video_gallery`).
   AVF (munkerjs/AI-Video-Factory) parçaları: `spoken.ts`, `scripts/ema-say.py`, sağlayıcı istek biçimleri/fiyatları (31 Eki 2026).
+  **Affiliate ürün videosu** (0194): `product_video_jobs` sahibi MSC YA DA affiliate ürün (`msc_id` | `affiliate_product_id`, CHECK
+  `num_nonnulls = 1`; satır → `productVideoJobOwner`; liste `listProductVideoJobsFor(owner)`; eski `listProductVideoJobs(mscId)` /
+  `createProductVideoJob({mscId})` aynen çalışır). Kaynak verisi `lib/productVideo/source.ts` `loadVideoOwner` (worker-güvenli; `run.ts`
+  fotoğrafları da buradan): affiliate = başlık (AI içerik adı önce) + marka + kategori yolu + özellikler/teknik bilgi + AI inceleme
+  (karar/öne çıkanlar/artı-eksi); puan/fiyat/yorum VERİLMEZ, Amazon açıklaması yalnız AI içerik yoksa. İstem `ScriptSource.affiliate` →
+  güvenli mod (satış dili/puan/yorum alıntısı/"test ettik" yok) + nötr kapanış `affiliateCallToAction` ("…Amazon üzerinde inceleyebilirsiniz").
+  Arayüz: Affiliate > Ürünler > detay > "Video (AI)" (`AffiliateVideoSection.tsx` → aynı `ProductVideoStudio`, `owner={kind,id}`;
+  yardımcı ürün/kendi klip/"Birlikte kullanım" YOK, dil = ürünün içerik dili, teklif ürününde kapalı, platform görseli uyarısı —
+  Amazon Associates görsellerin yalnız PA-API/SiteStripe ile DEĞİŞTİRİLMEDEN kullanımına izin verir; stok anahtarı varsa stok sahne
+  varsayılan açık). "Sitede yayınla" → `affiliate_products.own_videos` (`AffiliateOwnVideo`; Amazon tazelemesi `videos`'a yazar, buna
+  DOKUNMAZ) + ürünün yayında olduğu sitelerde HEMEN `publishAffiliateProduct`. Yayında `lib/affiliate/videoPush.ts`: dosya eklentinin
+  `/videos/sideload` ucuyla sitenin medyasına iner; hazır değilse/eski eklentide `_pa_videos` kaydı uygulamanın https adresini gösterir
+  (sonraki yayında siteye geçer). `_pa_videos` = own (önce) + platform videoları (`mergeAffiliateVideos`). YouTube'a yükleme YOK (ileride:
+  `own_videos`'a `{kind:"youtube", id, jobId}`).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

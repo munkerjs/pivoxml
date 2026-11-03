@@ -6,7 +6,7 @@
 // Çok platform (tema ≥1.1.0): `_pa_offers` = [{platform, label, marketplace, url, click?, unavailable?}] — ana teklif ilk sırada;
 // `external_url` + `_pa_click` ana teklifle aynı kalır (eski tema geriye uyumlu: yalnız ana düğmeyi gösterir).
 import { createHash } from "node:crypto";
-import type { AffiliateProductRow } from "@velocity/db";
+import type { AffiliateOwnVideo, AffiliateProductRow, AffiliateVideo } from "@velocity/db";
 import type { PageContent } from "./content";
 import type { OfferMeta } from "./links";
 import { wooSeoMeta, type SeoPlugin } from "../msc/seoMeta";
@@ -39,6 +39,36 @@ export interface PayloadInput {
   sku?: string;
   /** "Nereden alınır" teklifleri (ana ilk). Verilirse `_pa_offers` HER gönderimde yazılır (teklif çıkarıldıysa da güncellensin). */
   offers?: OfferMeta[];
+  /** Ürünün PivoXML videoları (0194; AI ile üretilen), siteye hazır adresleriyle (videoPush.ts). `_pa_videos`'un BAŞINA eklenir. */
+  ownVideos?: AffiliateVideo[];
+}
+
+/**
+ * PivoXML videosunun `_pa_videos` kaydı ({url, thumb?, title?}; tema yalnız https kabul eder). Dosya: sitenin medyasına indiyse
+ * oradaki adres (`siteUrl`), yoksa uygulamanın herkese açık https adresi (`appBase` + /uploads/…; site indirene kadar). YouTube:
+ * izleme adresi (tema kimliği çıkarıp tıklayınca yüklenen gömme basar). Adres kurulamazsa null.
+ */
+export function ownVideoEntry(v: AffiliateOwnVideo, o: { siteUrl?: string | null; appBase: string | null }): AffiliateVideo | null {
+  const https = (u: string | null | undefined) => (u && /^https:\/\//i.test(u) ? u : null);
+  const abs = (path: string | null | undefined) => (path && path.startsWith("/") && o.appBase ? https(o.appBase.replace(/\/+$/, "") + path) : https(path));
+  const title = v.title?.trim() || undefined;
+  if (v.kind === "youtube") return /^[A-Za-z0-9_-]{11}$/.test(v.id) ? { url: `https://www.youtube.com/watch?v=${v.id}`, ...(title ? { title } : {}) } : null;
+  const url = https(o.siteUrl) ?? abs(v.url);
+  if (!url) return null;
+  const thumb = abs(v.poster ?? null);
+  return { url, ...(thumb ? { thumb } : {}), ...(title ? { title } : {}) };
+}
+
+/** `_pa_videos` listesi: önce PivoXML videoları, sonra platformdan toplananlar; aynı adres tekrar etmez (tema en çok 12 gösterir). */
+export function mergeAffiliateVideos(own: AffiliateVideo[] | undefined, platform: AffiliateVideo[] | undefined): AffiliateVideo[] {
+  const out: AffiliateVideo[] = [];
+  const seen = new Set<string>();
+  for (const v of [...(own ?? []), ...(platform ?? [])]) {
+    if (!v?.url || seen.has(v.url)) continue;
+    seen.add(v.url);
+    out.push(v);
+  }
+  return out;
 }
 
 export const AFFILIATE_MAX_IMAGES = 10;
@@ -66,7 +96,7 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
     { key: "_pa_marketplace", value: i.product.marketplace },
     { key: "_pa_platform", value: affiliatePlatformKey(i.product.marketplace) },
     { key: "_pa_specs", value: JSON.stringify(i.product.specs ?? []) },
-    { key: "_pa_videos", value: JSON.stringify(i.product.videos ?? []) },
+    { key: "_pa_videos", value: JSON.stringify(mergeAffiliateVideos(i.ownVideos, i.product.videos)) },
     // Yalnız veri gerçekten tazelendiğinde (başarısız deneme "bugün güncellendi" göstermesin).
     { key: "_pa_updated", value: i.product.dataUpdatedAt ? i.product.dataUpdatedAt.toISOString() : "" },
     { key: "_pa_unavailable", value: i.product.unavailableSince ? "1" : "" },

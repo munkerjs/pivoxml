@@ -2,6 +2,8 @@
 // AI ürün videosu penceresi: Ayarlar → Senaryo (AI yazar, kullanıcı düzenler) → Üretim (worker, canlı ilerleme) → önizleme +
 // "Ürüne ekle". Kartın formu içinde açılır; her düğme type="button". Değerler sunucudan (videoActions), istemci yalnız
 // `@/lib/productVideo/plan` saf modülünü ve `@velocity/db`'den TİP alır.
+// Sahip (`owner`): MSC kartı ya da affiliate ürün (Affiliate > Ürünler > ürün detayı). Affiliate'te yardımcı ürün / kendi video
+// kesiti yok, varsayılan dil ürünün içerik dili, platform görsellerinin kullanımı için uyarı gösterilir.
 import React from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Check as CheckIcon, Clapperboard, Loader2, Plus, RotateCcw, Settings2, Sparkles, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
@@ -10,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import { formatBytes } from "@/lib/msc/videos";
-import { AI_CLIP_MODELS, LENGTHS, SPEECH_RATES, VIDEO_LANGS, VIDEO_TEMPLATES, VOICES, defaultVideoOptions, estimateVideo, normalizeLook, templateById, voiceFits, type VideoTemplate } from "@/lib/productVideo/plan";
+import { AI_CLIP_MODELS, LENGTHS, SPEECH_RATES, VIDEO_LANGS, VOICES, defaultVideoOptions, estimateVideo, normalizeLook, templateById, templatesFor, voiceFits, type VideoTemplate } from "@/lib/productVideo/plan";
 import { MscPickerModal } from "../MscPickerModal";
 import {
   getVideoStudioInfo, getElevenVoicesAction, draftVideoScriptAction, saveVideoScriptAction, renderVideoAction, getVideoJobAction,
@@ -23,16 +25,21 @@ const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); re
 const usd = (n: number) => `${n < 0.01 && n > 0 ? "<0,01" : n.toFixed(2).replace(".", ",")} $`;
 const visualLabel: Record<VideoVisual["kind"], string> = { product: "Ürün fotoğrafı", stock: "Stok video", ai_image: "AI görsel", ai_clip: "AI kullanım klibi", companion: "Yardımcı ürün fotoğrafı", own_clip: "Ürünün kendi videosu" };
 
-export function ProductVideoStudio({ mscId, images, open, initialJob, publishedUrls, onClose, onPublished, onChanged }: {
-  mscId: string; images: string[]; open: boolean; initialJob: ProductVideoJobRow | null; publishedUrls: string[];
+export type VideoStudioOwner = { kind: "msc" | "affiliate"; id: string };
+
+export function ProductVideoStudio({ owner, images, open, initialJob, publishedUrls, onClose, onPublished, onChanged }: {
+  owner: VideoStudioOwner; images: string[]; open: boolean; initialJob: ProductVideoJobRow | null; publishedUrls: string[];
   onClose: () => void; onPublished: (videos: MscVideo[], url: string, on: boolean) => void; onChanged: () => void;
 }) {
+  const isAff = owner.kind === "affiliate";
+  const ownerRef = React.useMemo(() => ({ kind: owner.kind, id: owner.id }), [owner.kind, owner.id]);
+  const seeded = React.useRef<string | null>(null);
   const [info, setInfo] = React.useState<VideoStudioInfo | null>(null);
   const [step, setStep] = React.useState<Step>("settings");
   const [opts, setOpts] = React.useState<ProductVideoOptions>(defaultVideoOptions("tr"));
   const [job, setJob] = React.useState<ProductVideoJobRow | null>(null);
   const [script, setScript] = React.useState<ProductVideoScript | null>(null);
-  const [busy, setBusy] = React.useState<null | "draft" | "save" | "render" | "cancel">(null);
+  const [busy, setBusy] = React.useState<null | "draft" | "save" | "render" | "cancel" | "publish">(null);
   const [eleven, setEleven] = React.useState<{ id: string; name: string; labels: string }[] | null>(null);
   const [picking, setPicking] = React.useState(false);
   // AI hareketli video: klip kaynağı açılır, bütçe tavanı en az 5 $ (5-6 sahne × klip + ilk kare).
@@ -51,12 +58,23 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
 
   React.useEffect(() => {
     if (!open) return;
-    getVideoStudioInfo(mscId).then((r) => { if ("error" in r) toast.error(r.error); else setInfo(r); });
+    getVideoStudioInfo(ownerRef).then((r) => {
+      if ("error" in r) { toast.error(r.error); return; }
+      setInfo(r);
+      // Yeni video: varsayılan dil sahibin dili (affiliate: ürünün içerik dili). Platform görseli kullanımı riskli olduğundan
+      // affiliate'te stok video anahtarı varsa stok sahneler varsayılan açık (kullanıcı kapatabilir). Sahip başına BİR kez
+      // (pencere yeniden açılınca kullanıcının ayarları korunur). MSC'de dokunulmaz (başlangıç "tr" varsayılanı, eski davranış).
+      if (r.affiliate && !initialJob && seeded.current !== ownerRef.id) {
+        seeded.current = ownerRef.id;
+        const d = defaultVideoOptions(r.defaultLang);
+        setOpts(r.keys.pexels || r.keys.pixabay ? { ...d, sources: { ...d.sources, stock: true } } : d);
+      }
+    });
     if (initialJob) {
       setJob(initialJob); setOpts(initialJob.options); setScript(initialJob.script);
       setStep(initialJob.status === "script" ? "script" : "render");
     } else { setJob(null); setScript(null); setStep("settings"); }
-  }, [open, mscId, initialJob]);
+  }, [open, ownerRef, initialJob]);
 
   // Üretim sürerken 3 sn'de bir durum.
   const live = job && (job.status === "queued" || job.status === "rendering");
@@ -87,7 +105,7 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
 
   const draft = async () => {
     setBusy("draft");
-    const r = await draftVideoScriptAction(mscId, opts);
+    const r = await draftVideoScriptAction(ownerRef, opts);
     setBusy(null);
     if (!r.ok || !r.job) { toast.error(r.error ?? "Senaryo yazılamadı"); return; }
     setJob(r.job); setOpts(r.job.options); setScript(r.job.script); setStep("script"); onChanged();
@@ -131,10 +149,13 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
   const published = !!job?.output && publishedUrls.includes(job.output.url);
   const addToCard = async () => {
     if (!job?.output) return;
+    setBusy("publish");
     const r = await setVideoJobPublishedAction(job.id, true);
+    setBusy(null);
+    // Affiliate: video ürüne kaydedilip site güncellemesi başarısız olabilir → liste yine de güncellenir.
+    if (r.videos) onPublished(r.videos, job.output.url, true);
     if (!r.ok || !r.videos) { toast.error(r.error ?? "Yayına alınamadı"); return; }
-    onPublished(r.videos, job.output.url, true);
-    toast.success(publishedToast(true, r.sites ?? 0));
+    toast.success(publishedToast(true, r.sites ?? 0, isAff));
     onClose();
   };
 
@@ -162,10 +183,12 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
           {step === "settings" && (
             <div className="space-y-4">
               {!info.aiReady && <Warn>Senaryo için bir AI modeli gerekli: Entegrasyonlar &gt; Yapay Zeka.</Warn>}
-              {info.imageCount === 0 && <Warn>Üründe kayıtlı fotoğraf yok. Önce fotoğraf ekleyip ürünü kaydedin.</Warn>}
+              {info.imageCount === 0 && <Warn>{isAff ? "Üründe görsel yok. Önce ürünü yeniden toplayın ya da sayfa HTML'ini yükleyin." : "Üründe kayıtlı fotoğraf yok. Önce fotoğraf ekleyip ürünü kaydedin."}</Warn>}
+              {info.affiliate?.isOffer && <Warn>Bu ürün başka bir ürünün teklifi; sitede ana ürünün inceleme sayfasında platform düğmesi olarak görünür. Videoyu ana ürünün detayında üretin.</Warn>}
+              {info.affiliate && <AffiliateImageNotice kind={info.affiliate.kind} platform={info.affiliate.platform} />}
               <Field label="Video tarzı">
                 <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Video tarzı">
-                  {VIDEO_TEMPLATES.map((t) => {
+                  {templatesFor(owner.kind).map((t) => {
                     const on = templateById(opts.template).id === t.id;
                     return (
                       <button key={t.id} type="button" role="radio" aria-checked={on} onClick={() => applyTemplate(t)}
@@ -199,7 +222,7 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
                 )}
               </Field>
 
-              <fieldset className="space-y-2 rounded-lg border p-3">
+              {!isAff && <fieldset className="space-y-2 rounded-lg border p-3">
                 <legend className="px-1 text-sm font-medium">Yardımcı ürünler (isteğe bağlı)</legend>
                 <p className="text-xs text-muted-foreground">Ana ürünle birlikte anlatılacak ürünler; ör. laminasyon makinesi için laminasyon filmi. Fotoğrafları sahnelerde kullanılabilir. En çok 4.</p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -218,10 +241,10 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
                     placeholder="Ör. Bu laminasyon filmini bu makineyle kullanırken tanıt; A4 belgeyi filme yerleştirip makineden geçirmeyi göster." />
                 </Field>
                 {templateById(opts.template).needsCompanion && !(opts.companions ?? []).length && <Warn>&quot;{templateById(opts.template).label}&quot; tarzı için en az bir yardımcı ürün seçin.</Warn>}
-              </fieldset>
-              <MscPickerModal open={picking} onClose={() => setPicking(false)} max={4} title="Yardımcı ürünleri seç"
+              </fieldset>}
+              {!isAff && <MscPickerModal open={picking} onClose={() => setPicking(false)} max={4} title="Yardımcı ürünleri seç"
                 initial={(opts.companions ?? []).map((c) => ({ id: c.id, name: c.name, image: c.images[0] ?? null, brand: null, sku: null }))}
-                onApply={(ps) => { setOpts((o) => ({ ...o, companions: ps.filter((p) => p.id !== mscId).slice(0, 4).map((p) => ({ id: p.id, name: p.name, images: p.image ? [p.image] : [] })) })); setPicking(false); }} />
+                onApply={(ps) => { setOpts((o) => ({ ...o, companions: ps.filter((p) => p.id !== owner.id).slice(0, 4).map((p) => ({ id: p.id, name: p.name, images: p.image ? [p.image] : [] })) })); setPicking(false); }} />}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Dil">
@@ -255,9 +278,10 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
               <fieldset className="space-y-2 rounded-lg border p-3">
                 <legend className="px-1 text-sm font-medium">Görüntü kaynakları</legend>
                 <label className="flex items-center gap-2 text-sm opacity-80"><input type="checkbox" checked disabled className="size-4" /> Ürün fotoğrafları — yavaş yakınlaşma ve kayma (ücretsiz, her zaman)</label>
-                <Check checked={!!opts.sources.ownClips} disabled={!info.ownVideos.length} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, ownClips: v } }))}
+                {isAff && <p className="-mt-1 pl-6 text-xs text-muted-foreground">Platform görsellerinin yerine stok video ya da AI sahne görseli kullanmak için aşağıdakileri açın; senaryoda her sahnenin görüntüsünü ayrıca değiştirebilirsiniz.</p>}
+                {!isAff && <Check checked={!!opts.sources.ownClips} disabled={!info.ownVideos.length} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, ownClips: v } }))}
                   label={`Ürünün kendi videoları — karttaki video dosyalarından kesitler (ücretsiz)${info.ownVideos.length ? ` · ${info.ownVideos.length} video` : ""}`}
-                  hint={info.ownVideos.length ? "Gerçek kullanım görüntüsü; AI hangi sahnede hangi videonun kaçıncı saniyesini kullanacağını önerir, senaryoda değiştirebilirsiniz." : "Kartta yüklü video dosyası yok (Fotoğraf & Video > Video dosyası yükle). YouTube videoları kullanılamaz."} />
+                  hint={info.ownVideos.length ? "Gerçek kullanım görüntüsü; AI hangi sahnede hangi videonun kaçıncı saniyesini kullanacağını önerir, senaryoda değiştirebilirsiniz." : "Kartta yüklü video dosyası yok (Fotoğraf & Video > Video dosyası yükle). YouTube videoları kullanılamaz."} />}
                 <Check checked={opts.sources.stock} disabled={!info.keys.pexels && !info.keys.pixabay} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, stock: v } }))}
                   label="Stok video — kullanım ortamı görüntüleri (Pexels / Pixabay, ücretsiz)" hint={!info.keys.pexels && !info.keys.pixabay ? "Pexels ya da Pixabay anahtarı gerekli (Entegrasyonlar)." : "Ürünün kendisi değil; ofis, masa, eller gibi genel sahneler."} />
                 <Check checked={opts.sources.aiImage} disabled={!info.keys.gemini} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, aiImage: v } }))}
@@ -289,7 +313,7 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
 
               <div className="flex flex-wrap justify-end gap-2">
                 {script && <Button type="button" variant="outline" onClick={() => setStep("script")}>Senaryoya dön (yeniden yazmadan)</Button>}
-                <Button type="button" onClick={draft} disabled={busy !== null || !info.aiReady || info.imageCount === 0 || (opts.mode === "ai" && !info.keys.fal) || (templateById(opts.template).needsCompanion && !(opts.companions ?? []).length) || (opts.voice.provider === "elevenlabs" && !opts.voice.voiceId) || voices.length + (info.keys.elevenlabs ? 1 : 0) === 0}>
+                <Button type="button" onClick={draft} disabled={busy !== null || !info.aiReady || info.imageCount === 0 || !!info.affiliate?.isOffer || (opts.mode === "ai" && !info.keys.fal) || (templateById(opts.template).needsCompanion && !(opts.companions ?? []).length) || (opts.voice.provider === "elevenlabs" && !opts.voice.voiceId) || voices.length + (info.keys.elevenlabs ? 1 : 0) === 0}>
                   {busy === "draft" ? <><Loader2 className="size-4 animate-spin" /> Senaryo yazılıyor…</> : <><Sparkles className="size-4" /> Senaryo yaz</>}
                 </Button>
               </div>
@@ -332,7 +356,7 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
                   {est.costUsd > opts.budgetUsd && <span className="text-amber-700 dark:text-amber-400">Bütçe tavanını ({usd(opts.budgetUsd)}) aşan sahneler ürün fotoğrafına düşer.</span>}
                 </div>
               )}
-              <p className="text-xs text-muted-foreground">Videoda kayıtlı ürün fotoğrafları kullanılır; kaydedilmemiş fotoğraf değişiklikleri dahil olmaz.</p>
+              <p className="text-xs text-muted-foreground">{isAff ? "Videoda ürünün platformdan toplanan görselleri kullanılır." : "Videoda kayıtlı ürün fotoğrafları kullanılır; kaydedilmemiş fotoğraf değişiklikleri dahil olmaz."}</p>
               <div className="flex flex-wrap justify-between gap-2">
                 <Button type="button" variant="ghost" onClick={() => setStep("settings")}><RotateCcw className="size-4" /> Ayarlar / yeniden yaz</Button>
                 <div className="flex gap-2">
@@ -381,7 +405,7 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
                 {job.status !== "queued" && job.status !== "rendering" ? <Button type="button" variant="ghost" onClick={() => setStep("script")}><RotateCcw className="size-4" /> Senaryoyu düzenle</Button> : <span />}
                 {job.status === "done" && (published
                   ? <span className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400"><CheckIcon className="size-4" /> Üründe yayında</span>
-                  : <Button type="button" onClick={addToCard}><Plus className="size-4" /> Sitede yayınla</Button>)}
+                  : <Button type="button" onClick={addToCard} disabled={busy !== null}>{busy === "publish" ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Sitede yayınla</Button>)}
               </div>
             </div>
           )}
@@ -498,8 +522,10 @@ function Segmented({ value, onChange, items }: { value: string; onChange: (v: st
 
 /** Ürünün geçmiş AI video üretimleri (Fotoğraf & Video sekmesinde). "Sitede yayınla" anahtarı videoyu ürünün video
  *  listesine ekler/çıkarır; ürün kaydedilince sitelere gider. */
-export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onPublished, onDeleted }: {
+export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onPublished, onDeleted, affiliate }: {
   jobs: ProductVideoJobRow[]; publishedUrls: string[]; onOpen: (j: ProductVideoJobRow) => void; onPublished: (videos: MscVideo[], url: string, on: boolean) => void; onDeleted: () => void;
+  /** Affiliate ürün: seçim yayındaki sitelerde hemen güncellenir. */
+  affiliate?: boolean;
 }) {
   const [busy, setBusy] = React.useState<string | null>(null);
   if (!jobs.length) return null;
@@ -507,16 +533,16 @@ export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onPublished, onD
     setBusy(j.id);
     const r = await setVideoJobPublishedAction(j.id, on);
     setBusy(null);
+    if (r.videos) onPublished(r.videos, j.output!.url, on);
     if (!r.ok || !r.videos) { toast.error(r.error ?? "Değiştirilemedi"); return; }
-    onPublished(r.videos, j.output!.url, on);
-    toast.success(publishedToast(on, r.sites ?? 0));
+    toast.success(publishedToast(on, r.sites ?? 0, affiliate));
   };
   const label: Record<ProductVideoJobRow["status"], string> = { script: "Senaryo", queued: "Sırada", rendering: "Üretiliyor", done: "Hazır", failed: "Hata", cancelled: "İptal" };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-medium">AI video üretimleri</p>
-        <p className="text-xs text-muted-foreground">Yayınlanacakları seçin; seçim hemen kaydedilir ve birkaç dakika içinde sitelere gider.</p>
+        <p className="text-xs text-muted-foreground">{affiliate ? "Yayınlanacakları seçin; seçim hemen kaydedilir ve ürünün yayında olduğu sitelerde güncellenir." : "Yayınlanacakları seçin; seçim hemen kaydedilir ve birkaç dakika içinde sitelere gider."}</p>
       </div>
       <ul className="divide-y rounded-lg border">
         {jobs.map((j) => (
@@ -546,9 +572,28 @@ export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onPublished, onD
   );
 }
 
-const publishedToast = (on: boolean, sites: number) => on
-  ? (sites ? `Video yayına alındı; ${sites} sitede birkaç dakika içinde görünür.` : "Video ürüne eklendi. Ürün henüz bir sitede yayında değil.")
-  : (sites ? `Video yayından çıkarıldı; ${sites} siteden birkaç dakika içinde kalkar.` : "Video üründen çıkarıldı.");
+const publishedToast = (on: boolean, sites: number, affiliate = false) => affiliate
+  ? (on
+    ? (sites ? `Video ürüne eklendi ve ${sites} sitede güncellendi.` : "Video ürüne eklendi. Ürün bir sitede yayınlanınca birlikte gider.")
+    : (sites ? `Video üründen çıkarıldı ve ${sites} sitede güncellendi.` : "Video üründen çıkarıldı."))
+  : on
+    ? (sites ? `Video yayına alındı; ${sites} sitede birkaç dakika içinde görünür.` : "Video ürüne eklendi. Ürün henüz bir sitede yayında değil.")
+    : (sites ? `Video yayından çıkarıldı; ${sites} siteden birkaç dakika içinde kalkar.` : "Video üründen çıkarıldı.");
+
+/**
+ * Affiliate platform görselleri uyarısı. Amazon Ortaklık Programı ürün görsellerinin yalnız Amazon'un verdiği yollarla (PA-API /
+ * SiteStripe) ve değiştirilmeden gösterilmesine izin verir; indirip videoya kurgulamak sözleşmeyi ihlal edebilir. Etsy/eBay
+ * görselleri de satıcının/platformun içeriğidir.
+ */
+function AffiliateImageNotice({ kind, platform }: { kind: "amazon" | "etsy" | "ebay"; platform: string }) {
+  return (
+    <Warn>
+      {kind === "amazon"
+        ? <>Amazon Ortaklık Programı ürün görsellerinin yalnız Amazon&apos;un sağladığı yollarla (Product Advertising API / SiteStripe) ve <b>değiştirilmeden</b> kullanılmasına izin verir. Bu görselleri indirip videoya kurgulamak (yakınlaştırma, kırpma, altyazı) sözleşmeyi ihlal edebilir ve hesabın kapatılmasına yol açabilir. Mümkünse <b>stok video</b> ya da <b>AI sahne görseli</b> kullanın, ürün görseli sahnelerini senaryoda değiştirin; kendi çektiğiniz görüntü en güvenlisidir.</>
+        : <>Bu görseller {platform} satıcısının içeriğidir; videoda kullanmadan önce kullanım hakkınız olduğundan emin olun. Mümkünse <b>stok video</b> ya da <b>AI sahne görseli</b> kullanın.</>}
+    </Warn>
+  );
+}
 
 /** Görünüm ve teknik ayarlar (senaryoyu etkilemez). Ayarlar adımında ve senaryo adımında aynı bileşen. */
 function LookSettings({ opts, setOpts, bare }: { opts: ProductVideoOptions; setOpts: React.Dispatch<React.SetStateAction<ProductVideoOptions>>; bare?: boolean }) {

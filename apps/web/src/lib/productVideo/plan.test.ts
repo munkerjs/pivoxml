@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assetKey, buildAss, captionChunks, DEFAULT_LOOK, defaultVideoOptions, estimateVideo, normalizeLook, normalizeVideoOptions, normalizeVideoScript, scriptPrompt, videoSize, type SceneTiming } from "./plan";
+import { affiliateCallToAction, templatesFor, VIDEO_TEMPLATES, assetKey, buildAss, captionChunks, DEFAULT_LOOK, defaultVideoOptions, estimateVideo, normalizeLook, normalizeVideoOptions, normalizeVideoScript, scriptPrompt, videoSize, type SceneTiming } from "./plan";
 
 describe("normalizeVideoOptions", () => {
   it("varsayılan: Türkçe ücretsiz EMA sesi, ücretli kaynaklar kapalı", () => {
@@ -180,5 +180,33 @@ describe("AI hareketli video modu", () => {
     const p = scriptPrompt({ name: "Makine", imageCount: 2 }, normalizeVideoOptions({ mode: "ai", companionNote: "kutudan çıkar, filme koy, makineden geçir" }));
     expect(p.system).toMatch(/HER SAHNE ai_clip/);
     expect(p.system).toMatch(/SIRAYLA/);
+  });
+});
+
+describe("affiliate (0194)", () => {
+  it("affiliate senaryo istemi: güvenli mod kuralları + nötr kapanış; MSC isteminde yok", () => {
+    const o = normalizeVideoOptions({ lang: "en" });
+    const aff = scriptPrompt({ name: "Philips Café Gaia", imageCount: 3, affiliate: { platform: "Amazon" } }, o);
+    expect(aff.system).toMatch(/BAĞIMSIZ bir inceleme/);
+    expect(aff.system).toMatch(/Puan, yıldız, yorum sayısı/);
+    expect(aff.system).toMatch(/BİREBİR alıntı/);
+    expect(aff.system).toContain(affiliateCallToAction("en", "Amazon"));
+    expect(aff.system).toMatch(/bağımsız ürün inceleme videoları/);
+    const msc = scriptPrompt({ name: "Kraf A4 Laminasyon", imageCount: 3 }, o);
+    expect(msc.system).not.toMatch(/BAĞIMSIZ bir inceleme/);
+    expect(msc.system).toMatch(/e-ticaret ürün videoları/);
+  });
+  it("kapanış çağrısı dile göre, bilinmeyen dilde İngilizce", () => {
+    expect(affiliateCallToAction("tr", "Etsy")).toBe("Güncel ayrıntılar için ürünü Etsy üzerinde inceleyebilirsiniz.");
+    expect(affiliateCallToAction("xx", "eBay")).toMatch(/on eBay\.$/);
+  });
+  it("affiliate'te yardımcı ürün isteyen şablon yok; MSC'de tüm şablonlar", () => {
+    expect(templatesFor("affiliate").some((t) => t.needsCompanion)).toBe(false);
+    expect(templatesFor("msc")).toEqual(VIDEO_TEMPLATES);
+  });
+  it("senaryoda fiyat cümlesi atılır (scrubText)", () => {
+    const o = normalizeVideoOptions({ lang: "tr" });
+    const s = normalizeVideoScript({ title: "T", scenes: [{ heading: "a", narration: "Bu kahve makinesi şık. Fiyatı 2.999 TL.", visual: { kind: "product", image: 0 } }] }, o, 2);
+    expect(s.scenes[0].narration).not.toMatch(/2\.999|TL/);
   });
 });

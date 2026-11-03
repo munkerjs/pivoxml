@@ -50,6 +50,14 @@ export const affiliateBrands = pgTable("affiliate_brands", {
 }));
 
 export interface AffiliateVideo { url: string; thumb?: string; title?: string }
+/**
+ * Affiliate ürünün PivoXML'deki KENDİ videosu (0194; AI ile üretilen ya da sonradan eklenen). Dosya `/uploads/videos/v-….mp4`
+ * (yayında sitenin medyasına indirilir), poster = kapak karesi. `jobId` = üreten AI video işi; ileride YouTube'a yüklenince
+ * aynı işin `{kind:"youtube", id, jobId}` kaydı eklenebilir (dosya kaydı kalır ya da değiştirilir).
+ */
+export type AffiliateOwnVideo =
+  | { kind: "file"; url: string; name: string; size: number; mime: string; title?: string; poster?: string | null; jobId?: string }
+  | { kind: "youtube"; id: string; title?: string; jobId?: string };
 export interface AffiliateSpec { name: string; value: string }
 /** Amazon "Customers say" AI özeti başlığı (0182). positive = olumlu değinme sayısı, percent = başlığın yorumlardaki payı. */
 export interface AffiliateInsightAspect {
@@ -79,6 +87,8 @@ export const affiliateProducts = pgTable("affiliate_products", {
   categoryPath: jsonb("category_path").$type<string[]>().notNull().default([]),
   images: jsonb("images").$type<string[]>().notNull().default([]),
   videos: jsonb("videos").$type<AffiliateVideo[]>().notNull().default([]),
+  /** PivoXML'de üretilen/eklenen videolar (0194). Tazeleme DOKUNMAZ; yayında `_pa_videos`'un başına eklenir. */
+  ownVideos: jsonb("own_videos").$type<AffiliateOwnVideo[]>().notNull().default([]),
   features: jsonb("features").$type<string[]>().notNull().default([]),
   specs: jsonb("specs").$type<AffiliateSpec[]>().notNull().default([]),
   description: text("description").notNull().default(""),

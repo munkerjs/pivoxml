@@ -17,6 +17,7 @@ import { contentPolicyFor } from "../channels/pivoseo";
 import { amazonCountryCode } from "./amazon";
 import { affiliateKindOf, affiliateLinkFor, affiliateSkuFor, buildOffersMeta, offerMetaFor, type OfferMeta } from "./links";
 import { buildAffiliateWooPayload, imagesHash } from "./publishPayload";
+import { resolveAffiliateOwnVideos } from "./videoPush";
 import { signClickToken, clickSecret } from "./clickToken";
 import { pingIndexNow } from "./indexnow";
 
@@ -105,6 +106,9 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
     }
   }
   const offers = buildOffersMeta(offerMetaFor(p, link, clickUrl), offerList);
+  // PivoXML videoları (0194, AI ile üretilen): sitenin medyasına indirilir; hazır olana kadar uygulamanın adresinden oynar.
+  const ownVideos = p.ownVideos?.length ? await resolveAffiliateOwnVideos(cred, p.ownVideos, base) : null;
+  for (const w of ownVideos?.warnings ?? []) if (!notes.includes(w)) notes.push(w);
   const hash = imagesHash(p.images);
   const build = (isUpdate: boolean, forcePublish = false) => buildAffiliateWooPayload({
     product: p,
@@ -119,6 +123,7 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
     seoPlugin,
     clickUrl,
     forcePublish,
+    ownVideos: ownVideos?.videos,
   });
 
   // WooCommerce tek bir görseli indiremezse ürünün TAMAMINI reddeder (woocommerce_product_image_upload_error).

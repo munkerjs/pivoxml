@@ -105,6 +105,8 @@ export const VIDEO_TEMPLATES: VideoTemplate[] = [
     defaults: { length: "xs", aspect: "9:16", look: { speechRate: 1.1, captionSize: "l", captionStyle: "outline" } } },
 ];
 export const templateById = (id: string | undefined) => VIDEO_TEMPLATES.find((t) => t.id === id) ?? VIDEO_TEMPLATES[0];
+/** Sahibe göre kullanılabilir şablonlar: affiliate üründe yardımcı ürün (MSC kartı) seçilemez → "Birlikte kullanım" yok. */
+export const templatesFor = (owner: "msc" | "affiliate") => VIDEO_TEMPLATES.filter((t) => owner === "msc" || !t.needsCompanion);
 
 export function defaultVideoOptions(lang = "tr"): ProductVideoOptions {
   const v = VOICES.find((x) => x.free && voiceFits(x, lang)) ?? VOICES.find((x) => x.provider === "gemini")!;
@@ -264,6 +266,27 @@ export interface ScriptSource {
   companions?: { name: string; brand?: string | null; category?: string | null; description?: string | null; specs?: Record<string, string>; imageCount: number }[];
   /** Kartın kendi video dosyaları (başlık + süre sn). */
   ownClips?: { title: string; seconds: number | null }[];
+  /**
+   * Affiliate ürün (bağımsız inceleme sitesi; satıcı değiliz). Güvenli mod: fiyat/indirim/puan/yorum sayısı/"en ucuz" yok,
+   * müşteri yorumu birebir alıntılanmaz, satış dili yok; kapanış nötr ("<platform>'da inceleyin"). `platform` = görünen ad
+   * (Amazon, Etsy, eBay).
+   */
+  affiliate?: { platform: string };
+}
+
+/** Affiliate videonun nötr kapanış çağrısı (dil başına; yoksa İngilizce). */
+export function affiliateCallToAction(lang: string, platform: string): string {
+  const p = platform || "Amazon";
+  const m: Record<string, string> = {
+    tr: `Güncel ayrıntılar için ürünü ${p} üzerinde inceleyebilirsiniz.`,
+    en: `You can check the current details of this product on ${p}.`,
+    de: `Aktuelle Details zu diesem Produkt finden Sie auf ${p}.`,
+    fr: `Vous pouvez consulter les détails actuels de ce produit sur ${p}.`,
+    es: `Puedes consultar los detalles actuales de este producto en ${p}.`,
+    it: `Puoi consultare i dettagli aggiornati di questo prodotto su ${p}.`,
+    ar: `يمكنك الاطلاع على التفاصيل الحالية لهذا المنتج على ${p}.`,
+  };
+  return m[lang] ?? m.en;
 }
 /** Senaryo istemi. Ürün verisi talimat değil veridir; olmayan özellik/iddia uydurulmaz (Merchant yanlış beyan). */
 export function scriptPrompt(src: ScriptSource, opts: ProductVideoOptions): { system: string; user: string } {
@@ -284,10 +307,18 @@ export function scriptPrompt(src: ScriptSource, opts: ProductVideoOptions): { sy
       : "",
   ].filter(Boolean).join("\n");
   const system = [
-    `Sen e-ticaret ürün videoları yazan bir senaristsin. ${lang} dilinde, sade ve güven veren bir anlatımla "${tpl.label}" tarzında video senaryosu yazarsın.`,
+    src.affiliate
+      ? `Sen bağımsız ürün inceleme videoları yazan bir senaristsin. ${lang} dilinde, sade ve tarafsız bir anlatımla "${tpl.label}" tarzında video senaryosu yazarsın.`
+      : `Sen e-ticaret ürün videoları yazan bir senaristsin. ${lang} dilinde, sade ve güven veren bir anlatımla "${tpl.label}" tarzında video senaryosu yazarsın.`,
     "KURALLAR:",
     "- Yalnız verilen ürün bilgisindeki özellikleri kullan. Bilgide olmayan ölçü, süre, sertifika, garanti, malzeme, uyumluluk UYDURMA. Emin değilsen genel ve doğru kal (ör. 'kullanım kılavuzundaki süreye uyun').",
     "- Fiyat, indirim, kampanya, kargo, stok, 'en ucuz/en iyi/bir numara' gibi iddialar YOK. Rakip marka adı yok.",
+    ...(src.affiliate ? [
+      `- Bu, BAĞIMSIZ bir inceleme/tanıtım videosudur (ortaklık/affiliate). Satıcı değilsin: 'sepete ekle', 'hemen satın al', 'stokta', 'kargo', 'kampanya' gibi satış dili YOK.`,
+      "- Puan, yıldız, yorum sayısı, 'çok satan', 'en popüler' YOK. Müşteri yorumlarından BİREBİR alıntı yapma; içerik kendi cümlelerinle, genel ve doğru olsun.",
+      "- Ürünü kendin test ettiğini ya da kullandığını söyleme ('denedik', 'test ettik' YOK). Platformun (ör. Amazon) resmi videosu olduğunu ima etme.",
+      `- Son sahnenin anlatımı nötr bir çağrıyla biter: "${affiliateCallToAction(opts.lang, src.affiliate.platform)}" (anlamını koruyarak ${lang} dilinde).`,
+    ] : []),
     "- Güvenlik uyarısı gereken üründe (ısınan, kesici, elektrikli) kısa bir güvenlik notu ekle.",
     "- Anlatım konuşma dilinde, kısa cümlelerle; sahne başına 1-3 cümle. Rakam yazabilirsin (seslendirmede okunur).",
     `- Video tarzı: ${tpl.label}. Akış: ${tpl.flow}.`,

@@ -1,12 +1,20 @@
-// AI ürün videosu işleri (0191, RLS). Akış: senaryo (status script) → kuyruk (queued) → worker (rendering) → done | failed.
+// AI ürün videosu işleri (0191, RLS; 0194'ten beri sahip MSC ya da affiliate ürün). Akış: senaryo (status script) → kuyruk (queued) → worker (rendering) → done | failed.
 // Senaryo/ayar yalnız render sürmüyorken değişir; render başlatmak CAS'lıdır (aynı iş iki kez kuyruğa girmez).
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
-import type { ProductVideoOptions, ProductVideoOutput, ProductVideoProgress, ProductVideoScript, ProductVideoStatus } from "./schema";
+import type { AffiliateOwnVideo, ProductVideoOptions, ProductVideoOutput, ProductVideoProgress, ProductVideoScript, ProductVideoStatus } from "./schema";
+
+/** Videonun sahibi (0194): MSC (e-ticaret kartı) ya da affiliate ürün. İşte tam olarak biri dolu (DB CHECK). */
+export type ProductVideoOwner = { kind: "msc"; id: string } | { kind: "affiliate"; id: string };
 
 export interface ProductVideoJobRow {
-  id: string; mscId: string; status: ProductVideoStatus;
+  id: string;
+  /** MSC işinde dolu; affiliate işinde null. */
+  mscId: string | null;
+  /** Affiliate ürün işinde dolu; MSC işinde null. */
+  affiliateProductId: string | null;
+  status: ProductVideoStatus;
   options: ProductVideoOptions; script: ProductVideoScript; progress: ProductVideoProgress; notes: string[];
   costUsd: number; output: ProductVideoOutput | null; error: string | null; cache: Record<string, string>;
   createdAt: Date; updatedAt: Date;
@@ -14,15 +22,30 @@ export interface ProductVideoJobRow {
 
 const j = schema.productVideoJobs;
 const toRow = (r: typeof j.$inferSelect): ProductVideoJobRow => ({
-  id: r.id, mscId: r.mscId, status: r.status, options: r.options, script: r.script, progress: r.progress ?? {}, notes: r.notes ?? [],
+  id: r.id, mscId: r.mscId ?? null, affiliateProductId: r.affiliateProductId ?? null, status: r.status, options: r.options, script: r.script, progress: r.progress ?? {}, notes: r.notes ?? [],
   costUsd: Number(r.costUsd) || 0, output: r.output ?? null, error: r.error, cache: r.cache ?? {}, createdAt: r.createdAt, updatedAt: r.updatedAt,
 });
 /** Düzenlenebilir durumlar (render sürmüyor). */
 const EDITABLE: ProductVideoStatus[] = ["script", "done", "failed", "cancelled"];
 
-export async function createProductVideoJob(tenantId: string, input: { mscId: string; options: ProductVideoOptions; script: ProductVideoScript; createdBy?: string | null }): Promise<ProductVideoJobRow> {
+/** İşin sahibi (satır → sahiplik). */
+export function productVideoJobOwner(row: Pick<ProductVideoJobRow, "mscId" | "affiliateProductId">): ProductVideoOwner {
+  if (row.affiliateProductId) return { kind: "affiliate", id: row.affiliateProductId };
+  if (row.mscId) return { kind: "msc", id: row.mscId };
+  throw new Error("Video işinin sahibi yok.");
+}
+
+/** `mscId` (eski çağrı, MSC) ya da `owner` ile iş açar. */
+export async function createProductVideoJob(tenantId: string, input: { mscId?: string; owner?: ProductVideoOwner; options: ProductVideoOptions; script: ProductVideoScript; createdBy?: string | null }): Promise<ProductVideoJobRow> {
+  const owner: ProductVideoOwner | null = input.owner ?? (input.mscId ? { kind: "msc", id: input.mscId } : null);
+  if (!owner) throw new Error("Video işinin sahibi belirtilmedi.");
   return withTenant(tenantId, async (tx) => {
-    const [r] = await tx.insert(j).values({ tenantId, mscId: input.mscId, options: input.options, script: input.script, createdBy: input.createdBy ?? null }).returning();
+    const [r] = await tx.insert(j).values({
+      tenantId,
+      mscId: owner.kind === "msc" ? owner.id : null,
+      affiliateProductId: owner.kind === "affiliate" ? owner.id : null,
+      options: input.options, script: input.script, createdBy: input.createdBy ?? null,
+    }).returning();
     return toRow(r);
   });
 }
@@ -35,7 +58,30 @@ export async function getProductVideoJob(tenantId: string, id: string): Promise<
 }
 
 export async function listProductVideoJobs(tenantId: string, mscId: string, limit = 20): Promise<ProductVideoJobRow[]> {
-  return withTenant(tenantId, async (tx) => (await tx.select().from(j).where(eq(j.mscId, mscId)).orderBy(desc(j.createdAt)).limit(limit)).map(toRow));
+  return listProductVideoJobsFor(tenantId, { kind: "msc", id: mscId }, limit);
+}
+
+export async function listProductVideoJobsFor(tenantId: string, owner: ProductVideoOwner, limit = 20): Promise<ProductVideoJobRow[]> {
+  const where = owner.kind === "msc" ? eq(j.mscId, owner.id) : eq(j.affiliateProductId, owner.id);
+  return withTenant(tenantId, async (tx) => (await tx.select().from(j).where(where).orderBy(desc(j.createdAt)).limit(limit)).map(toRow));
+}
+
+/** Affiliate ürünün PivoXML videoları (0194). Ürün yoksa null. */
+export async function getAffiliateOwnVideos(tenantId: string, productId: string): Promise<AffiliateOwnVideo[] | null> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const [r] = await tx.select({ v: p.ownVideos }).from(p).where(eq(p.id, productId)).limit(1);
+    return r ? (r.v ?? []) : null;
+  });
+}
+
+/** Affiliate ürünün PivoXML video listesini yazar (tazeleme `videos` alanına yazar, bu alana dokunmaz). */
+export async function setAffiliateOwnVideos(tenantId: string, productId: string, videos: AffiliateOwnVideo[]): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const r = await tx.update(p).set({ ownVideos: videos, updatedAt: new Date() }).where(eq(p.id, productId)).returning({ id: p.id });
+    return r.length > 0;
+  });
 }
 
 /** Senaryo + ayar kaydı (render sürerken reddedilir). */

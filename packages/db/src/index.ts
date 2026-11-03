@@ -277,11 +277,12 @@ export type {
   AffiliatePublicationStatus, AffiliatePublicationRow, AffiliatePublicationListRow, AffiliateContentKind, AffiliateContentRow, AffiliateClickStats, AffiliateTrendSnapshot,
   AffiliateApiConfig, AffiliateSettingsInput, AffiliateOffer, AffiliateOfferSuggestion,
 } from "./affiliate";
-export type { AffiliateVideo, AffiliateSpec, AffiliateInsightAspect, AffiliateReviewInsights, AffiliateTrendItem } from "./schema/affiliate";
+export type { AffiliateVideo, AffiliateOwnVideo, AffiliateSpec, AffiliateInsightAspect, AffiliateReviewInsights, AffiliateTrendItem } from "./schema/affiliate";
 export type { MscVideo } from "./schema/feeds";
 export {
   createProductVideoJob, getProductVideoJob, listProductVideoJobs, saveProductVideoScript, queueProductVideoJob, startProductVideoJob,
   setProductVideoProgress, finishProductVideoJob, failProductVideoJob, cancelProductVideoJob, deleteProductVideoJob, productVideoSpendThisMonth,
-  type ProductVideoJobRow,
+  listProductVideoJobsFor, productVideoJobOwner, getAffiliateOwnVideos, setAffiliateOwnVideos,
+  type ProductVideoJobRow, type ProductVideoOwner,
 } from "./product-videos";
 export type { ProductVideoOptions, VideoLook, VideoCompanion, ProductVideoScript, VideoScene, VideoVisual, ProductVideoOutput, ProductVideoProgress, ProductVideoStatus, VideoVoiceProvider, VideoAiClipMode } from "./schema/product-videos";
