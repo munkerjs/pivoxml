@@ -69,7 +69,7 @@ $pa_fallback = $d['image_id'] ? (string) wp_get_attachment_image_url( (int) $d['
 								<span class="pa-vp__meta">
 									<span class="pa-vp__now"><?php echo esc_html( pa_t( 'pa_now_playing' ) ); ?></span>
 									<span class="pa-vp__name"><?php echo esc_html( $pa_label ); ?></span>
-									<span class="pa-vp__kind"><?php echo esc_html( 'youtube' === $pa_v['kind'] ? 'YouTube' : ( 'mp4' === $pa_v['kind'] ? pa_t( 'pa_video' ) : $d['platform'] ) ); ?></span>
+									<span class="pa-vp__kind"><?php echo esc_html( 'youtube' === $pa_v['kind'] ? 'YouTube' : ( 'mp4' === $pa_v['kind'] ? pa_t( 'pa_video' ) : (string) $d['platform']['name'] ) ); ?></span>
 								</span>
 							</button>
 						</li>
