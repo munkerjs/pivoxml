@@ -4,11 +4,13 @@
 // Kartın <form>'u İÇİNDE: her düğme type="button", metin kutusunda Enter formu göndermez.
 import React from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Film, Link2, Loader2, Play, UploadCloud, X } from "lucide-react";
-import type { MscVideo } from "@velocity/db";
+import { ArrowDown, ArrowUp, Clapperboard, Film, Link2, Loader2, Play, UploadCloud, X } from "lucide-react";
+import type { MscVideo, ProductVideoJobRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatBytes, parseYouTube, youTubeThumb, VIDEO_CHUNK_BYTES, VIDEO_MAX, VIDEO_MAX_BYTES } from "@/lib/msc/videos";
+import { ProductVideoStudio, ProductVideoJobs } from "./ProductVideoStudio";
+import { getVideoStudioInfo } from "./videoActions";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -44,7 +46,19 @@ async function uploadVideo(file: File, onProgress: (p: number) => void, signal: 
   throw new Error("Boş dosya.");
 }
 
-export function MscVideos({ videos, onChange }: { videos: MscVideo[]; onChange: (v: MscVideo[]) => void }) {
+export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; images: string[]; videos: MscVideo[]; onChange: (v: MscVideo[]) => void }) {
+  // AI video üretimleri (ProductVideoStudio): pencere + geçmiş üretimler.
+  const [studio, setStudio] = React.useState<{ job: ProductVideoJobRow | null } | null>(null);
+  const [jobs, setJobs] = React.useState<ProductVideoJobRow[]>([]);
+  const loadJobs = React.useCallback(() => { getVideoStudioInfo(mscId).then((r) => { if (!("error" in r)) setJobs(r.jobs); }); }, [mscId]);
+  React.useEffect(() => { loadJobs(); }, [loadJobs]);
+  const addGenerated = (v: MscVideo) => {
+    if (latestRef.current.some((x) => x.kind === "file" && v.kind === "file" && x.url === v.url)) { toast.info("Bu video zaten ürüne ekli."); return; }
+    if (latestRef.current.length >= VIDEO_MAX) { toast.error(`En fazla ${VIDEO_MAX} video eklenebilir.`); return; }
+    onChange([...latestRef.current, v]);
+  };
+  const latestRef = React.useRef(videos);
+  latestRef.current = videos;
   const [yt, setYt] = React.useState("");
   const [upload, setUpload] = React.useState<{ name: string; pct: number } | null>(null);
   const [play, setPlay] = React.useState<MscVideo | null>(null);
@@ -99,7 +113,10 @@ export function MscVideos({ videos, onChange }: { videos: MscVideo[]; onChange: 
   return (
     <section className="mt-8 space-y-4 border-t pt-6" aria-labelledby="msc-videos-h">
       <div className="space-y-1">
-        <h3 id="msc-videos-h" className="flex items-center gap-2 text-sm font-semibold"><Film className="size-4" /> Videolar</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="msc-videos-h" className="flex items-center gap-2 text-sm font-semibold"><Film className="size-4" /> Videolar</h3>
+          <Button type="button" size="sm" onClick={() => setStudio({ job: null })}><Clapperboard className="size-4" /> AI ile video oluştur</Button>
+        </div>
         <p className="max-w-3xl text-sm text-muted-foreground">
           Pivomart temalı sitelerde ürün fotoğrafının köşesinde &quot;Videoyu İzle&quot; butonu çıkar; birden çok video varsa izleme penceresinde seçilir.
           Değişiklikler ürünü kaydedince yayındaki sitelere gider. Yüklenen dosya sitenin medya kütüphanesine arka planda indirilir; büyük dosyada birkaç dakika sürebilir.
@@ -175,6 +192,9 @@ export function MscVideos({ videos, onChange }: { videos: MscVideo[]; onChange: 
           ))}
         </ul>
       ) : <p className="text-sm text-muted-foreground">Henüz video yok.</p>}
+
+      <ProductVideoJobs jobs={jobs} onOpen={(job) => setStudio({ job })} onAdd={(v) => { addGenerated(v); toast.success("Video ürüne eklendi. Sitelere göndermek için ürünü kaydedin."); }} onDeleted={loadJobs} />
+      <ProductVideoStudio mscId={mscId} images={images} open={!!studio} initialJob={studio?.job ?? null} onClose={() => { setStudio(null); loadJobs(); }} onAdd={addGenerated} onChanged={loadJobs} />
 
       {play && (
         <div role="dialog" aria-modal="true" aria-label="Video önizleme" className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4"

@@ -1,0 +1,97 @@
+import { describe, it, expect } from "vitest";
+import { assetKey, buildAss, captionChunks, defaultVideoOptions, estimateVideo, normalizeVideoOptions, normalizeVideoScript, scriptPrompt, type SceneTiming } from "./plan";
+
+describe("normalizeVideoOptions", () => {
+  it("varsayılan: Türkçe ücretsiz EMA sesi, ücretli kaynaklar kapalı", () => {
+    const o = normalizeVideoOptions({});
+    expect(o.voice).toEqual({ provider: "ema", voiceId: "ema" });
+    expect(o.sources).toEqual({ stock: false, aiImage: false, aiClip: "off" });
+    expect(o.length).toBe("short");
+  });
+  it("dile uymayan ses düzeltilir; sınırlar uygulanır", () => {
+    const o = normalizeVideoOptions({ lang: "en", voice: { provider: "ema", voiceId: "ema" }, budgetUsd: 999, maxAiClips: 40, sources: { aiClip: "turbo" } });
+    expect(o.voice.provider).toBe("piper"); // EMA yalnız Türkçe → aynı sağlayıcıda dile uyan yoksa varsayılana
+    expect(o.budgetUsd).toBe(50);
+    expect(o.maxAiClips).toBe(6);
+    expect(o.sources.aiClip).toBe("off");
+  });
+  it("ElevenLabs ses kimliği biçim denetiminden geçer", () => {
+    expect(normalizeVideoOptions({ voice: { provider: "elevenlabs", voiceId: "JBFqnCBsd6RMkjVDRZzb" } }).voice).toEqual({ provider: "elevenlabs", voiceId: "JBFqnCBsd6RMkjVDRZzb" });
+    expect(normalizeVideoOptions({ voice: { provider: "elevenlabs", voiceId: "../x" } }).voice.provider).toBe("ema");
+  });
+});
+
+describe("normalizeVideoScript", () => {
+  const opts = { ...defaultVideoOptions("tr"), sources: { stock: true, aiImage: false, aiClip: "economy" as const }, maxAiClips: 1 };
+  it("kapalı kaynak ürün fotoğrafına düşer, AI klip sınırı uygulanır, fiyat cümlesi atılır", () => {
+    const s = normalizeVideoScript({
+      title: "Kraf Laminasyon",
+      scenes: [
+        { heading: "Tanıtım", narration: "Belgeleriniz için pratik bir makine. Şimdi sadece 499 TL.", visual: { kind: "ai_image", prompt: "x" } },
+        { heading: "Isınma", narration: "Makineyi açın ve ışığı bekleyin.", visual: { kind: "ai_clip", image: 0, prompt: "hand turns on laminator" } },
+        { heading: "Poşet", narration: "Belgeyi poşete yerleştirin.", visual: { kind: "ai_clip", image: 1, prompt: "x" } },
+        { heading: "Ortam", narration: "Ofiste kullanın.", visual: { kind: "stock", query: "office documents" } },
+        { heading: "Boş", narration: "En ucuz fiyat bizde!", visual: { kind: "product", image: 0 } },
+        { heading: "Hatalı", narration: "Fotoğraf yok.", visual: { kind: "product", image: 9 } },
+      ],
+    }, opts, 2);
+    expect(s.scenes.map((x) => x.visual.kind)).toEqual(["product", "ai_clip", "product", "stock", "product"]);
+    expect(s.scenes[0].narration).toBe("Belgeleriniz için pratik bir makine.");
+    expect(s.scenes.some((x) => /ucuz/.test(x.narration))).toBe(false);
+    expect(s.scenes[4].visual).toEqual({ kind: "product", image: 0 }); // geçersiz foto no → sıraya göre
+  });
+});
+
+describe("estimateVideo", () => {
+  it("ücretsiz ses + ürün fotoğrafı = 0 $; AI klip saniye fiyatıyla", () => {
+    const o = defaultVideoOptions("tr");
+    const s = { title: "", scenes: [{ id: "s1", heading: "", narration: "bir iki üç dört beş altı yedi sekiz dokuz on", visual: { kind: "product" as const, image: 0 } }] };
+    expect(estimateVideo(s, o).costUsd).toBe(0);
+    const paid = { ...o, voice: { provider: "gemini" as const, voiceId: "Kore" }, sources: { stock: false, aiImage: false, aiClip: "quality" as const } };
+    const e = estimateVideo({ title: "", scenes: [{ ...s.scenes[0], visual: { kind: "ai_clip", image: 0, prompt: "x" } }] }, paid);
+    expect(e.costUsd).toBeCloseTo(5 * 0.084 + (44 / 1000) * 0.017, 3);
+  });
+});
+
+describe("scriptPrompt", () => {
+  it("yalnız açık kaynakları anlatır ve uydurma yasağını içerir", () => {
+    const o = defaultVideoOptions("tr");
+    const p = scriptPrompt({ name: "Kraf A4 Laminasyon", imageCount: 3 }, o);
+    expect(p.system).toContain('"kind":"product"');
+    expect(p.system).not.toContain('"kind":"stock"');
+    expect(p.system).toMatch(/UYDURMA/);
+    expect(p.user).toContain("Kraf A4 Laminasyon");
+  });
+});
+
+describe("altyazı", () => {
+  const t: SceneTiming = { start: 10, duration: 5, heading: "Isınma", narration: "Makineyi açın. Işığın yanmasını bekleyin, sonra poşeti yerleştirin.", words: null, voiceStart: 0.2, voiceDuration: 4.4 };
+  it("kelime zamanı yoksa orantılı; satırlar sınırı aşmaz ve sırayla", () => {
+    const c = captionChunks(t, 30);
+    expect(c.length).toBeGreaterThan(1);
+    expect(c.every((x) => x.text.length <= 30 || !x.text.includes(" "))).toBe(true);
+    expect(c[0].start).toBeCloseTo(10.2, 5);
+    for (let i = 1; i < c.length; i++) expect(c[i].start).toBeGreaterThanOrEqual(c[i - 1].start);
+  });
+  it("motor kelimeleri eşleşirse zamanlar motordan, yazım senaryodan", () => {
+    const words = t.narration.split(" ").map((w, i) => ({ text: w.toLowerCase().replace(/[.,]/g, ""), start: i * 0.5, end: i * 0.5 + 0.4 }));
+    const c = captionChunks({ ...t, words }, 100);
+    expect(c[0].text.startsWith("Makineyi açın.")).toBe(true);
+    expect(c[0].start).toBeCloseTo(10.2, 5);
+  });
+  it("ASS: stil komutu enjeksiyonu etkisiz, başlık ve altyazı satırları var", () => {
+    const ass = buildAss("Ürün {\\b1}", [{ ...t, start: 0, heading: "Kurulum" }], { width: 1920, height: 1080, captions: true });
+    expect(ass).toContain("PlayResX: 1920");
+    expect(ass).not.toContain("{\\b1}");
+    expect(ass).toMatch(/Dialogue: 0,.*Cap/);
+    expect(ass).toMatch(/Title,,0,0,0,,\{\\fad\(250,300\)\}Ürün/);
+  });
+});
+
+describe("assetKey", () => {
+  it("kararlı ve girdiye duyarlı", () => {
+    expect(assetKey(["a", "b"])).toBe(assetKey(["a", "b"]));
+    expect(assetKey(["a", "b"])).not.toBe(assetKey(["ab"]));
+    expect(assetKey(["x"])).toMatch(/^[0-9a-f]{16}$/);
+  });
+});

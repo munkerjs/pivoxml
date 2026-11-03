@@ -40,3 +40,4 @@ export * from "./banners";
 export * from "./competition";
 export * from "./compat";
 export * from "./affiliate";
+export * from "./product-videos";

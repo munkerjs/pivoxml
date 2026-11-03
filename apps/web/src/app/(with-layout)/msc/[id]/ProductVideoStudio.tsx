@@ -1,0 +1,375 @@
+"use client";
+// AI ürün videosu penceresi: Ayarlar → Senaryo (AI yazar, kullanıcı düzenler) → Üretim (worker, canlı ilerleme) → önizleme +
+// "Ürüne ekle". Kartın formu içinde açılır; her düğme type="button". Değerler sunucudan (videoActions), istemci yalnız
+// `@/lib/productVideo/plan` saf modülünü ve `@velocity/db`'den TİP alır.
+import React from "react";
+import { toast } from "sonner";
+import { ArrowDown, ArrowUp, Clapperboard, Loader2, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
+import type { MscVideo, ProductVideoJobRow, ProductVideoOptions, ProductVideoScript, VideoScene, VideoVisual } from "@velocity/db";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/Modal";
+import { formatBytes } from "@/lib/msc/videos";
+import { AI_CLIP_MODELS, LENGTHS, VIDEO_LANGS, VOICES, defaultVideoOptions, estimateVideo, voiceFits } from "@/lib/productVideo/plan";
+import {
+  getVideoStudioInfo, getElevenVoicesAction, draftVideoScriptAction, saveVideoScriptAction, renderVideoAction, getVideoJobAction,
+  cancelVideoAction, deleteVideoJobAction, type VideoStudioInfo,
+} from "./videoActions";
+
+type Step = "settings" | "script" | "render";
+const STAGE: Record<string, string> = { queued: "Sırada bekliyor", voice: "Seslendirme", visuals: "Görüntüler", compose: "Kurgu ve altyazı" };
+const usd = (n: number) => `${n < 0.01 && n > 0 ? "<0,01" : n.toFixed(2).replace(".", ",")} $`;
+const visualLabel: Record<VideoVisual["kind"], string> = { product: "Ürün fotoğrafı", stock: "Stok video", ai_image: "AI görsel", ai_clip: "AI kullanım klibi" };
+
+export function ProductVideoStudio({ mscId, images, open, initialJob, onClose, onAdd, onChanged }: {
+  mscId: string; images: string[]; open: boolean; initialJob: ProductVideoJobRow | null;
+  onClose: () => void; onAdd: (v: MscVideo) => void; onChanged: () => void;
+}) {
+  const [info, setInfo] = React.useState<VideoStudioInfo | null>(null);
+  const [step, setStep] = React.useState<Step>("settings");
+  const [opts, setOpts] = React.useState<ProductVideoOptions>(defaultVideoOptions("tr"));
+  const [job, setJob] = React.useState<ProductVideoJobRow | null>(null);
+  const [script, setScript] = React.useState<ProductVideoScript | null>(null);
+  const [busy, setBusy] = React.useState<null | "draft" | "save" | "render" | "cancel">(null);
+  const [eleven, setEleven] = React.useState<{ id: string; name: string; labels: string }[] | null>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    getVideoStudioInfo(mscId).then((r) => { if ("error" in r) toast.error(r.error); else setInfo(r); });
+    if (initialJob) {
+      setJob(initialJob); setOpts(initialJob.options); setScript(initialJob.script);
+      setStep(initialJob.status === "script" ? "script" : "render");
+    } else { setJob(null); setScript(null); setStep("settings"); }
+  }, [open, mscId, initialJob]);
+
+  // Üretim sürerken 3 sn'de bir durum.
+  const live = job && (job.status === "queued" || job.status === "rendering");
+  React.useEffect(() => {
+    if (!live || !job) return;
+    const t = setInterval(async () => {
+      const j = await getVideoJobAction(job.id);
+      if (j) { setJob(j); if (j.status !== "queued" && j.status !== "rendering") onChanged(); }
+    }, 3000);
+    return () => clearInterval(t);
+  }, [live, job, onChanged]);
+
+  const imageCount = Math.max(1, Math.min(10, info?.imageCount ?? images.length));
+  const voices = VOICES.filter((v) => voiceFits(v, opts.lang) && (v.provider === "gemini" ? !!info?.keys.gemini : v.provider === "ema" ? !!info?.engines.ema : v.provider === "piper" ? !!info?.engines.piper.includes(v.id) : true));
+  const setVoice = (value: string) => {
+    const [provider, voiceId] = value.split(":") as [ProductVideoOptions["voice"]["provider"], string];
+    setOpts((o) => ({ ...o, voice: { provider, voiceId } }));
+    if (provider === "elevenlabs" && !eleven) getElevenVoicesAction().then((r) => (r.ok ? setEleven(r.voices ?? []) : toast.error(r.error ?? "ElevenLabs sesleri alınamadı")));
+  };
+  const setLang = (lang: string) => setOpts((o) => {
+    const keep = VOICES.find((v) => v.provider === o.voice.provider && v.id === o.voice.voiceId);
+    const ok = o.voice.provider === "elevenlabs" || (keep && voiceFits(keep, lang));
+    const next = VOICES.find((v) => voiceFits(v, lang) && (v.provider === "gemini" ? !!info?.keys.gemini : v.provider === "ema" ? !!info?.engines.ema : !!info?.engines.piper.includes(v.id)));
+    return { ...o, lang, voice: ok ? o.voice : next ? { provider: next.provider, voiceId: next.id } : o.voice };
+  });
+
+  const draft = async () => {
+    setBusy("draft");
+    const r = await draftVideoScriptAction(mscId, opts);
+    setBusy(null);
+    if (!r.ok || !r.job) { toast.error(r.error ?? "Senaryo yazılamadı"); return; }
+    setJob(r.job); setOpts(r.job.options); setScript(r.job.script); setStep("script"); onChanged();
+  };
+  const save = async (quiet = false): Promise<ProductVideoJobRow | null> => {
+    if (!job || !script) return null;
+    setBusy("save");
+    const r = await saveVideoScriptAction(job.id, script, opts);
+    setBusy(null);
+    if (!r.ok || !r.job) { toast.error(r.error ?? "Kaydedilemedi"); return null; }
+    setJob(r.job); setScript(r.job.script); setOpts(r.job.options);
+    if (!quiet) toast.success("Senaryo kaydedildi");
+    return r.job;
+  };
+  const render = async () => {
+    const saved = await save(true);
+    if (!saved) return;
+    setBusy("render");
+    const r = await renderVideoAction(saved.id);
+    setBusy(null);
+    if (!r.ok || !r.job) { toast.error(r.error ?? "Başlatılamadı"); return; }
+    setJob(r.job); setStep("render"); onChanged();
+  };
+  const cancel = async () => {
+    if (!job) return;
+    setBusy("cancel");
+    await cancelVideoAction(job.id);
+    const j = await getVideoJobAction(job.id);
+    setBusy(null);
+    if (j) setJob(j);
+    onChanged();
+  };
+
+  const est = script ? estimateVideo(script, opts) : null;
+  const updScene = (i: number, patch: Partial<VideoScene>) => setScript((s) => s && { ...s, scenes: s.scenes.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
+  const moveScene = (i: number, d: -1 | 1) => setScript((s) => {
+    if (!s) return s; const j = i + d; if (j < 0 || j >= s.scenes.length) return s;
+    const n = [...s.scenes]; [n[i], n[j]] = [n[j], n[i]]; return { ...s, scenes: n };
+  });
+
+  const addToCard = () => {
+    if (!job?.output) return;
+    onAdd({ kind: "file", url: job.output.url, name: `${(job.script.title || "AI video").slice(0, 80)}.mp4`, size: job.output.sizeBytes, mime: "video/mp4", title: job.script.title || undefined });
+    toast.success("Video ürüne eklendi. Sitelere göndermek için ürünü kaydedin.");
+    onClose();
+  };
+
+  const title = <span className="flex items-center gap-2"><Clapperboard className="size-4" /> AI ile ürün videosu</span>;
+  return (
+    <Modal open={open} onClose={onClose} title={title} className="max-w-4xl">
+      {!info ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Yükleniyor…</p> : (
+        <div className="space-y-5">
+          <ol className="flex flex-wrap gap-2 text-xs" aria-label="Adımlar">
+            {(["settings", "script", "render"] as Step[]).map((s, i) => (
+              <li key={s} className={`rounded-full border px-2.5 py-1 ${step === s ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground"}`}>{i + 1}. {s === "settings" ? "Ayarlar" : s === "script" ? "Senaryo" : "Üretim"}</li>
+            ))}
+          </ol>
+
+          {step === "settings" && (
+            <div className="space-y-4">
+              {!info.aiReady && <Warn>Senaryo için bir AI modeli gerekli: Entegrasyonlar &gt; Yapay Zeka.</Warn>}
+              {info.imageCount === 0 && <Warn>Üründe kayıtlı fotoğraf yok. Önce fotoğraf ekleyip ürünü kaydedin.</Warn>}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Dil">
+                  <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={opts.lang} onChange={(e) => setLang(e.target.value)}>
+                    {VIDEO_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+                  </select>
+                </Field>
+                <Field label="Ses">
+                  <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={`${opts.voice.provider}:${opts.voice.voiceId}`} onChange={(e) => setVoice(e.target.value)}>
+                    {voices.map((v) => <option key={`${v.provider}:${v.id}`} value={`${v.provider}:${v.id}`}>{v.label}</option>)}
+                    {info.keys.elevenlabs && <option value={`elevenlabs:${opts.voice.provider === "elevenlabs" ? opts.voice.voiceId : ""}`}>ElevenLabs — hesabınızdaki sesler (ücretli)</option>}
+                  </select>
+                  {opts.voice.provider === "elevenlabs" && (
+                    eleven ? (
+                      <select className="mt-2 h-9 w-full rounded-md border bg-background px-2 text-sm" value={opts.voice.voiceId} onChange={(e) => setOpts((o) => ({ ...o, voice: { provider: "elevenlabs", voiceId: e.target.value } }))}>
+                        <option value="">Ses seçin…</option>
+                        {eleven.map((v) => <option key={v.id} value={v.id}>{v.name}{v.labels ? ` — ${v.labels}` : ""}</option>)}
+                      </select>
+                    ) : <p className="mt-1 text-xs text-muted-foreground">Sesler yükleniyor…</p>
+                  )}
+                  {!voices.some((v) => v.free) && opts.voice.provider !== "elevenlabs" && <p className="mt-1 text-xs text-muted-foreground">Bu dil için sunucuda ücretsiz ses yok; Gemini ya da ElevenLabs kullanılır.</p>}
+                </Field>
+                <Field label="Süre">
+                  <Segmented value={opts.length} onChange={(v) => setOpts((o) => ({ ...o, length: v as ProductVideoOptions["length"] }))} items={Object.entries(LENGTHS).map(([k, v]) => ({ value: k, label: v.label }))} />
+                </Field>
+                <Field label="Biçim">
+                  <Segmented value={opts.aspect} onChange={(v) => setOpts((o) => ({ ...o, aspect: v as ProductVideoOptions["aspect"] }))} items={[{ value: "16:9", label: "Yatay 16:9 (site, YouTube)" }, { value: "9:16", label: "Dikey 9:16 (Shorts, Reels)" }]} />
+                </Field>
+              </div>
+
+              <fieldset className="space-y-2 rounded-lg border p-3">
+                <legend className="px-1 text-sm font-medium">Görüntü kaynakları</legend>
+                <label className="flex items-center gap-2 text-sm opacity-80"><input type="checkbox" checked disabled className="size-4" /> Ürün fotoğrafları — yavaş yakınlaşma ve kayma (ücretsiz, her zaman)</label>
+                <Check checked={opts.sources.stock} disabled={!info.keys.pexels && !info.keys.pixabay} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, stock: v } }))}
+                  label="Stok video — kullanım ortamı görüntüleri (Pexels / Pixabay, ücretsiz)" hint={!info.keys.pexels && !info.keys.pixabay ? "Pexels ya da Pixabay anahtarı gerekli (Entegrasyonlar)." : "Ürünün kendisi değil; ofis, masa, eller gibi genel sahneler."} />
+                <Check checked={opts.sources.aiImage} disabled={!info.keys.gemini} onChange={(v) => setOpts((o) => ({ ...o, sources: { ...o.sources, aiImage: v } }))}
+                  label="AI sahne görseli (Gemini, ~0,07 $/görsel)" hint={!info.keys.gemini ? "Gemini anahtarı gerekli." : "Ürün fotoğrafı referans verilir; ürün değiştirilmez."} />
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className={info.keys.fal ? "" : "opacity-60"}>AI kullanım klibi (fal.ai):</span>
+                  <select disabled={!info.keys.fal} className="h-8 rounded-md border bg-background px-2 text-sm" value={opts.sources.aiClip} onChange={(e) => setOpts((o) => ({ ...o, sources: { ...o.sources, aiClip: e.target.value as ProductVideoOptions["sources"]["aiClip"] } }))}>
+                    <option value="off">Kapalı</option>
+                    <option value="economy">{AI_CLIP_MODELS.economy.label} · ~0,20 $/klip</option>
+                    <option value="quality">{AI_CLIP_MODELS.quality.label} · ~0,42 $/klip</option>
+                  </select>
+                  {opts.sources.aiClip !== "off" && <label className="flex items-center gap-1">en çok <Input type="number" min={1} max={6} value={opts.maxAiClips} onChange={(e) => setOpts((o) => ({ ...o, maxAiClips: Math.max(1, Math.min(6, Number(e.target.value) || 1)) }))} className="h-8 w-16" /> klip</label>}
+                  {!info.keys.fal && <span className="text-xs text-muted-foreground">fal.ai anahtarı gerekli.</span>}
+                </div>
+                {opts.sources.aiClip !== "off" && <Warn>AI klibi ürünü gerçekte olmayan bir özellikle gösterebilir. Bu Google Merchant'ta &quot;yanlış beyan&quot; sayılır. Videoyu yayından önce mutlaka izleyin.</Warn>}
+              </fieldset>
+
+              <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
+                <Field label="Bütçe tavanı (USD)">
+                  <Input type="number" min={0} max={50} step={0.5} value={opts.budgetUsd} onChange={(e) => setOpts((o) => ({ ...o, budgetUsd: Math.max(0, Math.min(50, Number(e.target.value) || 0)) }))} />
+                  <p className="mt-1 text-xs text-muted-foreground">Aşılacaksa sahne ürün fotoğrafına düşer.</p>
+                </Field>
+                <Field label="Ek yönlendirme (isteğe bağlı)">
+                  <textarea className="min-h-[72px] w-full rounded-md border bg-background p-2 text-sm" maxLength={400} value={opts.brief ?? ""} onChange={(e) => setOpts((o) => ({ ...o, brief: e.target.value }))}
+                    placeholder="Ör. ofiste A4 belge laminasyonu, öğretmenler için ipuçları, güvenlik uyarısı" />
+                </Field>
+              </div>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={opts.captions} onChange={(e) => setOpts((o) => ({ ...o, captions: e.target.checked }))} /> Altyazı göm (sessiz izleyenler için önerilir)</label>
+
+              <div className="flex justify-end">
+                <Button type="button" onClick={draft} disabled={busy !== null || !info.aiReady || info.imageCount === 0 || (opts.voice.provider === "elevenlabs" && !opts.voice.voiceId) || voices.length + (info.keys.elevenlabs ? 1 : 0) === 0}>
+                  {busy === "draft" ? <><Loader2 className="size-4 animate-spin" /> Senaryo yazılıyor…</> : <><Sparkles className="size-4" /> Senaryo yaz</>}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {step === "script" && script && (
+            <div className="space-y-4">
+              <Field label="Video başlığı (açılışta görünür)">
+                <Input value={script.title} maxLength={100} onChange={(e) => setScript({ ...script, title: e.target.value })} />
+              </Field>
+              <ol className="space-y-3">
+                {script.scenes.map((s, i) => (
+                  <li key={s.id} className="space-y-2 rounded-lg border p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{i + 1}</span>
+                      <Input value={s.heading} maxLength={60} onChange={(e) => updScene(i, { heading: e.target.value })} placeholder="Ekran başlığı" className="h-8 max-w-xs" />
+                      <div className="ml-auto flex items-center gap-1">
+                        <Button type="button" size="icon" variant="ghost" disabled={i === 0} onClick={() => moveScene(i, -1)} aria-label="Yukarı al"><ArrowUp className="size-4" /></Button>
+                        <Button type="button" size="icon" variant="ghost" disabled={i === script.scenes.length - 1} onClick={() => moveScene(i, 1)} aria-label="Aşağı al"><ArrowDown className="size-4" /></Button>
+                        <Button type="button" size="icon" variant="ghost" disabled={script.scenes.length <= 2} onClick={() => setScript({ ...script, scenes: script.scenes.filter((_, k) => k !== i) })} aria-label="Sahneyi sil"><Trash2 className="size-4 text-destructive" /></Button>
+                      </div>
+                    </div>
+                    <textarea className="min-h-[60px] w-full rounded-md border bg-background p-2 text-sm" maxLength={500} value={s.narration} onChange={(e) => updScene(i, { narration: e.target.value })} aria-label={`Sahne ${i + 1} anlatımı`} />
+                    <VisualEditor visual={s.visual} images={images} imageCount={imageCount} opts={opts} onChange={(visual) => updScene(i, { visual })} />
+                  </li>
+                ))}
+              </ol>
+              <Button type="button" variant="outline" size="sm" disabled={script.scenes.length >= 16} onClick={() => setScript({ ...script, scenes: [...script.scenes, { id: `s${Date.now().toString(36)}`, heading: "", narration: "", visual: { kind: "product", image: script.scenes.length % imageCount } }] })}>
+                <Plus className="size-4" /> Sahne ekle
+              </Button>
+              {est && (
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg bg-muted/50 p-3 text-sm">
+                  <span>Tahmini süre: <b>{Math.floor(est.seconds / 60)} dk {est.seconds % 60} sn</b></span>
+                  <span>Tahmini maliyet: <b>{est.costUsd ? usd(est.costUsd) : "Ücretsiz"}</b>{est.parts.length > 0 && <span className="text-muted-foreground"> ({est.parts.map((p) => `${p.label} ${usd(p.usd)}`).join(" · ")})</span>}</span>
+                  {est.costUsd > opts.budgetUsd && <span className="text-amber-700 dark:text-amber-400">Bütçe tavanını ({usd(opts.budgetUsd)}) aşan sahneler ürün fotoğrafına düşer.</span>}
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">Videoda kayıtlı ürün fotoğrafları kullanılır; kaydedilmemiş fotoğraf değişiklikleri dahil olmaz.</p>
+              <div className="flex flex-wrap justify-between gap-2">
+                <Button type="button" variant="ghost" onClick={() => setStep("settings")}><RotateCcw className="size-4" /> Ayarlar / yeniden yaz</Button>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => save()} disabled={busy !== null}>{busy === "save" ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>
+                  <Button type="button" onClick={render} disabled={busy !== null || script.scenes.some((s) => !s.narration.trim())}>
+                    {busy === "render" ? <><Loader2 className="size-4 animate-spin" /> Başlatılıyor…</> : <><Wand2 className="size-4" /> Videoyu üret</>}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === "render" && job && (
+            <div className="space-y-4">
+              {(job.status === "queued" || job.status === "rendering") && (
+                <div className="space-y-3 rounded-lg border p-4">
+                  <p className="flex items-center gap-2 text-sm font-medium"><Loader2 className="size-4 animate-spin text-primary" /> {STAGE[job.progress.stage ?? "queued"] ?? "Hazırlanıyor"}{job.progress.total ? ` · ${job.progress.done ?? 0}/${job.progress.total}` : ""}</p>
+                  <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct(job)}>
+                    <div className="h-full bg-primary transition-[width]" style={{ width: `${Math.max(3, pct(job))}%` }} />
+                  </div>
+                  {job.progress.message && <p className="text-xs text-muted-foreground">{job.progress.message}</p>}
+                  <p className="text-xs text-muted-foreground">Kısa bir video birkaç dakika sürer; pencereyi kapatabilirsiniz, üretim arka planda sürer.</p>
+                  <Button type="button" variant="outline" size="sm" onClick={cancel} disabled={busy === "cancel"}><X className="size-4" /> İptal et</Button>
+                </div>
+              )}
+              {job.status === "done" && job.output && (
+                <div className="space-y-3">
+                  <div className={`overflow-hidden rounded-lg bg-black ${job.options.aspect === "9:16" ? "mx-auto aspect-[9/16] max-h-[60dvh]" : "aspect-video"}`}>
+                    <video src={job.output.url} poster={job.output.poster ?? undefined} controls playsInline className="size-full" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">{Math.round(job.output.durationSec)} sn · {formatBytes(job.output.sizeBytes)} · maliyet {job.costUsd ? usd(job.costUsd) : "ücretsiz"}</p>
+                  {job.output.aiClips > 0 && <Warn>Bu videoda {job.output.aiClips} AI klibi var. Ürünün şekli, rengi ve düğmeleri gerçeğiyle aynı mı? Değilse o sahneyi ürün fotoğrafına çevirip yeniden üretin.</Warn>}
+                </div>
+              )}
+              {(job.status === "failed" || job.status === "cancelled") && <Warn>{job.status === "cancelled" ? "Üretim iptal edildi." : `Video üretilemedi: ${job.error ?? "bilinmeyen hata"}`}</Warn>}
+              {job.notes.length > 0 && (
+                <details className="rounded-lg border p-3 text-sm">
+                  <summary className="cursor-pointer font-medium">Üretim notları ({job.notes.length})</summary>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{job.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+                </details>
+              )}
+              <div className="flex flex-wrap justify-between gap-2">
+                {job.status !== "queued" && job.status !== "rendering" ? <Button type="button" variant="ghost" onClick={() => setStep("script")}><RotateCcw className="size-4" /> Senaryoyu düzenle</Button> : <span />}
+                {job.status === "done" && <Button type="button" onClick={addToCard}><Plus className="size-4" /> Ürüne ekle</Button>}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+const pct = (j: ProductVideoJobRow) => {
+  const p = j.progress, n = p.total || 1, d = p.done ?? 0;
+  if (p.stage === "voice") return 8;
+  if (p.stage === "visuals") return 12 + Math.round((d / n) * 70);
+  if (p.stage === "compose") return 88;
+  return 2;
+};
+
+function VisualEditor({ visual, images, imageCount, opts, onChange }: { visual: VideoVisual; images: string[]; imageCount: number; opts: ProductVideoOptions; onChange: (v: VideoVisual) => void }) {
+  const kinds: VideoVisual["kind"][] = ["product", ...(opts.sources.stock ? ["stock" as const] : []), ...(opts.sources.aiImage ? ["ai_image" as const] : []), ...(opts.sources.aiClip !== "off" ? ["ai_clip" as const] : [])];
+  const img = "image" in visual ? visual.image : 0;
+  const setKind = (k: VideoVisual["kind"]) => onChange(
+    k === "product" ? { kind: "product", image: img } : k === "stock" ? { kind: "stock", query: "" } : k === "ai_image" ? { kind: "ai_image", prompt: "" } : { kind: "ai_clip", image: img, prompt: "" });
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <select className="h-8 rounded-md border bg-background px-2 text-sm" value={visual.kind} onChange={(e) => setKind(e.target.value as VideoVisual["kind"])} aria-label="Görüntü türü">
+        {kinds.map((k) => <option key={k} value={k}>{visualLabel[k]}</option>)}
+      </select>
+      {(visual.kind === "product" || visual.kind === "ai_clip") && (
+        <div className="flex gap-1" role="radiogroup" aria-label="Ürün fotoğrafı">
+          {Array.from({ length: imageCount }, (_, k) => (
+            <button key={k} type="button" role="radio" aria-checked={img === k} aria-label={`Fotoğraf ${k + 1}`} onClick={() => onChange({ ...visual, image: k } as VideoVisual)}
+              className={`size-9 overflow-hidden rounded border bg-white ${img === k ? "ring-2 ring-primary" : "opacity-70 hover:opacity-100"}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {images[k] ? <img src={images[k]} alt="" className="size-full object-contain" /> : <span className="text-xs">{k + 1}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {visual.kind === "stock" && <Input value={visual.query} maxLength={80} onChange={(e) => onChange({ kind: "stock", query: e.target.value })} placeholder="İngilizce arama, ör. laminating documents office" className="h-8 min-w-[240px] flex-1" />}
+      {(visual.kind === "ai_image" || visual.kind === "ai_clip") && (
+        <Input value={visual.prompt} maxLength={400} onChange={(e) => onChange({ ...visual, prompt: e.target.value } as VideoVisual)}
+          placeholder={visual.kind === "ai_clip" ? "Hareket (İngilizce), ör. a hand slides an A4 sheet into the laminator" : "Sahne (İngilizce), ör. laminator on a tidy office desk"} className="h-8 min-w-[240px] flex-1" />
+      )}
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="space-y-1.5"><p className="text-sm font-medium">{label}</p>{children}</div>;
+}
+function Warn({ children }: { children: React.ReactNode }) {
+  return <p className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><TriangleAlert className="mt-0.5 size-4 shrink-0" /><span>{children}</span></p>;
+}
+function Check({ checked, disabled, onChange, label, hint }: { checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+  return (
+    <label className={`flex items-start gap-2 text-sm ${disabled ? "opacity-60" : ""}`}>
+      <input type="checkbox" className="mt-0.5 size-4" checked={checked && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</span>
+    </label>
+  );
+}
+function Segmented({ value, onChange, items }: { value: string; onChange: (v: string) => void; items: { value: string; label: string }[] }) {
+  return (
+    <div className="flex flex-wrap gap-1" role="radiogroup">
+      {items.map((it) => (
+        <button key={it.value} type="button" role="radio" aria-checked={value === it.value} onClick={() => onChange(it.value)}
+          className={`rounded-md border px-2.5 py-1.5 text-xs ${value === it.value ? "border-primary bg-primary/10 font-medium text-primary" : "hover:bg-muted"}`}>{it.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Ürünün geçmiş AI video üretimleri (Fotoğraf & Video sekmesinde). */
+export function ProductVideoJobs({ jobs, onOpen, onAdd, onDeleted }: { jobs: ProductVideoJobRow[]; onOpen: (j: ProductVideoJobRow) => void; onAdd: (v: MscVideo) => void; onDeleted: () => void }) {
+  if (!jobs.length) return null;
+  const label: Record<ProductVideoJobRow["status"], string> = { script: "Senaryo", queued: "Sırada", rendering: "Üretiliyor", done: "Hazır", failed: "Hata", cancelled: "İptal" };
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">AI video üretimleri</p>
+      <ul className="divide-y rounded-lg border">
+        {jobs.map((j) => (
+          <li key={j.id} className="flex flex-wrap items-center gap-3 p-2 text-sm">
+            <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${j.status === "done" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : j.status === "failed" ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300" : "bg-muted"}`}>{label[j.status]}</span>
+            <span className="min-w-0 flex-1 truncate">{j.script.title || "Başlıksız"} <span className="text-xs text-muted-foreground">· {new Date(j.createdAt).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}{j.output ? ` · ${Math.round(j.output.durationSec)} sn` : ""}{j.costUsd ? ` · ${usd(j.costUsd)}` : ""}</span></span>
+            <Button type="button" size="sm" variant="ghost" onClick={() => onOpen(j)}>Aç</Button>
+            {j.status === "done" && j.output && <Button type="button" size="sm" variant="outline" onClick={() => onAdd({ kind: "file", url: j.output!.url, name: `${(j.script.title || "AI video").slice(0, 80)}.mp4`, size: j.output!.sizeBytes, mime: "video/mp4", title: j.script.title || undefined })}>Ürüne ekle</Button>}
+            {j.status !== "queued" && j.status !== "rendering" && (
+              <Button type="button" size="icon" variant="ghost" aria-label="Üretimi sil" onClick={async () => { const r = await deleteVideoJobAction(j.id); if (r.ok) onDeleted(); else toast.error(r.error ?? "Silinemedi"); }}><Trash2 className="size-4 text-muted-foreground" /></Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

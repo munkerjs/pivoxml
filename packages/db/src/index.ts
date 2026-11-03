@@ -86,7 +86,7 @@ export {
 } from "./ai";
 export { tenantAiUsageReport, listTenantAiUsers } from "./ai";
 export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiUsageRow, AiUsagePageQuery, AiCostByModel, AiCostByTenant, AiDailyPoint, TenantAiUsageGroup, TenantAiUsageLog, TenantAiUsageReport } from "./ai";
-export { getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getOrCreateIndexNowKey, getVisibilityKeysForTenant } from "./tenant-ai";
+export { getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getOrCreateIndexNowKey, getVisibilityKeysForTenant, getVideoProviderKeysForTenant, type VideoProviderKeys } from "./tenant-ai";
 export type { TenantAiSettingsView, TenantAiSettingsPatch, TenantImageProviderKeys, VisibilityKeys } from "./tenant-ai";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
@@ -276,3 +276,9 @@ export type {
 } from "./affiliate";
 export type { AffiliateVideo, AffiliateSpec, AffiliateInsightAspect, AffiliateReviewInsights, AffiliateTrendItem } from "./schema/affiliate";
 export type { MscVideo } from "./schema/feeds";
+export {
+  createProductVideoJob, getProductVideoJob, listProductVideoJobs, saveProductVideoScript, queueProductVideoJob, startProductVideoJob,
+  setProductVideoProgress, finishProductVideoJob, failProductVideoJob, cancelProductVideoJob, deleteProductVideoJob, productVideoSpendThisMonth,
+  type ProductVideoJobRow,
+} from "./product-videos";
+export type { ProductVideoOptions, ProductVideoScript, VideoScene, VideoVisual, ProductVideoOutput, ProductVideoProgress, ProductVideoStatus, VideoVoiceProvider, VideoAiClipMode } from "./schema/product-videos";

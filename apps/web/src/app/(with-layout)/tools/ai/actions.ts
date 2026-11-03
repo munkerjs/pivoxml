@@ -1,6 +1,6 @@
 "use server";
 import {
-  listAiModels, getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant,
+  listAiModels, getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getVideoProviderKeysForTenant,
   type AiModelRow, type TenantAiSettingsView, type TenantAiSettingsPatch,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -52,4 +52,27 @@ export async function testFalKey(): Promise<{ ok: boolean; message: string }> {
     const bal = j.credits?.current_balance;
     return { ok: true, message: `Bağlantı başarılı${j.username ? ` (${j.username})` : ""}${typeof bal === "number" ? ` · bakiye ${bal.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ${j.credits?.currency ?? "USD"}` : ""}.` };
   } catch (e) { return { ok: false, message: `fal.ai'ye ulaşılamadı: ${(e as Error).message}` }; }
+}
+
+/** Ürün videosu anahtarlarını ücretsiz okuma isteğiyle doğrular (ElevenLabs: abonelik; Pixabay: tek sonuçluk arama). */
+export async function testVideoKey(provider: "elevenlabs" | "pixabay"): Promise<{ ok: boolean; message: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, message: "Oturum yok." };
+  const keys = await getVideoProviderKeysForTenant(t);
+  try {
+    if (provider === "elevenlabs") {
+      if (!keys.elevenlabs) return { ok: false, message: "Önce ElevenLabs anahtarını kaydedin." };
+      const res = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": keys.elevenlabs }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      if (res.status === 401) return { ok: false, message: "Anahtar geçersiz (401). Anahtar kimliği değil, sk_ ile başlayan anahtarın kendisi girilmeli." };
+      if (!res.ok) return { ok: false, message: `ElevenLabs yanıtı: HTTP ${res.status}` };
+      const j = (await res.json().catch(() => ({}))) as { tier?: string; character_count?: number; character_limit?: number };
+      const left = typeof j.character_limit === "number" && typeof j.character_count === "number" ? ` · bu dönem kalan ${(j.character_limit - j.character_count).toLocaleString("tr-TR")} karakter` : "";
+      return { ok: true, message: `Bağlantı başarılı${j.tier ? ` (${j.tier})` : ""}${left}.` };
+    }
+    if (!keys.pixabay) return { ok: false, message: "Önce Pixabay anahtarını kaydedin." };
+    const res = await fetch(`https://pixabay.com/api/videos/?key=${encodeURIComponent(keys.pixabay)}&q=office&per_page=3`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    if (res.status === 400 || res.status === 401) return { ok: false, message: "Pixabay anahtarı geçersiz." };
+    if (!res.ok) return { ok: false, message: `Pixabay yanıtı: HTTP ${res.status}` };
+    return { ok: true, message: "Bağlantı başarılı." };
+  } catch (e) { return { ok: false, message: `Sağlayıcıya ulaşılamadı: ${(e as Error).message}` }; }
 }

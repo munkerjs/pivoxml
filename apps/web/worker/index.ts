@@ -22,6 +22,8 @@ import { BULK_PUBLISH_QUEUE, type BulkPublishJob } from "../src/lib/bulkPublish/
 import { runBulkPublish } from "../src/lib/bulkPublish/run";
 import { IMAGE_STUDIO_QUEUE, type ImageStudioJob } from "../src/lib/imageStudio/queue";
 import { runImageStudio } from "../src/lib/imageStudio/run";
+import { PRODUCT_VIDEO_QUEUE, type ProductVideoRunJob } from "../src/lib/productVideo/queue";
+import { runProductVideo } from "../src/lib/productVideo/run";
 import { SEO_QUEUE, scheduleSeoPlans, type SeoJob } from "../src/lib/seo/queue";
 import { runSeoItem } from "../src/lib/seo/engine";
 import { SITE_FEED_QUEUE, scheduleSiteFeeds, type SiteFeedJob } from "../src/lib/siteFeeds/queue";
@@ -241,6 +243,15 @@ const imageStudioWorker = new Worker<ImageStudioJob>(IMAGE_STUDIO_QUEUE, async (
   catch (e) { console.error("[image-studio] failed", (e as Error).message); }
 }, { connection: connection as unknown as ConnectionOptions, concurrency: 1, lockDuration: 600_000, maxStalledCount: 0 });
 imageStudioWorker.on("error", (e) => console.error("[image-studio-worker] error", e.message));
+
+// AI ürün videosu render'ı (ffmpeg + yerel ses motoru, CPU yoğun → aynı anda tek iş). Kesilirse iş "rendering"de kalır;
+// yeniden kuyruğa alınınca ücretli varlıklar önbellekten gelir. Deploy öncesi kuyruk denetiminde (CLAUDE.md).
+const productVideoWorker = new Worker<ProductVideoRunJob>(PRODUCT_VIDEO_QUEUE, async (job) => {
+  const t0 = Date.now();
+  await runProductVideo(job.data.tenantId, job.data.jobId);
+  console.log(`[video] ${job.data.jobId} ${Math.round((Date.now() - t0) / 1000)} sn`);
+}, { connection: connection as unknown as ConnectionOptions, concurrency: 1, lockDuration: 600_000, maxStalledCount: 0 });
+productVideoWorker.on("error", (e) => console.error("[video-worker] error", e.message));
 
 // Rekabet Analizi (tedarikçiler arası eşleştirme): tek eşzamanlı iş; tekrar-güvenli (kesilirse yeniden koşar → maxStalledCount 1).
 const competitionWorker = new Worker<CompetitionJob>(COMPETITION_QUEUE, async (job) => {

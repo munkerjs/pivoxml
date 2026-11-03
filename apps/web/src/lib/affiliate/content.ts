@@ -160,21 +160,8 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+
 const strList = (v: unknown, n: number, max: number) =>
   (Array.isArray(v) ? v : []).map((x) => str(x, max)).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).slice(0, n);
 
-/** Para tutarı / fiyat ifadesi (₺ $ € £ TL USD EUR … rakamla). */
-const MONEY = /(?:[$€£¥₹₺]\s?\d[\d.,]*|\d[\d.,]*\s?(?:TL|TRY|USD|EUR|GBP|€|\$|£|₺|zł|kr|MXN|CAD|AUD|R\$)\b)/i;
-/** Doğrulanamaz üstünlük / fiyat iddiaları (çok dilli, küçük harf). */
-const BANNED = [
-  "en ucuz", "en uygun fiyat", "en iyi fiyat", "indirimde", "kampanyalı", "ücretsiz kargo", "aynı gün kargo", "stokta",
-  "cheapest", "lowest price", "best price", "best deal", "on sale", "free shipping", "in stock",
-  "günstigste", "bester preis", "le moins cher", "meilleur prix", "más barato", "mejor precio", "il più economico", "miglior prezzo",
-];
-
-/** Cümle cümle: fiyat/üstünlük içeren cümleyi atar. Boş kalırsa "". */
-export function scrubText(text: string): string {
-  const parts = text.split(/(?<=[.!?。！？])\s+/);
-  const kept = parts.filter((p) => !MONEY.test(p) && !BANNED.some((b) => p.toLocaleLowerCase("tr").includes(b)));
-  return kept.join(" ").trim();
-}
+export { scrubText } from "./scrub";
+import { scrubText } from "./scrub";
 
 const REVIEW_TAGS = ["h2", "h3", "p", "ul", "ol", "li", "strong", "em", "br"];
 

@@ -16,6 +16,8 @@ export interface TenantAiSettingsView {
   perplexityKeySet: boolean;
   falKeySet: boolean;
   ideogramKeySet: boolean;
+  elevenlabsKeySet: boolean;
+  pixabayKeySet: boolean;
   indexNowKey: string | null; // gizli değil → istemciye döner
 }
 
@@ -29,6 +31,8 @@ export interface TenantAiSettingsPatch {
   perplexityApiKey?: string;
   falApiKey?: string;
   ideogramApiKey?: string;
+  elevenlabsApiKey?: string;
+  pixabayApiKey?: string;
   indexNowKey?: string; // "" → temizle
 }
 
@@ -54,6 +58,8 @@ export async function getTenantAiSettings(tenantId: string): Promise<TenantAiSet
     perplexityKeySet: !!r.perplexityKeyEnc,
     falKeySet: !!r.falKeyEnc,
     ideogramKeySet: !!r.ideogramKeyEnc,
+    elevenlabsKeySet: !!r.elevenlabsKeyEnc,
+    pixabayKeySet: !!r.pixabayKeyEnc,
     indexNowKey: r.indexnowKey ?? null,
   };
 }
@@ -78,6 +84,8 @@ export async function updateTenantAiSettings(tenantId: string, patch: TenantAiSe
   if (patch.perplexityApiKey) set.perplexityKeyEnc = encryptSecret(patch.perplexityApiKey);
   if (patch.falApiKey) set.falKeyEnc = encryptSecret(patch.falApiKey);
   if (patch.ideogramApiKey) set.ideogramKeyEnc = encryptSecret(patch.ideogramApiKey);
+  if (patch.elevenlabsApiKey) set.elevenlabsKeyEnc = encryptSecret(patch.elevenlabsApiKey);
+  if (patch.pixabayApiKey) set.pixabayKeyEnc = encryptSecret(patch.pixabayApiKey);
   if (patch.indexNowKey !== undefined) set.indexnowKey = patch.indexNowKey.trim() || null;
   await withTenant(tenantId, (tx) => tx.update(schema.tenantAiSettings).set(set).where(eq(schema.tenantAiSettings.tenantId, tenantId)));
 }
@@ -95,6 +103,16 @@ export async function getImageProviderKeysForTenant(tenantId: string): Promise<T
       fal: r?.falKeyEnc ? decryptSecret(r.falKeyEnc) : null,
       ideogram: r?.ideogramKeyEnc ? decryptSecret(r.ideogramKeyEnc) : null,
     };
+  });
+}
+
+/** Ürün videosu sağlayıcı anahtarları (yalnız sunucu/worker — istemciye dönmez). */
+export interface VideoProviderKeys { gemini: string | null; elevenlabs: string | null; fal: string | null; pexels: string | null; pixabay: string | null }
+export async function getVideoProviderKeysForTenant(tenantId: string): Promise<VideoProviderKeys> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
+    const dec = (v: string | null | undefined) => (v ? decryptSecret(v) : null);
+    return { gemini: dec(r?.geminiKeyEnc), elevenlabs: dec(r?.elevenlabsKeyEnc), fal: dec(r?.falKeyEnc), pexels: dec(r?.pexelsKeyEnc), pixabay: dec(r?.pixabayKeyEnc) };
   });
 }
 

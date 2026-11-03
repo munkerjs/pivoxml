@@ -416,7 +416,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
 
           <TabsContent value="gorsel" className="pt-4">
             <MscImages mscId={msc.id} images={images} onChange={setImages} onLock={() => setLocked((l) => (l.includes("images") ? l : [...l, "images"]))} />
-            <MscVideos videos={videos} onChange={setVideos} />
+            <MscVideos mscId={msc.id} images={images} videos={videos} onChange={setVideos} />
           </TabsContent>
 
           <TabsContent value="fiyat" className="space-y-4 pt-4">

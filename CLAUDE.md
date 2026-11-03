@@ -131,7 +131,7 @@ Deploy worker'ı yeniden başlatır (`maxStalledCount: 0` → **çalışan işle
 ```bash
 # prod Redis (host/erişim sahibinden alınır; aşağı bak). TÜM BullMQ kuyrukları:
 for q in feed-runs manual-sync-runs bulk-publish-runs seo-content-runs growth-assistant-runs \
-         blog-generate scrape-runs ai-visibility-runs image-studio-runs; do
+         blog-generate scrape-runs ai-visibility-runs image-studio-runs video-runs; do
   printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "bull:$q:active"; done
 ```
 Yeni kuyruk eklersen bu listeye de ekle (`grep -rn "QUEUE.*=" apps/web/src/lib/*/queue.ts`).
@@ -359,6 +359,17 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `CONTENT_PUSH_FIELDS` "videos"). Dosya: eklenti ≥0.70.0 `POST /videos/sideload` ARKA PLANDA (WP-Cron) sitenin medyasına indirir →
   ilk çağrı `pending` → yayın "videos" alanıyla senkron sırasında kalır, hazır olunca meta tamamlanır (`lib/msc/videoPush.ts`). Eski eklenti
   (404) = yalnız YouTube gider + uyarı logu. Affiliate `_pa_videos` (Amazon) ayrı ve değişmedi.
+- **Ürün videosu** (Fotoğraf & Video): kart `master_stock_cards.videos` (0190; YouTube kimliği | `/uploads/videos/v-<32hex>.mp4|webm`,
+  `lib/msc/videos.ts` saf) → siteye Woo meta `_pm_videos` (publishOne + drain "videos" bekleyen alanı; `videos_hash` değişmedikçe
+  gönderilmez; "Görseller & Videolar" güncelleme seçeneğine bağlı). Dosya: 6 MB'lık parçalı yükleme `/api/msc/videos/upload` (nginx 12m);
+  sitede eklenti ≥0.70.0 `/videos/sideload` ARKA PLANDA indirir (pending → drain ≤5 dk'da tamamlar). Pivomart ≥0.2.28 "Videoyu İzle".
+  **AI ile video oluştur** (0191 `product_video_jobs`, spec `docs/superpowers/specs/2026-11-03-urun-video-uretimi-design.md`): senaryo
+  senkron AI (`lib/productVideo/plan.ts` saf: istem, doğrulama, maliyet, ASS altyazı) → kuyruk `video-runs` (tek iş, `run.ts`) → ses
+  `tts.ts` (ÜCRETSİZ: EMA Lightning TR Apache-2.0 + Piper EN joe/kristin, imajda `/opt/ema` `/opt/piper`; ücretli Gemini TTS / ElevenLabs)
+  → görüntü `visuals.ts` (ürün fotoğrafı + Pexels/Pixabay stok ücretsiz; Gemini görsel / fal görsel→video ücretli, bütçe tavanı, aşınca
+  ürün fotoğrafına düşer; ücretli varlık `cache` → `/uploads/videos/assets`) → `ffmpeg.ts` (sharp kare + Ken Burns, nice/threads 2).
+  Piper Türkçe sesi (dfki) CC BY-NC → KULLANILMAZ. Sonuç "Ürüne ekle" ile form listesine; kaydedince Video 1 yoluyla sitelere.
+  AVF (munkerjs/AI-Video-Factory) parçaları: `spoken.ts`, `scripts/ema-say.py`, sağlayıcı istek biçimleri/fiyatları (31 Eki 2026).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)
