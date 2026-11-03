@@ -5,18 +5,10 @@ import { buildAmazonAffiliateUrl, amazonCountryCode } from "./amazon";
 import { buildAwinUrl, etsyListingUrl } from "./etsy";
 import { ebayAffiliateUrl, ebayItemUrl, ebayMarketForDomain } from "./ebay";
 import { affiliateSku } from "./publishPayload";
+import { affiliateKindOf, PLATFORM_LABEL, type AffiliateKind } from "./platformKind";
 
-export type AffiliateKind = "amazon" | "etsy" | "ebay";
-
-/** Pazaryeri alan adı → platform (affiliate_products.marketplace: amazon.de / etsy.com / ebay.co.uk …). */
-export function affiliateKindOf(marketplace: string): AffiliateKind {
-  const h = marketplace.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "");
-  return h.startsWith("etsy.") ? "etsy" : h.startsWith("ebay.") ? "ebay" : "amazon";
-}
-
-export const PLATFORM_LABEL: Record<AffiliateKind, string> = { amazon: "Amazon", etsy: "Etsy", ebay: "eBay" };
-/** Ürün kimliğinin adı (panel): ASIN / ilan no. */
-export const EXTERNAL_ID_LABEL: Record<AffiliateKind, string> = { amazon: "ASIN", etsy: "Etsy ilan no", ebay: "eBay ilan no" };
+// İstemci bileşenleri platformKind.ts'yi doğrudan içe aktarır (bu dosya sunucu zincirine bağlı).
+export { affiliateKindOf, PLATFORM_LABEL, EXTERNAL_ID_LABEL, type AffiliateKind } from "./platformKind";
 
 export interface LinkSettings {
   /** Bu ürün × site için çözülmüş Amazon takip kimliği (site × pazaryeri → platform → genel). */

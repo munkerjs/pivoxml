@@ -52,7 +52,8 @@ async function selectProducts(tid: string, s: AfSelection) {
   let grew = catSet.size > 0;
   while (grew) { grew = false; for (const c of cats) if (c.parentId && catSet.has(c.parentId) && !catSet.has(c.id)) { catSet.add(c.id); grew = true; } }
   const brandSet = new Set(s.brandIds), idSet = new Set(s.productIds);
-  const ok = rows.filter((r) => !!r.title && r.status !== "archived" && (s.all
+  // Teklif ürünleri (0192) ayrı sayfa açmaz: ana ürünün sayfasında platform düğmesidir.
+  const ok = rows.filter((r) => !!r.title && !r.primaryId && r.status !== "archived" && (s.all
     || (r.categoryId && catSet.has(r.categoryId)) || (r.brandId && brandSet.has(r.brandId)) || idSet.has(r.id)));
   return { products: ok.slice(0, Math.max(1, Math.min(2000, s.limit || 200))), cats };
 }
@@ -62,7 +63,7 @@ async function selectProducts(tid: string, s: AfSelection) {
 export async function afWizardData() {
   const tid = await guard();
   const [products, cats, settings] = await Promise.all([listAffiliateProducts(tid), listAffiliateCategories(tid), getAffiliateSettings(tid)]);
-  const ready = products.filter((p) => !!p.title);
+  const ready = products.filter((p) => !!p.title && !p.primaryId);
   const brandMap = new Map<string, { id: string; name: string; count: number }>();
   for (const p of ready) if (p.brandId && p.brandName) { const b = brandMap.get(p.brandId) ?? { id: p.brandId, name: p.brandName, count: 0 }; b.count++; brandMap.set(p.brandId, b); }
   return {

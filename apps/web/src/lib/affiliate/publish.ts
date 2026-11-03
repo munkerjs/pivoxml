@@ -10,7 +10,7 @@ import {
   getAffiliateProduct, getAffiliateSettings, getAffiliatePublication, saveAffiliatePublication, affiliateCategoryChain,
   getChannel, getChannelCredentials, getAffiliateContent, getAffiliateApiConfig, listAffiliateOffers,
 } from "@velocity/db";
-import { marketplaceLang, normalizePageContent, pageContentUsable } from "./content";
+import { productLang, normalizePageContent, pageContentUsable } from "./content";
 import { wooRequest, wooSideloadImages } from "../woo/client";
 import { ensureWooCategoryTree } from "../storefront/wooTerms";
 import { contentPolicyFor } from "../channels/pivoseo";
@@ -84,7 +84,7 @@ export async function publishAffiliateProduct(tenantId: string, productId: strin
   }
   const brandName = detail.brandName ?? p.rawBrand ?? null;
   // Sitenin dilindeki AI sayfa içeriği (site dili: Site ayarı affiliate.lang; yoksa ürünün pazaryeri dili).
-  const lang = channel.settings?.affiliate?.lang || p.lang || marketplaceLang(p.marketplace);
+  const lang = channel.settings?.affiliate?.lang || productLang(p);
   const contentRow = await getAffiliateContent(tenantId, productId, lang, "page");
   const content = contentRow ? normalizePageContent(contentRow.data) : null;
   const seoPlugin = channel.settings?.seo?.plugin ?? "pivomart";

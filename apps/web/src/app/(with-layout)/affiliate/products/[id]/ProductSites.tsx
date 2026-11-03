@@ -11,7 +11,7 @@ import { publishAffiliateToSite, unpublishAffiliateFromSite } from "../../action
 import { wooEditUrl, type SiteOpt } from "../../publications/PublicationsManager";
 
 /** Ürün detayında: bu ürünün site yayınları + bir siteye gönder. */
-export function ProductSites({ productId, ready, sites, pubs }: { productId: string; ready: boolean; sites: SiteOpt[]; pubs: AffiliatePublicationListRow[] }) {
+export function ProductSites({ productId, ready, sites, pubs, isOffer = false }: { productId: string; ready: boolean; sites: SiteOpt[]; pubs: AffiliatePublicationListRow[]; isOffer?: boolean }) {
   const router = useRouter();
   const [siteId, setSiteId] = React.useState(sites.find((s) => !pubs.some((p) => p.channelId === s.id && p.status === "published"))?.id ?? sites[0]?.id ?? "");
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -33,8 +33,8 @@ export function ProductSites({ productId, ready, sites, pubs }: { productId: str
       <CardContent className="space-y-3 py-4">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold">Siteler</h3>
-          <span className="text-xs text-muted-foreground">Harici ürün olarak yayın; buton kimliğinizle Amazon&apos;a gider</span>
-          {sites.length > 0 && (
+          <span className="text-xs text-muted-foreground">{isOffer ? "Teklif ürünü ayrı sayfa açmaz; ana ürünün sayfasında düğme olarak görünür" : "Harici ürün olarak yayın; düğme ortaklık kimliğinizle platforma gider"}</span>
+          {sites.length > 0 && !isOffer && (
             <div className="ml-auto flex gap-2">
               <select value={siteId} onChange={(e) => setSiteId(e.target.value)} className="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
                 {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}

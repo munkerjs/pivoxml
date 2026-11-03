@@ -26,7 +26,7 @@ export default async function AffiliatePublicationsPage() {
       <PublicationsManager
         initialRows={pubs}
         sites={sites}
-        products={products.map((p) => ({ id: p.id, title: p.title, image: p.image, externalId: p.externalId, categoryName: p.categoryName, brandName: p.brandName, status: p.status, ready: !!p.title }))}
+        products={products.filter((p) => !p.primaryId).map((p) => ({ id: p.id, title: p.title, image: p.image, externalId: p.externalId, categoryName: p.categoryName, brandName: p.brandName, status: p.status, ready: !!p.title }))}
       />
     </div>
   );

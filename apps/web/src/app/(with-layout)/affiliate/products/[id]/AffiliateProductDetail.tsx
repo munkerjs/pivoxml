@@ -13,15 +13,17 @@ import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { categoryPathLabels } from "@/lib/affiliate/taxonomy";
+import { affiliateKindOf, PLATFORM_LABEL, EXTERNAL_ID_LABEL } from "@/lib/affiliate/platformKind";
 import { rescrapeAffiliateProduct, importAffiliateHtml, saveAffiliateProductMeta, removeAffiliateProduct, toggleAffiliateReview, removeAffiliateReview } from "../../actions";
 import { ScrapeBadge, STATUS_LABEL, money, Stars } from "../../shared";
 
 interface Opt { id: string; name: string }
 
-export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categories, brands, platforms }: {
+export function AffiliateProductDetail({ detail, affiliateUrl, linkWarning, categories, brands, platforms }: {
   detail: Detail;
   affiliateUrl: string;
-  hasTag: boolean;
+  /** Ortaklık kimliği eksikse (Amazon tag / Awin / EPN) uyarı; bağlantı o zaman ortaklıksız. */
+  linkWarning: string | null;
   categories: { id: string; parentId: string | null; name: string }[];
   brands: Opt[];
   platforms: (Opt & { domain: string; trackingTag: string })[];
@@ -35,6 +37,8 @@ export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categorie
   const fileRef = React.useRef<HTMLInputElement>(null);
   const catLabels = React.useMemo(() => categoryPathLabels(categories), [categories]);
   const platform = platforms.find((x) => x.id === p.platformId);
+  const kind = affiliateKindOf(p.marketplace);
+  const isAmazon = kind === "amazon";
 
   const after = (msg: string) => { toast.success(msg); router.refresh(); };
 
@@ -93,16 +97,19 @@ export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categorie
             <Button variant="outline" size="sm" onClick={onScrape} disabled={!!busy}>
               {busy === "scrape" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yeniden topla
             </Button>
-            <input ref={fileRef} type="file" accept=".html,.htm,text/html" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onHtml(f); }} />
-            <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={!!busy}>
-              {busy === "html" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Sayfa HTML&apos;i yükle
-            </Button>
+            {isAmazon && <input ref={fileRef} type="file" accept=".html,.htm,text/html" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onHtml(f); }} />}
+            {isAmazon && (
+              <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={!!busy}>
+                {busy === "html" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Sayfa HTML&apos;i yükle
+              </Button>
+            )}
           </div>
-          <p className="basis-full text-[11px] text-muted-foreground">
+          {!isAmazon && <p className="basis-full text-[11px] text-muted-foreground">{PLATFORM_LABEL[kind]} verisi resmi API&apos;den toplanır (sayfa kazınmaz). Ürün açıklaması sitede gösterilmez; yalnız AI içeriğine kaynak olur.</p>}
+          {isAmazon && <p className="basis-full text-[11px] text-muted-foreground">
             Amazon engellediyse ya da daha fazla yorum istiyorsanız: ürün sayfasını (veya “Tüm yorumları gör” sayfasını) tarayıcınızda açın,
             <kbd className="mx-1 rounded border px-1">Ctrl/⌘ + S</kbd> ile “Web sayfası, yalnız HTML” olarak kaydedip buradan yükleyin. Yorum sayfalarını tek tek
             yükledikçe yorumlar birikir; aynı yorum iki kez eklenmez.
-          </p>
+          </p>}
         </CardContent>
       </Card>
 
@@ -140,9 +147,9 @@ export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categorie
               <Info label="Puan" value={<Stars value={p.rating} />} />
               <Info label="Değerlendirme" value={p.reviewCount != null ? p.reviewCount.toLocaleString("tr-TR") : "—"} />
               <Info label="Toplanan yorum" value={detail.reviews.length} />
-              <Info label="ASIN" value={<span className="font-mono">{p.externalId}</span>} />
-              <Info label="Stok durumu" value={p.availability || "—"} />
-              <Info label="Amazon markası" value={p.rawBrand || "—"} />
+              <Info label={EXTERNAL_ID_LABEL[kind]} value={<span className="font-mono">{p.externalId}</span>} />
+              <Info label="Stok durumu" value={p.unavailableSince ? "Satışta değil" : p.availability || "—"} />
+              <Info label={kind === "etsy" ? "Etsy mağazası" : `${PLATFORM_LABEL[kind]} markası`} value={p.rawBrand || "—"} />
               <Info label="Platform" value={platform?.name ?? p.marketplace} />
             </dl>
 
@@ -153,11 +160,11 @@ export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categorie
                 <Button variant="outline" size="sm" onClick={() => copy(affiliateUrl)} title="Kopyala"><Copy className="size-4" /></Button>
                 <a href={affiliateUrl} target="_blank" rel="noopener noreferrer sponsored" className="inline-flex h-9 items-center rounded-md border px-3 hover:bg-accent" title="Aç"><ExternalLink className="size-4" /></a>
               </div>
-              {hasTag ? (
-                <p className="text-[11px] text-muted-foreground">Sitedeki &quot;Amazon&apos;dan satın al&quot; butonu bu linki kullanır; tıklayan ziyaretçi kimliğinizle Amazon&apos;a gider.</p>
+              {!linkWarning ? (
+                <p className="text-[11px] text-muted-foreground">Sitedeki {PLATFORM_LABEL[kind]} düğmesi bu linki kullanır; tıklayan ziyaretçi ortaklık kimliğinizle {PLATFORM_LABEL[kind]}&apos;a gider.</p>
               ) : (
                 <p className="flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
-                  <AlertTriangle className="size-3.5" /> Amazon Ortaklık kimliğiniz kayıtlı değil; satışlar size yazılmaz.
+                  <AlertTriangle className="size-3.5 shrink-0" /> {linkWarning}
                   <Link href="/affiliate/platforms" className="underline">Platformlar</Link>&apos;dan ekleyin.
                 </p>
               )}
@@ -231,7 +238,7 @@ export function AffiliateProductDetail({ detail, affiliateUrl, hasTag, categorie
         </Section>
       )}
 
-      <Reviews productId={p.id} reviews={detail.reviews} />
+      <Reviews productId={p.id} reviews={detail.reviews} isAmazon={isAmazon} />
     </div>
   );
 }
@@ -293,7 +300,7 @@ function Section({ title, children, extra }: { title: string; children: React.Re
   );
 }
 
-function Reviews({ productId, reviews: initial }: { productId: string; reviews: AffiliateReviewRow[] }) {
+function Reviews({ productId, reviews: initial, isAmazon }: { productId: string; reviews: AffiliateReviewRow[]; isAmazon: boolean }) {
   const [reviews, setReviews] = React.useState(initial);
   const [filter, setFilter] = React.useState<"all" | "selected" | "positive" | "critical">("all");
   React.useEffect(() => setReviews(initial), [initial]);
@@ -328,7 +335,9 @@ function Reviews({ productId, reviews: initial }: { productId: string; reviews: 
       }
     >
       {!reviews.length ? (
-        <p className="text-sm text-muted-foreground">Henüz yorum toplanmadı. Ürün sayfası yalnız öne çıkan birkaç yorumu taşır; daha fazlası için “Tüm yorumlar” sayfasının HTML&apos;ini yükleyin.</p>
+        <p className="text-sm text-muted-foreground">{isAmazon
+          ? <>Henüz yorum toplanmadı. Ürün sayfası yalnız öne çıkan birkaç yorumu taşır; daha fazlası için “Tüm yorumlar” sayfasının HTML&apos;ini yükleyin.</>
+          : <>Bu ilan için yorum yok. Etsy ilan yorumları API&apos;den gelir; eBay Browse API tek tek yorum vermez.</>}</p>
       ) : (
         <ul className="divide-y">
           {shown.map((r) => (

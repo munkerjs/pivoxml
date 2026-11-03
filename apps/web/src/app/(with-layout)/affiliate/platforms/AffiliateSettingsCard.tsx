@@ -9,8 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { saveAffiliateSettingsAction } from "../actions";
+import { EtsyCard, EbayCard } from "./PlatformApiCards";
 
-/** Hesap düzeyi: Amazon Ortaklık kimliği (önce bu) + scrape.do veri toplama. */
+/** Hesap düzeyi: Amazon Ortaklık kimliği (önce bu) + scrape.do veri toplama + Etsy / eBay resmi API ve ortaklık kimlikleri. */
 export function AffiliateSettingsCard({ initial }: { initial: AffiliateSettingsView }) {
   const [view, setView] = React.useState(initial);
   const [tag, setTag] = React.useState(initial.amazonTag);
@@ -119,6 +120,9 @@ export function AffiliateSettingsCard({ initial }: { initial: AffiliateSettingsV
           </div>
         </CardContent>
       </Card>
+
+      <EtsyCard view={view} onSaved={setView} />
+      <EbayCard view={view} onSaved={setView} />
     </div>
   );
 }

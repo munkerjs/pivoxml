@@ -8,12 +8,17 @@ import {
   listAffiliateProducts, getAffiliateProduct, updateAffiliateProduct, deleteAffiliateProduct,
   setAffiliateReviewSelected, deleteAffiliateReview, getAffiliateSettings, saveAffiliateSettings,
   listAffiliatePublications, listChannelsPage, listAffiliateContents, listAffiliateContentIndex, saveAffiliateContent, deleteAffiliateContent,
-  setChannelSettings, getChannel, type AffiliateContentKind,
+  setChannelSettings, getChannel, getAffiliateApiConfig, linkAffiliateOffer, unlinkAffiliateOffer, setAffiliatePrimary, suggestAffiliateOffers,
+  listAffiliateOffers, type AffiliateContentKind, type AffiliateSettingsInput,
   type AffiliatePlatformInput, type AffiliateScrapeMode, type AffiliateCategoryInput, type AffiliateBrandInput, type AffiliateProductStatus,
 } from "@velocity/db";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
-import { importAmazonLink, scrapeAffiliateProduct, applyAmazonHtml, expandAmazonListing, type ImportResult } from "@/lib/affiliate/importProduct";
+import { importAffiliateUrl, affiliateLinkKind, scrapeAffiliateProduct, applyAmazonHtml, expandAmazonListing, type ImportResult } from "@/lib/affiliate/importProduct";
+import { affiliateKindOf } from "@/lib/affiliate/links";
+import { EBAY_MARKETS } from "@/lib/affiliate/ebay";
+import { testEtsyConnection } from "@/lib/affiliate/etsyApi";
+import { testEbayConnection } from "@/lib/affiliate/ebayApi";
 import { publishAffiliateProduct, unpublishAffiliateProduct, type PublishResult } from "@/lib/affiliate/publish";
 import { generateAffiliateContent, type GenerateResult } from "@/lib/affiliate/generateContent";
 import { loadAffiliateTrend, loadAffiliateTrendDepartments } from "@/lib/affiliate/trendsRun";
@@ -56,10 +61,20 @@ async function requireTag(tid: string) {
   if (!(await getAffiliateSettings(tid)).amazonTag) throw new Error("Önce Platformlar sayfasından Amazon Ortaklık kimliğinizi (tag) kaydedin.");
 }
 
-/** Tek link (istemci döngüsü ilerlemeyi gösterir; her ürün ayrı istek → sunucu zaman sınırına takılmaz). */
+/** Linkin platformunun ön koşulu: Amazon → ortaklık kimliği; Etsy → API anahtarı; eBay → client id/secret. */
+async function requirePlatform(tid: string, url: string): Promise<void> {
+  const kind = affiliateLinkKind(url);
+  if (!kind) throw new Error("Desteklenen bir ürün linki değil (Amazon …/dp/ASIN, Etsy …/listing/<no>, eBay …/itm/<no>).");
+  if (kind === "amazon") return requireTag(tid);
+  const api = await getAffiliateApiConfig(tid);
+  if (kind === "etsy" && !api.etsy.keystring) throw new Error("Etsy ürünü eklemek için Platformlar > Etsy'de API anahtarınızı kaydedin.");
+  if (kind === "ebay" && (!api.ebay.clientId || !api.ebay.clientSecret)) throw new Error("eBay ürünü eklemek için Platformlar > eBay'de client id ve client secret'ı kaydedin.");
+}
+
+/** Tek link (istemci döngüsü ilerlemeyi gösterir; her ürün ayrı istek → sunucu zaman sınırına takılmaz). Amazon / Etsy / eBay. */
 export async function importAffiliateLink(url: string): Promise<{ ok: true; data?: ImportResult } | { ok: false; error: string }> {
   if (!/^https?:\/\//i.test(url.trim())) return { ok: false, error: "Geçersiz link." };
-  return run(async (tid) => { await requireTag(tid); return importAmazonLink(tid, url.trim()); }, [`${P}/products`]);
+  return run(async (tid) => { await requirePlatform(tid, url.trim()); return importAffiliateUrl(tid, url.trim()); }, [`${P}/products`]);
 }
 
 /** Trend Ürün Keşfi: liste (önbellekli; refresh = yeniden çek, en erken 15 dk sonra). */
@@ -101,6 +116,7 @@ export async function importAffiliateHtml(id: string, html: string) {
   return run(async (tid) => {
     const d = await getAffiliateProduct(tid, id);
     if (!d) throw new Error("Ürün bulunamadı.");
+    if (affiliateKindOf(d.product.marketplace) !== "amazon") throw new Error("HTML yükleme yalnız Amazon ürünlerinde; Etsy/eBay verisi resmi API'den toplanır.");
     return applyAmazonHtml(tid, id, d.product.marketplace, html, d.product.externalId);
   }, [`${P}/products`, `${P}/products/${id}`]);
 }
@@ -111,9 +127,11 @@ export async function saveAffiliateProductMeta(id: string, patch: { title?: stri
   return run((tid) => updateAffiliateProduct(tid, id, clean), [`${P}/products`, `${P}/products/${id}`]);
 }
 
-/** Ürünü siler; önce sitelerdeki yayınlarını sitede çöpe atar (yetim ürün kalmasın). Kaldırılamayan site varsa silmez. */
+/** Ürünü siler; önce sitelerdeki yayınlarını sitede çöpe atar (yetim ürün kalmasın). Kaldırılamayan site varsa silmez.
+ *  Teklifse ana ürünün sayfaları güncellenir (düğme kalksın); ana ürünse teklifleri bağımsız ürüne döner. */
 export async function removeAffiliateProduct(id: string) {
   return run(async (tid) => {
+    const primaryId = (await getAffiliateProduct(tid, id))?.product.primaryId ?? null;
     const pubs = (await listAffiliatePublications(tid, id)).filter((p) => p.status !== "removed");
     const failed: string[] = [];
     for (const p of pubs) {
@@ -122,7 +140,84 @@ export async function removeAffiliateProduct(id: string) {
     }
     if (failed.length) throw new Error(`Ürün şu sitelerden kaldırılamadı, silinmedi — ${failed.join("; ")}`);
     await deleteAffiliateProduct(tid, id);
+    if (primaryId) await republishPublished(tid, primaryId);
   }, [`${P}/products`, `${P}/publications`]);
+}
+
+// ── Teklifler: aynı ürün başka platformda (0192) ─────────────────────────────
+
+/** Ana ürünün yayındaki sayfalarını günceller ("nereden alınır" düğmeleri). Hata yayını bozmaz; sayılar döner. */
+async function republishPublished(tid: string, productId: string): Promise<{ updated: number; failed: string[] }> {
+  const pubs = (await listAffiliatePublications(tid, productId)).filter((p) => p.status === "published");
+  let updated = 0; const failed: string[] = [];
+  for (const p of pubs) {
+    const r = await publishAffiliateProduct(tid, productId, p.channelId).catch((e) => ({ ok: false, error: (e as Error).message }));
+    if (r.ok) updated++; else failed.push(`${p.channelName}: ${r.error ?? "başarısız"}`);
+  }
+  return { updated, failed };
+}
+
+export interface OfferChangeResult {
+  /** Sitede güncellenen sayfa sayısı + hatalar. */
+  updated: number; failed: string[];
+  /** Teklif olarak bağlanan ürün sitede AYRICA yayında (ayrı sayfa) — kaldırmak kullanıcı kararı. */
+  separatelyPublished?: number;
+  offerId?: string;
+}
+
+async function afterLink(tid: string, primaryId: string, offerId: string): Promise<OfferChangeResult> {
+  const r = await republishPublished(tid, primaryId);
+  const own = (await listAffiliatePublications(tid, offerId)).filter((p) => p.status === "published").length;
+  return { ...r, separatelyPublished: own, offerId };
+}
+
+/** "Başka platformdaki karşılığını ekle": URL → ilgili platformdan çek → teklif olarak bağla → ana ürünün sayfalarını güncelle. */
+export async function addAffiliateOfferFromUrlAction(primaryId: string, url: string): Promise<{ ok: true; data?: OfferChangeResult & { import: ImportResult } } | { ok: false; error: string }> {
+  if (!/^https?:\/\//i.test(url.trim())) return { ok: false, error: "Geçersiz link." };
+  return run(async (tid) => {
+    const primary = await getAffiliateProduct(tid, primaryId);
+    if (!primary) throw new Error("Ürün bulunamadı.");
+    if (primary.product.primaryId) throw new Error("Bu ürün zaten başka bir ürünün teklifi; teklifi ana ürüne ekleyin.");
+    await requirePlatform(tid, url.trim());
+    const imp = await importAffiliateUrl(tid, url.trim());
+    if (!imp.id) throw new Error(imp.error ?? "Ürün eklenemedi.");
+    await linkAffiliateOffer(tid, primaryId, imp.id);
+    return { ...(await afterLink(tid, primaryId, imp.id)), import: imp };
+  }, [`${P}/products`, `${P}/products/${primaryId}`]);
+}
+
+/** Mevcut bir ürünü (öneriden) teklif olarak bağlar — kullanıcı onayıyla. */
+export async function linkAffiliateOfferAction(primaryId: string, offerId: string) {
+  return run(async (tid) => {
+    await linkAffiliateOffer(tid, primaryId, offerId);
+    return afterLink(tid, primaryId, offerId);
+  }, [`${P}/products`, `${P}/products/${primaryId}`, `${P}/products/${offerId}`]);
+}
+
+/** Teklifi ayırır (bağımsız ürün olur); ana ürünün sayfalarından düğmesi kalkar. */
+export async function unlinkAffiliateOfferAction(offerId: string) {
+  return run(async (tid) => {
+    const primaryId = await unlinkAffiliateOffer(tid, offerId);
+    return primaryId ? republishPublished(tid, primaryId) : { updated: 0, failed: [] };
+  }, [`${P}/products`, `${P}/products/${offerId}`]);
+}
+
+/** Teklifi ana ürün yapar: sitedeki inceleme sayfası yeni ana ürüne taşınır ve güncellenir. */
+export async function makeAffiliatePrimaryAction(offerId: string) {
+  return run(async (tid) => {
+    const r = await setAffiliatePrimary(tid, offerId);
+    const up = await republishPublished(tid, offerId);
+    return { ...up, oldPrimaryId: r.oldPrimaryId, moved: r.movedChannelIds.length, kept: r.keptChannelIds.length };
+  }, [`${P}/products`, `${P}/publications`, `${P}/products/${offerId}`]);
+}
+
+/** Teklif önerileri (başlık benzerliği + marka + model no). Bağlama YALNIZ kullanıcı onayıyla. */
+export async function getAffiliateOfferSuggestionsAction(productId: string) {
+  return run((tid) => suggestAffiliateOffers(tid, productId));
+}
+
+export async function getAffiliateOffersAction(primaryId: string) {
+  return run(async (tid) => (await listAffiliateOffers(tid, primaryId)).map((o) => ({ id: o.product.id, marketplace: o.product.marketplace, ownPublished: o.ownPublished })));
 }
 
 export async function toggleAffiliateReview(productId: string, reviewId: string, selected: boolean) {
@@ -157,7 +252,11 @@ export async function saveAffiliatePlatformAction(input: AffiliatePlatformInput)
   const name = clip(input.name, 120);
   const domain = clip(input.domain, 120).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
   if (!name || !domain) return { ok: false as const, error: "Ad ve alan adı zorunlu." };
-  if ((input.kind ?? "amazon") === "amazon" && !/^amazon\.[a-z.]{2,10}$/.test(domain)) return { ok: false as const, error: "Amazon alan adı amazon.com.tr gibi olmalı." };
+  const kind = input.kind ?? "amazon";
+  if (!["amazon", "etsy", "ebay"].includes(kind)) return { ok: false as const, error: "Geçersiz platform türü." };
+  if (kind === "amazon" && !/^amazon\.[a-z.]{2,10}$/.test(domain)) return { ok: false as const, error: "Amazon alan adı amazon.com.tr gibi olmalı." };
+  if (kind === "etsy" && domain !== "etsy.com") return { ok: false as const, error: "Etsy alan adı etsy.com olmalı." };
+  if (kind === "ebay" && !/^ebay\.[a-z.]{2,10}$/.test(domain)) return { ok: false as const, error: "eBay alan adı ebay.de gibi olmalı." };
   const trackingTag = clip(input.trackingTag, 120);
   if (trackingTag && !/^[\w.-]+$/.test(trackingTag)) return { ok: false as const, error: "Takip etiketi yalnız harf, rakam, - ve _ içerebilir." };
   return run((tid) => saveAffiliatePlatform(tid, { ...input, name, domain, trackingTag }), [`${P}/platforms`, `${P}/products`]);
@@ -168,11 +267,8 @@ export async function removeAffiliatePlatform(id: string) { return run((tid) => 
 
 export async function getAffiliateSettingsAction() { return run((tid) => getAffiliateSettings(tid)); }
 
-/** token: undefined = değiştirme, "" = sil. */
-export async function saveAffiliateSettingsAction(input: {
-  amazonTag?: string; token?: string; scrapeMode?: AffiliateScrapeMode; scrapeSuper?: boolean;
-  autoRefresh?: boolean; refreshDays?: number; refreshDailyLimit?: number; refreshHour?: number;
-}) {
+/** Gizli alanlar (token, etsyKeystring, etsySecret, ebayClientSecret): undefined = değiştirme, "" = sil. */
+export async function saveAffiliateSettingsAction(input: AffiliateSettingsInput) {
   const amazonTag = input.amazonTag === undefined ? undefined : clip(input.amazonTag, 120);
   if (amazonTag && !/^[\w.-]+$/.test(amazonTag)) return { ok: false as const, error: "Ortaklık kimliği yalnız harf, rakam, - ve _ içerebilir (ör. magazam-20)." };
   const token = input.token === undefined ? undefined : input.token.trim();
@@ -180,7 +276,52 @@ export async function saveAffiliateSettingsAction(input: {
   if (input.scrapeMode && !["auto", "always"].includes(input.scrapeMode)) return { ok: false as const, error: "Geçersiz mod." };
   const int = (v: number | undefined, min: number, max: number) => (v === undefined ? undefined : Math.max(min, Math.min(max, Math.round(Number(v) || min))));
   input = { ...input, refreshDays: int(input.refreshDays, 1, 90), refreshDailyLimit: int(input.refreshDailyLimit, 1, 500), refreshHour: int(input.refreshHour, 0, 23) };
+  const bad = validateApiFields(input);
+  if (bad) return { ok: false as const, error: bad };
+  for (const k of ["etsyKeystring", "etsySecret", "awinPublisherId", "awinEtsyMid", "ebayClientId", "ebayClientSecret", "ebayCampaignId", "ebayMarketplace"] as const) {
+    if (input[k] !== undefined) input = { ...input, [k]: String(input[k]).trim() };
+  }
   return run(async (tid) => { await saveAffiliateSettings(tid, { ...input, amazonTag, token }); return getAffiliateSettings(tid); }, [`${P}/platforms`, `${P}/products`]);
+}
+
+/** Etsy / eBay alanları (boş = sil / girilmedi). Hata mesajı ya da null. */
+function validateApiFields(i: AffiliateSettingsInput): string | null {
+  const t = (v: string | undefined) => (v === undefined ? undefined : v.trim());
+  const chk = (v: string | undefined, re: RegExp) => v === undefined || v === "" || re.test(v);
+  if (!chk(t(i.etsyKeystring), /^[A-Za-z0-9_-]{8,128}$/)) return "Etsy keystring biçimi geçersiz görünüyor.";
+  if (!chk(t(i.etsySecret), /^[A-Za-z0-9_-]{4,128}$/)) return "Etsy shared secret biçimi geçersiz görünüyor.";
+  if (!chk(t(i.awinPublisherId), /^\d{1,12}$/)) return "Awin yayıncı kimliği yalnız rakamdan oluşur.";
+  if (!chk(t(i.awinEtsyMid), /^\d{1,12}$/)) return "Awin Etsy reklamveren kimliği yalnız rakamdan oluşur.";
+  if (!chk(t(i.ebayClientId), /^[A-Za-z0-9._-]{8,128}$/)) return "eBay client id (App ID) biçimi geçersiz görünüyor.";
+  if (!chk(t(i.ebayClientSecret), /^[A-Za-z0-9._-]{8,128}$/)) return "eBay client secret (Cert ID) biçimi geçersiz görünüyor.";
+  if (!chk(t(i.ebayCampaignId), /^\d{6,15}$/)) return "EPN kampanya numarası 6-15 haneli bir sayıdır.";
+  if (i.ebayMarketplace !== undefined && !EBAY_MARKETS[i.ebayMarketplace.trim()]) return "Geçersiz eBay pazarı.";
+  return null;
+}
+
+/** "Bağlantıyı test et": formda yazılan (kaydedilmemiş) değer varsa onunla, yoksa kayıtlı anahtarla. Anahtar istemciye dönmez. */
+export async function testEtsyConnectionAction(override: { keystring?: string; secret?: string } = {}) {
+  return run(async (tid) => {
+    const api = await getAffiliateApiConfig(tid);
+    const keystring = override.keystring?.trim() || api.etsy.keystring;
+    const secret = override.secret?.trim() || api.etsy.secret;
+    if (!keystring) throw new Error("Önce Etsy keystring girin.");
+    return testEtsyConnection({ keystring, secret });
+  });
+}
+
+export async function testEbayConnectionAction(override: { clientId?: string; clientSecret?: string; marketplace?: string; campaignId?: string } = {}) {
+  return run(async (tid) => {
+    const api = await getAffiliateApiConfig(tid);
+    const keys = {
+      clientId: override.clientId?.trim() || api.ebay.clientId,
+      clientSecret: override.clientSecret?.trim() || api.ebay.clientSecret,
+      campaignId: override.campaignId?.trim() ?? api.ebay.campaignId,
+      marketplace: override.marketplace && EBAY_MARKETS[override.marketplace] ? override.marketplace : api.ebay.marketplace,
+    };
+    if (!keys.clientId || !keys.clientSecret) throw new Error("Önce eBay client id ve client secret girin.");
+    return testEbayConnection(keys);
+  });
 }
 
 // ── Yayınlar ────────────────────────────────────────────────────────────────

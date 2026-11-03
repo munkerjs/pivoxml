@@ -33,6 +33,10 @@ export function marketplaceLang(domain: string): string {
   };
   return m[domain] ?? "en";
 }
+/** Ürünün içerik dili: ilanın kendi dili (Etsy/eBay; destekli dillerdense) → pazaryerinin dili. */
+export function productLang(p: { marketplace: string; lang?: string | null }): string {
+  return p.lang && CONTENT_LANGS.some((l) => l.code === p.lang) ? p.lang : marketplaceLang(p.marketplace);
+}
 export const langName = (code: string) => CONTENT_LANGS.find((l) => l.code === code)?.name ?? "English";
 
 /**

@@ -26,7 +26,7 @@ export default async function AffiliateContentsPage() {
         doğrulanamaz iddia içermez (Amazon Ortaklık kuralları).
       </p>
       <ContentsManager
-        products={products.filter((p) => !!p.title).map((p) => ({ id: p.id, title: p.title, image: p.image, externalId: p.externalId, categoryName: p.categoryName, brandName: p.brandName, defaultLang: marketplaceLang(p.marketplace), hasInsights: p.hasInsights, savedReviews: p.savedReviews }))}
+        products={products.filter((p) => !!p.title && !p.primaryId).map((p) => ({ id: p.id, title: p.title, image: p.image, externalId: p.externalId, categoryName: p.categoryName, brandName: p.brandName, defaultLang: marketplaceLang(p.marketplace), hasInsights: p.hasInsights, savedReviews: p.savedReviews }))}
         index={index.map((i) => ({ productId: i.productId, lang: i.lang, kind: i.kind, edited: i.edited }))}
         sites={sites}
       />
