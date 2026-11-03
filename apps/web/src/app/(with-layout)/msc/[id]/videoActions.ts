@@ -4,7 +4,8 @@
 import {
   getMasterStockCard, getActiveAiConfigForTenant, getTenantAiSettings, getVideoProviderKeysForTenant,
   createProductVideoJob, getProductVideoJob, listProductVideoJobs, saveProductVideoScript, queueProductVideoJob,
-  cancelProductVideoJob, deleteProductVideoJob, type ProductVideoJobRow, type ProductVideoOptions, type ProductVideoScript,
+  cancelProductVideoJob, deleteProductVideoJob, markPublicationsPendingFields, type MscVideo, type ProductVideoJobRow,
+  type ProductVideoOptions, type ProductVideoScript,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { generateText, extractJson, AiFreeExhaustedError } from "@/lib/ai/generate";
@@ -12,6 +13,8 @@ import { stripHtml } from "@/lib/siteFeeds/xml";
 import { normalizeVideoOptions, normalizeVideoScript, scriptPrompt } from "@/lib/productVideo/plan";
 import { localVoiceEngines, listElevenVoices } from "@/lib/productVideo/tts";
 import { enqueueProductVideo } from "@/lib/productVideo/queue";
+import { VIDEO_MAX } from "@/lib/msc/videos";
+import { updateMsc } from "../actions";
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -135,4 +138,32 @@ export async function deleteVideoJobAction(jobId: string): Promise<{ ok: boolean
   if ("error" in r) return { ok: false, error: r.error };
   // Üretilen MP4 dosyası silinmez: karta eklenmiş ve sitelere gitmiş olabilir.
   return (await deleteProductVideoJob(r.tid, jobId)) ? { ok: true } : { ok: false, error: "Üretim sürerken silinemez; önce iptal edin." };
+}
+
+/**
+ * "Sitede yayınla" anahtarı: üretilen videoyu kartın video listesine HEMEN ekler/çıkarır ve yayındaki sitelere gönderim için
+ * sıraya alır (drain ≤5 dk; dosya sitede arka planda iner). Formun kaydedilmesini beklemez — eskiden yalnız formu değiştiriyordu,
+ * ürün kaydedilmeyince video siteye hiç gitmiyordu. Dönen liste formun durumuna yazılır (sonraki form kaydı aynı listeyi yazar).
+ */
+export async function setVideoJobPublishedAction(jobId: string, on: boolean): Promise<{ ok: boolean; videos?: MscVideo[]; sites?: number; error?: string }> {
+  const r = await ownedJob(jobId);
+  if ("error" in r) return { ok: false, error: r.error };
+  const out = r.job.output;
+  if (r.job.status !== "done" || !out) return { ok: false, error: "Video henüz hazır değil." };
+  const msc = await getMasterStockCard(r.tid, r.job.mscId);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+  const current = (msc.videos ?? []) as MscVideo[];
+  const has = current.some((v) => v.kind === "file" && v.url === out.url);
+  let next = current;
+  if (on && !has) {
+    if (current.length >= VIDEO_MAX) return { ok: false, error: `En fazla ${VIDEO_MAX} video eklenebilir.` };
+    next = [...current, { kind: "file", url: out.url, name: `${(r.job.script.title || "AI video").slice(0, 80)}.mp4`, size: out.sizeBytes, mime: "video/mp4", ...(r.job.script.title ? { title: r.job.script.title } : {}) }];
+  } else if (!on && has) next = current.filter((v) => !(v.kind === "file" && v.url === out.url));
+  if (next !== current) {
+    const saved = await updateMsc(r.job.mscId, { videos: next });
+    if (!saved.ok) return { ok: false, error: saved.error };
+  }
+  const sites = await markPublicationsPendingFields(r.tid, [r.job.mscId], ["videos"]).catch(() => 0);
+  const fresh = await getMasterStockCard(r.tid, r.job.mscId);
+  return { ok: true, videos: (fresh?.videos ?? next) as MscVideo[], sites };
 }

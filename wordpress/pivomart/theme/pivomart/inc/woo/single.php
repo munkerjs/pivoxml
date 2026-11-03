@@ -633,12 +633,10 @@ function pm_part_tabs(): void {
 function pm_part_related(): bool {
 	global $product;
 	$n   = max( 2, min( 24, (int) Settings::get( 'product.related_count', 10 ) ) );
-	$ids = wc_get_related_products( $product->get_id(), $n * 3, $product->get_upsell_ids() );
-	$ids = array_values( array_diff( $ids, pm_alternative_ids( $product ) ) );
+	$ids = pm_related_ids( $product, $n );
 	if ( ! $ids ) {
 		return false;
 	}
-	$ids = array_slice( pm_images_first( pm_sort_ids( $ids, (string) Settings::get( 'product.related_order', 'best' ) ) ), 0, $n );
 	$main = $product;
 	pm_loop_begin( 'related' );
 	echo '<section class="pm-pd__sec pm-pd__related"><div class="pm-sec-head"><span class="pm-sec-head__t">' . esc_html( pm_txt( 'pd_related_title' ) ) . '</span></div><div class="pm-rail" data-pm-c="rail"><ul class="products pm-rail__track">';
@@ -651,6 +649,63 @@ function pm_part_related(): bool {
 	echo '</ul><button type="button" class="pm-rail__nav pm-rail__prev" aria-label="' . esc_attr( pm_txt( 'cmp_prev' ) ) . '">' . pm_icon( 'chevron-left' ) . '</button><button type="button" class="pm-rail__nav pm-rail__next" aria-label="' . esc_attr( pm_txt( 'cmp_next' ) ) . '">' . pm_icon( 'chevron-right' ) . '</button></div></section>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	$GLOBALS['product'] = $main;
 	return true;
+}
+
+/**
+ * Benzer ürünler: önce ürünün EN ÖZEL kategorilerindeki ürünler (ör. Laminasyon Makinası), yetmezse WooCommerce'in genel
+ * benzerleri (üst kategori + etiket). Yalnız WooCommerce'e bırakınca geniş üst kategorinin çok satanları (yaka askı ipi)
+ * makinenin benzerleri olarak çıkıyordu. Her kademe kendi içinde ayardaki sıraya göre dizilir. @return int[]
+ */
+function pm_related_ids( WC_Product $product, int $n ): array {
+	$pid     = $product->get_id();
+	$order   = (string) Settings::get( 'product.related_order', 'best' );
+	$exclude = array_merge( array( $pid ), array_map( 'intval', $product->get_upsell_ids() ), array_map( 'intval', pm_alternative_ids( $product ) ) );
+	$cats    = array_map( 'intval', wc_get_product_term_ids( $pid, 'product_cat' ) );
+	$anc     = array();
+	foreach ( $cats as $c ) {
+		$anc[ $c ] = array_map( 'intval', get_ancestors( $c, 'product_cat', 'taxonomy' ) );
+	}
+	$tiers    = Pivomart\Related::tiers( $cats, $anc );
+	$specific = $tiers['specific'] ? pm_related_sort( pm_related_in_cats( $tiers['specific'], $exclude ), $order ) : array();
+	$broad    = array();
+	if ( count( $specific ) < $n ) {
+		$broad = array_values( array_diff( wc_get_related_products( $pid, $n * 3, $product->get_upsell_ids() ), $exclude, $specific ) );
+		$broad = pm_related_sort( $broad, $order );
+	}
+	return Pivomart\Related::merge( pm_images_first( $specific ), pm_images_first( $broad ), $n );
+}
+
+function pm_related_sort( array $ids, string $order ): array {
+	if ( 'random' === $order ) {
+		shuffle( $ids );
+		return $ids;
+	}
+	return pm_sort_ids( $ids, $order );
+}
+
+/** Kategorilerdeki görünür ürünler (katalogda gizli ve — mağaza ayarı öyleyse — tükenenler hariç), en çok 200. @return int[] */
+function pm_related_in_cats( array $cats, array $exclude ): array {
+	$vis = array( 'exclude-from-catalog' );
+	if ( 'yes' === get_option( 'woocommerce_hide_out_of_stock_items' ) ) {
+		$vis[] = 'outofstock';
+	}
+	$q = new WP_Query(
+		array(
+			'post_type'              => 'product',
+			'post_status'            => 'publish',
+			'fields'                 => 'ids',
+			'posts_per_page'         => 200,
+			'no_found_rows'          => true,
+			'update_post_term_cache' => false,
+			'post__not_in'           => $exclude, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams
+			'tax_query'              => array( // phpcs:ignore WordPress.DB.SlowDBQuery
+				'relation' => 'AND',
+				array( 'taxonomy' => 'product_cat', 'field' => 'term_id', 'terms' => $cats ),
+				array( 'taxonomy' => 'product_visibility', 'field' => 'name', 'terms' => $vis, 'operator' => 'NOT IN' ),
+			),
+		)
+	);
+	return array_map( 'intval', $q->posts );
 }
 
 function pm_part_recent(): bool {

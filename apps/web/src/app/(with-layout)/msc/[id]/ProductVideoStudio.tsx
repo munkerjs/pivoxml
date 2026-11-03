@@ -13,7 +13,7 @@ import { formatBytes } from "@/lib/msc/videos";
 import { AI_CLIP_MODELS, LENGTHS, SPEECH_RATES, VIDEO_LANGS, VOICES, defaultVideoOptions, estimateVideo, normalizeLook, voiceFits } from "@/lib/productVideo/plan";
 import {
   getVideoStudioInfo, getElevenVoicesAction, draftVideoScriptAction, saveVideoScriptAction, renderVideoAction, getVideoJobAction,
-  cancelVideoAction, deleteVideoJobAction, type VideoStudioInfo,
+  cancelVideoAction, deleteVideoJobAction, setVideoJobPublishedAction, type VideoStudioInfo,
 } from "./videoActions";
 
 type Step = "settings" | "script" | "render";
@@ -22,9 +22,9 @@ const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); re
 const usd = (n: number) => `${n < 0.01 && n > 0 ? "<0,01" : n.toFixed(2).replace(".", ",")} $`;
 const visualLabel: Record<VideoVisual["kind"], string> = { product: "Ürün fotoğrafı", stock: "Stok video", ai_image: "AI görsel", ai_clip: "AI kullanım klibi" };
 
-export function ProductVideoStudio({ mscId, images, open, initialJob, publishedUrls, onClose, onAdd, onChanged }: {
+export function ProductVideoStudio({ mscId, images, open, initialJob, publishedUrls, onClose, onPublished, onChanged }: {
   mscId: string; images: string[]; open: boolean; initialJob: ProductVideoJobRow | null; publishedUrls: string[];
-  onClose: () => void; onAdd: (v: MscVideo) => void; onChanged: () => void;
+  onClose: () => void; onPublished: (videos: MscVideo[], url: string, on: boolean) => void; onChanged: () => void;
 }) {
   const [info, setInfo] = React.useState<VideoStudioInfo | null>(null);
   const [step, setStep] = React.useState<Step>("settings");
@@ -114,10 +114,12 @@ export function ProductVideoStudio({ mscId, images, open, initialJob, publishedU
   });
 
   const published = !!job?.output && publishedUrls.includes(job.output.url);
-  const addToCard = () => {
+  const addToCard = async () => {
     if (!job?.output) return;
-    onAdd(jobVideo(job));
-    toast.success("Video ürüne eklendi. Sitelere göndermek için ürünü kaydedin.");
+    const r = await setVideoJobPublishedAction(job.id, true);
+    if (!r.ok || !r.videos) { toast.error(r.error ?? "Yayına alınamadı"); return; }
+    onPublished(r.videos, job.output.url, true);
+    toast.success(publishedToast(true, r.sites ?? 0));
     onClose();
   };
 
@@ -366,16 +368,25 @@ function Segmented({ value, onChange, items }: { value: string; onChange: (v: st
 
 /** Ürünün geçmiş AI video üretimleri (Fotoğraf & Video sekmesinde). "Sitede yayınla" anahtarı videoyu ürünün video
  *  listesine ekler/çıkarır; ürün kaydedilince sitelere gider. */
-export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onToggle, onDeleted }: {
-  jobs: ProductVideoJobRow[]; publishedUrls: string[]; onOpen: (j: ProductVideoJobRow) => void; onToggle: (v: MscVideo, on: boolean) => void; onDeleted: () => void;
+export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onPublished, onDeleted }: {
+  jobs: ProductVideoJobRow[]; publishedUrls: string[]; onOpen: (j: ProductVideoJobRow) => void; onPublished: (videos: MscVideo[], url: string, on: boolean) => void; onDeleted: () => void;
 }) {
+  const [busy, setBusy] = React.useState<string | null>(null);
   if (!jobs.length) return null;
+  const toggle = async (j: ProductVideoJobRow, on: boolean) => {
+    setBusy(j.id);
+    const r = await setVideoJobPublishedAction(j.id, on);
+    setBusy(null);
+    if (!r.ok || !r.videos) { toast.error(r.error ?? "Değiştirilemedi"); return; }
+    onPublished(r.videos, j.output!.url, on);
+    toast.success(publishedToast(on, r.sites ?? 0));
+  };
   const label: Record<ProductVideoJobRow["status"], string> = { script: "Senaryo", queued: "Sırada", rendering: "Üretiliyor", done: "Hazır", failed: "Hata", cancelled: "İptal" };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-medium">AI video üretimleri</p>
-        <p className="text-xs text-muted-foreground">Yayınlanacakları seçin; değişiklik ürünü kaydedince sitelere gider.</p>
+        <p className="text-xs text-muted-foreground">Yayınlanacakları seçin; seçim hemen kaydedilir ve birkaç dakika içinde sitelere gider.</p>
       </div>
       <ul className="divide-y rounded-lg border">
         {jobs.map((j) => (
@@ -387,7 +398,7 @@ export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onToggle, onDele
               const on = publishedUrls.includes(j.output.url);
               return (
                 <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-                  <button type="button" role="switch" aria-checked={on} onClick={() => onToggle(jobVideo(j), !on)}
+                  <button type="button" role="switch" aria-checked={on} disabled={busy === j.id} onClick={() => toggle(j, !on)}
                     className={`relative h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-primary" : "bg-muted-foreground/30"}`}>
                     <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${on ? "left-[18px]" : "left-0.5"}`} />
                   </button>
@@ -405,10 +416,9 @@ export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onToggle, onDele
   );
 }
 
-/** Üretilen videonun ürün video kaydı. */
-export function jobVideo(j: ProductVideoJobRow): MscVideo {
-  return { kind: "file", url: j.output!.url, name: `${(j.script.title || "AI video").slice(0, 80)}.mp4`, size: j.output!.sizeBytes, mime: "video/mp4", title: j.script.title || undefined };
-}
+const publishedToast = (on: boolean, sites: number) => on
+  ? (sites ? `Video yayına alındı; ${sites} sitede birkaç dakika içinde görünür.` : "Video ürüne eklendi. Ürün henüz bir sitede yayında değil.")
+  : (sites ? `Video yayından çıkarıldı; ${sites} siteden birkaç dakika içinde kalkar.` : "Video üründen çıkarıldı.");
 
 /** Görünüm ve teknik ayarlar (senaryoyu etkilemez). Ayarlar adımında ve senaryo adımında aynı bileşen. */
 function LookSettings({ opts, setOpts, bare }: { opts: ProductVideoOptions; setOpts: React.Dispatch<React.SetStateAction<ProductVideoOptions>>; bare?: boolean }) {

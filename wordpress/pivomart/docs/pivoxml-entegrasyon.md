@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.29 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
+> **Güncel sürüm: Pivomart 0.2.30 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -211,6 +211,13 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.30 (03.11.2026) — benzer ürünler en özel kategoriden
+
+- "Benzer ürünler" önce ürünün EN ÖZEL kategorilerinden seçilir (ürünün başka bir kategorisinin üst kategorisi olanlar sonraya kalır);
+  yetmezse WooCommerce'in genel benzerleri (üst kategori + etiket) tamamlar. Ürün geniş bir üst kategoriye de bağlıyken (ör. laminasyon
+  makinesi + "Ciltleme Ürünleri") o kategorinin çok satanları (yaka askı ipi) artık öne çıkmaz. Sıra ayarı (`product.related_order`)
+  her kademede ayrı uygulanır. Kod: `Pivomart\Related` (`inc/core/Related.php`), `pm_related_ids` (`inc/woo/single.php`).
 
 ### 0.2.29 (03.11.2026) — ürün videoları galerisi
 

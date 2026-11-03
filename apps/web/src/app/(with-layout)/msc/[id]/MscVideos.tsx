@@ -52,15 +52,13 @@ export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; 
   const [jobs, setJobs] = React.useState<ProductVideoJobRow[]>([]);
   const loadJobs = React.useCallback(() => { getVideoStudioInfo(mscId).then((r) => { if (!("error" in r)) setJobs(r.jobs); }); }, [mscId]);
   React.useEffect(() => { loadJobs(); }, [loadJobs]);
-  const addGenerated = (v: MscVideo): boolean => {
-    if (latestRef.current.some((x) => x.kind === "file" && v.kind === "file" && x.url === v.url)) { toast.info("Bu video zaten ürüne ekli."); return false; }
-    if (latestRef.current.length >= VIDEO_MAX) { toast.error(`En fazla ${VIDEO_MAX} video eklenebilir.`); return false; }
-    onChange([...latestRef.current, v]);
-    return true;
+  // "Sitede yayınla" sunucuda hemen kaydedilir; formdaki (henüz kaydedilmemiş) diğer video değişiklikleri korunur.
+  const applyPublished = (server: MscVideo[], url: string, on: boolean) => {
+    const local = latest.current;
+    const has = local.some((x) => x.kind === "file" && x.url === url);
+    if (on && !has) { const v = server.find((x) => x.kind === "file" && x.url === url); if (v) onChange([...local, v]); }
+    else if (!on && has) onChange(local.filter((x) => !(x.kind === "file" && x.url === url)));
   };
-  const publishedUrls = videos.flatMap((v) => (v.kind === "file" ? [v.url] : []));
-  const latestRef = React.useRef(videos);
-  latestRef.current = videos;
   const [yt, setYt] = React.useState("");
   const [upload, setUpload] = React.useState<{ name: string; pct: number } | null>(null);
   const [play, setPlay] = React.useState<MscVideo | null>(null);
@@ -70,6 +68,7 @@ export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; 
   // Yükleme sürerken kaydedilen liste eskisin diye en güncel listeye ekle.
   const latest = React.useRef(videos);
   latest.current = videos;
+  const publishedUrls = videos.flatMap((v) => (v.kind === "file" ? [v.url] : []));
   React.useEffect(() => () => abortRef.current?.abort(), []);
 
   const full = videos.length >= VIDEO_MAX;
@@ -196,12 +195,8 @@ export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; 
         </ul>
       ) : <p className="text-sm text-muted-foreground">Henüz video yok.</p>}
 
-      <ProductVideoJobs jobs={jobs} publishedUrls={publishedUrls} onOpen={(job) => setStudio({ job })} onDeleted={loadJobs}
-        onToggle={(v, on) => {
-          if (on) { if (addGenerated(v)) toast.success("Video yayına eklendi. Sitelere göndermek için ürünü kaydedin."); }
-          else if (v.kind === "file") { onChange(latestRef.current.filter((x) => !(x.kind === "file" && x.url === v.url))); toast.success("Video yayından çıkarıldı. Sitelerden kalkması için ürünü kaydedin."); }
-        }} />
-      <ProductVideoStudio mscId={mscId} images={images} open={!!studio} initialJob={studio?.job ?? null} publishedUrls={publishedUrls} onClose={() => { setStudio(null); loadJobs(); }} onAdd={addGenerated} onChanged={loadJobs} />
+      <ProductVideoJobs jobs={jobs} publishedUrls={publishedUrls} onOpen={(job) => setStudio({ job })} onDeleted={loadJobs} onPublished={applyPublished} />
+      <ProductVideoStudio mscId={mscId} images={images} open={!!studio} initialJob={studio?.job ?? null} publishedUrls={publishedUrls} onClose={() => { setStudio(null); loadJobs(); }} onPublished={applyPublished} onChanged={loadJobs} />
 
       {play && (
         <div role="dialog" aria-modal="true" aria-label="Video önizleme" className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4"
