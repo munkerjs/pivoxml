@@ -257,6 +257,7 @@
 			case 'image': return Number(v) || 0;
 			case 'text': case 'textarea': case 'code': case 'select': case 'color':
 				return Array.isArray(v) ? v.join(', ') : (v == null ? '' : String(v));
+			case 'richtext': return v == null ? '' : String(v).trim();
 			default: return JSON.stringify(v == null ? null : v);
 		}
 	}
@@ -284,6 +285,28 @@
 		function set(nv) { cur[p] = nv; refresh(); }
 		var w;
 		switch (fd.type) {
+			case 'richtext':
+				// Biçimli metin: WordPress editörü (TinyMCE + Metin sekmesi); editör yoksa düz HTML alanı.
+				w = el('textarea', { id: id, rows: 8, 'class': 'large-text pm-p-rte' });
+				w.value = v == null ? '' : v;
+				w.addEventListener('input', function () { set(w.value); });
+				if (window.wp && wp.editor && wp.editor.initialize) {
+					setTimeout(function () {
+						if (!document.body.contains(w)) return;
+						wp.editor.initialize(id, {
+							tinymce: {
+								wpautop: true,
+								toolbar1: 'formatselect,bold,italic,bullist,numlist,link,unlink,undo,redo',
+								toolbar2: '',
+								block_formats: 'Paragraf=p;Başlık 3=h3;Başlık 4=h4',
+								setup: function (ed) { ed.on('change keyup input undo redo', function () { set(wp.editor.getContent(id)); }); }
+							},
+							quicktags: true,
+							mediaButtons: false
+						});
+					}, 0);
+				}
+				return w;
 			case 'textarea':
 				w = el('textarea', { id: id, rows: 4, 'class': 'large-text' });
 				w.value = v == null ? '' : v;

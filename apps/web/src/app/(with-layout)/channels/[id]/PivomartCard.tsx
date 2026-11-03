@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { RichEditor } from "@/components/ui/RichEditor";
 import { confirmDialog } from "@/lib/confirm";
 import { PivomartMigrateModal } from "./PivomartMigrate";
 import { PivomartPluginsModal } from "./PivomartPlugins";
@@ -121,6 +122,9 @@ function FieldInput({ field, value, image, onChange }: { field: PivomartField; v
   switch (field.type) {
     case "textarea":
       return <textarea className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />;
+    case "richtext":
+      // Biçimli metin (ör. "Teslimat ve iade" sekmesi): tema kaydederken kendi kses süzgecinden geçirir.
+      return <RichEditor name={field.path} defaultValue={String(value ?? "")} onChange={onChange} />;
     case "number":
       return <Input type="number" className="w-40" min={field.min} max={field.max} step={field.step ?? "any"} value={value === null || value === undefined ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} />;
     case "toggle":
@@ -333,7 +337,7 @@ export function PivomartCard({ channelId, appPassword }: { channelId: string; ap
             {current.intro && <p className="text-xs text-muted-foreground">{current.intro}</p>}
             <div className="grid gap-4 md:grid-cols-2">
               {current.fields.map((f) => (
-                <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "order" || f.type === "textarea" || f.type === "link" ? "md:col-span-2" : ""}`}>
+                <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "order" || f.type === "textarea" || f.type === "richtext" || f.type === "link" ? "md:col-span-2" : ""}`}>
                   <Label className="text-sm">{f.label}</Label>
                   <FieldInput field={f} value={val(f.path)} image={st.images[f.path]} onChange={(v) => setDirty((d) => {
                     const next = { ...d };

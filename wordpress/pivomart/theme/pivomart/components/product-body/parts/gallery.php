@@ -32,7 +32,7 @@ $pm_vposter = static function ( array $v, string $class ): string {
 		: '<video class="' . esc_attr( $class ) . '" src="' . esc_url( $v['url'] ) . '#t=1" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>';
 };
 ?>
-<div class="pm-gal pm-gal--<?php echo esc_attr( $pm_gv ); ?><?php echo $pm_videos ? ' pm-gal--has-video pm-gal--v-' . esc_attr( $pm_vplace ) : ''; ?>" data-pm-c="gallery" data-pm-eager<?php echo $pm_videos ? ' data-pm-videos="' . esc_attr( wp_json_encode( $pm_videos ) ) . '"' : ''; ?> style=""--pm-gal-max:<?php echo $pm_gmax ? (int) $pm_gmax . 'px' : 'none'; ?>;--pm-gal-pad:<?php echo (int) $pm_gpad; ?>%">
+<div class="pm-gal pm-gal--<?php echo esc_attr( $pm_gv ); ?><?php echo $pm_videos ? ' pm-gal--has-video pm-gal--v-' . esc_attr( $pm_vplace ) : ''; ?><?php echo $pm_total > 1 || 'thumbs' === $pm_vplace ? ' has-side' : ''; ?>" data-pm-c="gallery" data-pm-eager<?php echo $pm_videos ? ' data-pm-videos="' . esc_attr( wp_json_encode( $pm_videos ) ) . '"' : ''; ?> style="--pm-gal-max:<?php echo $pm_gmax ? (int) $pm_gmax . 'px' : 'none'; ?>;--pm-gal-pad:<?php echo (int) $pm_gpad; ?>%">
 	<div class="pm-gal__stage">
 		<?php if ( $badges ) : ?>
 			<div class="pm-gal__badges">

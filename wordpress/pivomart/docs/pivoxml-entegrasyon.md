@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.32 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
+> **Güncel sürüm: Pivomart 0.2.33 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -226,6 +226,18 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.33 (03.11.2026) — düzeltmeler
+
+- Galeri: 0.2.31'de kök öğenin `style` özniteliği bozulmuştu (`style=""--pm-gal-max…`) → "Galeri en fazla genişlik" ve
+  "boşluk" ayarları uygulanmıyor, galeri 600 px'te kalıyordu. Düzeltildi. "Küçük resimler solda" ve "Solda büyük küçük resimler"
+  tek fotoğraflı üründe görseli küçük resim sütununa sıkıştırıyordu → sütun düzeni yalnız küçük resim varken (`has-side`).
+- Teslimat kutusu: kargo logosu 90×40 px (mobil 80×36); adres seçimi açılır pencerede (`<dialog>`, mobilde alttan).
+- "Teslimat ve iade" sekmesi biçimli metin (`richtext`; tema paneli WordPress editörü, PivoXML panelinde zengin editör).
+  Yer tutucular blok (p/li/h2-h4) başına doldurulur, bilgisi eksik blok atılır (`Facts::fill_html`); eski düz metin aynen çalışır.
+- Kategori sayfasında her zaman ürünler (WooCommerce "Görüntüleme türü" alt kategori kutuları basmıyor); ayar
+  `archive.subcat_tiles` açılırsa WooCommerce ayarına döner.
+- Karşılaştır ayar etiketleri: kart/ürün sayfası düğmeleri yalnız Mağaza modu → "Ürün karşılaştırma" (ana anahtar) açıkken görünür.
 
 ### 0.2.32 (03.11.2026) — teslimat kutusu, ürün özeti sırası
 

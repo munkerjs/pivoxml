@@ -451,20 +451,17 @@ import { estimate, dayLabel, rangeLabel, leftLabel, transitClass, nearest, fold 
 			}
 		};
 
-		var close = function (focus) {
-			if (!panel || panel.hidden) return;
-			panel.hidden = true; addr.setAttribute('aria-expanded', 'false');
-			if (focus) addr.focus();
-		};
+		// Açılır pencere (dialog): Esc ve dışına tıklama kapatır; kapanınca odak adres satırına döner.
+		var close = function () { if (panel && panel.open) panel.close(); };
 		var choose = function (p) {
-			plate = p; district = p === c.u ? c.ud : ''; savePick(p); render(); close(true);
+			plate = p; district = p === c.u ? c.ud : ''; savePick(p); render(); close();
 		};
 		var build = function () { // İl listesi DOM'a yalnız panel ilk açıldığında basılır.
 			var mk = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 			var head = mk('div', 'pm-dbox__ph');
 			head.appendChild(mk('b', '', tx.pick));
 			var x = mk('button', 'pm-dbox__x'); x.type = 'button'; x.setAttribute('aria-label', tx.close); x.textContent = '×';
-			x.addEventListener('click', function () { close(true); });
+			x.addEventListener('click', close);
 			head.appendChild(x);
 			var q = mk('input', 'pm-dbox__q'); q.type = 'search'; q.placeholder = tx.search; q.setAttribute('aria-label', tx.search); q.autocomplete = 'off';
 			var geo = mk('button', 'pm-dbox__geo', tx.geo); geo.type = 'button';
@@ -497,18 +494,16 @@ import { estimate, dayLabel, rangeLabel, leftLabel, transitClass, nearest, fold 
 			if (tx.geo) panel.appendChild(geo);
 			panel.appendChild(msg);
 			panel.appendChild(ul);
-			panel.setAttribute('role', 'dialog');
 			panel.setAttribute('aria-label', tx.pick);
 		};
-		if (addr && panel) {
+		if (addr && panel && panel.showModal) {
 			addr.addEventListener('click', function () {
-				if (!panel.hidden) { close(false); return; }
 				if (!panel.firstChild) build();
-				panel.hidden = false; addr.setAttribute('aria-expanded', 'true');
+				panel.showModal(); addr.setAttribute('aria-expanded', 'true');
 				var q = panel.querySelector('.pm-dbox__q'); if (q) q.focus();
 			});
-			panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(true); });
-			document.addEventListener('click', function (e) { if (!panel.hidden && !root.contains(e.target)) close(false); });
+			panel.addEventListener('click', function (e) { if (e.target === panel) close(); });
+			panel.addEventListener('close', function () { addr.setAttribute('aria-expanded', 'false'); addr.focus(); });
 		}
 		render();
 		setInterval(render, 30000);

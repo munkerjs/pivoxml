@@ -563,7 +563,7 @@ function pm_product_tabs_filter( array $tabs ): array {
 	if ( pm_compat_models( $product ) ) {
 		$tabs['pm_compat'] = array( 'title' => pm_txt( 'pd_compat' ), 'priority' => 18, 'callback' => 'pm_tab_compat' );
 	}
-	if ( pm_delivery_lines() ) {
+	if ( pm_delivery_lines() || '' !== pm_delivery_html() ) {
 		$tabs['pm_delivery'] = array( 'title' => pm_txt( 'pd_tab_delivery' ), 'priority' => 40, 'callback' => 'pm_tab_delivery' );
 	}
 	// Video galerisi açıklama panelinin içinde (tabs.php); açıklama yoksa kendi sekmesinde.
@@ -657,17 +657,25 @@ function pm_product_lead_days( ?WC_Product $p ): int {
 	return max( $global, $own );
 }
 
-/** Teslimat/iade metni satır satır; mağaza bilgisi eksik satır atlanır. Ürün sayfasında hazırlık günü ürüne göre. */
-function pm_delivery_lines(): array {
+/** Teslimat/iade yer tutucu ekleri: ürün sayfasında hazırlık günü ürüne göre. */
+function pm_delivery_extra(): array {
 	global $product;
-	$out   = array();
-	$extra = array();
-	if ( $product instanceof WC_Product ) {
-		$days  = pm_product_lead_days( $product );
-		$extra = $days > 0 ? array( 'hazirlik_gunu' => $days ) : array();
+	if ( ! $product instanceof WC_Product ) {
+		return array();
 	}
-	foreach ( preg_split( '/\n/', (string) Settings::get( 'product.delivery_tab', '' ) ) as $line ) {
-		$t = Facts::text( trim( $line ), $extra );
+	$days = pm_product_lead_days( $product );
+	return $days > 0 ? array( 'hazirlik_gunu' => $days ) : array();
+}
+
+/** Teslimat/iade metni (eski düz metin ayarı) satır satır; mağaza bilgisi eksik satır atlanır. */
+function pm_delivery_lines(): array {
+	$v = (string) Settings::get( 'product.delivery_tab', '' );
+	if ( Facts::is_html( $v ) ) {
+		return array();
+	}
+	$out = array();
+	foreach ( preg_split( '/\n/', $v ) as $line ) {
+		$t = Facts::text( trim( $line ), pm_delivery_extra() );
 		if ( $t ) {
 			$out[] = $t;
 		}
@@ -675,7 +683,22 @@ function pm_delivery_lines(): array {
 	return $out;
 }
 
+/** Zengin metin (editörle yazılmış) teslimat/iade içeriği; düz metin ayarında boş. Bilgisi eksik paragraf/madde atılır. */
+function pm_delivery_html(): string {
+	$v = (string) Settings::get( 'product.delivery_tab', '' );
+	if ( ! Facts::is_html( $v ) ) {
+		return '';
+	}
+	$html = Facts::fill_html( $v, array_merge( Facts::all(), pm_delivery_extra() ), array( Facts::class, 'money' ) );
+	return '' !== trim( wp_strip_all_tags( $html ) ) ? wp_kses_post( $html ) : '';
+}
+
 function pm_tab_delivery(): void {
+	$html = pm_delivery_html();
+	if ( '' !== $html ) {
+		echo '<div class="pm-deliv-rich">' . $html . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- wp_kses_post.
+		return;
+	}
 	echo '<ul class="pm-deliv">';
 	foreach ( pm_delivery_lines() as $l ) {
 		echo '<li>' . pm_icon( 'check' ) . '<span>' . esc_html( $l ) . '</span></li>'; // phpcs:ignore WordPress.Security.EscapeOutput

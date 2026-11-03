@@ -43,6 +43,38 @@ final class Facts {
 		return $missing ? null : $out;
 	}
 
+	/**
+	 * Zengin metin (HTML) içinde yer tutucu doldurma: her blok (<p>, <li>, <h2>-<h4>) ayrı doldurulur; bilgisi eksik blok
+	 * atılır (düz metindeki "eksik satır gizlenir" kuralının HTML karşılığı). Değerler HTML kaçışlı yazılır. Blok dışındaki
+	 * yer tutucu bilgisi yoksa silinir.
+	 */
+	public static function fill_html( string $html, array $facts, callable $money ): string {
+		$esc   = array_map( static fn( $v ) => is_string( $v ) ? htmlspecialchars( $v, ENT_QUOTES, 'UTF-8' ) : $v, $facts );
+		$money = static fn( float $f ) => htmlspecialchars( (string) $money( $f ), ENT_QUOTES, 'UTF-8' );
+		$out   = (string) preg_replace_callback(
+			'#<(p|li|h[2-4])(\b[^>]*)>(.*?)</\1>#is',
+			static function ( $m ) use ( $esc, $money ) {
+				$in = self::fill( $m[3], $esc, $money );
+				return null === $in ? '' : '<' . $m[1] . $m[2] . '>' . $in . '</' . $m[1] . '>';
+			},
+			$html
+		);
+		$out = (string) preg_replace( '#<(ul|ol)\b[^>]*>\s*</\1>#i', '', $out ); // Tüm maddeleri atılan liste kalmasın.
+		return (string) preg_replace_callback(
+			'/\{([a-z_]+)\}/',
+			static function ( $m ) use ( $esc, $money ) {
+				$r = self::fill( $m[0], $esc, $money );
+				return null === $r ? '' : $r;
+			},
+			$out
+		);
+	}
+
+	/** Zengin metin mi (HTML etiketi içeriyor mu)? Eski düz metin ayarları satır satır işlenmeye devam eder. */
+	public static function is_html( string $v ): bool {
+		return (bool) preg_match( '/<(p|ul|ol|li|br|strong|b|em|a|h[2-4])\b/i', $v );
+	}
+
 	public static function progress( float $subtotal, ?float $min, bool $unlocked ): ?array {
 		if ( null === $min || $min <= 0 ) {
 			return null;

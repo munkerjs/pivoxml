@@ -73,11 +73,11 @@ video.pm-vbox__media { object-fit: contain; }
 .pm-gal__more { display: none; }
 @media (max-width: 1023.98px) { .pm-gal__vtile-media { width: 60px; height: 60px; } }
 @media (min-width: 1024px) {
-	.pm-gal--thumbs-left { grid-template-columns: 84px minmax(0, 1fr); }
+	.pm-gal--thumbs-left.has-side { grid-template-columns: 84px minmax(0, 1fr); }
 	.pm-gal--thumbs-left .pm-gal__side { order: -1; flex-direction: column; }
 	.pm-gal--thumbs-left .pm-gal__thumbs { flex-direction: column; max-height: 640px; overflow-y: auto; }
 	/* Solda büyük küçük resimler: açık gri sahne, yuvarlak köşe, oklar sağ altta; 4 küçük resim görünür, fazlası kaydırılır. */
-	.pm-gal--side { grid-template-columns: 112px minmax(0, 1fr); gap: 20px; }
+	.pm-gal--side.has-side { grid-template-columns: 112px minmax(0, 1fr); gap: 20px; }
 	.pm-gal--side .pm-gal__side { order: -1; position: relative; flex-direction: column; gap: 16px; }
 	.pm-gal--side .pm-gal__thumbs { flex-direction: column; gap: 12px; max-height: calc(4 * 112px + 3 * 12px); overflow-y: auto; scrollbar-width: none; scroll-behavior: smooth; }
 	.pm-gal--side .pm-gal__thumbs::-webkit-scrollbar { display: none; }
@@ -264,6 +264,10 @@ video.pm-vbox__media { object-fit: contain; }
 .pm-specs th, .pm-specs td { padding: 10px 14px; border-bottom: 1px solid var(--pm-border); text-align: left; vertical-align: top; }
 .pm-specs th { width: 34%; font-weight: 600; color: #4a4f57; background: var(--pm-surface2); }
 .pm-deliv { list-style: none; display: grid; gap: 10px; padding: 0 !important; }
+.pm-deliv-rich > :first-child { margin-top: 0; }
+.pm-deliv-rich ul { padding-left: 0 !important; list-style: none; display: grid; gap: 10px; }
+.pm-deliv-rich ul li { position: relative; padding-left: 28px; }
+.pm-deliv-rich ul li::before { content: ""; position: absolute; left: 2px; top: .35em; width: 14px; height: 8px; border: solid var(--pm-success); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
 .pm-deliv li { display: flex; gap: 10px; }
 .pm-deliv .pm-ic { color: var(--pm-success); width: 18px; height: 18px; margin-top: 2px; }
 
@@ -375,15 +379,19 @@ a.pm-rel__add { background: var(--pm-surface2); color: var(--pm-text); }
 .pm-dbox__t { flex: 1; min-width: 0; }
 .pm-dbox__t b { font-weight: 700; }
 .pm-dbox__ship .pm-dbox__t b { color: var(--pm-success); }
-.pm-dbox__lg { display: inline-flex; flex: none; align-items: center; width: 56px; height: 24px; }
-.pm-dbox__logo { display: block; width: auto; max-width: 56px; height: 24px; object-fit: contain; }
+.pm-dbox__lg { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 90px; height: 40px; }
+.pm-dbox__logo { display: block; width: auto; max-width: 100%; height: auto; max-height: 100%; object-fit: contain; }
+@media (max-width: 480px) { .pm-dbox__lg { width: 80px; height: 36px; } }
 button.pm-dbox__addr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--pm-border); border-radius: 0 0 var(--pm-radius-lg) var(--pm-radius-lg); background: none; font: inherit; cursor: pointer; }
 .pm-dbox__addr:hover .pm-dbox__t { text-decoration: underline; }
 .pm-dbox__addr:focus-visible { outline: 2px solid var(--pm-primary); outline-offset: -2px; }
 .pm-dbox__addr > .pm-ic:last-child { width: 16px; height: 16px; }
-.pm-dbox__addr[aria-expanded="true"] > .pm-ic:last-child { transform: rotate(90deg); }
-.pm-dbox__p { display: grid; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--pm-border); }
-.pm-dbox__p[hidden] { display: none; }
+/* Adres seçimi: açılır pencere (mobilde alttan açılan sayfa) */
+.pm-dbox__p { width: min(520px, 94vw); max-height: min(80vh, 640px); padding: 16px; border: 0; border-radius: var(--pm-radius-lg); background: var(--pm-surface); color: var(--pm-text); box-shadow: var(--pm-shadow-lg, 0 20px 50px rgb(16 24 40 / 25%)); }
+.pm-dbox__p[open] { display: grid; gap: 10px; grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+.pm-dbox__p::backdrop { background: rgb(16 24 40 / 55%); }
+.pm-dbox__p .pm-dbox__l { max-height: none; }
+@media (max-width: 640px) { .pm-dbox__p { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: var(--pm-radius-lg) var(--pm-radius-lg) 0 0; } }
 .pm-dbox__ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pm-dbox__x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--pm-surface2); font-size: 20px; line-height: 1; cursor: pointer; }
 .pm-dbox__q { width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--pm-border); border-radius: var(--pm-radius); font: inherit; }

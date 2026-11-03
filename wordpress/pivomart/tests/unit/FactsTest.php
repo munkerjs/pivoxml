@@ -44,3 +44,13 @@ function test_facts_kargo_vergi_durumu() {
 	t_eq( true, Facts::from_methods( $m( null ) )['kargo_vergili'], 'ayar yoksa Woo varsayılanı vergilendirilir' );
 	t_eq( false, Facts::from_methods( array() )['kargo_vergili'] );
 }
+
+function test_facts_fill_html() {
+	$money = static fn( float $f ) => number_format( $f, 2, ',', '.' ) . ' ₺';
+	$facts = array( 'kargo_firmasi' => 'Hepsi<jet>', 'ucretsiz_kargo_esigi' => 500.0, 'iade_suresi' => '' );
+	$html  = '<p>Gönderim <strong>{kargo_firmasi}</strong> ile.</p><ul><li>{ucretsiz_kargo_esigi} üzeri ücretsiz</li><li>{iade_suresi} gün iade</li></ul><p>Sabit satır</p>';
+	t_eq( '<p>Gönderim <strong>Hepsi&lt;jet&gt;</strong> ile.</p><ul><li>500,00 ₺ üzeri ücretsiz</li></ul><p>Sabit satır</p>', Pivomart\Facts::fill_html( $html, $facts, $money ), 'eksik bilgili madde atılır, değer kaçışlı' );
+	t_eq( '', Pivomart\Facts::fill_html( '<ul><li>{iade_suresi}</li></ul>', $facts, $money ), 'tüm maddeleri atılan liste kalmaz' );
+	t_true( Pivomart\Facts::is_html( '<p>x</p>' ) );
+	t_true( ! Pivomart\Facts::is_html( "Satır 1\nSatır {iade_suresi}" ) );
+}

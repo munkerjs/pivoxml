@@ -163,7 +163,8 @@ function pm_part_delivery_box(): void {
 	echo '<div class="pm-dbox__r pm-dbox__eta"' . ( '' === $eta ? ' hidden' : '' ) . '>' . pm_icon( 'calendar' ) . '<span class="pm-dbox__t">' . $eta . '</span></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	if ( $c['o'] ) {
 		echo '<button type="button" class="pm-dbox__r pm-dbox__addr" aria-expanded="false" aria-controls="pm-dbox-p"' . ( '' === $addr ? ' hidden' : '' ) . '>' . pm_icon( 'map-pin' ) . '<span class="pm-dbox__t">' . $addr . '</span>' . pm_icon( 'chevron-right' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
-		echo '<div class="pm-dbox__p" id="pm-dbox-p" hidden></div>';
+		// Adres seçimi açılır pencerede (dialog); il listesi yalnız ilk açılışta DOM'a basılır.
+		echo '<dialog class="pm-dbox__p" id="pm-dbox-p"></dialog>';
 	}
 	echo '<script type="application/json" class="pm-dbox__d">' . wp_json_encode( $c, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) . '</script>'; // phpcs:ignore WordPress.Security.EscapeOutput -- JSON_HEX_* ile güvenli.
 	echo '</div>';

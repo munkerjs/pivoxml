@@ -22,8 +22,11 @@ const Sep = () => <div className="mx-0.5 my-1 w-px bg-border" />;
  * injectNonce her değiştiğinde injectHtml editöre programatik yazılır (ör. AI ile Doldur).
  * injectImageNonce her değiştiğinde injectImage ({src, alt}) imleç konumuna görsel olarak eklenir.
  */
-export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce, injectImage, injectImageNonce }: { name: string; defaultValue?: string; injectHtml?: string; injectNonce?: number; injectImage?: { src: string; alt?: string }; injectImageNonce?: number }) {
-  const [html, setHtml] = React.useState(defaultValue);
+export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce, injectImage, injectImageNonce, onChange }: { name: string; defaultValue?: string; injectHtml?: string; injectNonce?: number; injectImage?: { src: string; alt?: string }; injectImageNonce?: number; /** Denetimli kullanım (form dışı, ör. tema ayarları): her değişiklikte HTML. */ onChange?: (html: string) => void }) {
+  const [html, setHtmlState] = React.useState(defaultValue);
+  const onChangeRef = React.useRef(onChange);
+  onChangeRef.current = onChange;
+  const setHtml = React.useCallback((h: string) => { setHtmlState(h); onChangeRef.current?.(h); }, []);
   const [source, setSource] = React.useState(false); // HTML kaynak (kod) görünümü
   const editor = useEditor({
     extensions: [

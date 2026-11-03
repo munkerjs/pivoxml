@@ -212,6 +212,7 @@ add_action(
 		$deps   = array();
 		if ( $is_set ) {
 			wp_enqueue_media();
+			wp_enqueue_editor(); // Biçimli metin alanları (ör. "Teslimat ve iade" sekmesi) WordPress editörüyle.
 			wp_enqueue_style( 'wp-color-picker' );
 			$deps = array( 'jquery', 'wp-color-picker' );
 		}

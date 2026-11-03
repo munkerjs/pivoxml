@@ -105,6 +105,7 @@ return array(
 	'archive'      => array(
 		'variant'    => 'sidebar-left',
 		'per_page'   => 24,
+		'subcat_tiles' => false, // true = WooCommerce kategori "görüntüleme türü" ayarı (alt kategori kutuları) uygulanır
 		'columns'    => 4,
 		'columns_tablet' => 3,
 		'columns_mobile' => 2,

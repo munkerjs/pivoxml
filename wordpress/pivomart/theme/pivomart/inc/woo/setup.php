@@ -118,3 +118,18 @@ add_filter(
 	'woocommerce_get_image_size_thumbnail',
 	static fn( $size ) => array( 'width' => 420, 'height' => 420, 'crop' => 0 )
 );
+
+/*
+ * Kategori sayfasında her zaman ÜRÜNLER: WooCommerce'in kategori "Görüntüleme türü" (alt kategoriler / ikisi birden) ayarı
+ * listenin yerine görselsiz, tasarımsız alt kategori kutuları basıyordu. Alt kategoriler zaten üstteki çiplerde ve sol
+ * menüde. Ayar: Mağaza/arşiv → "Alt kategori kutuları" (archive.subcat_tiles) açılırsa WooCommerce ayarına geri dönülür.
+ */
+add_action(
+	'wp',
+	static function () {
+		// WooCommerce kutuları ürün döngüsünün başına bu süzgeçle ekler ve "yalnız alt kategoriler" modunda ürünleri sıfırlar.
+		if ( ! \Pivomart\Settings::get( 'archive.subcat_tiles', false ) ) {
+			remove_filter( 'woocommerce_product_loop_start', 'woocommerce_maybe_show_product_subcategories' );
+		}
+	}
+);
