@@ -368,8 +368,12 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   detaylı inceleme (+"Bu sayfada" gezinmesi), karşılaştırma tablosu (aynı kategoriden ortak `_pa_specs`, fiyatsız), teknik özellikler,
   videolar (mp4 / YouTube tıklayınca / m3u8 → platformda izle), ≥1.1.0 "Nereden alınır" (`_pa_offers`; ana düğme + "Diğer platformlar",
   Amazon'da "satın al", diğerlerinde "Etsy'de / eBay'de gör", satışta olmayan teklif gizli, mobil çubuk ana teklif; Amazon + başka platformda
-  açıklama = Amazon zorunlu cümlesi + genel cümle; saf `inc/core/offers.php`), SSS (+FAQPage). Ana sayfa blog düzeni (öne çıkan/son incelemeler,
-  kategoriler, blog yazıları; `home.layout` editorial|grid|compact), kategori listeleri, ürün+yazı ARAMASI, blog kısa kodları
+  açıklama = Amazon zorunlu cümlesi + genel cümle; saf `inc/core/offers.php`), SSS (+FAQPage). ≥1.2.0: Pivomart tarzı header (arama + "Tüm Kategoriler"
+  mega menü, önbellekli `pa_cat_tree`, mobil çekmece), bölüm tabanlı ana sayfa (`home.sections` sıra/görünürlük: hero vitrin, kategori
+  şeridi, öne çıkanlar, sekmeli liste, banner, marka, blog, bilgi şeridi; `inc/home.php`), süzgeçli listeler/arama (alt kategori/marka/
+  platform, sıralama, ızgara/liste; `inc/catalog.php`), "Tüm kategoriler" sayfa şablonu, Amazon tarzı video galerisi (görünürken sessiz
+  otomatik, `product.video_autoplay`), Product `additionalProperty` + CollectionPage JSON-LD. Panel: Site > Tasarım > "PivoAffiliate
+  Teması" formu temanın şemasından çizilir (yeni alan kendiliğinden görünür). Blog kısa kodları
   `[pa_product id]` / `[pa_compare ids]`. Güvenli mod: fiyat/puan/birebir yorum YOK; JSON-LD = Article + about Product (offers/rating YOK).
   Platform: `_pa_platform` → `_pa_marketplace` → bağlantı alan adı (`inc/core/platform.php`, Türkçe ekler). Ayarlar `pa_settings`
   (şema/temizleme `inc/core/settings.php`, WP Görünüm → PivoAffiliate); metinler `lang/en.php` (KAYNAK, anahtar listesi) + `tr.php`,

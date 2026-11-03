@@ -501,7 +501,9 @@ video.pa-vp__media { object-fit: contain; }
 .pa-navbar { display: none; background: var(--pa-dark); color: #fff; }
 .pa-navbar__in { display: flex; align-items: center; gap: 12px; min-height: 50px; }
 @media (min-width: 900px) {
-	.pa-header__in { gap: 24px; min-height: var(--pa-header-h); }
+	:root { --pa-header-h: 124px; } /* üst satır 72 + kategori çubuğu 50 (+kenar): yapışkan öğeler ve kaydırma payı bunu kullanır */
+	.pa-header__in { gap: 24px; min-height: 72px; }
+	.pa-header.is-static ~ .pa-main { --pa-header-h: 0px; }
 	.pa-header__search { display: block; max-width: 680px; }
 	.pa-searchbtn { display: none; }
 	.pa-hlink { display: inline-flex; }
