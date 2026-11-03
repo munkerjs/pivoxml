@@ -32,8 +32,8 @@ class VST_Provision {
 	/** Kendi temamızın dizin adı (SaaS zip'ten kurar; .org'da yoktur). */
 	const VT_SLUG = 'velocity-theme';
 
-	/** ZIP'ten kurulabilen kendi temalarımız (Velocity + Pivomart). */
-	const OWN_THEMES = array( 'velocity-theme', 'pivomart' );
+	/** ZIP'ten kurulabilen kendi temalarımız (Velocity + Pivomart + PivoAffiliate). */
+	const OWN_THEMES = array( 'velocity-theme', 'pivomart', 'pivoaffiliate' );
 
 	/** Tema takası "niyet kaydı" — yarıda kalan güncellemeyi kurtarmak için (bkz. maybe_recover_theme). */
 	const SWAP_OPTION = 'vst_theme_swap';
@@ -644,7 +644,7 @@ class VST_Provision {
 		$theme_zip = esc_url_raw( (string) $request->get_param( 'theme_zip' ) );
 		if ( '' !== $theme_zip ) {
 			$tv = sanitize_text_field( (string) $request->get_param( 'theme_version' ) );
-			// Yalnız bizim temalarımız: Velocity (varsayılan) ya da Pivomart. Başka slug'a ZIP yazılmaz.
+			// Yalnız bizim temalarımız: Velocity (varsayılan), Pivomart ya da PivoAffiliate. Başka slug'a ZIP yazılmaz.
 			$ts               = sanitize_key( (string) $request->get_param( 'theme_slug' ) );
 			$ts               = in_array( $ts, self::OWN_THEMES, true ) ? $ts : self::VT_SLUG;
 			$results['theme'] = $this->ensure_theme_from_zip( $theme_zip, $ts, $tv, (string) $request->get_param( 'theme_sha256' ) );
