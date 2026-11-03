@@ -6,7 +6,7 @@
 	"variants": [ { "id": "default", "title": "Standart" } ],
 	"fields": [
 		{ "key": "payments", "type": "text", "label": "Ödeme yöntemleri (virgülle)", "default": "Visa, Mastercard, Troy, Havale/EFT" },
-		{ "key": "links", "type": "repeater", "label": "Yasal bağlantılar", "max": 10, "default": [], "fields": [
+		{ "key": "links", "type": "repeater", "label": "Yasal bağlantılar", "row": "Bağlantı", "max": 10, "default": [], "fields": [
 			{ "key": "label", "type": "text", "label": "Metin" },
 			{ "key": "link", "type": "link", "label": "Adres" }
 		] }

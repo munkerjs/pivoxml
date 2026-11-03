@@ -227,6 +227,22 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.35 (04.11.2026) — kategori slider'ı, görsel için ürün, rahat düzen düzenleyici
+
+- Kategori vitrini (`category-showcase`) yeni görünüm **"Slider (kaydırmalı)"**: CSS scroll-snap + küçük betik (jQuery/kütüphane
+  yok). Ayarlar (yalnız slider seçiliyken, Görünüm sekmesinde): öğe görünümü yuvarlak/kutu, görünür öğe masaüstü/tablet/telefon,
+  otomatik geçiş + süre (sn), oklar (tablet ve masaüstü), noktalar, döngü. Otomatik geçiş fare üzerinde/odakta/ekran dışında
+  duraklar, `prefers-reduced-motion`'da kapalı, durdur/başlat düğmesi var; ← → tuşları. Eski görünümler (Yuvarlak/Kutu/Etiket)
+  ve kayıtlı düzenler aynen çalışır. Metinler `cmp_cs_*` (Metinler sekmesinde).
+- Elle seçilen kategori satırına **"Görsel için ürün"** (yeni alan türü `product`: tek ürün kimliği; `Schema` + Yedekle/taşı'da
+  SKU ile eşlenir). Görsel önceliği: satırın görseli/ikonu > seçilen ürünün fotoğrafı > kategori görseli > (eski) otomatik ilk ürün.
+  Ürün silinmiş/yayından kalkmışsa otomatiğe düşer (vitrin önbelleği en çok 1 saat). PivoXML Mağaza Kurucu bu alanı yazmaz/çizmez.
+- Düzen düzenleyici (WordPress → Pivomart → Anasayfa/Footer düzeni): ayar paneli geniş (~%46, en az 560 px; "Paneli genişlet"
+  ile ~%62; dar ekranda 640 px çekmece, telefonda tam ekran), kısa alanlar iki sütun. Tekrarlanan satırlar (slayt, kategori, SSS…)
+  akordeon: varsayılan kapalı, özet başlık ("Kategori 2: Kalemler"), açık olan vurgulu, "Hepsini aç/kapat", satır çoğalt;
+  zengin metin editörü kapanan satırda state'e yazılıp kaldırılır. Bileşen alanında `"variants": [...]` (yalnız o görünümlerde
+  geçerli alan) ve tekrarlayıcıda `"row": "Slayt"` (satır adı) desteklenir.
+
 ### 0.2.34 (03.11.2026) — tüm metinler PivoXML panelinde
 
 - `inc/texts/*.php` kaydındaki TÜM metinler ayar şemasında "Metinler" sekmesi (`texts_all`, `pm_admin_schema` süzgeci, öncelik 99)

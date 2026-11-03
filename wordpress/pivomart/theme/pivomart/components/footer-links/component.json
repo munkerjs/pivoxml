@@ -6,7 +6,7 @@
 	"variants": [ { "id": "default", "title": "Standart" } ],
 	"fields": [
 		{ "key": "title", "type": "text", "label": "Başlık", "default": "" },
-		{ "key": "links", "type": "repeater", "label": "Bağlantılar", "max": 20, "default": [], "fields": [
+		{ "key": "links", "type": "repeater", "label": "Bağlantılar", "row": "Bağlantı", "max": 20, "default": [], "fields": [
 			{ "key": "label", "type": "text", "label": "Metin" },
 			{ "key": "link", "type": "link", "label": "Adres" },
 			{ "key": "term", "type": "term", "taxonomy": "product_cat", "label": "ya da kategori" }

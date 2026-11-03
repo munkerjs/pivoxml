@@ -61,7 +61,7 @@ function presetSkeleton(p: PmPreset): string {
 function componentSchema(c: PmComponent): string {
   const f = (x: PmField): string => {
     if (x.type === "repeater") {
-      const sub = (x.fields ?? []).filter((y) => y.type !== "image").map(f);
+      const sub = (x.fields ?? []).filter((y) => y.type !== "image" && y.type !== "product").map(f); // tek ürün (ör. görsel için ürün): AI yazmaz
       if ((x.fields ?? []).some((y) => y.type === "image")) sub.push("imagePrompt=metin");
       return `${x.key}=[{${sub.join(", ")}}]${x.max ? `≤${x.max}` : ""}`;
     }
@@ -69,7 +69,7 @@ function componentSchema(c: PmComponent): string {
     if (x.type === "number") return `${x.key}=sayı${x.min != null ? ` ${x.min}-${x.max}` : ""}`;
     return `${x.key}=${x.type}`;
   };
-  return `- ${c.id} (${c.variants.join("|")}): ${c.fields.filter((x) => !["image", "image_mobile", "bg", "card", "source_note"].includes(x.key) && x.type !== "image").map(f).join("; ")}`;
+  return `- ${c.id} (${c.variants.join("|")}): ${c.fields.filter((x) => !["image", "image_mobile", "bg", "card", "source_note"].includes(x.key) && x.type !== "image" && x.type !== "product").map(f).join("; ")}`;
 }
 
 /** Plan istemi. */

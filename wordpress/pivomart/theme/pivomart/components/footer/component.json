@@ -10,7 +10,7 @@
 	],
 	"fields": [
 		{ "key": "about", "type": "textarea", "label": "Kısa tanıtım", "default": "" },
-		{ "key": "social", "type": "repeater", "label": "Sosyal bağlantılar", "max": 6, "default": [], "fields": [
+		{ "key": "social", "type": "repeater", "label": "Sosyal bağlantılar", "row": "Hesap", "max": 6, "default": [], "fields": [
 			{ "key": "icon", "type": "select", "label": "Ağ", "options": ["brand-instagram", "brand-facebook", "brand-youtube", "brand-x", "brand-linkedin", "brand-whatsapp"], "default": "brand-instagram" },
 			{ "key": "url", "type": "link", "label": "Adres" }
 		] },

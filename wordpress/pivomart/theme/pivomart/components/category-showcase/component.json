@@ -2,18 +2,29 @@
 	"id": "category-showcase",
 	"title": "Kategori vitrini",
 	"category": "content",
-	"variants": [ { "id": "circle", "title": "Yuvarlak" }, { "id": "box", "title": "Kutu" }, { "id": "chips", "title": "Etiket" } ],
+	"description": "Kategoriler yuvarlak, kutu ya da etiket olarak; ya da oklu/noktalı kaydırmalı slider.",
+	"variants": [ { "id": "circle", "title": "Yuvarlak" }, { "id": "box", "title": "Kutu" }, { "id": "chips", "title": "Etiket" }, { "id": "slider", "title": "Slider (kaydırmalı)" } ],
 	"fields": [
 		{ "key": "title", "type": "text", "label": "Başlık", "default": "Popüler kategoriler" },
 		{ "key": "parent", "type": "term", "taxonomy": "product_cat", "label": "Üst kategori (boş = ana kategoriler)", "default": 0 },
 		{ "key": "limit", "type": "number", "label": "En fazla", "min": 3, "max": 24, "default": 12 },
 		{ "key": "show_count", "type": "toggle", "label": "Ürün sayısı", "default": true },
-		{ "key": "items", "type": "repeater", "label": "Elle seçilen kategoriler (boş = otomatik, en çok ürünlüler)", "max": 24, "default": [], "fields": [
+		{ "key": "items", "type": "repeater", "label": "Elle seçilen kategoriler (boş = otomatik, en çok ürünlüler)", "row": "Kategori", "max": 24, "default": [], "fields": [
 			{ "key": "term", "type": "term", "taxonomy": "product_cat", "label": "Kategori" },
-			{ "key": "image", "type": "image", "label": "İkon / görsel (boş = kategori görseli)" },
+			{ "key": "image", "type": "image", "label": "İkon / görsel (boş = aşağıdaki ürünün ya da kategorinin görseli)" },
+			{ "key": "img_product", "type": "product", "label": "Görsel için ürün (görsel seçilmediyse bu ürünün fotoğrafı; boş = otomatik)" },
 			{ "key": "label", "type": "text", "label": "Görünen ad (boş = kategori adı)" }
-		] }
+		] },
+		{ "key": "look", "type": "select", "label": "Öğe görünümü", "variants": ["slider"], "options": [ { "value": "circle", "label": "Yuvarlak" }, { "value": "box", "label": "Kutu" } ], "default": "circle" },
+		{ "key": "per_lg", "type": "number", "label": "Görünür öğe — masaüstü", "variants": ["slider"], "min": 2, "max": 10, "default": 6 },
+		{ "key": "per_md", "type": "number", "label": "Görünür öğe — tablet", "variants": ["slider"], "min": 1, "max": 8, "default": 4 },
+		{ "key": "per_sm", "type": "number", "label": "Görünür öğe — telefon", "variants": ["slider"], "min": 1, "max": 5, "default": 3 },
+		{ "key": "autoplay", "type": "toggle", "label": "Otomatik geçiş", "variants": ["slider"], "default": false },
+		{ "key": "autoplay_delay", "type": "number", "label": "Otomatik geçiş süresi (saniye)", "variants": ["slider"], "min": 2, "max": 20, "default": 5 },
+		{ "key": "arrows", "type": "toggle", "label": "Okları göster (tablet ve masaüstü)", "variants": ["slider"], "default": true },
+		{ "key": "dots", "type": "toggle", "label": "Noktaları göster", "variants": ["slider"], "default": false },
+		{ "key": "loop", "type": "toggle", "label": "Döngü (sona gelince başa dön)", "variants": ["slider"], "default": true }
 	],
 	"cache": { "ttl": 3600, "vary": ["terms"] },
-	"assets": { "css": true }
+	"assets": { "css": true, "js": true }
 }

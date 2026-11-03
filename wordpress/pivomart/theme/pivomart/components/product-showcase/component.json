@@ -8,7 +8,7 @@
 		{ "key": "title", "type": "text", "label": "Başlık", "default": "Çok satanlar" },
 		{ "key": "more", "type": "text", "label": "Tümünü gör metni", "default": "Tümünü gör" },
 		{ "key": "source", "type": "product_source", "label": "Ürünler", "default": { "type": "best_selling", "limit": 10 } },
-		{ "key": "tabs", "type": "repeater", "label": "Sekmeler (Sekmeli varyant)", "max": 6, "default": [], "fields": [
+		{ "key": "tabs", "type": "repeater", "label": "Sekmeler (Sekmeli varyant)", "row": "Sekme", "max": 6, "default": [], "fields": [
 			{ "key": "label", "type": "text", "label": "Sekme adı" },
 			{ "key": "source", "type": "product_source", "label": "Ürünler" }
 		] },

@@ -776,25 +776,24 @@ function pm_admin_layouts(): void {
 			}
 		}
 	);
-	// Elle seçilen ürünlerin adı/görseli (seçim çiplerinde gösterilir).
-	$prods = array();
-	$walk = static function ( $a ) use ( &$walk, &$prods ) {
-		if ( ! is_array( $a ) ) {
-			return;
-		}
-		if ( 'ids' === ( $a['type'] ?? '' ) && is_array( $a['ids'] ?? null ) ) {
-			foreach ( array_slice( $a['ids'], 0, 48 ) as $id ) {
-				$p = function_exists( 'wc_get_product' ) ? wc_get_product( (int) $id ) : null;
+	// Elle seçilen ürünlerin (ürün listesi + tek ürün alanı, ör. "görsel için ürün") adı/görseli: seçim çiplerinde gösterilir.
+	// Şemaya göre gezilir (pm_panel_walk_ids); kopya üzerinde, düzen değişmez.
+	$prods  = array();
+	$pm_cpy = array( $layout );
+	pm_panel_walk_ids(
+		$pm_cpy,
+		static function ( string $kind, string $tax, &$v ) use ( &$prods ) {
+			if ( 'products' !== $kind || ! function_exists( 'wc_get_product' ) ) {
+				return;
+			}
+			foreach ( array_slice( (array) $v, 0, 48 ) as $id ) {
+				$p = wc_get_product( (int) $id );
 				if ( $p ) {
-					$prods[ (int) $id ] = array( wp_strip_all_tags( $p->get_name() ), (string) wp_get_attachment_image_url( $p->get_image_id(), 'thumbnail' ), 'instock' === $p->get_stock_status() );
+					$prods[ (int) $id ] = array( wp_strip_all_tags( $p->get_name() ), (string) wp_get_attachment_image_url( $p->get_image_id(), 'thumbnail' ), 'instock' === $p->get_stock_status(), 'publish' === $p->get_status() );
 				}
 			}
 		}
-		foreach ( $a as $v ) {
-			$walk( $v );
-		}
-	};
-	$walk( $layout );
+	);
 	$data = array(
 		'layout'  => $layout,
 		'prods'   => (object) $prods,

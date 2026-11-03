@@ -327,7 +327,7 @@ function pm_panel_layouts(): array {
 
 /**
  * Düzenlerdeki site kimliklerini (kategori/marka/etiket, görsel, menü, elle seçilen ürünler) bileşen şemasına göre gezer:
- * $fn( tür, taksonomi, &değer ) — tür: term | image | menu | products.
+ * $fn( tür, taksonomi, &değer ) — tür: term | image | menu | products (tek ürün alanı da tek öğeli liste olarak gelir).
  */
 function pm_panel_walk_ids( array &$layouts, callable $fn ): void {
 	$taxes  = array( 'category' => 'product_cat', 'brand' => 'product_brand', 'tag' => 'product_tag' );
@@ -344,6 +344,15 @@ function pm_panel_walk_ids( array &$layouts, callable $fn ): void {
 				case 'image':
 				case 'menu':
 					$fn( $f['type'], '', $p[ $k ] );
+					break;
+				case 'product':
+					// Tek ürün: ürün listesi gibi eşlenir (SKU), sonra tek kimliğe döner (bulunamazsa 0).
+					$one = (int) ( is_numeric( $p[ $k ] ) ? $p[ $k ] : 0 );
+					if ( $one > 0 ) {
+						$ids = array( $one );
+						$fn( 'products', '', $ids );
+						$p[ $k ] = (int) ( array_values( (array) $ids )[0] ?? 0 );
+					}
 					break;
 				case 'product_source':
 					if ( is_array( $p[ $k ] ) ) {

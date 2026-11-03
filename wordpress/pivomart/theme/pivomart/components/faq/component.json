@@ -62,6 +62,7 @@
 			"key": "items",
 			"type": "repeater",
 			"label": "Sorular",
+			"row": "Soru",
 			"max": 60,
 			"default": [
 				{
