@@ -1,0 +1,127 @@
+<?php
+/**
+ * Ürün inceleme sayfası (blog yazısı gibi; satış sayfası DEĞİL).
+ *
+ * Üstte: görseller + başlık, kısa karar, "kimler için", platform bağlantısı (ör. "Amazon'dan satın al"), not, ortaklık
+ * açıklaması, güncelleme tarihi. Altta (veri varsa; boş bölüm basılmaz): kullanıcılar ne diyor (yorum özeti), artılar/
+ * eksiler, detaylı inceleme, karşılaştırma, teknik özellikler, videolar, SSS; ardından benzer ürünler.
+ * Masaüstünde solda "Bu sayfada" gezinmesi. Harici olmayan (elle eklenmiş) üründe sade içerik görünümü.
+ * Woo kancaları (before/after_single_product: bildirimler, eklentiler) korunur.
+ *
+ * @package PivoAffiliate
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+get_header();
+
+while ( have_posts() ) :
+	the_post();
+	$pa_product = wc_get_product( get_the_ID() );
+	do_action( 'woocommerce_before_single_product' );
+
+	if ( ! pa_is_affiliate( $pa_product ) ) {
+		?>
+		<article class="pa-wrap pa-sec pa-article">
+			<header class="pa-phead"><h1 class="pa-phead__t"><?php the_title(); ?></h1></header>
+			<?php if ( has_post_thumbnail() ) : ?>
+				<figure class="pa-article__img"><?php the_post_thumbnail( 'large' ); ?></figure>
+			<?php endif; ?>
+			<div class="pa-prose"><?php the_content(); ?></div>
+		</article>
+		<?php
+		do_action( 'woocommerce_after_single_product' );
+		continue;
+	}
+
+	$pa_d   = pa_product_data( get_the_ID() );
+	$pa_cat = pa_product_leaf_cat( get_the_ID() );
+
+	// İnceleme metni (ürün açıklaması) + alt başlıkları.
+	$pa_review = (string) apply_filters( 'the_content', $pa_product->get_description() );
+	$pa_review = '' === trim( wp_strip_all_tags( $pa_review ) ) ? array( 'html' => '', 'toc' => array() ) : pa_toc_build( $pa_review, 2 );
+
+	// Karşılaştırma: aynı kategoriden özelliği olan ürünler (en çok 3).
+	$pa_related = pa_related_ids( get_the_ID(), max( (int) pa_opt( 'product.related', 4 ), 6 ) );
+	$pa_cmp_ids = array();
+	if ( pa_opt( 'product.compare', true ) && $pa_d['specs'] ) {
+		foreach ( $pa_related as $pa_rid ) {
+			if ( pa_product_data( $pa_rid )['specs'] ) {
+				$pa_cmp_ids[] = $pa_rid;
+			}
+			if ( count( $pa_cmp_ids ) >= 3 ) {
+				break;
+			}
+		}
+	}
+	$pa_cmp_rows = $pa_cmp_ids ? pa_compare_rows(
+		array_map( static fn( $i ) => array( 'id' => $i, 'specs' => pa_product_data( $i )['specs'] ), array_merge( array( get_the_ID() ), $pa_cmp_ids ) )
+	) : array();
+
+	// Bölümler (sırayla) — yalnız verisi olanlar; "Bu sayfada" gezinmesi bunlardan.
+	$pa_sections = array_filter(
+		array(
+			'highlights' => $pa_d['highlights'] ? pa_t( 'pa_highlights' ) : '',
+			'pros-cons'  => ( $pa_d['pros'] || $pa_d['cons'] ) ? pa_t( 'pa_pros' ) . ' / ' . pa_t( 'pa_cons' ) : '',
+			'review'     => '' !== $pa_review['html'] ? pa_t( 'pa_review' ) : '',
+			'compare'    => $pa_cmp_rows ? pa_t( 'pa_compare' ) : '',
+			'specs'      => $pa_d['specs'] ? pa_t( 'pa_specs' ) : '',
+			'videos'     => ( $pa_d['videos'] && pa_opt( 'product.videos', true ) ) ? pa_t( 'pa_videos' ) : '',
+			'faq'        => $pa_d['faq'] ? pa_t( 'pa_faq' ) : '',
+		)
+	);
+
+	$pa_bc   = array_merge( array( array( pa_t( 'home' ), home_url( '/' ) ) ), pa_term_trail( $pa_cat ) );
+	$pa_bc[] = array( $pa_d['name'], '' );
+	?>
+	<article id="product-<?php the_ID(); ?>" <?php wc_product_class( 'pa-pd', $pa_product ); ?>>
+		<div class="pa-wrap">
+			<?php pa_breadcrumbs( $pa_bc ); ?>
+			<?php pa_part( 'hero', $pa_d, array( 'cat' => $pa_cat ) ); ?>
+		</div>
+		<?php if ( $pa_sections ) : ?>
+			<div class="pa-wrap pa-pd__layout<?php echo count( $pa_sections ) > 1 ? ' has-nav' : ''; ?>">
+				<?php if ( count( $pa_sections ) > 1 ) : ?>
+					<nav class="pa-pd__nav" aria-label="<?php echo esc_attr( pa_t( 'on_this_page' ) ); ?>">
+						<p class="pa-toc__t"><?php echo esc_html( pa_t( 'on_this_page' ) ); ?></p>
+						<ol>
+							<?php foreach ( $pa_sections as $pa_id => $pa_label ) : ?>
+								<li>
+									<a href="#pa-<?php echo esc_attr( $pa_id ); ?>"><?php echo esc_html( $pa_label ); ?></a>
+									<?php if ( 'review' === $pa_id && $pa_review['toc'] ) : ?>
+										<ol>
+											<?php foreach ( $pa_review['toc'] as $pa_h ) : ?>
+												<li><a href="#<?php echo esc_attr( $pa_h['id'] ); ?>"><?php echo esc_html( $pa_h['text'] ); ?></a></li>
+											<?php endforeach; ?>
+										</ol>
+									<?php endif; ?>
+								</li>
+							<?php endforeach; ?>
+						</ol>
+					</nav>
+				<?php endif; ?>
+				<div class="pa-pd__body">
+					<?php
+					foreach ( array_keys( $pa_sections ) as $pa_id ) {
+						pa_part(
+							$pa_id,
+							$pa_d,
+							array(
+								'review' => $pa_review,
+								'ids'    => array_merge( array( get_the_ID() ), $pa_cmp_ids ),
+								'rows'   => $pa_cmp_rows,
+							)
+						);
+					}
+					?>
+				</div>
+			</div>
+		<?php endif; ?>
+		<?php pa_part( 'related', $pa_d, array( 'ids' => array_slice( $pa_related, 0, (int) pa_opt( 'product.related', 4 ) ) ) ); ?>
+		<?php pa_part( 'sticky-cta', $pa_d ); ?>
+	</article>
+	<?php
+	do_action( 'woocommerce_after_single_product' );
+endwhile;
+
+get_footer();

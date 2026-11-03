@@ -110,6 +110,8 @@ class VST_REST {
 				// Pivomart teması: kurulu/aktif/sürüm + uzaktan ayar API'si (eklenti ≥0.67.0).
 				'pivomart'             => class_exists( 'VST_Pivomart' ) ? VST_Pivomart::describe() : null,
 				'pivomart_api_v1'      => class_exists( 'VST_Pivomart' ),
+				// PivoAffiliate (affiliate inceleme teması, ≥1.0.0 kendi başına): /pivoaffiliate/* uçları (eklenti ≥0.71.0).
+				'pivoaffiliate'        => class_exists( 'VST_PivoAffiliate' ) ? VST_PivoAffiliate::describe() : null,
 				'is_block_theme'       => function_exists( 'wp_is_block_theme' ) ? wp_is_block_theme() : false,
 				'elementor_meta_rest'  => true, // bu eklenti Elementor meta'sını REST'e açar
 			)

@@ -47,7 +47,7 @@ class VST_Seo {
 	/** Pivomart dahili SEO anahtarları (normalize alan → meta). */
 	const PM_KEYS = array( 'title' => '_pm_seo_title', 'description' => '_pm_seo_desc', 'focus' => '_pm_seo_focus', 'ogTitle' => '_pm_seo_og_title', 'ogDescription' => '_pm_seo_og_desc' );
 
-	/** Aktif SEO arka ucu: 'rankmath' | 'seopress' | 'pivomart' (eklenti yok, tema Pivomart) | '' (yoksa). */
+	/** Aktif SEO arka ucu: 'rankmath' | 'seopress' | 'pivomart' (eklenti yok, tema Pivomart ya da PivoAffiliate) | '' (yoksa). */
 	public function detect_plugin() {
 		if ( defined( 'RANK_MATH_VERSION' ) || class_exists( 'RankMath', false ) ) {
 			return 'rankmath';
@@ -55,7 +55,8 @@ class VST_Seo {
 		if ( defined( 'SEOPRESS_VERSION' ) || function_exists( 'seopress_init' ) || defined( 'SEOPRESS_PLUGIN_FILE' ) ) {
 			return 'seopress';
 		}
-		if ( 'pivomart' === get_option( 'template' ) && ! defined( 'WPSEO_VERSION' ) && ! defined( 'AIOSEO_VERSION' ) ) {
+		// PivoAffiliate (≥1.0.0, kendi başına tema) aynı `_pm_seo_*` anahtarlarını okur → aynı arka uç.
+		if ( in_array( get_option( 'template' ), array( 'pivomart', 'pivoaffiliate' ), true ) && ! defined( 'WPSEO_VERSION' ) && ! defined( 'AIOSEO_VERSION' ) ) {
 			return 'pivomart';
 		}
 		return '';

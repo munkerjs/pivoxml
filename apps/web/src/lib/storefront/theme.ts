@@ -14,17 +14,18 @@ export const VELOCITY_THEME_NAME = "Velocity Storefront";
 
 /** Velocity companion EKLENTİSİ — kendini SaaS zip'inden güncelleyebilir (bkz. VST_Provision /self-update). */
 export const VELOCITY_PLUGIN_SLUG = "velocity-storefront";
-export const VELOCITY_PLUGIN_VERSION = "0.70.0";
+export const VELOCITY_PLUGIN_VERSION = "0.71.0";
 
 /** Pivomart teması (Woodmart + Elementor yerine hafif tema; kaynak wordpress/pivomart). ZIP: `bash scripts/build-pivomart.sh`
  *  → apps/web/public/wp/pivomart-<sürüm>.zip. Sürüm theme/pivomart/style.css ile AYNI olmalı (betik denetler). */
 export const PIVOMART_THEME_SLUG = "pivomart";
 export const PIVOMART_THEME_VERSION = "0.2.31";
 
-/** PivoAffiliate: Pivomart alt teması (affiliate mağaza; kaynak wordpress/pivoaffiliate). ZIP: `bash scripts/build-pivoaffiliate.sh`
- *  → apps/web/public/wp/pivoaffiliate-<sürüm>.zip. Sürüm style.css + functions.php PA_VERSION ile AYNI olmalı (betik denetler). */
+/** PivoAffiliate: affiliate inceleme (blog) teması — ≥1.0.0 KENDİ BAŞINA çalışan ana tema (Pivomart gerekmez; kaynak
+ *  wordpress/pivoaffiliate). ZIP: `bash scripts/build-pivoaffiliate.sh` → apps/web/public/wp/pivoaffiliate-<sürüm>.zip.
+ *  Sürüm style.css + functions.php PA_VERSION ile AYNI olmalı (betik denetler). Uzaktan yönetim eklenti ≥0.71.0 `/pivoaffiliate/*`. */
 export const PIVOAFFILIATE_THEME_SLUG = "pivoaffiliate";
-export const PIVOAFFILIATE_THEME_VERSION = "0.1.3";
+export const PIVOAFFILIATE_THEME_VERSION = "1.0.0";
 
 /** Sihirbazdaki tema seçimi. */
 export type StoreThemeChoice = "velocity" | "astra";
@@ -51,7 +52,7 @@ export function pivomartZipUrl(): string | null {
   return base ? `${base}/wp/pivomart-${PIVOMART_THEME_VERSION}.zip` : null;
 }
 
-/** PivoAffiliate alt temasının indirilebilir ZIP adresi (ebeveyn Pivomart ayrıca kurulur). */
+/** PivoAffiliate temasının indirilebilir ZIP adresi (Mağaza Kurucu affiliate modu kurar). */
 export function pivoaffiliateZipUrl(): string | null {
   const base = appHttpsBase();
   return base ? `${base}/wp/pivoaffiliate-${PIVOAFFILIATE_THEME_VERSION}.zip` : null;

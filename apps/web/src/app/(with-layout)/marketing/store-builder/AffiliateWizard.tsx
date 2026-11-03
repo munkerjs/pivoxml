@@ -1,5 +1,5 @@
 "use client";
-// AI Mağaza Kurucu — affiliate modu (PivoAffiliate): site + dil + işleten → ürünler → tasarım → kurulum.
+// AI Mağaza Kurucu — affiliate modu (PivoAffiliate ≥1.0.0, kendi başına tema): site + dil + işleten → ürünler → ana sayfa düzeni → kurulum.
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -11,8 +11,7 @@ import { Label } from "@/components/ui/label";
 import { CONTENT_LANGS } from "@/lib/affiliate/content";
 import { categoryPathLabels } from "@/lib/affiliate/taxonomy";
 import { AF_PHASES, type AfBlueprint, type AfPhase } from "@/lib/affiliate/storeKit";
-import { afBuildPhase, afCountSelection, afLoadBlueprint, afSaveBlueprint } from "./affiliateActions";
-import { pmOpenStore, pmPreview } from "./pivomartActions";
+import { afBuildPhase, afCountSelection, afLoadBlueprint, afOpenStore, afPreview, afSaveBlueprint } from "./affiliateActions";
 
 interface Channel { id: string; name: string; storeUrl: string; appPassword: boolean }
 interface Data {
@@ -34,7 +33,7 @@ const fresh = (presetId: string): AfBlueprint => ({
 export function AffiliateWizard({ channels, data, initialChannel }: { channels: Channel[]; data: Data; initialChannel?: string }) {
   const usable = channels.filter((c) => c.appPassword);
   const [channelId, setChannelId] = React.useState(usable.find((c) => c.id === initialChannel)?.id ?? usable[0]?.id ?? "");
-  const [bp, setBp] = React.useState<AfBlueprint>(fresh(data.presets[0]?.id ?? "market"));
+  const [bp, setBp] = React.useState<AfBlueprint>(fresh(data.presets[0]?.id ?? "editorial"));
   const [step, setStep] = React.useState(0);
   const [count, setCount] = React.useState<number | null>(null);
   const [running, setRunning] = React.useState<AfPhase | null>(null);
@@ -47,7 +46,7 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
   // Site değişince kayıtlı taslağı yükle.
   React.useEffect(() => {
     if (!channelId) return;
-    afLoadBlueprint(channelId).then((r) => { if (r.ok && r.blueprint) setBp(r.blueprint); else setBp(fresh(data.presets[0]?.id ?? "market")); }).catch(() => {});
+    afLoadBlueprint(channelId).then((r) => { if (r.ok && r.blueprint) setBp(r.blueprint); else setBp(fresh(data.presets[0]?.id ?? "editorial")); }).catch(() => {});
   }, [channelId, data.presets]);
 
   // Seçim değişince eşleşen ürün sayısı.
@@ -137,14 +136,14 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
                 <select value={channelId} onChange={(e) => setChannelId(e.target.value)} className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm">
                   {usable.map((c) => <option key={c.id} value={c.id}>{c.name} — {c.storeUrl.replace(/^https?:\/\//, "")}</option>)}
                 </select>
-                <p className="text-[11px] text-muted-foreground">Site WordPress + WooCommerce olmalı; Pivomart ve PivoAffiliate kurulumda yüklenir. Mevcut tema değişir.</p>
+                <p className="text-[11px] text-muted-foreground">Site WordPress olmalı; WooCommerce ve PivoAffiliate teması kurulumda yüklenir. Mevcut tema değişir.</p>
               </div>
               <div className="space-y-1.5">
                 <Label>Site dili</Label>
                 <select value={bp.lang} onChange={(e) => u({ lang: e.target.value })} className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm">
                   {CONTENT_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
                 </select>
-                <p className="text-[11px] text-muted-foreground">Ürün içerikleri, sayfalar ve WordPress bu dilde olur. Tema metinleri Türkçe ve İngilizce hazır; diğer dillerde tema İngilizce kalır.</p>
+                <p className="text-[11px] text-muted-foreground">Ürün içerikleri, sayfalar ve WordPress bu dilde olur. Tema metinleri Türkçe ve İngilizce hazır; diğer dillerde kurulum tema metinlerini yapay zekayla çevirir (çevrilemeyen İngilizce kalır).</p>
               </div>
               <div className="space-y-1.5"><Label>Site adı</Label><Input value={bp.storeName} onChange={(e) => u({ storeName: e.target.value })} placeholder="ör. Coffee Gear Guide" /></div>
               <div className="space-y-1.5"><Label>Kısa tanıtım (slogan)</Label><Input value={bp.tagline} onChange={(e) => u({ tagline: e.target.value })} placeholder="ör. Honest reviews of coffee makers" /></div>
@@ -197,10 +196,10 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
                 ))}
               </div>
               <div className="flex flex-wrap items-center gap-4">
-                <label className="flex items-center gap-2 text-sm">Ana renk <input type="color" value={bp.colors?.primary ?? "#1f2937"} onChange={(e) => u({ colors: { ...bp.colors, primary: e.target.value } })} /></label>
-                <label className="flex items-center gap-2 text-sm">İkincil renk <input type="color" value={bp.colors?.secondary ?? "#64748b"} onChange={(e) => u({ colors: { ...bp.colors, secondary: e.target.value } })} /></label>
+                <label className="flex items-center gap-2 text-sm">Ana renk <input type="color" value={bp.colors?.primary ?? "#2c428b"} onChange={(e) => u({ colors: { ...bp.colors, primary: e.target.value } })} /></label>
+                <label className="flex items-center gap-2 text-sm">Düğme rengi <input type="color" value={bp.colors?.secondary ?? "#df352e"} onChange={(e) => u({ colors: { ...bp.colors, secondary: e.target.value } })} /></label>
               </div>
-              <p className="text-[11px] text-muted-foreground">Şablon ana sayfa bölümlerini, header/footer ve kart düzenini belirler; kurulumdan sonra Pivomart panelinden her şey değiştirilebilir. Kargo/indirim şeridi affiliate sitesinde kapalıdır.</p>
+              <p className="text-[11px] text-muted-foreground">Düzen ana sayfanın görünümünü belirler (blog gibi: öne çıkan incelemeler, kategoriler, son incelemeler, blog yazıları). Ana renk başlık vurguları ve bağlantılarda, düğme rengi "satın al" bağlantısında kullanılır. Kurulumdan sonra WordPress’te Görünüm → PivoAffiliate’ten değiştirilebilir. Fiyat ve puan gösterilmez.</p>
             </div>
           )}
 
@@ -234,13 +233,13 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
                   : <Button onClick={() => runAll()}><Play className="size-4" /> Kurulumu başlat / devam et</Button>}
                 <Button variant="outline" disabled={!!running || busy === "preview"} onClick={async () => {
                   setBusy("preview");
-                  const r = await pmPreview(channelId).finally(() => setBusy(null));
+                  const r = await afPreview(channelId).finally(() => setBusy(null));
                   if (r.ok && r.url) window.open(r.url, "_blank", "noopener"); else toast.error(r.error ?? "Önizleme bağlantısı alınamadı");
                 }}><Eye className="size-4" /> Önizle</Button>
                 <Button variant="outline" disabled={!!running || busy === "open"} onClick={async () => {
                   if (!window.confirm("Bakım modu kapanacak ve site ziyaretçilere açılacak. Devam edilsin mi?")) return;
                   setBusy("open");
-                  const r = await pmOpenStore(channelId).finally(() => setBusy(null));
+                  const r = await afOpenStore(channelId).finally(() => setBusy(null));
                   if (r.ok) toast.success("Site ziyaretçilere açıldı."); else toast.error(r.error ?? "Açılamadı");
                 }}><Store className="size-4" /> Siteyi aç</Button>
               </div>

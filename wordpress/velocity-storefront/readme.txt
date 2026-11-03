@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.70.0
+Stable tag: 0.71.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,9 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.71.0 =
+* PivoAffiliate teması (≥1.0.0, Pivomart'tan bağımsız affiliate inceleme teması) uzaktan yönetimi: GET /pivoaffiliate, PUT /pivoaffiliate/settings, POST /pivoaffiliate/apply (Mağaza Kurucu paketi), POST /pivoaffiliate/preview. /status: pivoaffiliate {installed, active, version, standalone, api}. /self-update theme_slug=pivoaffiliate kabul edilir. SEO meta arka ucu 'pivomart' PivoAffiliate'te de (`_pm_seo_*`).
 
 = 0.70.0 =
 * Ürün videoları: POST /videos/sideload {url, key, title} — PivoXML'e yüklenen MP4/WebM dosyasını arka planda (WP-Cron) medya kütüphanesine indirir; aynı anahtarla tekrar indirmez (ready/pending/error). /status: videos_v1. Ürün meta'sı `_pm_videos` (Pivomart ≥0.2.28 "Videoyu İzle").

@@ -1,5 +1,6 @@
-// Tema metinleri çevirisi (SAF; birim testli): PivoAffiliate'in İngilizce paketi (Pivomart'ın sitede görünen metinleri dahil)
-// tr/en dışındaki site dillerinde AI ile çevrilip Pivomart "Metinler"e (texts.<anahtar>) yazılır; yönetici sonra düzeltebilir.
+// Tema metinleri çevirisi (SAF; birim testli): PivoAffiliate'in İngilizce paketi (temanın sitede görünen tüm metinleri)
+// tr/en dışındaki site dillerinde AI ile çevrilip temanın metin geçersiz kılmalarına (texts.<anahtar>, eklenti
+// PUT /pivoaffiliate/settings) yazılır; yönetici sonra WordPress → Görünüm → PivoAffiliate → Metinler'den düzeltebilir.
 // Kaynak tek: wordpress/pivoaffiliate/lang/en.php → build-pivoaffiliate.sh → themeTexts.en.generated.json.
 import en from "./themeTexts.en.generated.json";
 
@@ -16,7 +17,7 @@ export function textChunks(src: Record<string, string> = THEME_TEXTS_EN, size = 
 
 export function textPrompt(langName: string, chunk: Record<string, string>): { system: string; user: string } {
   return {
-    system: `You translate short website UI strings from English into ${langName} for an online product review site. Keep every {placeholder} exactly as written (do not translate the word inside braces). Keep it short, natural and consistent; use the usual UI wording of ${langName} websites. Translate "Amazon Associate" disclosures with the official local wording. Output JSON only.`,
+    system: `You translate short website UI strings from English into ${langName} for an online product review site. Keep every {placeholder} exactly as written (do not translate the word inside braces; {platform} is a store name such as Amazon or Etsy). Keep it short, natural and consistent; use the usual UI wording of ${langName} websites. Translate "Amazon Associate" disclosures with the official local wording. Output JSON only.`,
     user: `Translate the values (not the keys). Return a JSON object with exactly the same keys.\n${JSON.stringify(chunk)}`,
   };
 }

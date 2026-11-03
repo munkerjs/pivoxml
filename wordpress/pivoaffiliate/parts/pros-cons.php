@@ -2,26 +2,28 @@
 /**
  * Artılar / eksiler (iki sütun; biri boşsa diğeri tam genişlik).
  *
- * @var array $pa
+ * @var array $d
  * @package PivoAffiliate
  */
 
 defined( 'ABSPATH' ) || exit;
 
-if ( ! $pa['pros'] && ! $pa['cons'] ) {
+$pa_cols = array_filter( array( 'pros' => $d['pros'], 'cons' => $d['cons'] ) );
+if ( ! $pa_cols ) {
 	return;
 }
-$cols = array_filter( array( 'pros' => $pa['pros'], 'cons' => $pa['cons'] ) );
 ?>
-<section class="pa-sec pa-pc<?php echo 1 === count( $cols ) ? ' pa-pc--one' : ''; ?>">
-	<?php foreach ( $cols as $kind => $items ) : ?>
-		<div class="pa-pc__col pa-pc__col--<?php echo esc_attr( $kind ); ?>">
-			<h2 class="pa-sec__t"><?php echo esc_html( pa_t( 'pa_' . $kind ) ); ?></h2>
-			<ul class="pa-pc__list">
-				<?php foreach ( $items as $it ) : ?>
-					<li><?php echo function_exists( 'pm_icon' ) ? pm_icon( 'pros' === $kind ? 'circle-check' : 'alert-circle' ) : ''; // phpcs:ignore ?><span><?php echo esc_html( $it ); ?></span></li>
-				<?php endforeach; ?>
-			</ul>
-		</div>
-	<?php endforeach; ?>
+<section class="pa-sec2" id="pa-pros-cons">
+	<div class="pa-pc<?php echo 1 === count( $pa_cols ) ? ' pa-pc--one' : ''; ?>">
+		<?php foreach ( $pa_cols as $pa_kind => $pa_items ) : ?>
+			<div class="pa-pc__col pa-pc__col--<?php echo esc_attr( $pa_kind ); ?>">
+				<h2 class="pa-pc__t"><?php echo esc_html( pa_t( 'pa_' . $pa_kind ) ); ?></h2>
+				<ul class="pa-pc__list">
+					<?php foreach ( $pa_items as $pa_it ) : ?>
+						<li><?php echo pa_icon( 'pros' === $pa_kind ? 'circle-check' : 'circle-x' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( $pa_it ); ?></span></li>
+					<?php endforeach; ?>
+				</ul>
+			</div>
+		<?php endforeach; ?>
+	</div>
 </section>

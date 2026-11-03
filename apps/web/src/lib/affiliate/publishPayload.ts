@@ -1,6 +1,8 @@
 // Affiliate ürün → WooCommerce harici (external) ürün gövdesi. SAF (ağ/db yok; birim testli).
 // Güvenli mod: fiyat yok, Amazon açıklama metni gönderilmez (inceleme/karar/artı-eksi Faz 3'te AI içerikten gelir).
-// Tema (PivoAffiliate) `_pa_*` metalarını okur; sözleşme docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md.
+// Tema (PivoAffiliate ≥1.0.0, kendi başına affiliate inceleme teması) `_pa_*` metalarını okur; sözleşme
+// wordpress/pivoaffiliate/CLAUDE.md + docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md. `_pa_platform` (amazon|etsy|ebay…)
+// temada düğme/not metnindeki platform adını seçer ("Amazon'dan satın al", "Etsy'den satın al"); yoksa tema alan adından çıkarır.
 import { createHash } from "node:crypto";
 import type { AffiliateProductRow } from "@velocity/db";
 import type { PageContent } from "./content";
@@ -39,6 +41,13 @@ export function imagesHash(images: string[]): string {
   return createHash("sha1").update(images.slice(0, AFFILIATE_MAX_IMAGES).join("\n")).digest("hex").slice(0, 16);
 }
 
+/** Pazaryeri alan adı → platform anahtarı (temanın pa_platforms() anahtarlarıyla aynı); tanınmazsa "". */
+export function affiliatePlatformKey(marketplace: string): string {
+  const host = marketplace.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+  const label = host.split(".")[0];
+  return ["amazon", "etsy", "ebay", "aliexpress", "walmart", "temu", "bestbuy", "target", "hepsiburada", "trendyol"].includes(label) ? label : "";
+}
+
 export function affiliateSku(asin: string, country: string): string {
   return `PA-${asin}-${country.toUpperCase()}`;
 }
@@ -48,6 +57,7 @@ export function buildAffiliateWooPayload(i: PayloadInput): Record<string, unknow
   const meta: { key: string; value: string }[] = [
     { key: "_pa_asin", value: i.product.externalId },
     { key: "_pa_marketplace", value: i.product.marketplace },
+    { key: "_pa_platform", value: affiliatePlatformKey(i.product.marketplace) },
     { key: "_pa_specs", value: JSON.stringify(i.product.specs ?? []) },
     { key: "_pa_videos", value: JSON.stringify(i.product.videos ?? []) },
     // Yalnız veri gerçekten tazelendiğinde (başarısız deneme "bugün güncellendi" göstermesin).

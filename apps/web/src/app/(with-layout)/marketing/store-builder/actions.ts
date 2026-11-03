@@ -14,7 +14,7 @@ import { generateLegalPages } from "@/lib/ai/legalContent";
 import { generateContentImages } from "../../channels/[id]/blogActions";
 import { uiStrings, TR_LEGAL_LABELS } from "@/lib/storefront/i18n";
 import { withStoreDefaults } from "@/lib/storefront/design";
-import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION, pivomartZipUrl, PIVOMART_THEME_SLUG, PIVOMART_THEME_VERSION } from "@/lib/storefront/theme";
+import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION, pivomartZipUrl, PIVOMART_THEME_SLUG, PIVOMART_THEME_VERSION, PIVOAFFILIATE_THEME_SLUG } from "@/lib/storefront/theme";
 import { publicZipSha256 } from "@/lib/storefront/zipHash";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
 import { factUsps, merchantChecklist, storeFacts } from "@/lib/storefront/merchantFacts";
@@ -200,7 +200,11 @@ export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean
   // istenmeden tema kurulmasın.
   const st = await getVstStatus(cred).catch(() => null);
   const pm = st?.pivomart;
-  const theme = pm?.installed
+  // PivoAffiliate sitesi (≥1.0.0 kendi başına tema): tema burada gönderilmez — Mağaza Kurucu affiliate modunun /provision adımı
+  // kurar/günceller (eski eklenti /self-update'te pivoaffiliate slug'ını tanımazdı). Sitede kalan Pivomart'a da dokunulmaz.
+  const theme = st?.theme === PIVOAFFILIATE_THEME_SLUG
+    ? null
+    : pm?.installed
     ? { zip: pivomartZipUrl(), slug: PIVOMART_THEME_SLUG, version: PIVOMART_THEME_VERSION, file: `pivomart-${PIVOMART_THEME_VERSION}.zip`, name: "Pivomart" }
     : st?.theme === VELOCITY_THEME_SLUG
       ? { zip: velocityThemeZipUrl(), slug: VELOCITY_THEME_SLUG, version: VELOCITY_THEME_VERSION, file: `velocity-theme-${VELOCITY_THEME_VERSION}.zip`, name: "Velocity" }
