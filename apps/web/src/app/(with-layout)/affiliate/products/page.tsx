@@ -1,6 +1,6 @@
 import PageHeader from "@/components/layout/PageHeader";
 import Link from "next/link";
-import { listAffiliateProducts, getAffiliateSettings } from "@velocity/db";
+import { getAffiliateSettings, getAffiliateListFacets } from "@velocity/db";
 import { requireModule } from "@/lib/moduleGate";
 import { currentTenantId } from "@/lib/tenant";
 import { AffiliateProductsManager } from "./AffiliateProductsManager";
@@ -11,7 +11,7 @@ export const metadata = { title: "Affiliate Ürünler" };
 export default async function AffiliateProductsPage() {
   const gate = await requireModule("affiliate"); if (gate) return gate;
   const tid = await currentTenantId();
-  const [rows, settings] = tid ? await Promise.all([listAffiliateProducts(tid), getAffiliateSettings(tid)]) : [[], null];
+  const [facets, settings] = tid ? await Promise.all([getAffiliateListFacets(tid), getAffiliateSettings(tid)]) : [null, null];
   return (
     <div>
       <PageHeader title="Ürünler" parent="Affiliate Marketing" parentHref="/affiliate/products" />
@@ -33,7 +33,7 @@ export default async function AffiliateProductsPage() {
           Amazon ABD / Kanada / Meksika / Brezilya ürünleri için <Link href="/affiliate/platforms" className="underline">scrape.do bağlayın</Link>; bağlı değilken bu ülkelerde sayfa HTML&apos;ini yüklemeniz gerekir.
         </p>
       )}
-      <AffiliateProductsManager initialRows={rows} />
+      {facets && <AffiliateProductsManager facets={facets} sites={facets.sites.map((x) => ({ id: x.id, name: x.name, storeUrl: x.storeUrl }))} />}
     </div>
   );
 }

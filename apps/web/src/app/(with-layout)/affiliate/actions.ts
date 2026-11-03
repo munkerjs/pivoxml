@@ -10,6 +10,12 @@ import {
   listAffiliatePublications, listChannelsPage, listAffiliateContents, listAffiliateContentIndex, saveAffiliateContent, deleteAffiliateContent,
   setChannelSettings, getChannel, getAffiliateApiConfig, linkAffiliateOffer, unlinkAffiliateOffer, setAffiliatePrimary, suggestAffiliateOffers,
   listAffiliateOffers, type AffiliateContentKind, type AffiliateSettingsInput,
+  listAffiliateProductsPage, listAffiliateProductIds, getAffiliateProductBriefs, bulkUpdateAffiliateProducts, getAffiliateListFacets,
+  listAffiliateCategoriesPage, listAffiliateCategoryIds, listAffiliateBrandsPage, listAffiliateBrandIds,
+  listAffiliatePublicationsPage, listAffiliatePublicationPairs, listAffiliatePublicationIds,
+  listAffiliateContentsPage, listAffiliateContentIds, getAffiliateContentKeys,
+  getAffiliateArticle, saveAffiliateArticle, deleteAffiliateArticle, listAffiliateArticlePublications,
+  type AffiliateProductFilters, type AffiliateCategoryFilters, type AffiliateBrandFilters, type AffiliatePublicationFilters, type AffiliateContentFilters,
   type AffiliatePlatformInput, type AffiliateScrapeMode, type AffiliateCategoryInput, type AffiliateBrandInput, type AffiliateProductStatus,
 } from "@velocity/db";
 import { auth } from "@/auth";
@@ -22,7 +28,10 @@ import { testEbayConnection } from "@/lib/affiliate/ebayApi";
 import { publishAffiliateProduct, unpublishAffiliateProduct, type PublishResult } from "@/lib/affiliate/publish";
 import { generateAffiliateContent, type GenerateResult } from "@/lib/affiliate/generateContent";
 import { loadAffiliateTrend, loadAffiliateTrendDepartments } from "@/lib/affiliate/trendsRun";
-import { CONTENT_LANGS, normalizePageContent, normalizeYoutubeContent } from "@/lib/affiliate/content";
+import { CONTENT_LANGS, normalizePageContent, normalizeYoutubeContent, normalizeStyle } from "@/lib/affiliate/content";
+import { normalizeArticleContent, isArticleKind, type ArticleKind } from "@/lib/affiliate/articles";
+import { generateAffiliateArticle, type GenerateArticleResult } from "@/lib/affiliate/generateArticle";
+import { publishAffiliateArticle, unpublishAffiliateArticle, type ArticlePublishResult } from "@/lib/affiliate/articlePublish";
 
 type Res<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -353,10 +362,11 @@ const KINDS = new Set(["page", "youtube"]);
 export async function getAffiliateContentsAction(productId: string) { return run((tid) => listAffiliateContents(tid, productId)); }
 export async function getAffiliateContentIndexAction() { return run((tid) => listAffiliateContentIndex(tid)); }
 
-/** Tek ürün × dil × tür (istemci döngüsü toplu üretimde ilerlemeyi gösterir). */
-export async function generateAffiliateContentAction(productId: string, lang: string, kind: AffiliateContentKind, force = false): Promise<{ ok: true; data?: GenerateResult } | { ok: false; error: string }> {
+/** Tek ürün × dil × tür (istemci döngüsü toplu üretimde ilerlemeyi gösterir). style = Yeni Üret akışının ton/uzunluk/yönlendirmesi. */
+export async function generateAffiliateContentAction(productId: string, lang: string, kind: AffiliateContentKind, force = false, style?: unknown): Promise<{ ok: true; data?: GenerateResult } | { ok: false; error: string }> {
   if (!LANG_CODES.has(lang) || !KINDS.has(kind)) return { ok: false, error: "Geçersiz dil ya da içerik türü." };
-  return run((tid) => generateAffiliateContent(tid, productId, lang, kind, { force }), [`${P}/contents`, `${P}/products/${productId}`]);
+  const st = style === undefined ? undefined : normalizeStyle(style);
+  return run((tid) => generateAffiliateContent(tid, productId, lang, kind, { force, style: st }), [`${P}/contents`, `${P}/products/${productId}`]);
 }
 
 /** Elle düzenlenen içerik: aynı doğrulama/güvenli mod temizliğinden geçer, "düzenlendi" işaretlenir. */
@@ -396,4 +406,111 @@ export async function setAffiliateSiteTagsAction(channelId: string, tags: Record
     if (!ch || ch.type !== "woocommerce" || ch.purpose !== "affiliate") throw new Error("Affiliate sitesi bulunamadı.");
     await setChannelSettings(tid, channelId, { affiliate: { tags: clean } });
   }, [`${P}/sites`, `${P}/contents`, `${P}/publications`]);
+}
+
+// ── Liste ekranları (DataGrid: sunucu taraflı sayfalama / süzgeç / sıralama) ─────────────────────────
+
+interface GridQuery { pageIndex: number; pageSize: number; sorting: { id: string; desc: boolean }[]; globalFilter: string }
+/** DataGrid fetcher'ı: hata fırlatır (grid "Veri yüklenemedi" der). */
+async function grid<T>(fn: (tid: string) => Promise<T>): Promise<T> {
+  const r = await run(fn);
+  if (!r.ok) throw new Error(r.error);
+  return r.data as T;
+}
+const pq = <F,>(q: GridQuery, filters: F) => ({ pageIndex: q.pageIndex, pageSize: q.pageSize, sorts: q.sorting, search: q.globalFilter || undefined, filters });
+
+export async function fetchAffiliateProductsPage(q: GridQuery, filters: AffiliateProductFilters) { return grid((tid) => listAffiliateProductsPage(tid, pq(q, filters))); }
+export async function fetchAffiliateProductIds(filters: AffiliateProductFilters, search?: string) { return grid((tid) => listAffiliateProductIds(tid, filters, search || undefined)); }
+export async function fetchAffiliateCategoriesPage(q: GridQuery, filters: AffiliateCategoryFilters) { return grid((tid) => listAffiliateCategoriesPage(tid, pq(q, filters))); }
+export async function fetchAffiliateCategoryIds(filters: AffiliateCategoryFilters, search?: string) { return grid((tid) => listAffiliateCategoryIds(tid, filters, search || undefined)); }
+export async function fetchAffiliateBrandsPage(q: GridQuery, filters: AffiliateBrandFilters) { return grid((tid) => listAffiliateBrandsPage(tid, pq(q, filters))); }
+export async function fetchAffiliateBrandIds(filters: AffiliateBrandFilters, search?: string) { return grid((tid) => listAffiliateBrandIds(tid, filters, search || undefined)); }
+export async function fetchAffiliatePublicationsPage(q: GridQuery, filters: AffiliatePublicationFilters) { return grid((tid) => listAffiliatePublicationsPage(tid, pq(q, filters))); }
+export async function fetchAffiliatePublicationIds(filters: AffiliatePublicationFilters, search?: string) { return grid((tid) => listAffiliatePublicationIds(tid, filters, search || undefined)); }
+export async function fetchAffiliateContentsPage(q: GridQuery, filters: AffiliateContentFilters) { return grid((tid) => listAffiliateContentsPage(tid, pq(q, filters))); }
+export async function fetchAffiliateContentIds(filters: AffiliateContentFilters, search?: string) { return grid((tid) => listAffiliateContentIds(tid, filters, search || undefined)); }
+
+/** Süzgeç seçenekleri (pazar yerleri, kategori ağacı, markalar, affiliate siteleri, içerik dilleri). */
+export async function getAffiliateFacetsAction() { return run((tid) => getAffiliateListFacets(tid)); }
+/** Seçili ürünlerin kısa bilgisi (seçici / sihirbaz). */
+export async function getAffiliateProductBriefsAction(ids: string[]) { return run((tid) => getAffiliateProductBriefs(tid, (ids ?? []).slice(0, 500))); }
+/** Seçili yayınların (ürün, site) çiftleri — toplu güncelle / kaldır döngüsü için. */
+export async function getAffiliatePublicationPairsAction(ids: string[]) { return run((tid) => listAffiliatePublicationPairs(tid, (ids ?? []).slice(0, 5000))); }
+
+/** Toplu durum / kategori / marka (undefined = dokunma, null = boşalt). */
+export async function bulkUpdateAffiliateProductsAction(ids: string[], patch: { status?: AffiliateProductStatus; categoryId?: string | null; brandId?: string | null }) {
+  if (patch.status && !["draft", "ready", "archived"].includes(patch.status)) return { ok: false as const, error: "Geçersiz durum." };
+  return run((tid) => bulkUpdateAffiliateProducts(tid, (ids ?? []).slice(0, 5000), patch), [`${P}/products`]);
+}
+
+/** İçerikler grid'i: "c:<id>" (ürün içeriği) ve "a:<id>" (çok ürünlü yazı) silme. Yazı sitede yayındaysa önce sitede çöpe atılır. */
+export async function deleteAffiliateContentItemsAction(ids: string[]) {
+  return run(async (tid) => {
+    const list = (ids ?? []).slice(0, 1000);
+    const contentIds = list.filter((i) => i.startsWith("c:")).map((i) => i.slice(2));
+    const articleIds = list.filter((i) => i.startsWith("a:")).map((i) => i.slice(2));
+    let deleted = 0; const failed: string[] = [];
+    for (const k of await getAffiliateContentKeys(tid, contentIds)) {
+      await deleteAffiliateContent(tid, k.productId, k.lang, k.kind as AffiliateContentKind);
+      deleted++;
+    }
+    for (const id of articleIds) {
+      const err = await removeArticle(tid, id);
+      if (err) failed.push(err); else deleted++;
+    }
+    return { deleted, failed };
+  }, [`${P}/contents`]);
+}
+
+/** Yazıyı siler: önce sitelerdeki yazılar çöpe (kaldırılamayan site varsa silmez → hata metni). */
+async function removeArticle(tid: string, id: string): Promise<string | null> {
+  const pubs = (await listAffiliateArticlePublications(tid, id)).filter((p) => p.status !== "removed" && p.wpPostId);
+  const failed: string[] = [];
+  for (const p of pubs) {
+    const r = await unpublishAffiliateArticle(tid, id, p.channelId);
+    if (!r.ok) failed.push(`${p.channelName}: ${r.error}`);
+  }
+  if (failed.length) return `Yazı şu sitelerden kaldırılamadı, silinmedi — ${failed.join("; ")}`;
+  await deleteAffiliateArticle(tid, id);
+  return null;
+}
+
+// ── Çok ürünlü içerikler (karşılaştırma / "en iyi X" / satın alma rehberi) ──────────────────────────
+
+/** Yeni Üret: yazıyı üretir (id verilirse o kaydı yeniden üretir; elle düzenlenmişse force ister). */
+export async function generateAffiliateArticleAction(input: { id?: string; kind: string; lang: string; productIds: string[]; options: Record<string, unknown>; force?: boolean }): Promise<{ ok: true; data?: GenerateArticleResult } | { ok: false; error: string }> {
+  if (!isArticleKind(input.kind) || !LANG_CODES.has(input.lang)) return { ok: false, error: "Geçersiz içerik türü ya da dil." };
+  return run(async (tid) => {
+    let o: Record<string, unknown> = input.options ?? {};
+    // Yeniden üretimde ayar verilmediyse kayıtlı ayarlar (ton / uzunluk / konu / yönlendirme) kullanılır.
+    if (input.id && !Object.keys(o).length) o = (await getAffiliateArticle(tid, input.id))?.options ?? {};
+    const options = { ...normalizeStyle(o), topic: typeof o.topic === "string" ? o.topic.trim().slice(0, 120) : "" };
+    return generateAffiliateArticle(tid, { id: input.id, kind: input.kind as ArticleKind, lang: input.lang, productIds: (input.productIds ?? []).slice(0, 20), options, force: !!input.force });
+  }, [`${P}/contents`]);
+}
+
+/** Elle düzenleme: aynı doğrulama + güvenli mod temizliğinden geçer, "düzenlendi" işaretlenir. */
+export async function saveAffiliateArticleAction(id: string, data: unknown) {
+  return run(async (tid) => {
+    const cur = await getAffiliateArticle(tid, id);
+    if (!cur || !isArticleKind(cur.kind)) throw new Error("İçerik bulunamadı.");
+    const clean = normalizeArticleContent(data, cur.kind, cur.productIds, cur.lang);
+    if (!clean.title) throw new Error("Başlık boş olamaz.");
+    await saveAffiliateArticle(tid, { id, kind: cur.kind, lang: cur.lang, title: clean.title, productIds: cur.productIds, options: cur.options, data: clean as unknown as Record<string, unknown>, edited: true });
+    return clean;
+  }, [`${P}/contents`, `${P}/contents/articles/${id}`]);
+}
+
+export async function deleteAffiliateArticleAction(id: string) {
+  return run(async (tid) => { const err = await removeArticle(tid, id); if (err) throw new Error(err); }, [`${P}/contents`]);
+}
+
+/** Yazıyı bir affiliate sitesinde WordPress yazısı olarak yayınla / güncelle (taslak ya da yayında). */
+export async function publishAffiliateArticleAction(articleId: string, channelId: string, opts: { status: "draft" | "publish"; publishMissing: boolean; disclosure: boolean }): Promise<{ ok: true; data?: ArticlePublishResult } | { ok: false; error: string }> {
+  const o = { status: opts?.status === "publish" ? "publish" as const : "draft" as const, publishMissing: !!opts?.publishMissing, disclosure: opts?.disclosure !== false };
+  return run((tid) => publishAffiliateArticle(tid, articleId, channelId, o), [`${P}/contents`, `${P}/contents/articles/${articleId}`, `${P}/publications`]);
+}
+
+export async function unpublishAffiliateArticleAction(articleId: string, channelId: string) {
+  return run((tid) => unpublishAffiliateArticle(tid, articleId, channelId), [`${P}/contents`, `${P}/contents/articles/${articleId}`]);
 }

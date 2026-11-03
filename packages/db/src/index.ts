@@ -278,6 +278,25 @@ export type {
   AffiliateApiConfig, AffiliateSettingsInput, AffiliateOffer, AffiliateOfferSuggestion,
 } from "./affiliate";
 export type { AffiliateVideo, AffiliateOwnVideo, AffiliateSpec, AffiliateInsightAspect, AffiliateReviewInsights, AffiliateTrendItem } from "./schema/affiliate";
+export {
+  listAffiliateProductsPage, listAffiliateProductIds, getAffiliateProductBriefs, bulkUpdateAffiliateProducts, getAffiliateListFacets,
+  listAffiliateCategoriesPage, listAffiliateCategoryIds, listAffiliateBrandsPage, listAffiliateBrandIds,
+  listAffiliatePublicationsPage, listAffiliatePublicationPairs, listAffiliatePublicationIds,
+  listAffiliateContentsPage, listAffiliateContentIds, getAffiliateContentKeys,
+} from "./affiliate-lists";
+export type {
+  AffiliateSort, AffiliatePageQuery, AffiliateProductFilters, AffiliateProductGridRow, AffiliateProductBrief, AffiliateListFacets,
+  AffiliateCategoryFilters, AffiliateCategoryGridRow, AffiliateBrandFilters, AffiliateBrandGridRow,
+  AffiliatePublicationFilters, AffiliatePublicationGridRow, AffiliateContentGridKind, AffiliateContentFilters, AffiliateContentGridRow,
+} from "./affiliate-lists";
+export {
+  getAffiliateArticle, saveAffiliateArticle, deleteAffiliateArticle, listAffiliateArticlePublications, getAffiliateArticlePublication,
+  saveAffiliateArticlePublication, affiliateWooIdsFor,
+} from "./affiliate-articles";
+export type {
+  AffiliateArticleKind, AffiliateArticleRow, AffiliateArticlePublicationRow, AffiliateArticlePublicationStatus, AffiliateArticleInput,
+  AffiliateArticlePublicationView,
+} from "./affiliate-articles";
 export type { MscVideo } from "./schema/feeds";
 export {
   createProductVideoJob, getProductVideoJob, listProductVideoJobs, saveProductVideoScript, queueProductVideoJob, startProductVideoJob,

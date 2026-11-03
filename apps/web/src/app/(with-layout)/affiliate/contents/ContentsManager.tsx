@@ -1,192 +1,179 @@
 "use client";
 import React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Sparkles, CheckCircle2, AlertTriangle, PenLine } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Sparkles, Trash2, PenLine, Pencil, RefreshCw, ExternalLink } from "lucide-react";
+import type { AffiliateContentGridRow, AffiliateListFacets, AffiliateContentFilters } from "@velocity/db";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Modal } from "@/components/ui/Modal";
-import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
+import { confirmDialog } from "@/lib/confirm";
 import { CONTENT_LANGS } from "@/lib/affiliate/content";
-import { generateAffiliateContentAction } from "../actions";
+import { ARTICLE_KIND_LABEL } from "@/lib/affiliate/articles";
+import {
+  fetchAffiliateContentsPage, fetchAffiliateContentIds, deleteAffiliateContentItemsAction, generateAffiliateContentAction, generateAffiliateArticleAction,
+} from "../actions";
+import { useGridFilters, compact, Field, Sel, DateRange, CategorySelect, BrandSelect, SelectionBar, useBatch, fmtDate, fmtDateTime } from "../gridKit";
 
-interface Prod { id: string; title: string; image: string | null; externalId: string; categoryName: string | null; brandName: string | null; defaultLang: string; hasInsights: boolean; savedReviews: number }
-interface Idx { productId: string; lang: string; kind: string; edited: boolean }
-interface Site { id: string; name: string; lang: string; tags: Record<string, string> }
-type Kind = "page" | "youtube";
-
+interface Draft { [k: string]: string; scope: string; kind: string; lang: string; edited: string; platform: string; categoryId: string; brandId: string; onSite: string; channelId: string; dateFrom: string; dateTo: string }
+const EMPTY: Draft = { scope: "", kind: "", lang: "", edited: "", platform: "", categoryId: "", brandId: "", onSite: "", channelId: "", dateFrom: "", dateTo: "" };
 const langLabel = (c: string) => CONTENT_LANGS.find((l) => l.code === c)?.label ?? c;
+const SITE_STATUS: Record<string, string> = { published: "yayında", draft: "taslak", error: "hata" };
+export const editHref = (r: AffiliateContentGridRow) => (r.source === "article" ? `/affiliate/contents/articles/${r.rawId}` : `/affiliate/products/${r.productId}#icerik`);
 
-export function ContentsManager({ products, index, sites }: { products: Prod[]; index: Idx[]; sites: Site[] }) {
-  const router = useRouter();
-  const [open, setOpen] = React.useState(false);
-  const byProduct = React.useMemo(() => {
-    const m = new Map<string, Idx[]>();
-    for (const i of index) m.set(i.productId, [...(m.get(i.productId) ?? []), i]);
-    return m;
-  }, [index]);
+export function ContentsManager({ facets }: { facets: AffiliateListFacets }) {
+  const f = useGridFilters<Draft>("affiliate:grid:contents", EMPTY);
+  const eff = React.useMemo(() => compact(f.applied) as AffiliateContentFilters, [f.applied]);
+  const [selIds, setSelIds] = React.useState<string[]>([]);
+  const [rowsById, setRowsById] = React.useState<Record<string, AffiliateContentGridRow>>({});
+  const batch = useBatch();
 
-  const columns: SimpleColumn<Prod>[] = [
+  const removeOne = async (r: AffiliateContentGridRow) => {
+    const onSite = r.source === "article" && r.sites.length ? " Sitelerdeki yazı(lar) önce sitede çöpe atılır." : "";
+    if (!(await confirmDialog({ text: `“${r.title || ARTICLE_KIND_LABEL[r.kind]}” içeriği silinsin mi?${onSite}`, danger: true, confirmText: "Sil" }))) return;
+    const res = await deleteAffiliateContentItemsAction([r.id]);
+    if (!res.ok) toast.error(res.error);
+    else if (res.data?.failed.length) toast.error(res.data.failed.join(" · "));
+    else toast.success("Silindi.");
+    f.reload();
+  };
+  const bulkDelete = async () => {
+    if (!(await confirmDialog({ text: `${selIds.length} içerik silinsin mi? Sitede yayındaki yazılar önce sitede çöpe atılır; ürün inceleme sayfaları sitede kalır (içerik bir sonraki gönderimde boşalmaz, yalnız panelden silinir).`, danger: true, confirmText: "Sil" }))) return;
+    const res = await deleteAffiliateContentItemsAction(selIds);
+    if (!res.ok) toast.error(res.error);
+    else if (res.data?.failed.length) toast.warning(`${res.data.deleted} silindi; ${res.data.failed.length} silinemedi — ${res.data.failed[0]}`);
+    else toast.success(`${res.data?.deleted ?? 0} içerik silindi.`);
+    setSelIds([]); f.reload();
+  };
+  const bulkRegenerate = async () => {
+    if (!(await confirmDialog({ text: `${selIds.length} içerik yapay zekâyla yeniden üretilsin mi? Her içerik 1 AI isteği harcar. Elle düzenlediğiniz içerikler ATLANIR (düzenlemeleriniz korunur).`, confirmText: "Yeniden üret" }))) return;
+    const res = await batch.run("Yeniden üretiliyor", selIds, async (id) => {
+      const r = rowsById[id];
+      if (!r) return "Satır bulunamadı (sayfayı yenileyin).";
+      if (r.edited) return `${r.title.slice(0, 40)}: elle düzenlendiği için atlandı`;
+      if (r.source === "article") {
+        const g = await generateAffiliateArticleAction({ id: r.rawId, kind: r.kind, lang: r.lang, productIds: r.products.map((p) => p.id), options: {} });
+        if (!g.ok) return g.error;
+        return g.data?.ok ? null : (g.data?.error ?? "Üretilemedi");
+      }
+      const g = await generateAffiliateContentAction(r.productId!, r.lang, r.kind as "page" | "youtube");
+      if (!g.ok) return g.error;
+      return g.data?.ok ? null : (g.data?.error ?? "Üretilemedi");
+    });
+    if (res.errors.length) toast.warning(`${res.ok} içerik üretildi; ${res.errors.length} atlandı/hata — ${res.errors.slice(0, 2).join(" · ")}`);
+    else toast.success(`${res.ok} içerik yeniden üretildi.`);
+    setSelIds([]); f.reload();
+  };
+
+  const columns = React.useMemo<ColumnDef<AffiliateContentGridRow, unknown>[]>(() => [
     {
-      id: "product", header: "Ürün", hideable: false, sortValue: (r) => r.title.toLocaleLowerCase("tr"),
-      cell: (r) => (
-        <Link href={`/affiliate/products/${r.id}#icerik`} className="flex min-w-[240px] max-w-[440px] items-center gap-3 hover:underline">
+      id: "title", header: "İçerik", enableSorting: true, enableHiding: false,
+      cell: ({ row: { original: r } }) => (
+        <Link href={editHref(r)} className="flex min-w-[240px] max-w-[440px] items-center gap-3 hover:underline">
           {r.image ? <img src={r.image} alt="" className="size-10 shrink-0 rounded border bg-white object-contain" loading="lazy" /> : <div className="size-10 shrink-0 rounded border bg-muted" />}
-          <span className="line-clamp-2 text-sm font-medium">{r.title}</span>
+          <span className="line-clamp-2 text-sm font-medium">{r.title || <span className="text-muted-foreground">(başlıksız)</span>}</span>
         </Link>
       ),
     },
+    { id: "kind", header: "Tür", enableSorting: true, cell: ({ row: { original: r } }) => <Badge variant={r.source === "article" ? "default" : "secondary"} className="whitespace-nowrap">{ARTICLE_KIND_LABEL[r.kind] ?? r.kind}</Badge> },
+    { id: "lang", header: "Dil", enableSorting: true, cell: ({ row: { original: r } }) => <span className="whitespace-nowrap text-sm">{langLabel(r.lang)}</span> },
     {
-      id: "source", header: "Kaynak veri", sortValue: (r) => (r.hasInsights ? 1000 : 0) + r.savedReviews,
-      cell: (r) => <span className="whitespace-nowrap text-xs text-muted-foreground">{r.hasInsights ? "AI özeti · " : ""}{r.savedReviews} yorum</span>,
-    },
-    {
-      id: "page", header: "Site içeriği", sortValue: (r) => (byProduct.get(r.id) ?? []).filter((i) => i.kind === "page").length,
-      cell: (r) => <LangBadges items={(byProduct.get(r.id) ?? []).filter((i) => i.kind === "page")} />,
-    },
-    {
-      id: "youtube", header: "YouTube", sortValue: (r) => (byProduct.get(r.id) ?? []).filter((i) => i.kind === "youtube").length,
-      cell: (r) => <LangBadges items={(byProduct.get(r.id) ?? []).filter((i) => i.kind === "youtube")} />,
-    },
-  ];
-
-  return (
-    <div className="space-y-5">
-      {sites.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Ürün bir siteye gönderilirken o sitenin dilindeki içerik kullanılır. Site dili ve takip kimlikleri:{" "}
-          <Link href="/affiliate/sites" className="font-medium text-foreground underline underline-offset-2">Affiliate Marketing &gt; Siteler</Link>.
-        </p>
-      )}
-      <SimpleGrid columns={columns} rows={products} getRowId={(r) => r.id}
-        searchText={(r) => `${r.title} ${r.externalId} ${r.brandName ?? ""} ${r.categoryName ?? ""}`} searchPlaceholder="Ürün ara…"
-        emptyText="İçerik üretilecek ürün yok (önce ürün ekleyip bilgisini toplayın)."
-        toolbar={<Button onClick={() => setOpen(true)} disabled={!products.length}><Sparkles className="size-4" /> Toplu içerik üret</Button>} />
-      {open && <BulkGenerate products={products} byProduct={byProduct} sites={sites} onClose={() => setOpen(false)} onDone={() => router.refresh()} />}
-    </div>
-  );
-}
-
-function LangBadges({ items }: { items: Idx[] }) {
-  if (!items.length) return <span className="text-muted-foreground">—</span>;
-  return (
-    <div className="flex flex-wrap gap-1">
-      {items.map((i) => (
-        <Badge key={i.lang} variant="secondary" title={i.edited ? "Elle düzenlendi" : "AI üretimi"} className="gap-1">
-          {i.lang.toUpperCase()}{i.edited && <PenLine className="size-3" />}
-        </Badge>
-      ))}
-    </div>
-  );
-}
-
-function BulkGenerate({ products, byProduct, sites, onClose, onDone }: { products: Prod[]; byProduct: Map<string, Idx[]>; sites: Site[]; onClose: () => void; onDone: () => void }) {
-  const siteLangs = [...new Set(sites.map((s) => s.lang).filter(Boolean))];
-  const [lang, setLang] = React.useState(siteLangs[0] ?? "auto");
-  const [kinds, setKinds] = React.useState<Record<Kind, boolean>>({ page: true, youtube: false });
-  const [onlyMissing, setOnlyMissing] = React.useState(true);
-  const [q, setQ] = React.useState("");
-  const [picked, setPicked] = React.useState<Set<string>>(new Set());
-  const [running, setRunning] = React.useState(false);
-  const [results, setResults] = React.useState<Record<string, { ok: boolean; msg: string }>>({});
-  const stop = React.useRef(false);
-
-  const langOf = (p: Prod) => (lang === "auto" ? p.defaultLang : lang);
-  const has = (p: Prod, k: Kind) => (byProduct.get(p.id) ?? []).some((i) => i.kind === k && i.lang === langOf(p));
-  const ql = q.toLocaleLowerCase("tr");
-  const list = products.filter((p) => (!onlyMissing || (kinds.page && !has(p, "page")) || (kinds.youtube && !has(p, "youtube")))
-    && (!ql || `${p.title} ${p.brandName ?? ""} ${p.categoryName ?? ""}`.toLocaleLowerCase("tr").includes(ql)));
-  const allOn = list.length > 0 && list.every((p) => picked.has(p.id));
-  const selKinds = (Object.keys(kinds) as Kind[]).filter((k) => kinds[k]);
-
-  const start = async () => {
-    const ids = products.filter((p) => picked.has(p.id));
-    if (!ids.length || !selKinds.length) return;
-    setRunning(true); stop.current = false; setResults({});
-    let ok = 0, total = 0;
-    for (const p of ids) {
-      for (const k of selKinds) {
-        if (stop.current) break;
-        if (onlyMissing && has(p, k)) continue;
-        total++;
-        const key = `${p.id}:${k}`;
-        setResults((r) => ({ ...r, [key]: { ok: true, msg: "Üretiliyor…" } }));
-        try {
-          const r = await generateAffiliateContentAction(p.id, langOf(p), k);
-          const res = r.ok ? r.data : undefined;
-          if (res?.ok) { ok++; setResults((x) => ({ ...x, [key]: { ok: true, msg: "Hazır" } })); }
-          else setResults((x) => ({ ...x, [key]: { ok: false, msg: (r.ok ? res?.error : r.error) ?? "Hata" } }));
-        } catch { setResults((x) => ({ ...x, [key]: { ok: false, msg: "Bağlantı hatası" } })); }
-      }
-    }
-    setRunning(false);
-    toast.success(`${ok}/${total} içerik üretildi.`);
-    onDone();
-  };
-
-  return (
-    <Modal open onClose={running ? () => {} : onClose} title="Toplu içerik üret" className="max-w-3xl">
-      <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="space-y-1.5">
-            <Label>Dil</Label>
-            <select value={lang} onChange={(e) => setLang(e.target.value)} disabled={running} className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm">
-              <option value="auto">Ürünün pazaryeri dili</option>
-              {CONTENT_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}{siteLangs.includes(l.code) ? " (site dili)" : ""}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>İçerik</Label>
-            <div className="flex h-9 items-center gap-3 text-sm">
-              <label className="flex items-center gap-1.5"><input type="checkbox" checked={kinds.page} disabled={running} onChange={(e) => setKinds((k) => ({ ...k, page: e.target.checked }))} /> Site</label>
-              <label className="flex items-center gap-1.5"><input type="checkbox" checked={kinds.youtube} disabled={running} onChange={(e) => setKinds((k) => ({ ...k, youtube: e.target.checked }))} /> YouTube</label>
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Ürün ara</Label>
-            <Input value={q} onChange={(e) => setQ(e.target.value)} disabled={running} placeholder="Ad, marka, kategori…" />
-          </div>
+      id: "products", header: "Ürün(ler)", enableSorting: true,
+      cell: ({ row: { original: r } }) => (
+        <div className="max-w-[260px] space-y-0.5 text-xs">
+          {r.products.slice(0, 3).map((p) => <Link key={p.id} href={`/affiliate/products/${p.id}`} className="block truncate hover:underline" title={p.title}>{p.title || "—"}</Link>)}
+          {r.products.length > 3 && <span className="text-muted-foreground">+{r.products.length - 3} ürün</span>}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={allOn} disabled={running || !list.length}
-            onChange={() => setPicked((s) => { const n = new Set(s); list.forEach((p) => (allOn ? n.delete(p.id) : n.add(p.id))); return n; })} /> Listedekilerin tümü</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={onlyMissing} disabled={running} onChange={(e) => setOnlyMissing(e.target.checked)} /> Yalnız içeriği olmayanlar</label>
-          <span className="ml-auto text-xs text-muted-foreground">{picked.size} ürün · her içerik 1 AI isteği</span>
-        </div>
-        <ul className="max-h-[46vh] divide-y overflow-auto rounded-md border">
-          {list.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 px-3 py-2">
-              <input type="checkbox" checked={picked.has(p.id)} disabled={running} aria-label={p.title}
-                onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} />
-              {p.image ? <img src={p.image} alt="" className="size-9 shrink-0 rounded border bg-white object-contain" loading="lazy" /> : <div className="size-9 shrink-0 rounded border bg-muted" />}
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm">{p.title}</div>
-                <div className="text-[11px] text-muted-foreground">{langLabel(langOf(p))}{!p.hasInsights && !p.savedReviews ? " · yorum verisi yok (yalnız özellik/teknik bilgiden yazılır)" : ""}</div>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-0.5">
-                {selKinds.map((k) => {
-                  const res = results[`${p.id}:${k}`];
-                  if (!res) return null;
-                  return <span key={k} className={`flex items-center gap-1 text-xs ${res.ok ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}`} title={res.msg}>
-                    {res.msg === "Üretiliyor…" ? <Loader2 className="size-3.5 animate-spin" /> : res.ok ? <CheckCircle2 className="size-3.5" /> : <AlertTriangle className="size-3.5" />}
-                    <span className="max-w-[200px] truncate">{k === "page" ? "Site" : "YouTube"}: {res.msg}</span>
-                  </span>;
-                })}
-              </div>
-            </li>
+      ),
+    },
+    {
+      id: "sites", header: "Sitede", enableSorting: false,
+      cell: ({ row: { original: r } }) => r.kind === "youtube" ? <span className="text-xs text-muted-foreground">—</span> : r.sites.length ? (
+        <div className="flex max-w-[220px] flex-wrap gap-1">
+          {r.sites.map((s) => (
+            <Badge key={s.channelId} variant="secondary" className={s.status === "error" ? "bg-red-500/10 text-red-700 dark:text-red-400" : s.status === "draft" ? "bg-amber-500/10 text-amber-800" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"}>
+              {s.link ? <a href={s.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1">{s.name}<ExternalLink className="size-3" /></a> : s.name}
+              {s.status !== "published" ? ` · ${SITE_STATUS[s.status] ?? s.status}` : ""}
+            </Badge>
           ))}
-          {!list.length && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Listelenecek ürün yok.</li>}
-        </ul>
-        <div className="flex justify-end gap-2">
-          {running ? <Button variant="outline" onClick={() => { stop.current = true; }}>Durdur</Button> : <Button variant="outline" onClick={onClose}>Kapat</Button>}
-          <Button onClick={start} disabled={running || !picked.size || !selKinds.length}>
-            {running ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Üret
-          </Button>
         </div>
+      ) : <span className="text-xs text-muted-foreground">Yayında değil</span>,
+    },
+    { id: "edited", header: "Kaynak", enableSorting: true, cell: ({ row: { original: r } }) => r.edited ? <span className="inline-flex items-center gap-1 text-xs"><PenLine className="size-3.5" /> Elle düzenlendi</span> : <span className="text-xs text-muted-foreground">AI üretimi</span> },
+    { id: "model", header: "Model", enableSorting: true, cell: ({ row: { original: r } }) => <span className="font-mono text-[11px]">{r.model ?? "—"}</span> },
+    { id: "created", header: "Oluşturulma", enableSorting: true, cell: ({ row: { original: r } }) => fmtDate(r.createdAt) },
+    { id: "updated", header: "Güncellenme", enableSorting: true, cell: ({ row: { original: r } }) => <span className="whitespace-nowrap text-xs">{fmtDateTime(r.updatedAt)}</span> },
+    {
+      id: "actions", header: "", enableSorting: false, enableHiding: false, meta: { label: "İşlemler" },
+      cell: ({ row: { original: r } }) => (
+        <div className="flex justify-end gap-1">
+          <Link href={editHref(r)} title="Düzenle / yayınla" className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-4" /></Link>
+          <Button variant="ghost" size="sm" title="Sil" className="text-destructive hover:text-destructive" onClick={() => removeOne(r)}><Trash2 className="size-4" /></Button>
+        </div>
+      ),
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], []);
+
+  const d = f.draft;
+  const filtersSlot = (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Tür"><Sel value={d.kind} onChange={(v) => { f.set("kind", v); f.set("scope", ""); }} options={Object.entries(ARTICLE_KIND_LABEL).map(([value, label]) => ({ value, label }))} /></Field>
+        <Field label="Dil"><Sel value={d.lang} onChange={(v) => f.set("lang", v)} options={CONTENT_LANGS.map((l) => ({ value: l.code, label: l.label + (facets.contentLangs.includes(l.code) ? " ✓" : "") }))} /></Field>
+        <Field label="Kaynak"><Sel value={d.edited} onChange={(v) => f.set("edited", v)} options={[{ value: "ai", label: "AI üretimi" }, { value: "edited", label: "Elle düzenlenmiş" }]} /></Field>
+        <Field label="Platform (ürün)"><Sel value={d.platform} onChange={(v) => f.set("platform", v)} options={[{ value: "amazon", label: "Amazon" }, { value: "etsy", label: "Etsy" }, { value: "ebay", label: "eBay" }]} /></Field>
       </div>
-    </Modal>
+      <Field label="Kategori (ürün)" hint="Alt kategoriler dahil; çok ürünlü içerikte herhangi bir ürünü eşleşirse."><CategorySelect facets={facets} value={d.categoryId} onChange={(v) => f.set("categoryId", v)} /></Field>
+      <Field label="Marka (ürün)"><BrandSelect facets={facets} value={d.brandId} onChange={(v) => f.set("brandId", v)} /></Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Sitede" hint="İnceleme: ürün o dildeki sitede yayında. Yazı: WordPress yazısı (taslak dahil)."><Sel value={d.onSite} onChange={(v) => f.set("onSite", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Yayında değil" }]} /></Field>
+        <Field label="Site"><Sel value={d.channelId} onChange={(v) => f.set("channelId", v)} options={facets.sites.map((s) => ({ value: s.id, label: s.name }))} all="Tüm siteler" /></Field>
+      </div>
+      <Field label="Güncellenme tarihi"><DateRange from={d.dateFrom} to={d.dateTo} onFrom={(v) => f.set("dateFrom", v)} onTo={(v) => f.set("dateTo", v)} /></Field>
+    </div>
+  );
+
+  return (
+    <>
+      {batch.banner}
+      <SelectionBar count={selIds.length} onClear={() => { setSelIds([]); f.reload(); }}>
+        <Button size="sm" variant="outline" disabled={batch.busy} onClick={bulkRegenerate}><RefreshCw className="size-4" /> Yeniden üret ({selIds.length})</Button>
+        <Button size="sm" variant="outline" className="text-destructive" disabled={batch.busy} onClick={bulkDelete}><Trash2 className="size-4" /> Sil ({selIds.length})</Button>
+      </SelectionBar>
+      <DataGrid<AffiliateContentGridRow>
+        columns={columns}
+        fetcher={async (q: DataGridQuery) => {
+          const r = await fetchAffiliateContentsPage(q, eff);
+          setRowsById((m) => ({ ...m, ...Object.fromEntries(r.rows.map((x) => [x.id, x])) }));
+          return r;
+        }}
+        getRowId={(r) => r.id}
+        enableSelection
+        onSelectionChange={setSelIds}
+        onSelectAllMatching={(search) => fetchAffiliateContentIds(eff, search)}
+        reloadKey={f.reloadKey}
+        defaultSort={[{ id: "updated", desc: true }]}
+        defaultColumnVisibility={{ model: false, created: false }}
+        searchPlaceholder="İçerik başlığı ya da ürün adı ara…"
+        filtersSlot={filtersSlot}
+        onApplyFilters={() => f.apply()}
+        onClearFilters={f.clear}
+        activeFilterCount={f.activeCount}
+        toolbarLeft={<Button size="sm" asChild><Link href="/affiliate/contents/new"><Sparkles className="size-4" /> Yeni Üret</Link></Button>}
+        toolbarExtra={({ resetPage }) => (
+          <>
+            {[{ v: "", l: "Tümü" }, { v: "single", l: "Ürün içerikleri" }, { v: "multi", l: "Çok ürünlü yazılar" }].map((o) => {
+              const active = o.v === "" ? !f.applied.kind && !f.applied.scope : f.applied.scope === o.v && !f.applied.kind;
+              return (
+                <Button key={o.v} size="sm" variant={active ? "default" : "outline"}
+                  onClick={() => { const nd = { ...f.applied, kind: "", scope: o.v }; f.setDraft(nd); f.apply(nd); resetPage(); }}>{o.l}</Button>
+              );
+            })}
+          </>
+        )}
+      />
+    </>
   );
 }

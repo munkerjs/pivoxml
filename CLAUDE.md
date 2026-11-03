@@ -324,7 +324,6 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `always`: hep scrape.do. Kredi sayacı bizim tahminimiz (`usage_credits`, İstanbul ayı). Amazon sunucu IP'sine robot doğrulaması dönebilir → ürün `blocked`; kullanıcı ürün ya da
   "tüm yorumlar" sayfasının HTML'ini yükler (aynı ayrıştırıcı, ASIN denetimi, yorumlar external_id ile birikir, `is_selected` korunur).
   Breadcrumb → kategori ağacı, byline/spec → marka (yalnız ürüne atanmamışsa). Affiliate link = `https://www.<domain>/dp/<ASIN>?tag=<platform.tracking_tag>`.
-  İçerikler / Yayınlar (Woo "harici ürün", sonra Shopify) / İstatistikler henüz iskelet sayfa.
 - **Site türü** (0188 `channels.purpose`: `store` | `affiliate`): affiliate siteleri e-ticaretin HİÇBİR listesinde yok
   (`listChannelsPage` varsayılanı `purpose:"store"`; affiliate sayfaları `"affiliate"` geçer; ham SQL site listelerinde `purpose='store'`),
   e-ticaret siteleri de affiliate tarafında yok. Affiliate > Siteler (`/affiliate/sites`): ekle/düzenle + içerik dili + takip kimlikleri.
@@ -391,6 +390,33 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `marketplaceLang`) eşleşen page içeriğini gönderir (takip kimliği önceliği: `channels.settings.affiliate.tags[pazaryeri]` → platform →
   genel; yeni üründe IndexNow ping `indexnow.ts`): ad, açıklama=inceleme, kısa açıklama=karar, `_pa_verdict/_best_for/_highlights/_pros/
   _cons/_faq`, `_pa_platform` (amazon|etsy|ebay…), SEO metaları (`wooSeoMeta`, site SEO eklentisi; varsayılan pivomart = `_pm_seo_*`). Elle düzenlenen içerik `edited` → yeniden üretim onay ister.
+  **Liste ekranları** (2026-11-04, 0193 indeksler): Ürünler / Kategoriler / Markalar / İçerikler / Yayınlar panel standardı `DataGrid`
+  (sunucu taraflı sayfalama + çoklu sıralama + Filtreler offcanvas + Sütunlar paneli → görünürlük/sıra/genişlik localStorage) ile; süzgeçler
+  sekme oturumunda hatırlanır (`gridKit.tsx useGridFilters`, sessionStorage `affiliate:grid:*`). Sorgular `packages/db/src/affiliate-lists.ts`
+  (withTenant; önce süzgeç+sıralama+LIMIT ile sayfanın id'leri, sonra yalnız o id'lerin sayım alt sorguları; kategori süzgeci ALT KATEGORİLER
+  dahil özyinelemeli; tarih aralığı İstanbul günü; ham SQL tarihleri ISO metin döner). Ürün süzgeçleri (`ProductFilterPanel.tsx`, seçicide de
+  aynı): platform, pazar, kategori, marka (+yok), teklif/ana ürün, satışta değil, durum, veri toplama, içerik var/yok/elle/AI × tür × dil,
+  yayın durumu × site, AI özeti / video, tarih. Toplu işlemler sıralı istemci döngüsü (`useBatch`): Ürünler'de içerik üret (seçim
+  sessionStorage `affiliate:newContent:ids` ile Yeni Üret'e) / siteye yayınla / toplu düzenle (durum-kategori-marka
+  `bulkUpdateAffiliateProducts`) / yeniden topla / sil; Yayınlar'da sitede güncelle / siteden kaldır; İçerikler'de yeniden üret (elle
+  düzenlenenler ATLANIR) / sil. `AffiliateProductPicker` = süzgeçli ürün seçici (Yeni Üret + Yayınla penceresi; teklifler ve bilgisi
+  toplanmamışlar hariç). Eski `listAffiliateProducts`/`listAffiliatePublications`/`listAffiliateContentIndex` KALDI (mağaza kurucu, tazeleme,
+  ürün detayı kullanır).
+  **İçerikler > Yeni Üret** (`/affiliate/contents/new`, 0193 `affiliate_articles` + `affiliate_article_publications`, RLS): ürün süz+seç → tür →
+  dil / ton (`CONTENT_TONES`) / uzunluk / konu / ek yönlendirme (`normalizeStyle` + `styleBlock`: editör notu KURALLARI EZEMEZ) / hedef
+  siteler → üret. Türler (`lib/affiliate/articles.ts NEW_CONTENT_TYPES`): tekli inceleme (= mevcut `page`, ürün başına; sonra seçili
+  sitelerde `publishAffiliateProduct`), YouTube (= `youtube`, ürün başına), karşılaştırma (2–6), "en iyi X" listesi (3–10; başlıkta "en iyi"
+  olur, gövdede "en iyisi/bir numara" iddiası YOK), satın alma rehberi (1–10) → tek yazı `affiliate_articles` (kind compare|roundup|guide,
+  `product_ids uuid[]`, data = `ArticleContent`: başlık/SEO/slug/giriş/ürün bölümleri (ref P1..Pn → productId)/karşılaştırma matrisi/
+  gövde/karar/SSS/bölüm etiketleri). Saf istem + `normalizeArticleContent` (scrubText/sanitizeReviewHtml AYNEN) + `renderArticleHtml`
+  (vitest `articles.test.ts`); ağ `generateArticle.ts` (teklif ürünü kaynak olamaz; elle düzenlenmişi yeniden üretme force ister).
+  Düzenleyici `/affiliate/contents/articles/[id]` (önizleme site seçimli, kısa kodlar yer tutucu; kaydet = sunucuda yeniden temizlik,
+  `edited`). Yayın `articlePublish.ts`: affiliate sitesinde WordPress YAZISI (`wp/v2/posts`, taslak|yayında, SEO meta kanal eklentisine
+  göre, yeni yazıda öne çıkan görsel = ilk ürünün görseli sideload, IndexNow); ürün kutusu `[pa_product id=<Woo id>]`, tema tablosu
+  `[pa_compare ids=…]` (tema en çok 4) + kendi karşılaştırma tablomuz; sitede yayında olmayan ürün isteğe bağlı önce
+  `publishAffiliateProduct` (yoksa kutu konmaz + uyarı); yazı başında ortaklık bildirimi (Amazon cümlesi / Etsy-eBay genel). Silme =
+  önce sitedeki yazı ÇÖPE (kaldırılamazsa silinmez). İçerikler grid'i iki tabloyu birleştirir (`listAffiliateContentsPage`, satır id
+  `c:<affiliate_contents.id>` | `a:<affiliate_articles.id>`).
   İstatistikler (0186 `affiliate_clicks`, günlük ürün×site×cihaz; IP/UA SAKLANMAZ): yayın `_pa_click` metasına imzalı adres yazar
   (`clickToken.ts`, HMAC AUTH_SECRET; uygulama https adresi yoksa yazılmaz) → tema `sendBeacon` → oturumsuz `/api/affiliate/click`
   (middleware PUBLIC; bot süzgeci + 30 sn bellek-içi tekrar süzgeci) → `recordAffiliateClick` (withTenant). Satış/komisyon Amazon panelinde.
