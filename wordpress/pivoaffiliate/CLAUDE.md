@@ -20,9 +20,28 @@ Amazon / Etsy / eBay … ürünleri PivoXML'den WooCommerce **harici (external) 
   `inc/core/offers.php` (`pa_clean_offers`, `pa_offers_resolve`, `pa_offer_text_key`, `pa_disclosure_keys`); `pa_product_data`
   → `$d['offers']` (ilk = ana) + `$d['offer']`; `pa_buy_link` ana teklifi, `pa_offer_link` tek teklifi basar. `$d['url']`/`$d['click']`
   ürünün KENDİ bağlantısı olarak kalır (videolar "platformda izle").
-- **Ana sayfa** `front-page.php`: üst başlık + arama, öne çıkanlar (Woo "öne çıkan", yoksa en yeni), kategoriler, son incelemeler, blog.
-  Düzen `home.layout` = editorial | grid | compact. **Listeler** `woocommerce/archive-product.php` (kategori/etiket/Ürünler sayfası),
-  **arama** `search.php` (ürün + yazı birlikte; `inc/woo.php` pre_get_posts), **blog** `index.php` / `single.php` (+içindekiler), `page.php`.
+- **Header (≥1.2.0, Pivomart varsayılan header'ından uyarlandı; sepet/hesap YOK)** `header.php`: [duyuru çubuğu `header.topbar`] →
+  logo (H1 DEĞİL) + geniş arama + Blog / Tüm Kategoriler bağlantıları → koyu çubukta "Tüm Kategoriler" mega menü (üst → alt
+  kategori; CSS hover/focus + JS tıklama) + ana menü. Mobil: çekmece `#pa-drawer` (ana menü + kategoriler details) + arama satırı.
+  Kategori ağacı `pa_cat_tree()` (`inc/catalog.php`, transient; nesil `pa_cache_ver` ürün/kategori kaydında artar).
+- **Ana sayfa (≥1.2.0)** `front-page.php` → `inc/home.php` `pa_home_<anahtar>()`; sıra/görünürlük `home.sections` ("hero,cats,…",
+  ayar türü `order`, `pa_home_sections()`): hero (TEK H1 = hero başlığı; giriş slaytı + öne çıkan ürün slaytları + yan 2 kutu;
+  `home.hero_image` varsa giriş slaytının görseli), cats (yuvarlak kategori şeridi), featured (`home.layout` editorial|grid|compact),
+  tabs (en yeni / öne çıkan / ilk N kategori; önceden çizilmiş paneller), banners (`home.banner1..3_*`, başlığı boş = gizli), latest,
+  brands (`_vst_brand` sayıları → `?marka=`), posts, content (statik ön sayfa içeriği), trust (dil paketindeki doğrulanabilir ifadeler;
+  vaat YOK). Hero gizliyse görünmez H1 basılır. Aynı ürün sayfada tekrarlanmaz (`pa_home_seen`).
+- **Listeler (≥1.2.0)** `woocommerce/archive-product.php`: H1 + açıklama bandı, sol süzgeç (`pa_list_sidebar`: alt kategoriler, marka
+  `_vst_brand`, platform `_pa_platform`; GET `marka`/`platform`/`sirala`=new|old|az → pre_get_posts; süzgeçli sayfa noindex), araç
+  çubuğu (sayı, sıralama, ızgara/liste — localStorage), kartlar H2, CollectionPage/ItemList JSON-LD. Ürünler sayfasının ilk sayfasında
+  kategori dizini (`archive.directory`). **Tüm kategoriler** = sayfa şablonu `template-categories.php` (header bağlantısı ilk böyle sayfaya,
+  yoksa Ürünler sayfasına). **Arama** `search.php` aynı düzen (İncelemeler / Blog yazıları H2). **blog** `index.php` / `single.php`, `page.php`.
+- **Videolar (≥1.2.0)** `parts/videos.php`: Amazon tarzı — solda 16:9 oynatıcı, sağda "Bu ürünün videoları" listesi (mobilde altta yatay);
+  ilk video bölüm görünür olunca SESSİZ otomatik (`product.video_autoplay`; prefers-reduced-motion'da asla); YouTube iframe yalnız
+  görünürken/seçilince; m3u8 → Safari'de yerel `<video>`, diğerlerinde "platformda izle". Tek videoda liste yok.
+- **SEO (≥1.2.0)**: Product `additionalProperty` (teknik özellikler PropertyValue; `pa_jsonld_properties`), görünür "Son güncelleme"
+  `<time datetime>` (= Article dateModified kaynağı), tablolarda `<caption>` + `th scope`. Kart başlık seviyesi `pa_product_card(…, $hl)`.
+- **Panel**: Site > Tasarım > "PivoAffiliate Teması" (`PivoaffiliateCard.tsx` + `pivoaffiliateActions.ts`) formu temanın şemasından çizer
+  (`GET /pivoaffiliate` schema+settings) → yeni ayar alanı panelde kendiliğinden görünür; `order` türü sıra/görünürlük listesi.
 - **Blog kısa kodları**: `[pa_product id="…"]` (ürün kutusu), `[pa_compare ids="…,…"]` (karşılaştırma tablosu).
 - **Satışsız**: `woocommerce_is_purchasable` false, fiyat HTML boş, sepet/ödeme/hesap → ana sayfa, Woo stil/betikleri kaldırılır.
 

@@ -66,15 +66,19 @@ function pa_print_jsonld( array $data ): void {
 }
 
 /**
- * İnceleme kartı (ürün). $variant: card | wide (öne çıkan büyük) | row (liste).
+ * İnceleme kartı (ürün). $variant: card | wide (öne çıkan büyük) | row (liste). $hl: başlık etiketi (h2 | h3) — sayfanın
+ * başlık hiyerarşisine göre (liste sayfasında H1 altında h2, bölüm H2'si altında h3). Fiyat/puan YOK; platform rozeti
+ * (`cards.platform`) ve platform bağlantısı (`cards.buy`) ayardan.
  */
-function pa_product_card( int $id, string $variant = 'card', bool $eager = false ): void {
+function pa_product_card( int $id, string $variant = 'card', bool $eager = false, string $hl = 'h3' ): void {
 	$d = pa_product_data( $id );
 	if ( '' === $d['name'] ) {
 		return;
 	}
 	$cat  = pa_product_leaf_cat( $id );
 	$size = 'wide' === $variant ? 'woocommerce_single' : 'woocommerce_thumbnail';
+	$hl   = 'h2' === $hl ? 'h2' : 'h3';
+	$plat = pa_opt( 'cards.platform', true ) ? (string) ( $d['offer']['platform']['name'] ?? $d['platform']['name'] ?? '' ) : '';
 	?>
 	<article class="pa-card pa-card--<?php echo esc_attr( $variant ); ?>">
 		<a class="pa-card__media" href="<?php echo esc_url( $d['permalink'] ); ?>" tabindex="-1" aria-hidden="true">
@@ -83,18 +87,21 @@ function pa_product_card( int $id, string $variant = 'card', bool $eager = false
 				? wp_get_attachment_image( $d['image_id'], $size, false, array( 'alt' => '', 'loading' => $eager ? 'eager' : 'lazy', 'decoding' => 'async', 'sizes' => 'wide' === $variant ? '(min-width: 900px) 600px, 100vw' : '(min-width: 900px) 280px, 50vw' ) )
 				: '<span class="pa-card__ph">' . pa_icon( 'category' ) . '</span>';
 			?>
+			<?php if ( '' !== $plat ) : ?>
+				<span class="pa-card__plat"><?php echo esc_html( $plat ); ?></span>
+			<?php endif; ?>
 		</a>
 		<div class="pa-card__body">
 			<?php if ( $cat ) : ?>
 				<a class="pa-card__cat" href="<?php echo esc_url( get_term_link( $cat ) ); ?>"><?php echo esc_html( $cat->name ); ?></a>
 			<?php endif; ?>
-			<h3 class="pa-card__title"><a href="<?php echo esc_url( $d['permalink'] ); ?>"><?php echo esc_html( $d['name'] ); ?></a></h3>
-			<?php if ( '' !== $d['verdict'] && 'row' !== $variant ) : ?>
+			<<?php echo $hl; // phpcs:ignore WordPress.Security.EscapeOutput -- h2|h3 ?> class="pa-card__title"><a href="<?php echo esc_url( $d['permalink'] ); ?>"><?php echo esc_html( $d['name'] ); ?></a></<?php echo $hl; // phpcs:ignore WordPress.Security.EscapeOutput ?>>
+			<?php if ( '' !== $d['verdict'] ) : ?>
 				<p class="pa-card__text"><?php echo esc_html( $d['verdict'] ); ?></p>
 			<?php endif; ?>
 			<div class="pa-card__foot">
 				<a class="pa-card__more" href="<?php echo esc_url( $d['permalink'] ); ?>"><?php echo esc_html( pa_t( 'read_review' ) ); ?><?php echo pa_icon( 'arrow-right' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></a>
-				<?php echo pa_buy_link( $d, 'pa_card_buy', 'pa-btn pa-btn--sm pa-btn--ghost' ); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
+				<?php echo pa_opt( 'cards.buy', true ) ? pa_buy_link( $d, 'pa_card_buy', 'pa-btn pa-btn--sm pa-btn--ghost' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
 			</div>
 		</div>
 	</article>

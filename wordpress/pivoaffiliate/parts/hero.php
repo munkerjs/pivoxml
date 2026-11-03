@@ -101,9 +101,12 @@ $pa_imgs = array_slice( $pa_imgs, 0, 10 );
 		<?php endif; ?>
 		<p class="pa-disclosure"><?php echo pa_icon( 'info-circle' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( pa_disclosure_for( $d ) ); ?></span></p>
 		<?php
-		$pa_ts = '' !== $d['updated'] ? strtotime( $d['updated'] ) : 0;
+		// Görünür "Son güncelleme" <time datetime> — Article dateModified ile aynı kaynak (_pa_updated, yoksa yazı değişikliği).
+		$pa_ts = '' !== $d['updated'] ? (int) strtotime( $d['updated'] ) : (int) get_post_modified_time( 'U', true, $d['id'] ?? get_the_ID() );
 		if ( $pa_ts && pa_opt( 'product.updated', true ) ) {
-			echo '<p class="pa-updated">' . pa_icon( 'calendar' ) . '<span>' . esc_html( pa_t( 'pa_updated', array( 'tarih' => pa_date( $pa_ts ) ) ) ) . '</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			$pa_txt = pa_t( 'pa_updated', array( 'tarih' => '{tarih}' ) );
+			$pa_tim = '<time datetime="' . esc_attr( gmdate( 'c', $pa_ts ) ) . '">' . esc_html( pa_date( $pa_ts ) ) . '</time>';
+			echo '<p class="pa-updated">' . pa_icon( 'calendar' ) . '<span>' . str_replace( esc_html( '{tarih}' ), $pa_tim, esc_html( $pa_txt ) ) . '</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 		?>
 	</div>

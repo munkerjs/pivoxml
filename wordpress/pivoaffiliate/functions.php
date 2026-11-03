@@ -9,7 +9,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PA_VERSION', '1.1.0' );
+define( 'PA_VERSION', '1.2.0' );
 define( 'PA_DIR', __DIR__ );
 define( 'PA_URI', get_template_directory_uri() );
 

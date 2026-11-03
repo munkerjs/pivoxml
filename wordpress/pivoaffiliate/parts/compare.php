@@ -30,6 +30,7 @@ $pa_hid   = $pa_first ? 'pa-h-compare' : wp_unique_id( 'pa-h-cmp-' ); // kısa k
 	<?php endif; ?>
 	<div class="pa-tablewrap" tabindex="0" role="region" aria-labelledby="<?php echo esc_attr( $pa_hid ); ?>">
 		<table class="pa-cmp">
+			<caption class="pa-sr"><?php echo esc_html( pa_t( 'pa_compare' ) ); ?></caption>
 			<thead>
 				<tr>
 					<th scope="col" class="pa-cmp__corner"><?php echo esc_html( pa_t( 'pa_compare_feature' ) ); ?></th>
