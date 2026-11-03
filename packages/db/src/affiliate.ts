@@ -581,3 +581,49 @@ export async function markAffiliateUnavailable(tenantId: string, productId: stri
     .set({ unavailableSince: sql`coalesce(${schema.affiliateProducts.unavailableSince}, now())`, updatedAt: new Date() })
     .where(eq(schema.affiliateProducts.id, productId)));
 }
+
+// ───────────────────────── Trend Ürün Keşfi (0189) ─────────────────────────
+
+export interface AffiliateTrendSnapshot {
+  id: string; marketplace: string; list: string; category: string;
+  items: import("./schema/affiliate").AffiliateTrendItem[]; departments: { slug: string; name: string }[];
+  via: string | null; fetchedAt: Date;
+}
+const trendKey = (marketplace: string, list: string, category: string) => {
+  const t = schema.affiliateTrendSnapshots;
+  return and(eq(t.marketplace, marketplace), eq(t.list, list), eq(t.category, category));
+};
+
+/** Listenin en yeni görüntüsü; `before` verilirse o andan ÖNCEKİ en yeni görüntü ("listeye yeni giren" kıyası). */
+export async function getAffiliateTrendSnapshot(tenantId: string, marketplace: string, list: string, category: string, before?: Date): Promise<AffiliateTrendSnapshot | null> {
+  return withTenant(tenantId, async (tx) => {
+    const t = schema.affiliateTrendSnapshots;
+    const conds = [trendKey(marketplace, list, category)!];
+    if (before) conds.push(sql`${t.fetchedAt} <= ${before.toISOString()}::timestamptz`);
+    const [row] = await tx.select().from(t).where(and(...conds)).orderBy(desc(t.fetchedAt)).limit(1);
+    return row ? { id: row.id, marketplace: row.marketplace, list: row.list, category: row.category, items: row.items, departments: row.departments, via: row.via, fetchedAt: row.fetchedAt } : null;
+  });
+}
+
+/** Yeni görüntüyü kaydet; liste başına son 30 görüntü tutulur. */
+export async function saveAffiliateTrendSnapshot(tenantId: string, s: Omit<AffiliateTrendSnapshot, "id" | "fetchedAt">): Promise<AffiliateTrendSnapshot> {
+  return withTenant(tenantId, async (tx) => {
+    const t = schema.affiliateTrendSnapshots;
+    const [row] = await tx.insert(t).values({ tenantId, marketplace: s.marketplace, list: s.list, category: s.category, items: s.items, departments: s.departments, via: s.via }).returning();
+    await tx.execute(sql`delete from affiliate_trend_snapshots where id in (
+      select id from affiliate_trend_snapshots where marketplace = ${s.marketplace} and list = ${s.list} and category = ${s.category}
+      order by fetched_at desc offset 30)`);
+    return { id: row.id, marketplace: row.marketplace, list: row.list, category: row.category, items: row.items, departments: row.departments, via: row.via, fetchedAt: row.fetchedAt };
+  });
+}
+
+/** Bu pazaryerinde zaten eklenmiş ASIN → ürün id (trend listesinde "Eklendi" rozeti). */
+export async function affiliateAsinsFor(tenantId: string, marketplace: string, asins: string[]): Promise<Record<string, string>> {
+  if (!asins.length) return {};
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.affiliateProducts;
+    const rows = await tx.select({ id: p.id, asin: p.externalId }).from(p)
+      .where(and(eq(p.marketplace, marketplace), sql`${p.externalId} in (${sql.join(asins.slice(0, 300).map((a) => sql`${a}`), sql`, `)})`));
+    return Object.fromEntries(rows.map((r) => [r.asin, r.id]));
+  });
+}

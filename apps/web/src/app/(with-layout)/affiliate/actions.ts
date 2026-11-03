@@ -16,6 +16,7 @@ import { currentTenantId } from "@/lib/tenant";
 import { importAmazonLink, scrapeAffiliateProduct, applyAmazonHtml, expandAmazonListing, type ImportResult } from "@/lib/affiliate/importProduct";
 import { publishAffiliateProduct, unpublishAffiliateProduct, type PublishResult } from "@/lib/affiliate/publish";
 import { generateAffiliateContent, type GenerateResult } from "@/lib/affiliate/generateContent";
+import { loadAffiliateTrend, loadAffiliateTrendDepartments } from "@/lib/affiliate/trendsRun";
 import { CONTENT_LANGS, normalizePageContent, normalizeYoutubeContent } from "@/lib/affiliate/content";
 
 type Res<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
@@ -59,6 +60,24 @@ async function requireTag(tid: string) {
 export async function importAffiliateLink(url: string): Promise<{ ok: true; data?: ImportResult } | { ok: false; error: string }> {
   if (!/^https?:\/\//i.test(url.trim())) return { ok: false, error: "Geçersiz link." };
   return run(async (tid) => { await requireTag(tid); return importAmazonLink(tid, url.trim()); }, [`${P}/products`]);
+}
+
+/** Trend Ürün Keşfi: liste (önbellekli; refresh = yeniden çek, en erken 15 dk sonra). */
+export async function loadAffiliateTrendAction(marketplace: string, list: string, category: string, refresh = false) {
+  return run(async (tid) => {
+    const r = await loadAffiliateTrend(tid, marketplace, list, category, refresh);
+    if (!r.ok) throw new Error(r.error);
+    return r.view;
+  });
+}
+
+/** Trend Ürün Keşfi: ülkenin kategori (departman) listesi. */
+export async function loadAffiliateTrendDepartmentsAction(marketplace: string) {
+  return run(async (tid) => {
+    const r = await loadAffiliateTrendDepartments(tid, marketplace);
+    if (!r.ok) throw new Error(r.error);
+    return r.departments;
+  });
 }
 
 /** Arama / kategori / çok satanlar linki → içindeki ürün linkleri (en çok 50). */

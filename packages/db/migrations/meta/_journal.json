@@ -1324,6 +1324,13 @@
 			"when": 1791033600000,
 			"tag": "0188_channel_purpose",
 			"breakpoints": true
+		},
+		{
+			"idx": 189,
+			"version": "7",
+			"when": 1791120000000,
+			"tag": "0189_affiliate_trends",
+			"breakpoints": true
 		}
 	]
 }

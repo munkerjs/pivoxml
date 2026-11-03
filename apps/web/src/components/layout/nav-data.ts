@@ -64,6 +64,7 @@ export const appNav: NavGroup[] = [
     icon: Handshake,
     items: [
       { label: "Ürünler", href: "/affiliate/products", icon: Package },
+      { label: "Trend Keşfi", href: "/affiliate/trends", icon: TrendingUp },
       { label: "Kategoriler", href: "/affiliate/categories", icon: FolderTree },
       { label: "Markalar", href: "/affiliate/brands", icon: Tags },
       { label: "Siteler", href: "/affiliate/sites", icon: Store },

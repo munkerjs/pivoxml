@@ -182,3 +182,22 @@ export const affiliateClicks = pgTable("affiliate_clicks", {
   pk: primaryKey({ columns: [t.productId, t.channelId, t.day, t.device] }),
   byDay: index("affiliate_clicks_tenant_day_idx").on(t.tenantId, t.day),
 }));
+
+/** Trend Ürün Keşfi anlık görüntüsü (0189): Amazon liste sayfası × ülke × kategori. Önbellek + "listeye yeni giren" geçmişi. */
+export const affiliateTrendSnapshots = pgTable("affiliate_trend_snapshots", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  marketplace: text("marketplace").notNull(),
+  list: text("list").notNull(),
+  category: text("category").notNull().default(""),
+  items: jsonb("items").$type<AffiliateTrendItem[]>().notNull().default([]),
+  departments: jsonb("departments").$type<{ slug: string; name: string }[]>().notNull().default([]),
+  via: text("via"),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byKey: index("affiliate_trend_snapshots_key_idx").on(t.tenantId, t.marketplace, t.list, t.category, t.fetchedAt),
+}));
+export interface AffiliateTrendItem {
+  asin: string; rank: number; title: string | null; image: string | null;
+  ratings: number | null; pctChange: number | null; section: string | null;
+}
