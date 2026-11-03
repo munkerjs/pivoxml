@@ -5,6 +5,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { getChannelForWebhook } from "@velocity/db";
 import { parseWooOrder, ingestWooOrders } from "@/lib/orders/sync";
 import { noteProductsChanged, noteProductsDeleted } from "@/lib/siteFeeds/notify";
+import { bumpSiteCache } from "@/lib/channels/siteCache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
   const wooTopic = req.headers.get("x-wc-webhook-topic");
   // Ürün olayları → XML feed aynası (feed kapalıysa notify hiçbir şey yapmaz). Sipariş akışına girmez.
   if (wooTopic?.startsWith("product.")) {
+    // Site detayı önbelleği: sitede ürün değişti (WP-admin'den elle de olabilir) → ürün listesi bayat.
+    await bumpSiteCache(ch.storeUrl, ["products"]).catch(() => {});
     let p: { id?: unknown; parent_id?: unknown } = {};
     try { p = JSON.parse(rawBody) as typeof p; } catch { return NextResponse.json({ ok: true, ping: true }); }
     const id = Number(p.id), parent = Number(p.parent_id);
@@ -54,6 +57,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
   try { payload = JSON.parse(rawBody) as Record<string, unknown>; } catch { return NextResponse.json({ ok: true, ping: true }); }
   if (!payload || typeof payload.id === "undefined") return NextResponse.json({ ok: true, ping: true });
 
+  // Site detayı önbelleği: yeni/güncellenen sipariş → sipariş listesi (ve stok düştüğü için ürünler) bayat.
+  await bumpSiteCache(ch.storeUrl, ["orders", "products"]).catch(() => {});
   try {
     const count = await ingestWooOrders(ch.tenantId, channelId, [parseWooOrder(payload)]);
     // Sipariş stoğu düşürür ama Woo bunu "ürün güncellendi" olarak bildirmez → kalemlerdeki ürünleri feed için tazele.

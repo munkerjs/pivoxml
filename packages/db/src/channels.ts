@@ -258,13 +258,13 @@ export async function getChannelCredentials(tenantId: string, id: string): Promi
 }
 
 /** Public webhook rotası için kanal → tenant/tür/sır çözümü (oturumsuz, RLS-dışı tek okuma). */
-export async function getChannelForWebhook(channelId: string): Promise<{ id: string; tenantId: string; type: string; webhookSecret: string | null; active: boolean } | null> {
+export async function getChannelForWebhook(channelId: string): Promise<{ id: string; tenantId: string; type: string; storeUrl: string; webhookSecret: string | null; active: boolean } | null> {
   const [row] = await getDb().select({
-    id: schema.channels.id, tenantId: schema.channels.tenantId, type: schema.channels.type,
+    id: schema.channels.id, tenantId: schema.channels.tenantId, type: schema.channels.type, storeUrl: schema.channels.storeUrl,
     settings: schema.channels.settings, status: schema.channels.status,
   }).from(schema.channels).where(eq(schema.channels.id, channelId)).limit(1);
   if (!row) return null;
-  return { id: row.id, tenantId: row.tenantId, type: String(row.type), webhookSecret: (row.settings as ChannelSettings)?.webhookSecret ?? null, active: row.status };
+  return { id: row.id, tenantId: row.tenantId, type: String(row.type), storeUrl: String(row.storeUrl ?? ""), webhookSecret: (row.settings as ChannelSettings)?.webhookSecret ?? null, active: row.status };
 }
 
 export async function setChannelConnected(tenantId: string, id: string): Promise<void> {
