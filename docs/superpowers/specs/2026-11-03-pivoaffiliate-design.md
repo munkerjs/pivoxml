@@ -140,3 +140,14 @@ varsayılanları dil paketinden gelir; yönetici değiştirebilir.
 ## Kapsam dışı (Faz 1)
 
 Yayın (Faz 2), AI içerik üretimi (Faz 3), Mağaza Kurucu (Faz 4), Shopify, tıklama istatistikleri.
+
+## Ek (tema 1.1.0, panel migration 0192): Etsy / eBay + "aynı ürün birden çok platformda"
+
+- Veri kaynağı: Etsy Open API v3 ve eBay Browse API (resmi; HTML kazıma YOK). Ortaklık: Etsy → Awin `cread.php`, eBay →
+  `itemAffiliateWebUrl` ya da EPN parametreleri. Fiyat kaydedilir, sitede gösterilmez.
+- Model: `affiliate_products.primary_id` — teklif ürünü ana ürüne bağlanır (tek düzey, elle; öneriler yalnız liste). Ana ürün TEK inceleme
+  sayfasıdır; teklifler yalnız platform + ortaklık bağlantısı + tıklama.
+- Sözleşme: `_pa_offers` JSON [{platform, label, marketplace, url, click?, unavailable?}], ana teklif ilk; `external_url` + `_pa_click` ana
+  teklif (eski tema yalnız ana düğmeyi gösterir). Tema: hero ana düğme + "Diğer platformlar", "Nereden alınır" bölümü, mobil çubuk ana
+  teklif; Amazon teklifi varsa Amazon'un zorunlu açıklama cümlesi (+ başka platform varsa genel cümle).
+- Tıklama teklif/platform başına (`affiliate_clicks.offer_id`, `platform`).

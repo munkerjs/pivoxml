@@ -322,12 +322,38 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `trendsRun.ts` (çekim `fetchAmazonListPage` = ürünle aynı doğrudan/scrape.do stratejisi; 6 sa önbellek, "Yenile" ≥15 dk; "listeye yeni
   giren" = ≥5 gün önceki görüntüde olmayan; liste başına son 30 görüntü). amazon.com.tr'de Yükselenler çoğu kategoride BOŞ döner (Amazon
   "en iyi performans gösteren ürün yok") → ekran açıklar. Ekleme mevcut `importAffiliateLink` döngüsüyle (ürün başına ayrı toplama).
+- **Etsy / eBay + çok platform** (0192, 2026-11-03): Etsy ve eBay sayfaları KAZINMAZ, bot korumasını aşmaya ÇALIŞMA — YALNIZ resmi API.
+  Etsy Open API v3 (`lib/affiliate/etsyApi.ts`: `/listings/{id}?includes=Images,Shop,Videos` + `/reviews` + `/seller-taxonomy/nodes`
+  süreç içi 24 sa önbellek; `x-api-key: <keystring>:<shared secret>`, 401/403'te eski biçim yalnız keystring, çalışan biçim hatırlanır).
+  Ortaklık Awin: `awin1.com/cread.php?awinmid=<Etsy reklamveren>&awinaffid=<yayıncı>&ued=<ilan>` (kimlik yoksa ortaklıksız ilan adresi +
+  panel uyarısı). Marka = mağaza adı; `active` dışı / stoksuz → unavailable. eBay Browse API (`ebayApi.ts`): OAuth client credentials
+  (scope `api_scope`, token süreç içi önbellek, 401'de bir kez yenilenir) → `get_item_by_legacy_id` (+`legacy_variation_id` `var`'dan;
+  11006 → `get_items_by_item_group`), başlık `X-EBAY-C-MARKETPLACE-ID` (link alan adından, yoksa ayar, varsayılan EBAY_US) +
+  `X-EBAY-C-ENDUSERCTX: affiliateCampaignId=…` → `itemAffiliateWebUrl` (`affiliate_products.affiliate_url`; yalnız ŞU ANKİ kampanyayı
+  taşıyorsa kullanılır, yoksa EPN parametreleri `mkcid=1&mkrid=<rotation>&campid&toolid=10001&mkevt=1`; rotation tablosu `ebay.ts
+  EBAY_MARKETS`). Açıklamalar sitede GÖSTERİLMEZ (yalnız AI girdisi). Saf: `etsy.ts`, `ebay.ts`, `links.ts` (`affiliateLinkFor`,
+  `affiliateSkuFor` — Amazon `PA-<ASIN>-<ÜLKE>` DEĞİŞMEDİ, `PA-ETSY-<no>`, `PA-EBAY-<no>`; `buildOffersMeta`), istemci güvenli
+  `platformKind.ts` (istemci bileşeni links.ts'yi import ETMESİN: cheerio/node:crypto zinciri). `importAffiliateUrl` / `scrapeAffiliateProduct`
+  platforma göre yönlendirir (gece tazelemesi de); HTML yükleme yalnız Amazon. Anahtarlar `affiliate_settings` (`etsy_keystring_enc`,
+  `etsy_secret_enc`, `awin_publisher_id`, `awin_etsy_mid`, `ebay_client_id`, `ebay_client_secret_enc`, `ebay_campaign_id`,
+  `ebay_marketplace`), sunucu içi `getAffiliateApiConfig` (istemciye ASLA). Platformlar ekranı Etsy/eBay kartları + "Bağlantıyı test et".
+  **Çok platform**: `affiliate_products.primary_id` → ürün başka ürünün TEKLİFİ (tek düzey; ana ürün içerik/görsel/özellik kaynağı).
+  Otomatik birleştirme YOK; ürün detayı > Platformlar: URL ile ekle / öneri (`suggestAffiliateOffers`: pg_trgm başlık + marka + model no;
+  yalnız liste) → onaylı bağla / çıkar / ana yap (`setAffiliatePrimary`: sitedeki yayın kaydı yeni ana ürüne TAŞINIR, eksik içerik kopyalanır,
+  kategori/marka eski ana üründen). Değişiklik sonrası ana ürünün yayındaki sayfaları yeniden gönderilir. Teklif ürünü yeni sayfa AÇMAZ
+  (`publishAffiliateProduct` reddeder; zaten ayrı yayındaysa güncellenir + panel uyarısı — SİLME/ÇÖPE ATMA YOK, kullanıcı kararı).
+  Yayın `_pa_offers` = [{platform,label,marketplace,url,click?,unavailable?}] (ana ilk; Amazon teklifi kimliksizse eklenmez), `external_url`
+  + `_pa_click` ana teklif (eski tema uyumlu). Tıklama token'ı 4. uuid = teklif (`clickToken.ts`; 3 uuid'li eski token = ana ürün);
+  `affiliate_clicks.offer_id` + `platform` (PK `product_id, channel_id, offer_id, day, device`), İstatistikler'de "Platformlara göre".
+  İçerik/Yayın/Mağaza Kurucu seçimleri teklifleri dışarıda bırakır. Teklif tazelenince ana ürünün yayınları da güncellenir.
 - **PivoAffiliate teması** (affiliate İNCELEME/BLOG sitesi; kaynak `wordpress/pivoaffiliate/`, önce onun CLAUDE.md'si). **≥1.0.0 KENDİ
   BAŞINA çalışan ana tema** (2026-11-03; Pivomart'a kod/çalışma zamanı bağımlılığı YOK, alt tema değil — 0.1.x Pivomart alt temasıydı).
   Ürün sayfası satış sayfası değil inceleme yazısı: görseller + kısa karar + "kimler için" + platform bağlantısı ("Amazon'dan / Etsy'den
   satın al", `rel="sponsored nofollow noopener"`, `_pa_click` → sendBeacon) → kullanıcılar ne diyor (`_pa_highlights` özeti), artı/eksi,
   detaylı inceleme (+"Bu sayfada" gezinmesi), karşılaştırma tablosu (aynı kategoriden ortak `_pa_specs`, fiyatsız), teknik özellikler,
-  videolar (mp4 / YouTube tıklayınca / m3u8 → platformda izle), SSS (+FAQPage). Ana sayfa blog düzeni (öne çıkan/son incelemeler,
+  videolar (mp4 / YouTube tıklayınca / m3u8 → platformda izle), ≥1.1.0 "Nereden alınır" (`_pa_offers`; ana düğme + "Diğer platformlar",
+  Amazon'da "satın al", diğerlerinde "Etsy'de / eBay'de gör", satışta olmayan teklif gizli, mobil çubuk ana teklif; Amazon + başka platformda
+  açıklama = Amazon zorunlu cümlesi + genel cümle; saf `inc/core/offers.php`), SSS (+FAQPage). Ana sayfa blog düzeni (öne çıkan/son incelemeler,
   kategoriler, blog yazıları; `home.layout` editorial|grid|compact), kategori listeleri, ürün+yazı ARAMASI, blog kısa kodları
   `[pa_product id]` / `[pa_compare ids]`. Güvenli mod: fiyat/puan/birebir yorum YOK; JSON-LD = Article + about Product (offers/rating YOK).
   Platform: `_pa_platform` → `_pa_marketplace` → bağlantı alan adı (`inc/core/platform.php`, Türkçe ekler). Ayarlar `pa_settings`
@@ -338,7 +364,7 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `/status.pivoaffiliate {active, standalone, api}`. ZIP `bash scripts/build-pivoaffiliate.sh` → public/wp/pivoaffiliate-<v>.zip
   (sürüm 3 yerde: style.css + functions.php PA_VERSION + theme.ts `PIVOAFFILIATE_THEME_VERSION`). Yerel: `wordpress/pivoaffiliate/dev`
   (ayrı docker, :8092). Testler `php tests/run.php`.
-  Yayınlar (0184 `affiliate_publications`, `lib/affiliate/publish.ts` + saf `publishPayload.ts`): Woo **harici** ürün, SKU `PA-<ASIN>-<ÜLKE>`,
+  Yayınlar (0184 `affiliate_publications`, `lib/affiliate/publish.ts` + saf `publishPayload.ts`): Woo **harici** ürün, SKU `PA-<ASIN>-<ÜLKE>` (Etsy/eBay: `affiliateSkuFor`),
   fiyatsız, Amazon açıklaması GÖNDERİLMEZ; kategori yolu `ensureWooCategoryTree`, marka `_vst_brand`, `_pa_specs/_pa_videos/_pa_updated`.
   Görseller yalnız değişince (images_hash) — Woo her gönderimde medyaya kopya indirir. Tek görsel inemezse Woo ürünü REDDEDER →
   `wooSideloadImages` yedeği, o da olmazsa görselsiz + uyarı. SKU çakışması → `data.resource_id` güncellenir; `invalid_id` → yeniden oluştur.
