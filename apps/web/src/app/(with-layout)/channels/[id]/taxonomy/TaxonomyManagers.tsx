@@ -2,7 +2,7 @@
 import React from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Pencil, Trash2, Loader2, ListTree, Sparkles } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, ListTree, Sparkles, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,16 +12,20 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { RichEditor } from "@/components/ui/RichEditor";
 import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
-import { confirmDialog } from "@/lib/confirm";
+import { choiceDialog, confirmDialog } from "@/lib/confirm";
 import {
   saveWooCategory, deleteWooCategory, type WooCat,
   saveWooBrand, deleteWooBrand, type WooBrand,
   saveWooAttribute, deleteWooAttribute, type WooAttr,
   listWooAttributeTerms, saveWooAttributeTerm, deleteWooAttributeTerm, type WooTermRow,
-  generateTaxonomyDescription,
+  generateTaxonomyDescription, generateTermFill,
 } from "../taxonomyActions";
-import { SeoEditor } from "../SeoEditor";
-import { getSeo, saveSeo, generateSeo } from "../seoActions";
+import { SeoEditor, type SeoSnapshot } from "../SeoEditor";
+import { getSeo, saveSeo, generateSeo, type SeoFields } from "../seoActions";
+import {
+  SEO_FILL_FIELDS, TERM_FIELD_LABEL, aiFieldsFor, applyTermFill, fieldsToFill, filledFields,
+  type TermFillField, type TermFillMode, type TermFillValues,
+} from "@/lib/seo/termFillPlan";
 import { CacheStamp, useCachedSiteList } from "../SiteCacheContext";
 
 /** Toplu SEO doldurma (kategori/marka term'leri) — SEO'su boş olanlarda AI ile meta üretip yazar. */
@@ -55,8 +59,83 @@ function useBulkTermSeo(channelId: string, kind: "category" | "brand") {
 
 /** Modal içinde SEO bölümü: mevcut term'de SeoEditor, yeni term'de "önce kaydet" ipucu. */
 function TermSeoBlock({ channelId, id, name, kind }: { channelId: string; id?: number; name: string; kind: "category" | "brand" }) {
+  const fill = React.useContext(TermFillCtx);
   if (!id) return <p className="border-t pt-3 text-xs text-muted-foreground">SEO (meta başlık/açıklama/OG) alanlarını düzenlemek için önce {kind === "category" ? "kategoriyi" : "markayı"} kaydedin.</p>;
-  return <div className="border-t pt-3"><SeoEditor channelId={channelId} type="term" id={id} name={name} kind={kind} /></div>;
+  return <div className="border-t pt-3"><SeoEditor channelId={channelId} type="term" id={id} name={name} kind={kind} fill={fill?.seoFill} onValues={fill ? (v) => { fill.seoSnap.current = v; } : undefined} /></div>;
+}
+
+// ————————————————————————— "AI ile hepsini doldur" (kategori/marka penceresi) —————————————————————————
+// Pencerenin en üstündeki düğme TEK AI isteğiyle açıklama + SEO meta alanlarını üretip pencereye yazar (kaydetmez).
+// Alan başı "AI ile Doldur / AI ile Üret" düğmeleri tek alanı yeniden üretmek için kalır. Durum pencere içeriğiyle
+// birlikte doğar/ölür (TermFillScope modal'ın {draft && …} ağacında) → önceki pencerenin yaması yenisine taşınmaz.
+type DescInject = { html?: string; nonce: number };
+interface TermFillState {
+  descInject: DescInject; setDescInject: (v: DescInject) => void;
+  seoFill?: { patch: Partial<SeoFields>; nonce: number }; setSeoFill: (v: { patch: Partial<SeoFields>; nonce: number }) => void;
+  seoSnap: React.MutableRefObject<SeoSnapshot | null>;
+}
+const TermFillCtx = React.createContext<TermFillState | null>(null);
+
+function TermFillScope({ children }: { children: React.ReactNode }) {
+  const [descInject, setDescInject] = React.useState<DescInject>({ nonce: 0 });
+  const [seoFill, setSeoFill] = React.useState<{ patch: Partial<SeoFields>; nonce: number }>();
+  const seoSnap = React.useRef<SeoSnapshot | null>(null);
+  const value = React.useMemo(() => ({ descInject, setDescInject, seoFill, setSeoFill, seoSnap }), [descInject, seoFill]);
+  return <TermFillCtx.Provider value={value}>{children}</TermFillCtx.Provider>;
+}
+
+function TermAiFillBar({ kind, name, parent, hasSeo }: { kind: "category" | "brand"; name: string; parent?: string; hasSeo: boolean }) {
+  const ctx = React.useContext(TermFillCtx);
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = React.useState(false);
+  if (!ctx) return null;
+  const run = async () => {
+    if (!name.trim()) { toast.error("Önce ad girin."); return; }
+    const form = ref.current?.closest("form");
+    const snap = hasSeo ? ctx.seoSnap.current : null;
+    const seoReady = !!snap?.ready;
+    const available: TermFillField[] = ["description", ...(seoReady ? SEO_FILL_FIELDS : [])];
+    const current: TermFillValues = { description: form ? String(new FormData(form).get("description") ?? "") : "" };
+    if (snap && seoReady) Object.assign(current, { seoTitle: snap.seo.title, seoDescription: snap.seo.description, focus: snap.seo.focus, ogTitle: snap.seo.ogTitle, ogDescription: snap.seo.ogDescription });
+    let mode: TermFillMode = "overwrite";
+    const filled = filledFields(current, available);
+    if (filled.length) {
+      const c = await choiceDialog({
+        title: "Dolu alanlar var",
+        text: `${filled.map((f) => TERM_FIELD_LABEL[f]).join(", ")} zaten dolu. Yalnız boş alanlar mı doldurulsun, yoksa hepsinin üzerine mi yazılsın? (Kaydetmeden önce görüp düzenleyebilirsiniz.)`,
+        confirmText: "Yalnız boşları doldur", denyText: "Hepsinin üzerine yaz",
+      });
+      if (c === "cancel") return;
+      mode = c === "confirm" ? "empty" : "overwrite";
+    }
+    const targets = fieldsToFill(current, available, mode);
+    const ask = aiFieldsFor(targets);
+    if (!ask.length) { toast.info("Doldurulacak boş alan yok."); return; }
+    setBusy(true);
+    try {
+      const r = await generateTermFill({ kind, name, parent, fields: ask });
+      if (!r.ok || !r.values) { toast.error(r.error ?? "AI üretemedi"); return; }
+      const patch = applyTermFill(r.values, targets);
+      if (patch.description !== undefined) ctx.setDescInject({ html: patch.description, nonce: Date.now() });
+      const seo: Partial<SeoFields> = { title: patch.seoTitle, description: patch.seoDescription, focus: patch.focus, ogTitle: patch.ogTitle, ogDescription: patch.ogDescription };
+      if (Object.values(seo).some((v) => v !== undefined)) ctx.setSeoFill({ patch: seo, nonce: Date.now() });
+      const n = Object.keys(patch).length;
+      if (!n) { toast.error("AI geçerli bir yanıt üretmedi — tekrar deneyin."); return; }
+      const saves = [patch.description !== undefined ? "açıklama için «Kaydet»" : "", n > (patch.description !== undefined ? 1 : 0) ? "SEO için «SEO'yu Kaydet»" : ""].filter(Boolean);
+      toast.success(`${n} alan dolduruldu — kontrol edin; ${saves.join(", ")} düğmesine basınca siteye yazılır.`);
+    } catch { toast.error("AI hatası"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div ref={ref} className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 p-2.5">
+      <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+        Tek AI isteğiyle açıklama{hasSeo ? " ve SEO alanlarını (meta başlık, meta açıklama, odak kelime, OG)" : "yı"} doldurur. Siteye yazılmaz; kaydetmeden önce görüp düzenleyebilirsiniz.
+      </p>
+      <Button type="button" size="sm" disabled={busy || !name.trim()} onClick={() => void run()}>
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <WandSparkles className="size-4" />} AI ile hepsini doldur
+      </Button>
+    </div>
+  );
 }
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -83,7 +162,10 @@ const match = (q: string, ...vals: string[]) => vals.join(" ").toLowerCase().inc
 
 /** AI ile Doldur + RichEditor açıklama alanı (kategori/marka için ortak). */
 function DescriptionField({ kind, name, defaultValue, editorKey }: { kind: "category" | "brand"; name: string; defaultValue: string; editorKey: string }) {
-  const [inject, setInject] = React.useState<{ html?: string; nonce: number }>({ nonce: 0 });
+  const ctx = React.useContext(TermFillCtx);
+  const [localInject, setLocalInject] = React.useState<DescInject>({ nonce: 0 });
+  const inject = ctx ? ctx.descInject : localInject;
+  const setInject = ctx ? ctx.setDescInject : setLocalInject;
   const [busy, setBusy] = React.useState(false);
   const fill = async () => {
     if (!name.trim()) return toast.error("Önce ad girin.");
@@ -177,7 +259,9 @@ export function CategoryManager({ channelId }: { channelId: string }) {
 
       <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Kategori Düzenle" : "Yeni Kategori"} className="max-w-2xl">
         {draft && (
+          <TermFillScope>
           <form ref={formRef} onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-3">
+            <TermAiFillBar kind="category" name={draft.name ?? ""} parent={draft.parent ? rows.find((r) => r.id === draft.parent)?.name : undefined} hasSeo={!!draft.id} />
             <Field label="Ad"><Input value={draft.name ?? ""} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
             <Field label="Slug (opsiyonel)"><Input value={draft.slug ?? ""} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} placeholder="otomatik" /></Field>
             <Field label="Üst Kategori"><SearchSelect value={String(draft.parent ?? 0) === "0" ? "" : String(draft.parent)} onChange={(v) => setDraft({ ...draft, parent: Number(v) || 0 })} options={rows.filter((r) => r.id !== draft.id).map((r) => ({ value: String(r.id), label: r.name }))} placeholder="— Yok —" allLabel="— Yok —" /></Field>
@@ -186,6 +270,7 @@ export function CategoryManager({ channelId }: { channelId: string }) {
             <TermSeoBlock channelId={channelId} id={draft.id} name={draft.name ?? ""} kind="category" />
             <div className="flex justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button><Button type="submit" disabled={saving || !draft.name?.trim()}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
           </form>
+          </TermFillScope>
         )}
       </Modal>
     </div>
@@ -253,13 +338,16 @@ export function BrandManager({ channelId }: { channelId: string }) {
 
       <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Marka Düzenle" : "Yeni Marka"} className="max-w-2xl">
         {draft && (
+          <TermFillScope>
           <form ref={formRef} onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-3">
+            <TermAiFillBar kind="brand" name={draft.name ?? ""} hasSeo={!!draft.id} />
             <Field label="Ad"><Input value={draft.name ?? ""} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
             <Field label="Slug (opsiyonel)"><Input value={draft.slug ?? ""} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} placeholder="otomatik" /></Field>
             <DescriptionField kind="brand" name={draft.name ?? ""} defaultValue={draft.description ?? ""} editorKey={`brand-${draft.id ?? "new"}`} />
             <TermSeoBlock channelId={channelId} id={draft.id} name={draft.name ?? ""} kind="brand" />
             <div className="flex justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button><Button type="submit" disabled={saving || !draft.name?.trim()}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
           </form>
+          </TermFillScope>
         )}
       </Modal>
     </div>

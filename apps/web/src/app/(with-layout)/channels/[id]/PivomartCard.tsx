@@ -87,7 +87,13 @@ function orderFull(keys: string[], v: unknown): string[] {
   return out;
 }
 
-function OrderInput({ field, value, onChange }: { field: PivomartField; value: unknown; onChange: (v: string[]) => void }) {
+/** Sıralama alanının göster/gizle eşi (tema ≥0.2.36): `X_order` ↔ `X_hidden` (tür "checks", seçenekleri = gizlenebilir
+ *  bileşenler). Eklenti şemada ek anahtar taşımadığı için eşleşme yol adından kurulur. */
+const hiddenPathFor = (orderPath: string) => (orderPath.endsWith("_order") ? orderPath.slice(0, -"_order".length) + "_hidden" : "");
+
+type HideCtl = { field: PivomartField; value: unknown; onChange: (v: string[]) => void };
+
+function OrderInput({ field, value, onChange, hide }: { field: PivomartField; value: unknown; onChange: (v: string[]) => void; hide?: HideCtl }) {
   const opts = field.options ?? [];
   const keys = opts.map((o) => o.value);
   const label = Object.fromEntries(opts.map((o) => [o.value, o.label]));
@@ -98,27 +104,73 @@ function OrderInput({ field, value, onChange }: { field: PivomartField; value: u
     next.splice(i + d, 0, next.splice(i, 1)[0]);
     onChange(next);
   };
+  // Gizlenebilir anahtarlar + etiketleri ("Ad — ayrıca «…» ayarı açık olmalı": not kısmı satırın altında).
+  const hideOpts = hide?.field.options ?? [];
+  const hideLabel = Object.fromEntries(hideOpts.map((o) => [o.value, o.label]));
+  const hidden = (Array.isArray(hide?.value) ? (hide!.value as unknown[]) : []).filter((k): k is string => typeof k === "string" && k in hideLabel);
+  const note = (k: string) => {
+    const h = hideLabel[k] ?? "", l = label[k] ?? "";
+    return l && h.startsWith(l) ? h.slice(l.length).replace(/^\s*—\s*/, "") : "";
+  };
+  const setHidden = (k: string, off: boolean) => {
+    const next = new Set(hidden.filter((x) => x !== k));
+    if (off) next.add(k);
+    hide?.onChange(hideOpts.map((o) => o.value).filter((x) => next.has(x))); // seçenek sırasıyla (aynı küme = aynı değer)
+  };
   return (
     <div className="space-y-2">
       <ol className="space-y-1">
-        {rows.map((k, i) => (
-          <li key={k} className="flex items-center gap-2 rounded-md border px-2 py-1 text-sm">
-            <span className="w-6 text-xs text-muted-foreground">{i + 1}.</span>
-            <span className="min-w-0 flex-1 truncate">{label[k] ?? k}</span>
-            <Button type="button" variant="ghost" size="sm" className="h-7 px-2" disabled={i === 0} aria-label={`${label[k] ?? k}: yukarı taşı`} onClick={() => move(i, -1)}>↑</Button>
-            <Button type="button" variant="ghost" size="sm" className="h-7 px-2" disabled={i === rows.length - 1} aria-label={`${label[k] ?? k}: aşağı taşı`} onClick={() => move(i, 1)}>↓</Button>
-          </li>
-        ))}
+        {rows.map((k, i) => {
+          const off = hidden.includes(k), n = hide ? note(k) : "";
+          return (
+            <li key={k} className={`flex items-center gap-2 rounded-md border px-2 py-1 text-sm ${off ? "bg-muted/50" : ""}`}>
+              <span className="w-6 text-xs text-muted-foreground">{i + 1}.</span>
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate ${off ? "text-muted-foreground line-through" : ""}`}>{label[k] ?? k}</span>
+                {n && <span className="block text-xs text-muted-foreground">{n}</span>}
+              </span>
+              {hide && (k in hideLabel ? (
+                <label className="flex w-24 shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title="Kapalıyken bu bileşen ürün sayfasında basılmaz">
+                  <Switch checked={!off} onCheckedChange={(c) => setHidden(k, !c)} aria-label={`${label[k] ?? k}: ürün sayfasında göster`} />
+                  {off ? "Gizli" : "Göster"}
+                </label>
+              ) : (
+                <span className="w-24 shrink-0 text-xs text-muted-foreground" title="Google Merchant: ürün adı, fiyat ve satın alma yolu sayfada olmalı">Her zaman görünür</span>
+              ))}
+              <Button type="button" variant="ghost" size="sm" className="h-7 px-2" disabled={i === 0} aria-label={`${label[k] ?? k}: yukarı taşı`} onClick={() => move(i, -1)}>↑</Button>
+              <Button type="button" variant="ghost" size="sm" className="h-7 px-2" disabled={i === rows.length - 1} aria-label={`${label[k] ?? k}: aşağı taşı`} onClick={() => move(i, 1)}>↓</Button>
+            </li>
+          );
+        })}
       </ol>
       <div className="flex items-center gap-3">
         <Button type="button" variant="outline" size="sm" disabled={isDefault} onClick={() => onChange([])}>Varsayılan sıra</Button>
-        <span className="text-xs text-muted-foreground">{isDefault ? "Varsayılan sıra kullanılıyor." : "Özel sıra."}</span>
+        <span className="text-xs text-muted-foreground">
+          {isDefault ? "Varsayılan sıra kullanılıyor." : "Özel sıra."}{hidden.length ? ` ${hidden.length} bileşen gizli.` : ""}
+        </span>
       </div>
     </div>
   );
 }
 
-function FieldInput({ field, value, image, onChange }: { field: PivomartField; value: unknown; image?: string; onChange: (v: unknown) => void }) {
+/** Çoklu seçim ("checks"): işaretlenen seçeneklerin listesi (seçenek sırasıyla). */
+function ChecksInput({ field, value, onChange }: { field: PivomartField; value: unknown; onChange: (v: string[]) => void }) {
+  const opts = field.options ?? [];
+  const list = Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
+  return (
+    <div className="grid gap-1">
+      {opts.map((o) => (
+        <label key={o.value} className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={list.includes(o.value)}
+            onChange={(e) => onChange(opts.map((x) => x.value).filter((x) => (x === o.value ? e.target.checked : list.includes(x))))} />
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function FieldInput({ field, value, image, onChange, hide }: { field: PivomartField; value: unknown; image?: string; onChange: (v: unknown) => void; hide?: HideCtl }) {
   switch (field.type) {
     case "textarea":
       return <textarea className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" value={String(value ?? "")} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
@@ -159,7 +211,9 @@ function FieldInput({ field, value, image, onChange }: { field: PivomartField; v
     case "repeater":
       return <RepeaterInput field={field} value={value} onChange={onChange} />;
     case "order":
-      return <OrderInput field={field} value={value} onChange={onChange} />;
+      return <OrderInput field={field} value={value} onChange={onChange} hide={hide} />;
+    case "checks":
+      return <ChecksInput field={field} value={value} onChange={onChange} />;
     default:
       return <Input value={String(value ?? "")} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
   }
@@ -263,6 +317,15 @@ export function PivomartCard({ channelId, appPassword, affiliate = false }: { ch
   const current = st.schema.find((t) => t.tab === tab) ?? st.schema[0];
   const val = (path: string) => (path in dirty ? dirty[path] : st.values[path]);
   const dirtyCount = Object.keys(dirty).length;
+  const setField = (path: string, v: unknown) => setDirty((d) => {
+    const next = { ...d };
+    if (v === undefined) delete next[path]; else next[path] = v;
+    return next;
+  });
+  // Sıralama alanının göster/gizle eşi ("checks", X_order ↔ X_hidden) kendi satırında değil, sıralamanın satırlarında düzenlenir.
+  const fields = current?.fields ?? [];
+  const hideOf = (f: PivomartField) => (f.type === "order" ? fields.find((x) => x.type === "checks" && x.path === hiddenPathFor(f.path)) : undefined);
+  const embedded = new Set(fields.map(hideOf).filter((x): x is PivomartField => !!x).map((x) => x.path));
 
   return (
     <Card>
@@ -338,16 +401,16 @@ export function PivomartCard({ channelId, appPassword, affiliate = false }: { ch
             </div>
             {current.intro && <p className="text-xs text-muted-foreground">{current.intro}</p>}
             <div className="grid gap-4 md:grid-cols-2">
-              {current.fields.map((f) => (
-                <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "order" || f.type === "textarea" || f.type === "richtext" || f.type === "link" ? "md:col-span-2" : ""}`}>
-                  <Label className="text-sm">{f.label}</Label>
-                  <FieldInput field={f} value={val(f.path)} image={st.images[f.path]} onChange={(v) => setDirty((d) => {
-                    const next = { ...d };
-                    if (v === undefined) delete next[f.path]; else next[f.path] = v;
-                    return next;
-                  })} />
-                </div>
-              ))}
+              {current.fields.filter((f) => !embedded.has(f.path)).map((f) => {
+                const h = hideOf(f);
+                return (
+                  <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "order" || f.type === "checks" || f.type === "textarea" || f.type === "richtext" || f.type === "link" ? "md:col-span-2" : ""}`}>
+                    <Label className="text-sm">{f.label}</Label>
+                    <FieldInput field={f} value={val(f.path)} image={st.images[f.path]} onChange={(v) => setField(f.path, v)}
+                      hide={h ? { field: h, value: val(h.path), onChange: (v) => setField(h.path, v) } : undefined} />
+                  </div>
+                );
+              })}
             </div>
             <div className="flex items-center justify-end gap-2 border-t pt-3">
               {dirtyCount > 0 && <span className="text-xs text-muted-foreground">{dirtyCount} değişiklik</span>}

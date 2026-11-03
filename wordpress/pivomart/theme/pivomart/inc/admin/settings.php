@@ -169,7 +169,10 @@ function pm_admin_schema(): array {
 				$f( 'product.dbox.other_max', 'number', '— Yol süresi, diğer iller: en çok (gün)', array( 'min' => 0, 'max' => 15 ) ),
 				$f( 'product.dbox.far_min', 'number', '— Yol süresi, Doğu ve Güneydoğu Anadolu: en az (gün)', array( 'min' => 0, 'max' => 15 ) ),
 				$f( 'product.dbox.far_max', 'number', '— Yol süresi, Doğu ve Güneydoğu Anadolu: en çok (gün)', array( 'min' => 0, 'max' => 15 ) ),
-				$f( 'product.summary_order', 'order', 'Ürün özeti sırası (sağ sütun) — yukarı/aşağı oklarla sıralayın; "Varsayılan sıra" bugünkü düzene döner. PivoXML eklentisinin kartları (ücretsiz kargo rozeti, teslimat satırı, Yapay zekâya sor, WhatsApp, Yetkili satıcı) kendi yerlerinde kalır: hangi bileşenler arasında duruyorlarsa o sırada', array( 'options' => SummaryOrder::options() ) ),
+				$f( 'product.summary_order', 'order', 'Ürün özeti sırası (sağ sütun) — yukarı/aşağı oklarla sıralayın; "Varsayılan sıra" bugünkü düzene döner. PivoXML eklentisinin kartları (ücretsiz kargo rozeti, teslimat satırı, Yapay zekâya sor, WhatsApp, Yetkili satıcı) kendi yerlerinde kalır: hangi bileşenler arasında duruyorlarsa o sırada. Her satırdaki "Göster" anahtarı kapatılan bileşen ürün sayfasında hiç basılmaz; kendi ayrı ayarı olan bileşen (etiketinde yazar) İKİSİ DE açıkken görünür. Ürün adı, fiyat ve Sepete ekle formu gizlenemez (Google Merchant)', array( 'options' => SummaryOrder::options(), 'hide' => 'product.summary_hidden' ) ),
+				// Göster/gizle listesi: kendi satırı çizilmez, "Ürün özeti sırası"nın satırlarındaki anahtarlarla düzenlenir ('in').
+				// PivoXML paneli eşleşmeyi yol adından kurar: X_order ↔ X_hidden (eklenti şemada ek anahtar taşımaz).
+				$f( 'product.summary_hidden', 'checks', 'Ürün özetinde gizlenen bileşenler', array( 'options' => SummaryOrder::hide_options(), 'in' => 'product.summary_order' ) ),
 				$f( 'product.show_actions', 'toggle', 'Favori / karşılaştır / paylaş düğmeleri satırı' ),
 				$f( 'product.act_wish', 'toggle', '— Favorilere ekle' ),
 				$f( 'product.act_compare', 'toggle', '— Karşılaştır (yalnız Mağaza modu → "Ürün karşılaştırma" AÇIKKEN görünür)' ),

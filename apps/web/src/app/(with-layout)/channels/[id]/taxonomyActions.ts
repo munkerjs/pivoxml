@@ -2,7 +2,9 @@
 import { getChannelCredentials, getActiveAiConfigForTenant, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest, vstRequest } from "@/lib/woo/client";
-import { generateText } from "@/lib/ai/generate";
+import { generateText, extractJson } from "@/lib/ai/generate";
+import { buildTermFillPrompt, normalizeTermFill, type TermFillKind } from "@/lib/seo/termFill";
+import { TERM_AI_FIELDS, type TermAiField } from "@/lib/seo/termFillPlan";
 
 // ————————————————————————————————————————————————————————————————
 // WooCommerce taksonomi yönetimi (Kategoriler / Markalar / Nitelikler) — canlı REST.
@@ -34,6 +36,31 @@ export async function generateTaxonomyDescription(kind: "category" | "brand", na
   try {
     const html = await generateText(cfg, system, user, 900, { json: false, feature: "category-content" });
     return { ok: true, html: html.trim() };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/**
+ * Düzenleme penceresinin üstündeki "AI ile hepsini doldur": istenen alanları (açıklama + SEO meta) TEK AI isteğiyle JSON
+ * olarak üretir; yanıt Merchant kurallarıyla doğrulanır (lib/seo/termFill.ts). Siteye YAZMAZ — pencereye döner,
+ * kullanıcı görüp düzenledikten sonra kendisi kaydeder. Özellik adı tek alanlı açıklama üretimiyle aynı (kota ortak).
+ */
+export async function generateTermFill(input: { kind: TermFillKind; name: string; parent?: string; fields: TermAiField[] }): Promise<{ ok: boolean; values?: Partial<Record<TermAiField, string>>; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const name = String(input?.name ?? "").trim().slice(0, 200);
+  if (!name) return { ok: false, error: "Önce ad girin." };
+  const kind: TermFillKind = input?.kind === "brand" ? "brand" : "category";
+  const fields = TERM_AI_FIELDS.filter((f) => Array.isArray(input?.fields) && input.fields.includes(f));
+  if (!fields.length) return { ok: false, error: "Doldurulacak alan yok." };
+  const cfg = await getActiveAiConfigForTenant(tid);
+  if (!cfg) return { ok: false, error: "AI yapılandırması yok. Araçlar → Entegrasyonlar'dan API anahtarı + model seçin." };
+  const req = { kind, name, parent: String(input?.parent ?? "").trim().slice(0, 200) || undefined, fields };
+  const { system, user } = buildTermFillPrompt(req);
+  try {
+    const raw = await generateText(cfg, system, user, fields.includes("description") ? 1600 : 600, { json: true, feature: "category-content" });
+    const values = normalizeTermFill(extractJson<unknown>(raw), req);
+    if (!Object.keys(values).length) return { ok: false, error: "AI geçerli bir yanıt üretmedi — tekrar deneyin." };
+    return { ok: true, values };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

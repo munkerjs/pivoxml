@@ -114,29 +114,52 @@ function pm_summary_callbacks(): array {
 	);
 }
 
+/** Panelde gizlenen özet bileşenleri (product.summary_hidden; boş = hepsi görünür). İstek başına bir kez okunur. */
+function pm_summary_hidden(): array {
+	static $hidden = null;
+	if ( null === $hidden ) {
+		$hidden = Pivomart\SummaryOrder::clean_hidden( Settings::get( 'product.summary_hidden', array() ) );
+	}
+	return $hidden;
+}
+
 /**
- * Paneldeki sırayı uygular (boşsa hiçbir şey yapmaz = bugünkü sıra). Ürün içeriği basılmadan hemen önce çalışır; böylece
- * başka bir eklentinin/alt temanın init'te yaptığı kaldırma (remove_action … 30) hâlâ bildiği öncelikte işe yarar.
- * Yalnız VARSAYILAN önceliğinde duran geri çağırım taşınır: kapatılmış (ayar/eklenti kaldırmış) ya da başkasınca
- * taşınmış bileşene dokunulmaz. PivoXML ve diğer eklentilerin kancaları hiç değişmez (SummaryOrder: yuva modeli).
+ * Paneldeki sırayı ve göster/gizle seçimini uygular (ikisi de boşsa hiçbir şey yapmaz = bugünkü sayfa). Ürün içeriği
+ * basılmadan hemen önce çalışır; böylece başka bir eklentinin/alt temanın init'te yaptığı kaldırma (remove_action … 30)
+ * hâlâ bildiği öncelikte işe yarar.
+ *  - Gizli bileşenin geri çağırımı bulunduğu öncelikten kaldırılır (sayfada hiç basılmaz); yuvası boş kalır. Kendi ayarı
+ *    zaten kapattıysa kanca yoktur, dokunulacak bir şey de yoktur (iki ayar da açıkken görünür).
+ *  - Sıralamada yalnız VARSAYILAN önceliğinde duran geri çağırım taşınır: kapatılmış (ayar/eklenti kaldırmış) ya da
+ *    başkasınca taşınmış bileşene dokunulmaz. PivoXML ve diğer eklentilerin kancaları hiç değişmez (SummaryOrder: yuva modeli).
  */
 function pm_summary_apply(): void {
 	static $done = false;
 	if ( $done ) {
 		return;
 	}
-	$done  = true;
-	$order = Pivomart\SummaryOrder::clean( Settings::get( 'product.summary_order', array() ) );
+	$done   = true;
+	$order  = Pivomart\SummaryOrder::clean( Settings::get( 'product.summary_order', array() ) );
+	$hidden = pm_summary_hidden();
+	if ( ! $order && ! $hidden ) {
+		return;
+	}
+	$hook = 'woocommerce_single_product_summary';
+	$cbs  = pm_summary_callbacks();
+	foreach ( $hidden as $k ) {
+		$cb = $cbs[ $k ] ?? null;
+		$at = $cb ? has_action( $hook, $cb ) : false;
+		if ( false !== $at ) {
+			remove_action( $hook, $cb, (int) $at );
+		}
+	}
 	if ( ! $order ) {
 		return;
 	}
-	$hook  = 'woocommerce_single_product_summary';
 	$prio  = Pivomart\SummaryOrder::priorities( $order );
-	$cbs   = pm_summary_callbacks();
 	$moved = array();
 	foreach ( $order as $k ) {
 		$cb = $cbs[ $k ] ?? null;
-		if ( $cb && Pivomart\SummaryOrder::PARTS[ $k ][0] === has_action( $hook, $cb ) ) {
+		if ( $cb && ! in_array( $k, $hidden, true ) && Pivomart\SummaryOrder::PARTS[ $k ][0] === has_action( $hook, $cb ) ) {
 			remove_action( $hook, $cb, Pivomart\SummaryOrder::PARTS[ $k ][0] );
 			$moved[ $k ] = $cb;
 		}

@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.34 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
+> **Güncel sürüm: Pivomart 0.2.36 + Pivomart Child 1.0.0** (04.11.2026) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -168,6 +168,8 @@ kümesini yeni sırayla paylaşır (kullanılan öncelik "yuvaları" aynı kalı
 boş liste = yukarıdaki tablo aynen. **Eklenti kancalarının (11, 25, 35, 38, 39 ve tema dışı her şey) önceliği hiç değişmez** —
 bulundukları yuva arasında kalırlar. Taşıma ürün içeriği basılmadan hemen önce (`woocommerce_before_single_product`, 99) yapılır
 ve yalnız varsayılan önceliğinde duran geri çağırım taşınır: init'te kaldırılmış ya da başkasınca taşınmış bir bileşene dokunulmaz.
+**Göster/gizle (0.2.36, `product.summary_hidden`):** aynı anda gizli bileşenin geri çağırımı bulunduğu öncelikten kaldırılır
+(yuva boş kalır, eklenti kancaları yine değişmez). Ad, fiyat ve Sepete ekle gizlenemez; ayrıntı 9. bölümde.
 Eklenti bu bileşenlerin önceliğine **dayanmasın**; kendi kartını sabit öncelikte basmaya devam etsin.
 
 `woocommerce_after_single_product_summary`: 6 birlikte alınanlar, 8 alternatifler, 10 sekmeler, 20 benzer ürünler,
@@ -226,6 +228,22 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.36 (04.11.2026) — ürün özetinde bileşen göster/gizle
+
+- "Ürün özeti sırası" listesinde her satıra **Göster** anahtarı (tema paneli ve PivoXML Site > Tasarım > Pivomart). Kapatılan
+  bileşen ürün sayfasında hiç basılmaz; yuvası boş kalır, eklenti kartları (11, 25, 35, 38, 39) yerinde durur.
+- Veri: yeni ayar `product.summary_hidden` (yeni alan türü `checks`: seçenek değerlerinden tekrarsız liste; boş = hepsi görünür).
+  `product.summary_order` DEĞİŞMEDİ — eski kayıtlı sıralar aynen çalışır. Saf kural `Pivomart\SummaryOrder::clean_hidden`.
+- **Ürün adı, fiyat ve Sepete ekle formu gizlenemez** (`SummaryOrder::LOCKED`; Google Merchant açılış sayfasında ad + fiyat +
+  satın alma yolu ister). `checks` alanının seçenekleri bunları içermez → `Schema::sanitize` atar; panelde "Her zaman görünür".
+- Kendi ayrı ayarı olan bileşenlerde (`product.show_*`, `product.member_box`, `product.delivery_box`, `product.rating`,
+  `product.payment_line` … — `SummaryOrder::ALSO`) **ikisi de açık olmalı**: gizle listesi ek bir kapıdır, o ayarı değiştirmez;
+  satır etiketi "ayrıca «…» ayarı açık olmalı" notunu taşır. Teslimat kutusu gizlenirse kutu kapalı sayılır (`pm_dbox_active`):
+  PivoXML'in "X iş günü içinde kargoda" satırı ve kesim sayacı geri gelir.
+- PivoXML paneli eşleşmeyi yol adından kurar: `order` türündeki `X_order` alanının eşi `checks` türündeki `X_hidden` (eklentinin
+  şema çıktısı ek anahtar taşımaz). Eşi olan `checks` alanı kendi satırında çizilmez. Eski PivoXML paneli alanı düz metin olarak
+  gösterir; virgüllü metin de geçerli değerdir.
 
 ### 0.2.35 (04.11.2026) — kategori slider'ı, görsel için ürün, rahat düzen düzenleyici
 

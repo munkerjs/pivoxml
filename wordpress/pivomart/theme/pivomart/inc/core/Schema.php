@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product', 'product_source', 'repeater', 'order' );
+	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product', 'product_source', 'repeater', 'order', 'checks' );
 
 	const SOURCE_TYPES = array( 'latest', 'best_selling', 'most_viewed', 'low_stock', 'on_sale', 'featured', 'category', 'brand', 'tag', 'ids', 'upsells', 'cross_sells', 'related' );
 
@@ -56,6 +56,7 @@ final class Schema {
 				return array( 'type' => 'latest', 'limit' => 8 );
 			case 'repeater':
 			case 'order':
+			case 'checks':
 				return array();
 			default:
 				return '';
@@ -131,7 +132,9 @@ final class Schema {
 			case 'product_source':
 				return self::source( $v, is_array( $default ) ? $default : self::empty_for( 'product_source' ) );
 			case 'order':
-				// Sıralama: seçenek değerlerinden tekrarsız liste (boş = varsayılan sıra). Metin gelirse JSON ya da virgüllü.
+			case 'checks':
+				// order = sıralama (boş = varsayılan sıra); checks = çoklu seçim (ör. ürün özetinde gizlenenler; boş = hiçbiri).
+				// İkisi de seçenek değerlerinden tekrarsız liste. Metin gelirse JSON ya da virgüllü.
 				if ( is_string( $v ) ) {
 					$j = json_decode( $v, true );
 					$v = is_array( $j ) ? $j : array_map( 'trim', explode( ',', $v ) );
