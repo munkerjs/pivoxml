@@ -15,7 +15,18 @@ const EMPTY: SeoFields = { title: "", description: "", focus: "", noindex: false
  * eklenti ucundan yazar. "AI ile Üret" ile meta başlık/açıklama/odak + OG doldurur.
  * Kendi kaydını yönetir (nesnenin ad/açıklama kaydından bağımsız).
  */
-export function SeoEditor({ channelId, type, id, name, kind }: { channelId: string; type: SeoObjType; id: number; name: string; kind: "page" | "category" | "brand" }) {
+/** Penceredeki SEO alanlarının anlık durumu (üstteki "AI ile hepsini doldur" için). ready = yüklendi + SEO eklentisi var. */
+export interface SeoSnapshot { seo: SeoFields; ready: boolean }
+
+/**
+ * fill: dışarıdan (ör. "AI ile hepsini doldur") gelen alan yaması; nonce değişince alanlara yazılır (kaydetmez).
+ * Bileşen açıldığında elde olan nonce uygulanmaz (önceki pencerenin yaması yeni nesneye taşınmasın).
+ * onValues: alanlar her değiştiğinde anlık durum.
+ */
+export function SeoEditor({ channelId, type, id, name, kind, fill, onValues }: {
+  channelId: string; type: SeoObjType; id: number; name: string; kind: "page" | "category" | "brand";
+  fill?: { patch: Partial<SeoFields>; nonce: number }; onValues?: (s: SeoSnapshot) => void;
+}) {
   const [loading, setLoading] = React.useState(true);
   const [seo, setSeo] = React.useState<SeoFields>(EMPTY);
   const [plugin, setPlugin] = React.useState<string>("");
@@ -36,6 +47,18 @@ export function SeoEditor({ channelId, type, id, name, kind }: { channelId: stri
   }, [channelId, type, id]);
 
   const disabled = plugin === "" || !!loadErr;
+
+  const onValuesRef = React.useRef(onValues);
+  onValuesRef.current = onValues;
+  React.useEffect(() => { onValuesRef.current?.({ seo, ready: !loading && !disabled }); }, [seo, loading, disabled]);
+
+  const seenFill = React.useRef(fill?.nonce);
+  React.useEffect(() => {
+    if (!fill || fill.nonce === seenFill.current) return;
+    seenFill.current = fill.nonce;
+    const patch = Object.fromEntries(Object.entries(fill.patch).filter(([, v]) => v !== undefined)) as Partial<SeoFields>;
+    setSeo((s) => ({ ...s, ...patch }));
+  }, [fill]);
 
   const u = (patch: Partial<SeoFields>) => setSeo((s) => ({ ...s, ...patch }));
 
