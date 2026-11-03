@@ -121,7 +121,7 @@ function OrderInput({ field, value, onChange }: { field: PivomartField; value: u
 function FieldInput({ field, value, image, onChange }: { field: PivomartField; value: unknown; image?: string; onChange: (v: unknown) => void }) {
   switch (field.type) {
     case "textarea":
-      return <textarea className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />;
+      return <textarea className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" value={String(value ?? "")} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
     case "richtext":
       // Biçimli metin (ör. "Teslimat ve iade" sekmesi): tema kaydederken kendi kses süzgecinden geçirir.
       return <RichEditor name={field.path} defaultValue={String(value ?? "")} onChange={onChange} />;

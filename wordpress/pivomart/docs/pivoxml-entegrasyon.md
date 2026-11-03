@@ -4,7 +4,7 @@ Bu belge, PivoXML'i geliştiren ekip/ajan içindir: Pivomart temasıyla **tam uy
 **nereye, hangi biçimde** yazması, hangi kancalara/önceliklere güvenebileceği ve neyi yapmaması gerektiğini anlatır.
 Tema veriyi yalnız okur; eklentinin koduna dokunmaz. Tema: `~/Projects/pivomart/theme/pivomart` (Woodmart'ın yerini alır).
 
-> **Güncel sürüm: Pivomart 0.2.33 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
+> **Güncel sürüm: Pivomart 0.2.34 + Pivomart Child 1.0.0** (03.11.2026) — paketler:
 > `pivomart-0.2.23.zip`, `pivomart-child-1.0.0.zip`. Lider'de bu sürüm canlı ve **alt tema (pivomart-child) etkin**.
 > Değişiklik özeti 9. bölümde, faksfotokopi.com geçişi 12. bölümde, **Lider yapısını birebir aktarma 13. bölümde**
 > (ayar dosyası: `pivomart-ayarlar-lider-yapisi-faksfotokopi.json`). Bundan sonraki süreçleri PivoXML ekibi yönetir;
@@ -226,6 +226,13 @@ gün/saat kısıtı). PivoXML'in "Çok Al Az Öde" (`_vst_bundle`) ve "Ücretsiz
 bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
+
+### 0.2.34 (03.11.2026) — tüm metinler PivoXML panelinde
+
+- `inc/texts/*.php` kaydındaki TÜM metinler ayar şemasında "Metinler" sekmesi (`texts_all`, `pm_admin_schema` süzgeci, öncelik 99)
+  olarak da yer alır → PivoXML paneli (Site > Tasarım > Pivomart) bunları da düzenler; yeni özellik metin eklediğinde panelde
+  kendiliğinden çıkar. Başka sekmede zaten olan metin tekrarlanmaz; alan boşken varsayılan metin ipucu olarak görünür.
+  Temanın kendi menüsünde bu sekme yok (WordPress'te Pivomart → Metinler sayfası aynen).
 
 ### 0.2.33 (03.11.2026) — düzeltmeler
 

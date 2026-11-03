@@ -862,3 +862,40 @@ add_action(
 		exit;
 	}
 );
+
+/*
+ * Metinler (tam liste): inc/texts/*.php kaydındaki TÜM metinler şemada "Metinler" sekmesi olarak — PivoXML paneli Pivomart
+ * ayarlarını bu şemadan çizer; yeni bir özellik metin eklediğinde panelde de kendiliğinden çıkar (elle şemaya eklemeye gerek
+ * yok). Temanın kendi menüsünde bu sekme yoktur (gezinme listesi elle; WordPress'te Pivomart → Metinler sayfası var).
+ * Başka sekmede zaten bulunan metin (ör. sosyal kanıt mesajları) tekrar eklenmez.
+ */
+add_filter(
+	'pm_admin_schema',
+	static function ( $schema ) {
+		if ( ! is_array( $schema ) || ! function_exists( 'pm_texts' ) ) {
+			return $schema;
+		}
+		$seen = array();
+		foreach ( $schema as $t ) {
+			foreach ( (array) ( $t['fields'] ?? array() ) as $fd ) {
+				$seen[ (string) ( $fd['path'] ?? '' ) ] = true;
+			}
+		}
+		$rows = array();
+		foreach ( pm_texts() as $k => $d ) {
+			$path = 'texts.' . $k;
+			if ( isset( $seen[ $path ] ) ) {
+				continue;
+			}
+			$rows[] = array( 'g' => (string) $d['g'], 'fd' => array( 'path' => $path, 'key' => 'v', 'type' => ! empty( $d['area'] ) ? 'textarea' : 'text', 'label' => $d['g'] . ' — ' . $d['l'], 'default' => (string) $d['d'], 'placeholder' => (string) $d['d'] ) );
+		}
+		usort( $rows, static fn( $a, $b ) => strcoll( $a['g'], $b['g'] ) );
+		$schema['texts_all'] = array(
+			'title'  => 'Metinler',
+			'intro'  => 'Sitede müşterinin gördüğü sabit metinler (grup — yer). {süslü parantezli} yerler otomatik dolar, silmeyin. Boş bırakılan metin sitede gösterilmez.',
+			'fields' => array_column( $rows, 'fd' ),
+		);
+		return $schema;
+	},
+	99
+);
