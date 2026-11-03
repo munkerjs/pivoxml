@@ -23,6 +23,8 @@ export interface ProductVideoOptions {
   look?: VideoLook;
   /** Ek yönlendirme (ör. "ofiste kullanım, A4 belge"). */
   brief?: string;
+  /** Video türü: photo = fotoğraflardan (ücretsiz), ai = her sahne AI hareketli klip (fal.ai, ücretli). Yoksa photo. */
+  mode?: "photo" | "ai";
   /** Video tarzı şablonu (plan.ts VIDEO_TEMPLATES); yoksa "usage". */
   template?: string;
   /** Yardımcı ürünler (ör. laminasyon makinesine laminasyon filmi): senaryoda birlikte anlatılır, fotoğrafları sahnede kullanılabilir. */
@@ -58,7 +60,9 @@ export type VideoVisual =
   | { kind: "product"; image: number }
   | { kind: "stock"; query: string }
   | { kind: "ai_image"; prompt: string }
-  | { kind: "ai_clip"; image: number; prompt: string }
+  /** AI klip: `image` numaralı ürün fotoğrafından 5 sn hareket. `frame` verilirse önce ilk kare üretilir (ürün + `companions`
+   *  numaralı yardımcı ürünlerin fotoğrafları referans; ör. "masada kutu, yanında A4 kâğıt ve film"), klip o kareden başlar. */
+  | { kind: "ai_clip"; image: number; prompt: string; frame?: string; companions?: number[] }
   /** Yardımcı ürünün (options.companions[product]) fotoğrafı. */
   | { kind: "companion"; product: number; image: number }
   /** Kartın kendi video dosyasından kesit (start = başlangıç sn). */

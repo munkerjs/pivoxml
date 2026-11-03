@@ -4,7 +4,8 @@
 // yeniden render aynı istem/görsel için tekrar ödeme yapmaz.
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import sharp from "sharp";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -12,9 +13,9 @@ import {
   finishProductVideoJob, failProductVideoJob, logAiUsage, type ProductVideoJobRow,
 } from "@velocity/db";
 import { loadImageBytes } from "../imageStudio/io";
-import { assetKey, buildAss, normalizeLook, videoSize, OWN_VIDEO_RE, PRICES, AI_CLIP_MODELS, type SceneTiming } from "./plan";
+import { assetKey, buildAss, normalizeLook, videoSize, OWN_VIDEO_RE, PRICES, AI_CLIP_MODELS, AI_FRAME_MODEL, type SceneTiming } from "./plan";
 import { synthesize } from "./tts";
-import { findStockClip, geminiSceneImage, falImageToVideo, geminiImageModel } from "./visuals";
+import { findStockClip, geminiSceneImage, falImageToVideo, falSceneFrame, geminiImageModel } from "./visuals";
 import { composeStill, stillSegment, clipSegment, narrationTrack, finalize, posterFrame, probeDuration, retimeAudio } from "./ffmpeg";
 
 const UPLOADS = path.join(process.cwd(), "public", "uploads");
@@ -183,17 +184,37 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
         continue;
       }
       const mode = o.sources.aiClip === "quality" ? "quality" : "economy";
-      const key = assetKey(["clip", AI_CLIP_MODELS[mode].endpoint, v.prompt, images[Math.min(v.image, images.length - 1)], o.aspect]);
+      const mainSrc = images[Math.min(v.image, images.length - 1)];
+      // İlk kare istenmişse: ana ürün + seçili yardımcı ürünlerin (ilk) fotoğrafları referans.
+      const compSrcs = v.frame ? (await Promise.all((v.companions ?? []).map(async (k) => (await companionImages(k))[0]))).filter((u): u is string => !!u) : [];
+      const key = assetKey(["clip", AI_CLIP_MODELS[mode].endpoint, v.prompt, v.frame ?? "", mainSrc, ...compSrcs, o.aspect]);
       let file = cachedAsset(ctx.cache[key]);
-      const price = PRICES.aiClipSec * PRICES.aiClipPerSec[mode];
+      const fkey = v.frame ? assetKey(["frame", AI_FRAME_MODEL, v.frame, mainSrc, ...compSrcs, o.aspect]) : "";
+      const framePath = fkey ? cachedAsset(ctx.cache[fkey]) : null;
+      const price = PRICES.aiClipSec * PRICES.aiClipPerSec[mode] + (v.frame && !framePath ? PRICES.aiFrame : 0);
       if (!file) {
         if (!keys.fal) { ctx.notes.push(`Sahne ${i + 1}: fal.ai anahtarı yok, ürün fotoğrafı kullanıldı.`); sources.push(await photoPng(i, v.image)); continue; }
         if (ctx.spent() + price > o.budgetUsd) { ctx.notes.push(`Sahne ${i + 1}: bütçe tavanı (${o.budgetUsd} $) aşılacaktı, AI klip yerine ürün fotoğrafı.`); sources.push(await photoPng(i, v.image)); continue; }
+        let still: Buffer;
+        if (v.frame) {
+          let fp = framePath;
+          if (!fp) {
+            await ctx.progress("visuals", i, scenes.length, `Sahne ${i + 1}/${scenes.length}: AI ilk kare hazırlanıyor`);
+            const refs = [await loadImageBytes(mainSrc), ...(await Promise.all(compSrcs.map((u) => loadImageBytes(u))))];
+            const raw = await falSceneFrame(keys.fal, v.frame, refs, o.aspect);
+            await ctx.paid(PRICES.aiFrame, "fal", AI_FRAME_MODEL);
+            fp = path.join(ASSETS, `a-${rand()}.png`);
+            await writeFile(fp, await sharp(raw).resize(w, h, { fit: "cover" }).png().toBuffer());
+            ctx.cache[fkey] = `/uploads/videos/assets/${path.basename(fp)}`;
+          }
+          still = await readFile(fp);
+        } else still = await loadPhoto(v.image);
+        await ctx.checkCancel();
         await ctx.progress("visuals", i, scenes.length, `Sahne ${i + 1}/${scenes.length}: AI klip üretiliyor (1-5 dk)`);
         // Kuyruğa gönderilen iş ücretlenir; hata olsa da tutar düşülür (fal başarısız işi genelde ücretlendirmez, tahmin üstten).
         const target = path.join(ASSETS, `c-${rand()}.mp4`);
-        try { await falImageToVideo(keys.fal, mode, v.prompt, await loadPhoto(v.image), target); }
-        finally { if (existsSync(target)) await ctx.paid(price, "fal", AI_CLIP_MODELS[mode].endpoint); }
+        try { await falImageToVideo(keys.fal, mode, v.prompt, still, target); }
+        finally { if (existsSync(target)) await ctx.paid(PRICES.aiClipSec * PRICES.aiClipPerSec[mode], "fal", AI_CLIP_MODELS[mode].endpoint); }
         file = target;
         ctx.cache[key] = `/uploads/videos/assets/${path.basename(target)}`;
       }

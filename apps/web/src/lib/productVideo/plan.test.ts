@@ -157,3 +157,28 @@ describe("şablonlar, yardımcı ürünler, kendi videolar", () => {
     expect(p.user).toMatch(/filmi tanıt/);
   });
 });
+
+describe("AI hareketli video modu", () => {
+  const cid = "11111111-2222-3333-4444-555555555555";
+  it("mod ai: klip kaynağı açılır, her sahne klip olabilir", () => {
+    const o = normalizeVideoOptions({ mode: "ai" });
+    expect(o.mode).toBe("ai");
+    expect(o.sources.aiClip).toBe("economy");
+    expect(o.maxAiClips).toBe(16);
+    expect(normalizeVideoOptions({}).mode).toBe("photo");
+  });
+  it("ai_clip ilk kare ve yardımcı ürün referansları doğrulanır", () => {
+    const o = normalizeVideoOptions({ mode: "ai", companions: [{ id: cid, name: "Film", images: ["/f.jpg"] }] });
+    const s = normalizeVideoScript({ scenes: [
+      { narration: "Kutuyu açın.", visual: { kind: "ai_clip", image: 0, frame: "box on desk", companions: [0, 0, 5], prompt: "hands open the box" } },
+    ] }, o, 2);
+    expect(s.scenes[0].visual).toEqual({ kind: "ai_clip", image: 0, prompt: "hands open the box", frame: "box on desk", companions: [0] });
+    const est = estimateVideo(s, o);
+    expect(est.parts.map((p) => p.label)).toEqual(["1 AI klip", "1 AI ilk kare"]);
+  });
+  it("istem: her sahne klip, notun eylemleri sırayla", () => {
+    const p = scriptPrompt({ name: "Makine", imageCount: 2 }, normalizeVideoOptions({ mode: "ai", companionNote: "kutudan çıkar, filme koy, makineden geçir" }));
+    expect(p.system).toMatch(/HER SAHNE ai_clip/);
+    expect(p.system).toMatch(/SIRAYLA/);
+  });
+});
