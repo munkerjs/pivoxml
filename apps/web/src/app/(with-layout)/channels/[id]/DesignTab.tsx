@@ -12,7 +12,7 @@
 // (Mağaza Sağlığı, Adet Paketi, Yetkili Satıcı) yok; Pivomart sekmesi yalnız sitede Pivomart kuruluysa görünür.
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X, DownloadCloud, ShieldCheck, MessageCircle, PlugZap, Store, Stethoscope } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X, DownloadCloud, ShieldCheck, MessageCircle, PlugZap, Store, Stethoscope, LayoutDashboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,6 +25,7 @@ import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type
 import { getDesignInfo, saveBrandKit, selfUpdatePluginAction } from "./actions";
 import { StoreManageCard } from "./StoreManageCard";
 import { PivomartCard } from "./PivomartCard";
+import { PivoaffiliateCard } from "./PivoaffiliateCard";
 import { FONT_PAIRS } from "@/lib/storefront/design";
 import { cn } from "@/lib/utils";
 import type { VstStatus } from "@/lib/woo/client";
@@ -42,7 +43,7 @@ function cmpVer(a: string, b: string): number {
   return 0;
 }
 
-export type DesignSubKey = "surum" | "magaza" | "pivomart" | "marka" | "paket" | "yetkili" | "whatsapp";
+export type DesignSubKey = "surum" | "magaza" | "pivomart" | "pivoaffiliate" | "marka" | "paket" | "yetkili" | "whatsapp";
 interface SubDef { key: DesignSubKey; label: string; icon: React.ComponentType<{ className?: string }> }
 
 /** Kanal türü + sitedeki eklenti/tema durumuna göre görünen alt sekmeler. */
@@ -52,6 +53,7 @@ export function designSubsFor(isAffiliate: boolean, plugin: Plugin | null): SubD
   // Affiliate sitede Pivomart yalnız kuruluysa (PivoAffiliate alt tema olarak çalışıyorsa) yönetilir — yanlışlıkla
   // Pivomart'ı ana tema yapıp PivoAffiliate'i devre dışı bırakmamak için kurulum düğmesi affiliate'te sunulmaz.
   if (!isAffiliate || plugin?.pivomart?.installed) subs.push({ key: "pivomart", label: "Pivomart Teması", icon: Store });
+  if (isAffiliate || plugin?.pivoaffiliate?.installed) subs.push({ key: "pivoaffiliate", label: "PivoAffiliate Teması", icon: LayoutDashboard });
   subs.push({ key: "marka", label: "Marka Kiti", icon: Palette });
   if (!isAffiliate) {
     subs.push({ key: "paket", label: "Adet Paketi", icon: Boxes });
@@ -321,6 +323,14 @@ export function DesignTab({ channelId, isAffiliate = false, sub, onSubChange, hr
         <div hidden={current !== "pivomart"}>
           {plugin?.installed ? <PivomartCard channelId={channelId} appPassword={appPassword} affiliate={isAffiliate} />
             : <Unavailable title="Pivomart yönetimi kullanılamıyor">Bu sitede Velocity eklentisi kurulu değil. Pivomart kurulumu/ayarları eklenti (≥0.67.0) üzerinden yapılır — önce Eklenti & Sürümler&apos;den eklentiyi kurun.</Unavailable>}
+        </div>
+      )}
+
+      {/* ————— PivoAffiliate teması (ayarlar temanın şemasından) ————— */}
+      {show("pivoaffiliate") && (
+        <div hidden={current !== "pivoaffiliate"}>
+          {plugin?.installed && appPassword ? <PivoaffiliateCard channelId={channelId} />
+            : <Unavailable title="PivoAffiliate ayarları kullanılamıyor">{!plugin?.installed ? "Bu sitede Velocity eklentisi kurulu değil — önce Eklenti & Sürümler'den kurun." : "Site bağlantısı WordPress Uygulama Şifresi (App Password) ile olmalı — Ayarlar'dan güncelleyin."}</Unavailable>}
         </div>
       )}
 
