@@ -48,8 +48,16 @@ async function ema(texts: string[], dir: string): Promise<TtsClip[]> {
   if (!existsSync(EMA_PYTHON)) throw new Error("Ücretsiz Türkçe ses motoru (EMA Lightning) bu sunucuda kurulu değil.");
   const req = path.join(dir, "istek.json");
   await writeFile(req, JSON.stringify({ texts, seed: 1 }), "utf8");
-  // Model süreç başına bir kez yüklenir; bütün sahneler tek çağrıda okunur.
-  await runProc(EMA_PYTHON, [EMA_SCRIPT, "--istek", req, "--cikti", dir], { timeoutMs: 15 * 60_000 });
+  // Model süreç başına bir kez yüklenir; bütün sahneler tek çağrıda okunur. Sunucunun sanal işlemcisinde AVX yok; torch'un
+  // içindeki MKL vektör matematiği ara ara AVX-512 çekirdeği (mkl_vml_kernel_sCos_Z0…) seçip SIGILL ile çöküyordu (~%6, prod) →
+  // SSE4.2 yoluna sabitlenir; yine çökerse iki kez daha denenir. Ağırlıklar imajda → çevrimdışı.
+  const env = { ...process.env, MKL_ENABLE_INSTRUCTIONS: process.env.MKL_ENABLE_INSTRUCTIONS || "SSE4_2", MKL_CBWR: process.env.MKL_CBWR || "SSE4_2", HF_HUB_OFFLINE: "1", OMP_NUM_THREADS: process.env.OMP_NUM_THREADS || "2" };
+  for (let attempt = 0; ; attempt++) {
+    try { await runProc(EMA_PYTHON, [EMA_SCRIPT, "--istek", req, "--cikti", dir], { timeoutMs: 15 * 60_000, env }); break; }
+    catch (e) {
+      if (attempt >= 2 || !/SIGILL|hata kodu 132/.test((e as Error).message)) throw e;
+    }
+  }
   const words = JSON.parse(await readFile(path.join(dir, "kelimeler.json"), "utf8")) as TimedWord[][];
   return Promise.all(texts.map(async (_, i) => {
     const file = path.join(dir, `${i}.wav`);

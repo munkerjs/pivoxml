@@ -26,7 +26,8 @@ RUN set -eux; arch="$( [ "${TARGETARCH:-amd64}" = "arm64" ] && echo aarch64 || e
     curl -fsSL -o "/opt/piper/voices/$(basename $v).onnx.json" "https://huggingface.co/rhasspy/piper-voices/resolve/main/$v.onnx.json"; \
   done; \
   echo "Hello." | /opt/piper/piper --model /opt/piper/voices/en_US-joe-medium.onnx --output_file /tmp/piper-test.wav && rm /tmp/piper-test.wav
-ENV EMA_PYTHON=/opt/ema/.venv/bin/python PIPER_BIN=/opt/piper/piper PIPER_VOICES=/opt/piper/voices
+# Sunucu sanal işlemcisinde AVX yok: torch içindeki MKL'yi SSE4.2 yoluna sabitle (yoksa ara ara SIGILL).
+ENV EMA_PYTHON=/opt/ema/.venv/bin/python PIPER_BIN=/opt/piper/piper PIPER_VOICES=/opt/piper/voices MKL_ENABLE_INSTRUCTIONS=SSE4_2 MKL_CBWR=SSE4_2
 
 WORKDIR /app
 COPY . .
