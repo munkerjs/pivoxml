@@ -206,6 +206,7 @@ function pa_seo_jsonld(): void {
 				'site'        => $site,
 				'logo'        => $logo,
 				'product'     => array( 'name' => $d['name'], 'brand' => $d['brand'], 'sku' => $d['asin'] ),
+				'specs'       => $d['specs'],
 			)
 		);
 	} else {

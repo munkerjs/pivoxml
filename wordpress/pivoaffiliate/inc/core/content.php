@@ -137,7 +137,7 @@ function pa_clip( string $html, int $max = 158 ): string {
  * Ürün inceleme sayfasının yapısal verisi: Article (inceleme yazısı) + about → Product (ad/marka/görsel).
  * Güvenli mod: offers / aggregateRating / review YOK (sayfada fiyat ve puan gösterilmez).
  *
- * @param array $d url, headline, description, images[], published, modified, site, logo, product{name,brand,sku}
+ * @param array $d url, headline, description, images[], published, modified, site, logo, product{name,brand,sku}, specs[]
  */
 function pa_jsonld_review( array $d ): array {
 	$product = array_filter(
@@ -147,6 +147,8 @@ function pa_jsonld_review( array $d ): array {
 			'image' => array_values( array_filter( (array) ( $d['images'] ?? array() ) ) ) ?: null,
 			'sku'   => (string) ( $d['product']['sku'] ?? '' ),
 			'brand' => '' !== (string) ( $d['product']['brand'] ?? '' ) ? array( '@type' => 'Brand', 'name' => (string) $d['product']['brand'] ) : null,
+			// Teknik özellikler (GEO): görünür tablodakiyle aynı ad/değer çiftleri. Fiyat/puan YİNE YOK.
+			'additionalProperty' => pa_jsonld_properties( (array) ( $d['specs'] ?? array() ) ) ?: null,
 		),
 		static fn( $v ) => null !== $v && '' !== $v
 	);
@@ -172,6 +174,48 @@ function pa_jsonld_review( array $d ): array {
 			'about'            => $product,
 		),
 		static fn( $v ) => null !== $v && '' !== $v && array() !== $v
+	);
+}
+
+/** Teknik özellikler {name, value}[] → PropertyValue[] (boş ad/değer atlanır, en çok 40). */
+function pa_jsonld_properties( array $specs ): array {
+	$out = array();
+	foreach ( $specs as $s ) {
+		$n = is_array( $s ) ? trim( (string) ( $s['name'] ?? '' ) ) : '';
+		$v = is_array( $s ) ? trim( (string) ( $s['value'] ?? '' ) ) : '';
+		if ( '' !== $n && '' !== $v ) {
+			$out[] = array( '@type' => 'PropertyValue', 'name' => $n, 'value' => $v );
+		}
+		if ( count( $out ) >= 40 ) {
+			break;
+		}
+	}
+	return $out;
+}
+
+/**
+ * Liste sayfası (kategori / ürünler) → CollectionPage + mainEntity ItemList (yalnız sayfadaki öğeler; fiyat yok).
+ *
+ * @param array $d name, url, description, items[] = [name, url]
+ */
+function pa_jsonld_collection( array $d ): array {
+	$items = array();
+	foreach ( array_values( (array) ( $d['items'] ?? array() ) ) as $i => $it ) {
+		if ( ! is_array( $it ) || '' === (string) ( $it[0] ?? '' ) || '' === (string) ( $it[1] ?? '' ) ) {
+			continue;
+		}
+		$items[] = array( '@type' => 'ListItem', 'position' => count( $items ) + 1, 'name' => (string) $it[0], 'url' => (string) $it[1] );
+	}
+	return array_filter(
+		array(
+			'@context'    => 'https://schema.org',
+			'@type'       => 'CollectionPage',
+			'name'        => (string) ( $d['name'] ?? '' ),
+			'url'         => (string) ( $d['url'] ?? '' ),
+			'description' => (string) ( $d['description'] ?? '' ),
+			'mainEntity'  => $items ? array( '@type' => 'ItemList', 'numberOfItems' => count( $items ), 'itemListElement' => $items ) : null,
+		),
+		static fn( $v ) => null !== $v && '' !== $v
 	);
 }
 
