@@ -218,6 +218,8 @@ return array(
 			array( 'icon' => 'refresh', 'title' => '{iade_suresi} gün içinde iade', 'text' => 'Koşullar İade sayfasında' ),
 			array( 'icon' => 'receipt', 'title' => 'Faturalı satış', 'text' => 'Her siparişe fatura düzenlenir' ),
 		),
+		// Açıklama altındaki "Ürün videoları" galerisi: multi = 2+ video, always = 1+, off = gizli.
+		'video_gallery' => 'multi',
 		'delivery_tab' => "Siparişleriniz {kargo_firmasi} ile gönderilir.\n{ucretsiz_kargo_esigi} ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde kargo ücreti {kargo_ucreti}.\nSiparişler {hazirlik_gunu} iş günü içinde kargoya verilir.\nÜrünü teslim aldıktan sonra {iade_suresi} gün içinde iade edebilirsiniz.",
 		'compat_attr'  => '',
 		// Özette görünecekler (varsayılanlar bugünkü sayfayla aynı).

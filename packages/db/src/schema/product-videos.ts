@@ -18,8 +18,29 @@ export interface ProductVideoOptions {
   /** Ücretli adımların toplam tavanı (USD). Aşılacaksa sahne ürün fotoğrafına düşer. */
   budgetUsd: number;
   captions: boolean;
+  /** Görünüm/teknik ayarlar (senaryoyu etkilemez; eski işlerde yok → varsayılan). */
+  look?: VideoLook;
   /** Ek yönlendirme (ör. "ofiste kullanım, A4 belge"). */
   brief?: string;
+}
+
+export interface VideoLook {
+  /** Çözünürlük: 720p daha hızlı üretilir, dosya küçük. */
+  quality: "720p" | "1080p";
+  /** Açılışta video başlığı. */
+  titleCard: boolean;
+  /** Sahne başlıkları (sol üst). */
+  headings: boolean;
+  captionSize: "s" | "m" | "l";
+  /** box = koyu kutu, outline = konturlu yazı. */
+  captionStyle: "box" | "outline";
+  captionPos: "bottom" | "top";
+  /** Fotoğraf sahnelerinde yavaş yakınlaşma/kayma. */
+  motion: boolean;
+  /** Sahne geçişi: fade = kısa kararma, cut = doğrudan. */
+  transition: "fade" | "cut";
+  /** Anlatım hızı çarpanı (0,85–1,25). */
+  speechRate: number;
 }
 
 export type VideoVisual =

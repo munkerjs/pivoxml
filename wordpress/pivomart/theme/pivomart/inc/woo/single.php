@@ -505,7 +505,35 @@ function pm_product_tabs_filter( array $tabs ): array {
 	if ( pm_delivery_lines() ) {
 		$tabs['pm_delivery'] = array( 'title' => pm_txt( 'pd_tab_delivery' ), 'priority' => 40, 'callback' => 'pm_tab_delivery' );
 	}
+	// Video galerisi açıklama panelinin içinde (tabs.php); açıklama yoksa kendi sekmesinde.
+	if ( $desc_empty && pm_video_gallery_items() ) {
+		$tabs['pm_videos'] = array( 'title' => pm_txt( 'pd_videos' ), 'priority' => 4, 'callback' => 'pm_part_video_gallery' );
+	}
 	return $tabs;
+}
+
+/** Galeride gösterilecek videolar (ayara göre; gösterilmeyecekse boş). Sayfa başına bir kez okunur. */
+function pm_video_gallery_items(): array {
+	global $product;
+	static $memo = array();
+	if ( ! $product instanceof WC_Product ) {
+		return array();
+	}
+	$id = $product->get_id();
+	if ( ! isset( $memo[ $id ] ) ) {
+		$list        = Pivomart\Videos::parse( (string) get_post_meta( $id, Pivomart\Videos::META, true ) );
+		$memo[ $id ] = Pivomart\Videos::show_gallery( (string) Settings::get( 'product.video_gallery', 'multi' ), count( $list ) ) ? $list : array();
+	}
+	return $memo[ $id ];
+}
+
+/** "Ürün videoları" galerisi (Amazon tarzı küçük resim ızgarası + izleme penceresi). */
+function pm_part_video_gallery(): void {
+	$videos = pm_video_gallery_items();
+	if ( ! $videos ) {
+		return;
+	}
+	include PM_DIR . '/components/product-body/parts/video-gallery.php';
 }
 
 function pm_tab_specs(): void {

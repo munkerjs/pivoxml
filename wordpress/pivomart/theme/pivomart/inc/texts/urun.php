@@ -100,6 +100,8 @@ return array(
 	'pd_spec_cat'           => array( 'g' => 'Ürün sayfası', 'l' => 'Özellikler tablosu: kategori', 'd' => 'Kategori' ),
 	'pd_spec_weight'        => array( 'g' => 'Ürün sayfası', 'l' => 'Özellikler tablosu: ağırlık', 'd' => 'Ağırlık' ),
 	'pd_spec_dims'          => array( 'g' => 'Ürün sayfası', 'l' => 'Özellikler tablosu: ölçüler', 'd' => 'Ölçüler' ),
+	'pd_videos'             => array( 'g' => 'Ürün sayfası', 'l' => 'Açıklamanın altındaki video galerisinin başlığı (sekme adı da olur)', 'd' => 'Ürün videoları' ),
+	'pd_video_play'         => array( 'g' => 'Erişilebilirlik', 'l' => 'Galeride videoyu oynat düğmesi ({baslik} = video adı)', 'd' => 'Oynat: {baslik}' ),
 	'pd_watch_video'        => array( 'g' => 'Ürün sayfası', 'l' => 'Ürün görselinin köşesinde "Videoyu İzle" düğmesi (ürüne video eklenmişse)', 'd' => 'Videoyu İzle' ),
 	'pd_read_more'          => array( 'g' => 'Ürün sayfası', 'l' => 'Uzun açıklamada "Devamını oku" düğmesi', 'd' => 'Devamını oku', 'js' => true ),
 	'pd_related_title'      => array( 'g' => 'Ürün sayfası', 'l' => 'Benzer ürünler bölüm başlığı', 'd' => 'Benzer ürünler' ),

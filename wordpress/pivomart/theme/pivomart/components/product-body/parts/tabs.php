@@ -26,6 +26,12 @@ $pm_first = array_key_first( $tabs );
 				}
 				?>
 			</div>
+			<?php
+			// Video galerisi açıklamanın altında, "Devamını oku" katlamasının dışında.
+			if ( 'description' === $key && function_exists( 'pm_part_video_gallery' ) ) {
+				pm_part_video_gallery();
+			}
+			?>
 		</details>
 	<?php endforeach; ?>
 </section>

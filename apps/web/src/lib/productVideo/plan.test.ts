@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assetKey, buildAss, captionChunks, defaultVideoOptions, estimateVideo, normalizeVideoOptions, normalizeVideoScript, scriptPrompt, type SceneTiming } from "./plan";
+import { assetKey, buildAss, captionChunks, DEFAULT_LOOK, defaultVideoOptions, estimateVideo, normalizeLook, normalizeVideoOptions, normalizeVideoScript, scriptPrompt, videoSize, type SceneTiming } from "./plan";
 
 describe("normalizeVideoOptions", () => {
   it("varsayılan: Türkçe ücretsiz EMA sesi, ücretli kaynaklar kapalı", () => {
@@ -93,5 +93,34 @@ describe("assetKey", () => {
     expect(assetKey(["a", "b"])).toBe(assetKey(["a", "b"]));
     expect(assetKey(["a", "b"])).not.toBe(assetKey(["ab"]));
     expect(assetKey(["x"])).toMatch(/^[0-9a-f]{16}$/);
+  });
+});
+
+describe("görünüm ayarları", () => {
+  it("eski işte look yok → varsayılan; bozuk alanlar düzeltilir, hız sınırlanır", () => {
+    expect(normalizeVideoOptions({}).look).toEqual(DEFAULT_LOOK);
+    const l = normalizeLook({ quality: "4k", captionSize: "l", captionStyle: "outline", captionPos: "top", motion: false, transition: "cut", titleCard: false, speechRate: 3 });
+    expect(l).toEqual({ ...DEFAULT_LOOK, captionSize: "l", captionStyle: "outline", captionPos: "top", motion: false, transition: "cut", titleCard: false, speechRate: 1.25 });
+  });
+  it("çözünürlük biçime göre", () => {
+    expect(videoSize("16:9", "1080p")).toEqual([1920, 1080]);
+    expect(videoSize("9:16", "720p")).toEqual([720, 1280]);
+  });
+  it("altyazı/başlık kapatılabilir, üstte altyazıda başlık sol alta iner", () => {
+    const t: SceneTiming[] = [
+      { start: 0, duration: 5, heading: "Tanıtım", narration: "Birinci sahne anlatımı.", words: null, voiceStart: 0.7, voiceDuration: 3 },
+      { start: 5, duration: 5, heading: "Kullanım", narration: "İkinci sahne anlatımı.", words: null, voiceStart: 0.25, voiceDuration: 3 },
+    ];
+    const off = buildAss("Başlık", t, { width: 1920, height: 1080, captions: false, look: { ...DEFAULT_LOOK, titleCard: false, headings: false } });
+    expect(off).not.toMatch(/^Dialogue/m);
+    const top = buildAss("Başlık", t, { width: 1920, height: 1080, captions: true, look: { ...DEFAULT_LOOK, captionPos: "top", captionStyle: "outline" } });
+    expect(top).toMatch(/^Style: Cap,[^\n]*,1,\d+,\d+,8,/m); // kontur + üst orta
+    expect(top).toMatch(/^Style: Head,[^\n]*,3,\d+,0,1,\d+,\d+,\d+,1$/m); // sol alt
+    expect(top).toMatch(/Title,,0,0,0,,.*Başlık/);
+  });
+  it("anlatım hızı süre tahminini kısaltır", () => {
+    const script = { title: "", scenes: [{ id: "a", heading: "", narration: "bir iki üç dört beş altı yedi sekiz dokuz on on bir on iki", visual: { kind: "product" as const, image: 0 } }] };
+    const base = defaultVideoOptions("tr");
+    expect(estimateVideo(script, { ...base, look: { ...DEFAULT_LOOK, speechRate: 1.2 } }).seconds).toBeLessThan(estimateVideo(script, base).seconds);
   });
 });

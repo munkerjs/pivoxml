@@ -4,6 +4,41 @@
 	window.PM = window.PM || {};
 	PM.c = PM.c || {};
 
+	/* İzleme penceresi (.pm-vbox): oynatıcı yalnız açılınca kurulur, kapanınca silinir (ses/ağ durur). Görseldeki
+	   "Videoyu İzle" ve açıklama altındaki galeri aynı işlevi kullanır. Döner: open(i, opener) ya da null. */
+	var videoBox = function (vbox, vids, label) {
+		if (!vbox || !vbox.showModal) return null;
+		var screen = vbox.querySelector('.pm-vbox__screen');
+		var picks = [].slice.call(vbox.querySelectorAll('.pm-vbox__pick'));
+		var opener = null;
+		var play = function (i) {
+			var v = vids[i];
+			if (!v) return;
+			screen.textContent = '';
+			var el;
+			if (v.type === 'youtube') {
+				el = document.createElement('iframe');
+				el.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.id) + '?autoplay=1&rel=0&playsinline=1';
+				el.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+				el.setAttribute('allowfullscreen', '');
+				el.title = v.title || label;
+			} else {
+				el = document.createElement('video');
+				el.src = v.url; el.controls = true; el.autoplay = true; el.playsInline = true; el.preload = 'metadata';
+				if (v.title) el.setAttribute('aria-label', v.title);
+			}
+			el.className = 'pm-vbox__media';
+			screen.appendChild(el);
+			picks.forEach(function (p, k) { p.setAttribute('aria-selected', k === i ? 'true' : 'false'); p.classList.toggle('is-active', k === i); });
+		};
+		picks.forEach(function (p) { p.addEventListener('click', function () { play(Number(p.getAttribute('data-i'))); }); });
+		vbox.querySelector('.pm-vbox__x').addEventListener('click', function () { vbox.close(); });
+		vbox.addEventListener('click', function (e) { if (e.target === vbox) vbox.close(); });
+		vbox.addEventListener('close', function () { screen.textContent = ''; if (opener) opener.focus(); });
+		return function (i, from) { if (!vids.length) return; opener = from || null; if (!vbox.open) vbox.showModal(); play(i); };
+	};
+	var parseVids = function (el) { try { return JSON.parse(el.getAttribute('data-pm-videos') || '[]'); } catch (e) { return []; } };
+
 	/* Galeri: kaydırma, küçük resim, masaüstü yakınlaştırma, tam ekran */
 	PM.c.gallery = function (g) {
 		var track = g.querySelector('.pm-gal__track');
@@ -65,38 +100,9 @@
 			lb.addEventListener('close', function () { go(cur, false); });
 		}
 		// "Videoyu İzle": oynatıcı yalnız tıklanınca kurulur (sayfa hızı değişmez); pencere kapanınca durur (öğe silinir).
-		var vb = g.querySelector('.pm-gal__video'), vbox = g.querySelector('.pm-vbox');
-		if (vb && vbox && vbox.showModal) {
-			var vids = [];
-			try { vids = JSON.parse(vb.getAttribute('data-pm-videos') || '[]'); } catch (e) { vids = []; }
-			var screen = vbox.querySelector('.pm-vbox__screen');
-			var picks = [].slice.call(vbox.querySelectorAll('.pm-vbox__pick'));
-			var play = function (i) {
-				var v = vids[i];
-				if (!v) return;
-				screen.textContent = '';
-				var el;
-				if (v.type === 'youtube') {
-					el = document.createElement('iframe');
-					el.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.id) + '?autoplay=1&rel=0&playsinline=1';
-					el.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-					el.setAttribute('allowfullscreen', '');
-					el.title = v.title || vb.textContent.trim();
-				} else {
-					el = document.createElement('video');
-					el.src = v.url; el.controls = true; el.autoplay = true; el.playsInline = true; el.preload = 'metadata';
-					if (v.title) el.setAttribute('aria-label', v.title);
-				}
-				el.className = 'pm-vbox__media';
-				screen.appendChild(el);
-				picks.forEach(function (p, k) { p.setAttribute('aria-selected', k === i ? 'true' : 'false'); p.classList.toggle('is-active', k === i); });
-			};
-			vb.addEventListener('click', function () { if (!vids.length) return; if (!vbox.open) vbox.showModal(); play(0); });
-			picks.forEach(function (p) { p.addEventListener('click', function () { play(Number(p.getAttribute('data-i'))); }); });
-			vbox.querySelector('.pm-vbox__x').addEventListener('click', function () { vbox.close(); });
-			vbox.addEventListener('click', function (e) { if (e.target === vbox) vbox.close(); });
-			vbox.addEventListener('close', function () { screen.textContent = ''; vb.focus(); });
-		}
+		var vb = g.querySelector('.pm-gal__video');
+		var openVideo = vb && videoBox(g.querySelector('.pm-vbox'), parseVids(vb), vb.textContent.trim());
+		if (openVideo) vb.addEventListener('click', function () { openVideo(0, vb); });
 		// Varyasyon seçilince Woo'nun görseli: ilk slaytı değiştir.
 		if (window.jQuery) {
 			window.jQuery('form.variations_form').on('found_variation', function (e, v) {
@@ -144,8 +150,28 @@
 			desc.classList.add('is-clamped');
 			var more = PM.el('button', { type: 'button', class: 'pm-tabs__more' }, PM.t('pd_read_more'));
 			more.addEventListener('click', function () { desc.classList.remove('is-clamped'); more.remove(); });
-			desc.parentNode.appendChild(more);
+			desc.parentNode.insertBefore(more, desc.nextSibling); // video galerisinden önce
 		}
+	};
+
+	/* Ürün videoları galerisi (açıklamanın altında): dosya videolarının karesi ve süresi galeri görününce yüklenir. */
+	PM.c.vgallery = function (root) {
+		var open = videoBox(root.querySelector('.pm-vbox'), parseVids(root), (root.querySelector('.pm-vgal__h') || root).textContent.trim());
+		[].slice.call(root.querySelectorAll('.pm-vgal__item')).forEach(function (b) {
+			if (open) b.addEventListener('click', function () { open(Number(b.getAttribute('data-i')), b); });
+			var v = b.querySelector('video[data-src]');
+			if (!v) return;
+			var dur = b.querySelector('.pm-vgal__dur');
+			v.addEventListener('loadedmetadata', function () {
+				var s = Math.round(v.duration);
+				if (!isFinite(s) || s <= 0 || !dur) return;
+				dur.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+				dur.hidden = false;
+			});
+			v.preload = 'metadata';
+			v.src = v.getAttribute('data-src');
+			v.removeAttribute('data-src');
+		});
 	};
 
 	/* Sıkça birlikte alınanlar: toplam + tek tıkla ekleme (Woo'nun standart add_to_cart ucu) */

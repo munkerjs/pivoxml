@@ -1,5 +1,7 @@
 // Ürün videosu kurgusu — WORKER-GÜVENLİ (relative import). Sahne parçaları ayrı kodlanır, sonra birleştirilip ses + altyazı
-// ile son kez kodlanır. Sunucuyu yormamak için: `nice`, `-threads 2`, `-preset veryfast` (aynı anda tek iş, bkz. queue.ts).
+// ile son kez kodlanır. Sunucuyu yormamak için `nice` (aynı anda tek iş, bkz. queue.ts). Ölçüm (prod, 4 sanal çekirdek, AVX yok):
+// sahne süresini zoompan filtresi belirler (tek çekirdek) → ara parçalar `ultrafast` + yüksek kalite (son kodlamada sıkışır),
+// iki sahne aynı anda (run.ts); son kodlama `veryfast` (ultrafast/superfast dosyayı ~3× büyütür).
 import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -43,8 +45,12 @@ export async function hasFfmpeg(): Promise<boolean> {
   try { await runProc(FFMPEG, ["-version"], { nice: false, timeoutMs: 10_000 }); return true; } catch { return false; }
 }
 
-const ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", String(FPS), "-threads", "2", "-an"];
-const fades = (d: number) => `fade=t=in:st=0:d=0.2,fade=t=out:st=${Math.max(0, d - 0.22).toFixed(3)}:d=0.2`;
+/** Ara parça kodlaması: hızlı + kayıpsıza yakın (son kodlamada yeniden sıkıştırılır). */
+const ENC = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "15", "-pix_fmt", "yuv420p", "-r", String(FPS), "-threads", "2", "-an"];
+const FINAL_THREADS = String(Math.max(1, Math.min(8, Number(process.env.VIDEO_THREADS) || 3)));
+/** Sahne geçişi: kısa kararma ya da doğrudan kesme. */
+export type Transition = "fade" | "cut";
+const fades = (d: number, tr: Transition) => (tr === "cut" ? [] : [`fade=t=in:st=0:d=0.2,fade=t=out:st=${Math.max(0, d - 0.22).toFixed(3)}:d=0.2`]);
 
 /** Kenarları beyaza yakın mı (tipik e-ticaret fotoğrafı)? Dört köşeden ölçülür. */
 async function whiteEdges(img: sharp.Sharp): Promise<boolean> {
@@ -67,30 +73,41 @@ export async function composeStill(img: Buffer, w: number, h: number): Promise<B
   return sharp(bg).composite([{ input: fg, gravity: "center" }]).png().toBuffer();
 }
 
-/** Durağan kareden hareketli sahne (yavaş yakınlaşma / uzaklaşma / kayma — sahne sırasına göre değişir). Kare önce 3×
- *  büyütülür (zoompan tam piksele yuvarlar; büyük kaynakta kayma titremesi görünmez), tek giriş karesinden N kare üretilir. */
-export async function stillSegment(stillPng: string, out: string, w: number, h: number, d: number, variant: number): Promise<void> {
+/** Durağan kareden sahne. Hareketli: yavaş yakınlaşma / uzaklaşma / kayma (sahne sırasına göre); kare önce 2× büyütülür
+ *  (zoompan tam piksele yuvarlar; büyük kaynakta kayma titremesi görünmez — 3× lanczos fark etmiyor, ~%70 yavaş). Hareketsiz:
+ *  kare olduğu gibi (çok hızlı). */
+export async function stillSegment(stillPng: string, out: string, w: number, h: number, d: number, variant: number, o: { motion: boolean; transition: Transition }): Promise<void> {
   const n = Math.max(1, Math.round(d * FPS));
+  if (!o.motion) {
+    const vf = [`scale=${w}:${h}:force_original_aspect_ratio=increase`, `crop=${w}:${h}`, "setsar=1", ...fades(n / FPS, o.transition), "format=yuv420p"].join(",");
+    await runProc(FFMPEG, ["-y", "-loop", "1", "-framerate", String(FPS), "-i", stillPng, "-vf", vf, "-frames:v", String(n), ...ENC, out], { timeoutMs: 5 * 60_000 });
+    return;
+  }
   const p = `(on/${n})`;
   const z = variant % 3 === 0 ? `1+0.07*${p}` : variant % 3 === 1 ? `1.07-0.07*${p}` : "1.06";
   const x = variant % 3 === 2 ? `(iw-iw/zoom)*${p}` : "iw/2-(iw/zoom/2)";
   const vf = [
-    "scale=iw*3:ih*3:flags=lanczos",
+    "scale=iw*2:ih*2:flags=bicubic",
     `zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${n}:s=${w}x${h}:fps=${FPS}`,
-    "setsar=1", fades(n / FPS), "format=yuv420p",
+    "setsar=1", ...fades(n / FPS, o.transition), "format=yuv420p",
   ].join(",");
   await runProc(FFMPEG, ["-y", "-i", stillPng, "-vf", vf, "-frames:v", String(n), ...ENC, out], { timeoutMs: 5 * 60_000 });
 }
 
 /** Video klipten sahne: kapla + kırp. Stok klip kısa kalırsa döngü; AI klipte son kare dondurulur (döngü tuhaf görünür). */
-export async function clipSegment(clip: string, out: string, w: number, h: number, d: number, mode: "loop" | "hold"): Promise<void> {
+export async function clipSegment(clip: string, out: string, w: number, h: number, d: number, mode: "loop" | "hold", transition: Transition): Promise<void> {
   const input = mode === "loop" ? ["-stream_loop", "-1", "-i", clip] : ["-i", clip];
   const vf = [
     `scale=${w}:${h}:force_original_aspect_ratio=increase`, `crop=${w}:${h}`, `fps=${FPS}`, "setsar=1",
     ...(mode === "hold" ? [`tpad=stop_mode=clone:stop_duration=${d.toFixed(3)}`] : []),
-    fades(d), "format=yuv420p",
+    ...fades(d, transition), "format=yuv420p",
   ].join(",");
   await runProc(FFMPEG, ["-y", ...input, "-t", d.toFixed(3), "-vf", vf, ...ENC, out], { timeoutMs: 5 * 60_000 });
+}
+
+/** Anlatım hızını değiştirir (perde korunur, atempo 0,5–2 arası). */
+export async function retimeAudio(input: string, out: string, rate: number): Promise<void> {
+  await runProc(FFMPEG, ["-y", "-i", input, "-filter:a", `atempo=${rate.toFixed(3)}`, "-c:a", "pcm_s16le", out], { timeoutMs: 2 * 60_000 });
 }
 
 /** Sahne seslerini zaman çizelgesine dizer: her sahne `lead` sn sessizlikle başlar, sahne süresine tamamlanır; ses düzeyi
@@ -114,7 +131,7 @@ export async function finalize(workDir: string, segments: string[], narration: s
   await runProc(FFMPEG, [
     "-y", "-f", "concat", "-safe", "0", "-i", list, "-i", narration,
     "-vf", vf, "-af", `afade=t=out:st=${Math.max(0, total - 0.6).toFixed(3)}:d=0.6`,
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-threads", "2",
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-threads", FINAL_THREADS,
     "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest", out,
   ], { cwd: workDir, timeoutMs: 20 * 60_000 });
 }

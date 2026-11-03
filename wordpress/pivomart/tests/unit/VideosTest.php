@@ -29,3 +29,18 @@ function test_videos_parse_limit() {
 	}
 	t_eq( Videos::MAX, count( Videos::parse( $many ) ) );
 }
+
+function test_videos_gallery_mode() {
+	t_eq( false, Videos::show_gallery( 'multi', 1 ), 'varsayılan: tek videoda galeri yok' );
+	t_eq( true, Videos::show_gallery( 'multi', 2 ) );
+	t_eq( true, Videos::show_gallery( 'always', 1 ) );
+	t_eq( false, Videos::show_gallery( 'always', 0 ) );
+	t_eq( false, Videos::show_gallery( 'off', 5 ) );
+	t_eq( true, Videos::show_gallery( 'bilinmeyen', 3 ), 'bilinmeyen değer = multi' );
+}
+
+function test_videos_thumb() {
+	t_eq( 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg', Videos::thumb( array( 'type' => 'youtube', 'id' => 'dQw4w9WgXcQ' ) ) );
+	t_eq( '', Videos::thumb( array( 'type' => 'file', 'url' => 'https://s.test/v.mp4' ) ) );
+	t_eq( '', Videos::thumb( array( 'type' => 'youtube', 'id' => '"><x' ) ) );
+}

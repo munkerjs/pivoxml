@@ -52,11 +52,13 @@ export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; 
   const [jobs, setJobs] = React.useState<ProductVideoJobRow[]>([]);
   const loadJobs = React.useCallback(() => { getVideoStudioInfo(mscId).then((r) => { if (!("error" in r)) setJobs(r.jobs); }); }, [mscId]);
   React.useEffect(() => { loadJobs(); }, [loadJobs]);
-  const addGenerated = (v: MscVideo) => {
-    if (latestRef.current.some((x) => x.kind === "file" && v.kind === "file" && x.url === v.url)) { toast.info("Bu video zaten ürüne ekli."); return; }
-    if (latestRef.current.length >= VIDEO_MAX) { toast.error(`En fazla ${VIDEO_MAX} video eklenebilir.`); return; }
+  const addGenerated = (v: MscVideo): boolean => {
+    if (latestRef.current.some((x) => x.kind === "file" && v.kind === "file" && x.url === v.url)) { toast.info("Bu video zaten ürüne ekli."); return false; }
+    if (latestRef.current.length >= VIDEO_MAX) { toast.error(`En fazla ${VIDEO_MAX} video eklenebilir.`); return false; }
     onChange([...latestRef.current, v]);
+    return true;
   };
+  const publishedUrls = videos.flatMap((v) => (v.kind === "file" ? [v.url] : []));
   const latestRef = React.useRef(videos);
   latestRef.current = videos;
   const [yt, setYt] = React.useState("");
@@ -118,7 +120,8 @@ export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; 
           <Button type="button" size="sm" onClick={() => setStudio({ job: null })}><Clapperboard className="size-4" /> AI ile video oluştur</Button>
         </div>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Pivomart temalı sitelerde ürün fotoğrafının köşesinde &quot;Videoyu İzle&quot; butonu çıkar; birden çok video varsa izleme penceresinde seçilir.
+          Pivomart temalı sitelerde ürün fotoğrafının köşesinde &quot;Videoyu İzle&quot; butonu çıkar. Birden çok video varsa ürün açıklamasının altında
+          &quot;Ürün videoları&quot; galerisi de görünür (Pivomart 0.2.29+). Listedeki sıra sitedeki sıradır.
           Değişiklikler ürünü kaydedince yayındaki sitelere gider. Yüklenen dosya sitenin medya kütüphanesine arka planda indirilir; büyük dosyada birkaç dakika sürebilir.
         </p>
       </div>
@@ -193,8 +196,12 @@ export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; 
         </ul>
       ) : <p className="text-sm text-muted-foreground">Henüz video yok.</p>}
 
-      <ProductVideoJobs jobs={jobs} onOpen={(job) => setStudio({ job })} onAdd={(v) => { addGenerated(v); toast.success("Video ürüne eklendi. Sitelere göndermek için ürünü kaydedin."); }} onDeleted={loadJobs} />
-      <ProductVideoStudio mscId={mscId} images={images} open={!!studio} initialJob={studio?.job ?? null} onClose={() => { setStudio(null); loadJobs(); }} onAdd={addGenerated} onChanged={loadJobs} />
+      <ProductVideoJobs jobs={jobs} publishedUrls={publishedUrls} onOpen={(job) => setStudio({ job })} onDeleted={loadJobs}
+        onToggle={(v, on) => {
+          if (on) { if (addGenerated(v)) toast.success("Video yayına eklendi. Sitelere göndermek için ürünü kaydedin."); }
+          else if (v.kind === "file") { onChange(latestRef.current.filter((x) => !(x.kind === "file" && x.url === v.url))); toast.success("Video yayından çıkarıldı. Sitelerden kalkması için ürünü kaydedin."); }
+        }} />
+      <ProductVideoStudio mscId={mscId} images={images} open={!!studio} initialJob={studio?.job ?? null} publishedUrls={publishedUrls} onClose={() => { setStudio(null); loadJobs(); }} onAdd={addGenerated} onChanged={loadJobs} />
 
       {play && (
         <div role="dialog" aria-modal="true" aria-label="Video önizleme" className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4"

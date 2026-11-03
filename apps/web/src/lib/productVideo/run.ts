@@ -12,10 +12,10 @@ import {
   finishProductVideoJob, failProductVideoJob, logAiUsage, type ProductVideoJobRow,
 } from "@velocity/db";
 import { loadImageBytes } from "../imageStudio/io";
-import { assetKey, buildAss, PRICES, AI_CLIP_MODELS, type SceneTiming } from "./plan";
+import { assetKey, buildAss, normalizeLook, videoSize, PRICES, AI_CLIP_MODELS, type SceneTiming } from "./plan";
 import { synthesize } from "./tts";
 import { findStockClip, geminiSceneImage, falImageToVideo, geminiImageModel } from "./visuals";
-import { composeStill, stillSegment, clipSegment, narrationTrack, finalize, posterFrame, probeDuration } from "./ffmpeg";
+import { composeStill, stillSegment, clipSegment, narrationTrack, finalize, posterFrame, probeDuration, retimeAudio } from "./ffmpeg";
 
 const UPLOADS = path.join(process.cwd(), "public", "uploads");
 const VIDEOS = path.join(UPLOADS, "videos");
@@ -31,8 +31,9 @@ export async function runProductVideo(tenantId: string, jobId: string): Promise<
   const notes: string[] = [];
   let cost = 0;
   const cache: Record<string, string> = { ...job.cache };
+  const startedAt = Date.now();
   const progress = async (stage: string, done: number, total: number, message?: string) => {
-    await setProductVideoProgress(tenantId, jobId, { stage, done, total, message, startedAt: Date.now() }, { costUsd: cost, notes, cache }).catch(() => {});
+    await setProductVideoProgress(tenantId, jobId, { stage, done, total, message, startedAt }, { costUsd: cost, notes, cache }).catch(() => {});
   };
   const checkCancel = async () => {
     const j = await getProductVideoJob(tenantId, jobId);
@@ -67,7 +68,8 @@ interface Ctx {
 
 async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: Ctx) {
   const o = job.options;
-  const [w, h] = o.aspect === "9:16" ? [1080, 1920] : [1920, 1080];
+  const look = normalizeLook(o.look);
+  const [w, h] = videoSize(o.aspect, look.quality);
   const scenes = job.script.scenes;
   if (!scenes.length) throw new Error("Senaryoda sahne yok.");
   const msc = await getMasterStockCard(tid, job.mscId);
@@ -79,6 +81,16 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
   // 1) Ses
   await ctx.progress("voice", 0, scenes.length, "Seslendirme hazırlanıyor");
   const clips = await synthesize(scenes.map((s) => s.narration), o.voice, o.lang, keys, path.join(work, "ses"), (usd, model) => ctx.paid(usd, o.voice.provider, model));
+  if (look.speechRate !== 1) {
+    // Anlatım hızı: perde korunarak hızlandırılır/yavaşlatılır; kelime zamanları aynı oranda kısalır.
+    for (const c of clips) {
+      const out = c.file.replace(/\.\w+$/, ".hiz.wav");
+      await retimeAudio(c.file, out, look.speechRate);
+      c.file = out;
+      c.duration = await probeDuration(out);
+      if (c.words) c.words = c.words.map((x) => ({ ...x, start: x.start / look.speechRate, end: x.end / look.speechRate }));
+    }
+  }
   await ctx.checkCancel();
 
   // Sahne süreleri: baş boşluğu + ses + kuyruk (ilk sahnede başlık için biraz daha uzun).
@@ -100,33 +112,34 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
     return photo.get(k)!;
   };
 
-  // 2) Görüntüler + sahne parçaları
+  // 2a) Sahne görüntüleri (sırayla: ağ/ücretli adımlar, bütçe denetimi). Her sahne için kaynak belirlenir; kodlama 2b'de.
+  type Source = { kind: "still"; png: string } | { kind: "clip"; file: string; mode: "loop" | "hold"; image: number };
   const used = new Set<string>();
-  const segments: string[] = [];
+  const sources: Source[] = [];
   let aiClips = 0;
+  const photoPng = async (i: number, img: number) => {
+    const png = path.join(work, `kare-${i}.png`);
+    await writeFile(png, await loadPhoto(img));
+    return { kind: "still" as const, png };
+  };
   for (let i = 0; i < scenes.length; i++) {
     await ctx.checkCancel();
     await ctx.progress("visuals", i, scenes.length, `Sahne ${i + 1}/${scenes.length}: ${scenes[i].heading || "görüntü"}`);
     const v = scenes[i].visual;
-    const d = timings[i].duration;
-    const seg = path.join(work, `sahne-${i}.mp4`);
-    const stillFromPhoto = async (img: number) => {
-      const png = path.join(work, `kare-${i}.png`);
-      await writeFile(png, await loadPhoto(img));
-      await stillSegment(png, seg, w, h, d, i);
-    };
     try {
-      if (v.kind === "product") await stillFromPhoto(v.image);
-      else if (v.kind === "stock") {
+      if (v.kind === "product") { sources.push(await photoPng(i, v.image)); continue; }
+      if (v.kind === "stock") {
         const clip = await findStockClip(v.query, o.aspect, keys, used, path.join(work, `stok-${i}.mp4`));
-        if (clip) { await clipSegment(clip.file, seg, w, h, d, "loop"); ctx.notes.push(`Sahne ${i + 1}: stok video — ${clip.source}`); }
-        else { ctx.notes.push(`Sahne ${i + 1}: "${v.query}" için stok video bulunamadı, ürün fotoğrafı kullanıldı.`); await stillFromPhoto(i); }
-      } else if (v.kind === "ai_image") {
+        if (clip) { sources.push({ kind: "clip", file: clip.file, mode: "loop", image: i }); ctx.notes.push(`Sahne ${i + 1}: stok video — ${clip.source}`); }
+        else { ctx.notes.push(`Sahne ${i + 1}: "${v.query}" için stok video bulunamadı, ürün fotoğrafı kullanıldı.`); sources.push(await photoPng(i, i)); }
+        continue;
+      }
+      if (v.kind === "ai_image") {
         const key = assetKey(["img", geminiImageModel, v.prompt, images[0], o.aspect]);
         let file = cachedAsset(ctx.cache[key]);
         if (!file) {
-          if (!keys.gemini) { ctx.notes.push(`Sahne ${i + 1}: Gemini anahtarı yok, ürün fotoğrafı kullanıldı.`); await stillFromPhoto(0); segments.push(seg); continue; }
-          if (ctx.spent() + PRICES.aiImage > o.budgetUsd) { ctx.notes.push(`Sahne ${i + 1}: bütçe tavanı (${o.budgetUsd} $) aşılacaktı, AI görsel yerine ürün fotoğrafı.`); await stillFromPhoto(0); segments.push(seg); continue; }
+          if (!keys.gemini) { ctx.notes.push(`Sahne ${i + 1}: Gemini anahtarı yok, ürün fotoğrafı kullanıldı.`); sources.push(await photoPng(i, 0)); continue; }
+          if (ctx.spent() + PRICES.aiImage > o.budgetUsd) { ctx.notes.push(`Sahne ${i + 1}: bütçe tavanı (${o.budgetUsd} $) aşılacaktı, AI görsel yerine ürün fotoğrafı.`); sources.push(await photoPng(i, 0)); continue; }
           const img = await geminiSceneImage(keys.gemini, v.prompt, await loadImageBytes(images[0]), o.aspect);
           await ctx.paid(PRICES.aiImage, "gemini", geminiImageModel);
           file = path.join(ASSETS, `a-${rand()}.png`);
@@ -135,38 +148,73 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
         }
         const png = path.join(work, `kare-${i}.png`);
         await writeFile(png, await composeStill(await loadImageBytes(ctx.cache[key]), w, h));
-        await stillSegment(png, seg, w, h, d, i);
+        sources.push({ kind: "still", png });
         ctx.notes.push(`Sahne ${i + 1}: AI görsel (Gemini).`);
-      } else {
-        const mode = o.sources.aiClip === "quality" ? "quality" : "economy";
-        const still = await loadPhoto(v.image);
-        const key = assetKey(["clip", AI_CLIP_MODELS[mode].endpoint, v.prompt, images[Math.min(v.image, images.length - 1)], o.aspect]);
-        let file = cachedAsset(ctx.cache[key]);
-        const price = PRICES.aiClipSec * PRICES.aiClipPerSec[mode];
-        if (!file) {
-          if (!keys.fal) { ctx.notes.push(`Sahne ${i + 1}: fal.ai anahtarı yok, ürün fotoğrafı kullanıldı.`); await stillFromPhoto(v.image); segments.push(seg); continue; }
-          if (ctx.spent() + price > o.budgetUsd) { ctx.notes.push(`Sahne ${i + 1}: bütçe tavanı (${o.budgetUsd} $) aşılacaktı, AI klip yerine ürün fotoğrafı.`); await stillFromPhoto(v.image); segments.push(seg); continue; }
-          await ctx.progress("visuals", i, scenes.length, `Sahne ${i + 1}/${scenes.length}: AI klip üretiliyor (1-5 dk)`);
-          // Kuyruğa gönderilen iş ücretlenir; hata olsa da tutar düşülür (fal başarısız işi genelde ücretlendirmez, tahmin üstten).
-          const target = path.join(ASSETS, `c-${rand()}.mp4`);
-          try { await falImageToVideo(keys.fal, mode, v.prompt, still, target); }
-          finally { if (existsSync(target)) await ctx.paid(price, "fal", AI_CLIP_MODELS[mode].endpoint); }
-          file = target;
-          ctx.cache[key] = `/uploads/videos/assets/${path.basename(target)}`;
-        }
-        await clipSegment(file, seg, w, h, d, "hold");
-        aiClips++;
-        ctx.notes.push(`Sahne ${i + 1}: AI klip (${AI_CLIP_MODELS[mode].label}). Yayından önce ürünün doğru göründüğünü kontrol edin.`);
+        continue;
       }
+      const mode = o.sources.aiClip === "quality" ? "quality" : "economy";
+      const key = assetKey(["clip", AI_CLIP_MODELS[mode].endpoint, v.prompt, images[Math.min(v.image, images.length - 1)], o.aspect]);
+      let file = cachedAsset(ctx.cache[key]);
+      const price = PRICES.aiClipSec * PRICES.aiClipPerSec[mode];
+      if (!file) {
+        if (!keys.fal) { ctx.notes.push(`Sahne ${i + 1}: fal.ai anahtarı yok, ürün fotoğrafı kullanıldı.`); sources.push(await photoPng(i, v.image)); continue; }
+        if (ctx.spent() + price > o.budgetUsd) { ctx.notes.push(`Sahne ${i + 1}: bütçe tavanı (${o.budgetUsd} $) aşılacaktı, AI klip yerine ürün fotoğrafı.`); sources.push(await photoPng(i, v.image)); continue; }
+        await ctx.progress("visuals", i, scenes.length, `Sahne ${i + 1}/${scenes.length}: AI klip üretiliyor (1-5 dk)`);
+        // Kuyruğa gönderilen iş ücretlenir; hata olsa da tutar düşülür (fal başarısız işi genelde ücretlendirmez, tahmin üstten).
+        const target = path.join(ASSETS, `c-${rand()}.mp4`);
+        try { await falImageToVideo(keys.fal, mode, v.prompt, await loadPhoto(v.image), target); }
+        finally { if (existsSync(target)) await ctx.paid(price, "fal", AI_CLIP_MODELS[mode].endpoint); }
+        file = target;
+        ctx.cache[key] = `/uploads/videos/assets/${path.basename(target)}`;
+      }
+      sources.push({ kind: "clip", file, mode: "hold", image: v.image });
+      aiClips++;
+      ctx.notes.push(`Sahne ${i + 1}: AI klip (${AI_CLIP_MODELS[mode].label}). Yayından önce ürünün doğru göründüğünü kontrol edin.`);
     } catch (e) {
       if (e instanceof Cancelled) throw e;
       // Ücretli/dış kaynak hatası tüm videoyu düşürmesin: sahne ürün fotoğrafıyla devam eder.
       if (v.kind === "product") throw e;
       ctx.notes.push(`Sahne ${i + 1}: ${(e as Error).message} — ürün fotoğrafı kullanıldı.`);
-      await stillFromPhoto(v.kind === "ai_clip" ? v.image : 0);
+      sources.push(await photoPng(i, v.kind === "ai_clip" ? v.image : 0));
     }
-    segments.push(seg);
   }
+
+  // 2b) Sahne parçaları: ikişer paralel (zoompan tek çekirdek kullanır; 4 çekirdekli sunucuda süreyi ~yarıya indirir).
+  await ctx.checkCancel();
+  const segments = scenes.map((_, i) => path.join(work, `sahne-${i}.mp4`));
+  let rendered = 0;
+  let stop = false;
+  const renderScene = async (i: number) => {
+    const src = sources[i], d = timings[i].duration, seg = segments[i];
+    if (src.kind === "still") await stillSegment(src.png, seg, w, h, d, i, look);
+    else {
+      try { await clipSegment(src.file, seg, w, h, d, src.mode, look.transition); }
+      catch (e) {
+        // Bozuk/okunamayan klip (indirilen stok, AI çıktısı) → ürün fotoğrafı.
+        ctx.notes.push(`Sahne ${i + 1}: klip işlenemedi (${(e as Error).message.slice(0, 120)}) — ürün fotoğrafı kullanıldı.`);
+        if (src.mode === "hold") aiClips--;
+        const still = await photoPng(i, src.image);
+        await stillSegment(still.png, seg, w, h, d, i, look);
+      }
+    }
+    rendered++;
+    await ctx.progress("render", rendered, scenes.length, `Sahneler kodlanıyor (${rendered}/${scenes.length})`);
+  };
+  await ctx.progress("render", 0, scenes.length, `Sahneler kodlanıyor (0/${scenes.length})`);
+  let next = 0;
+  const lane = async () => {
+    while (next < scenes.length && !stop) {
+      const i = next++;
+      try {
+        await renderScene(i);
+        await ctx.checkCancel(); // iptal her parça sonrası; diğer şerit elindeki parçayı bitirip durur
+      } catch (e) { stop = true; throw e; }
+    }
+  };
+  // allSettled: hata/iptalde iki şerit de bitmeden çalışma klasörü silinmesin.
+  const lanes = await Promise.allSettled([lane(), lane()]);
+  const failed = lanes.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed) throw failed.reason;
 
   // 3) Ses izi + altyazı + son kodlama
   await ctx.checkCancel();
@@ -174,7 +222,7 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
   const narration = path.join(work, "anlatim.wav");
   await narrationTrack(clips.map((c) => c.file), timings.map((x) => ({ lead: x.voiceStart, duration: x.duration })), narration);
   const assFile = path.join(work, "altyazi.ass");
-  await writeFile(assFile, buildAss(job.script.title, timings, { width: w, height: h, captions: o.captions }), "utf8");
+  await writeFile(assFile, buildAss(job.script.title, timings, { width: w, height: h, captions: o.captions, look }), "utf8");
   const name = `v-${rand()}`;
   const tmpOut = path.join(work, `${name}.mp4`);
   await finalize(work, segments, narration, assFile, total, tmpOut);

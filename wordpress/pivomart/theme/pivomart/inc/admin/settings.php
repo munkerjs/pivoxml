@@ -162,6 +162,7 @@ function pm_admin_schema(): array {
 				$f( 'product.show_relations', 'toggle', 'Uyumlu ürünler kutusu (sepete ekle altında)' ),
 				$f( 'product.show_alternatives', 'toggle', '"Bu ürünün alternatifleri" bölümü' ),
 				$f( 'product.show_together', 'toggle', '"Sıkça birlikte alınanlar" bölümü' ),
+				$f( 'product.video_gallery', 'select', '"Ürün videoları" galerisi (açıklamanın altında; PivoXML\'den gelen videolar)', array( 'options' => array( array( 'value' => 'multi', 'label' => 'Birden çok video varsa' ), array( 'value' => 'always', 'label' => 'Tek video olsa da' ), array( 'value' => 'off', 'label' => 'Gösterme (yalnız görseldeki "Videoyu İzle")' ) ) ) ),
 				$f( 'product.show_related', 'toggle', '"Benzer ürünler" bölümü' ),
 				$f( 'product.related_count', 'number', 'Benzer ürün sayısı', array( 'min' => 2, 'max' => 24 ) ),
 				$f( 'product.related_order', 'select', 'Benzer ürünlerin sırası', array( 'options' => array( array( 'value' => 'best', 'label' => 'Çok satanlar önce' ), array( 'value' => 'new', 'label' => 'En yeniler önce' ), array( 'value' => 'price', 'label' => 'Ucuzdan pahalıya' ), array( 'value' => 'price-desc', 'label' => 'Pahalıdan ucuza' ), array( 'value' => 'random', 'label' => 'Karışık (WooCommerce)' ) ) ) ),

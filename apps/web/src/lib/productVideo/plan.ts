@@ -1,7 +1,7 @@
 // AI ürün videosu — SAF modül (db/node importu YOK; istemci modalı da kullanır): ses kataloğu, süre hedefleri, maliyet
 // tahmini, senaryo istemi + doğrulama, altyazı (ASS) zamanlaması. Fiyatlar AI-Video-Factory kataloğundan (31 Eki 2026,
 // sağlayıcı sayfaları); tahmindir, fatura değildir.
-import type { ProductVideoOptions, ProductVideoScript, VideoScene, VideoVisual, VideoVoiceProvider } from "@velocity/db";
+import type { ProductVideoOptions, ProductVideoScript, VideoLook, VideoScene, VideoVisual, VideoVoiceProvider } from "@velocity/db";
 import { scrubText } from "../affiliate/scrub";
 
 export interface VoiceOption { provider: VideoVoiceProvider; id: string; label: string; langs: string[] | "*"; free: boolean }
@@ -44,11 +44,42 @@ export const AI_CLIP_MODELS = {
   quality: { endpoint: "fal-ai/kling-video/v3/standard/image-to-video", label: "Kalite (Kling v3, 1080p)" },
 } as const;
 
+export const DEFAULT_LOOK: VideoLook = {
+  quality: "1080p", titleCard: true, headings: true, captionSize: "m", captionStyle: "box", captionPos: "bottom",
+  motion: true, transition: "fade", speechRate: 1,
+};
+export const SPEECH_RATES = [0.9, 1, 1.1, 1.2] as const;
+
+/** Eski işlerde `look` yok → varsayılan; eksik/bozuk alan tek tek düzeltilir. */
+export function normalizeLook(raw: unknown): VideoLook {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const d = DEFAULT_LOOK;
+  const pick = <T extends string>(v: unknown, list: readonly T[], def: T): T => (list as readonly unknown[]).includes(v) ? (v as T) : def;
+  const rate = Number(o.speechRate);
+  return {
+    quality: pick(o.quality, ["720p", "1080p"] as const, d.quality),
+    titleCard: o.titleCard !== false,
+    headings: o.headings !== false,
+    captionSize: pick(o.captionSize, ["s", "m", "l"] as const, d.captionSize),
+    captionStyle: pick(o.captionStyle, ["box", "outline"] as const, d.captionStyle),
+    captionPos: pick(o.captionPos, ["bottom", "top"] as const, d.captionPos),
+    motion: o.motion !== false,
+    transition: pick(o.transition, ["fade", "cut"] as const, d.transition),
+    speechRate: Number.isFinite(rate) ? Math.round(Math.min(1.25, Math.max(0.85, rate)) * 100) / 100 : d.speechRate,
+  };
+}
+
+/** Çıktı boyutu (piksel): biçim × çözünürlük. */
+export function videoSize(aspect: ProductVideoOptions["aspect"], quality: VideoLook["quality"]): [number, number] {
+  const short = quality === "720p" ? 720 : 1080, long = quality === "720p" ? 1280 : 1920;
+  return aspect === "9:16" ? [short, long] : [long, short];
+}
+
 export function defaultVideoOptions(lang = "tr"): ProductVideoOptions {
   const v = VOICES.find((x) => x.free && voiceFits(x, lang)) ?? VOICES.find((x) => x.provider === "gemini")!;
   return {
     lang, length: "short", aspect: "16:9", voice: { provider: v.provider, voiceId: v.id },
-    sources: { stock: false, aiImage: false, aiClip: "off" }, maxAiClips: 2, budgetUsd: 2, captions: true,
+    sources: { stock: false, aiImage: false, aiClip: "off" }, maxAiClips: 2, budgetUsd: 2, captions: true, look: { ...DEFAULT_LOOK },
   };
 }
 
@@ -78,6 +109,7 @@ export function normalizeVideoOptions(raw: unknown): ProductVideoOptions {
     maxAiClips: Math.round(clampNum(o.maxAiClips, 0, 6, 2)),
     budgetUsd: Math.round(clampNum(o.budgetUsd, 0, 50, 2) * 100) / 100,
     captions: o.captions !== false,
+    look: normalizeLook(o.look),
     ...(cleanLine(o.brief, 400) ? { brief: cleanLine(o.brief, 400) } : {}),
   };
 }
@@ -121,7 +153,8 @@ export interface VideoEstimate { seconds: number; costUsd: number; parts: { labe
 /** Süre (anlatım hızından) + ücretli adımların tahmini maliyeti. */
 export function estimateVideo(script: ProductVideoScript, opts: ProductVideoOptions): VideoEstimate {
   const words = script.scenes.reduce((n, s) => n + s.narration.split(/\s+/).filter(Boolean).length, 0);
-  const seconds = Math.round(words / wps(opts.lang) + script.scenes.length * 0.5);
+  const rate = normalizeLook(opts.look).speechRate;
+  const seconds = Math.round(words / (wps(opts.lang) * rate) + script.scenes.length * 0.5);
   const chars = script.scenes.reduce((n, s) => n + s.narration.length, 0);
   const parts: { label: string; usd: number }[] = [];
   const tts = (chars / 1000) * PRICES.tts[opts.voice.provider];
@@ -217,26 +250,36 @@ const assTime = (s: number) => {
 /** ASS metin kaçışı: süslü parantez (stil komutu) ve ters bölü etkisiz, satır sonu yok. */
 const assText = (s: string) => s.replace(/[{}]/g, "").replace(/\\/g, "／").replace(/\s+/g, " ").trim();
 
-/** Altyazı + sahne başlığı + açılış başlığı. Yazı tipi DejaVu Sans (sunucuda kurulu; Türkçe karakterli). */
-export function buildAss(title: string, timings: SceneTiming[], o: { width: number; height: number; captions: boolean }): string {
-  const fs = Math.round(o.height * (o.width > o.height ? 0.05 : 0.034));
-  const head = Math.round(fs * 0.85);
-  const big = Math.round(fs * 1.5);
+export interface AssOptions { width: number; height: number; captions: boolean; look?: VideoLook }
+/** Altyazı + sahne başlığı + açılış başlığı (görünüm ayarlarına göre). Yazı tipi DejaVu Sans (sunucuda kurulu; Türkçe karakterli). */
+export function buildAss(title: string, timings: SceneTiming[], o: AssOptions): string {
+  const look = o.look ?? DEFAULT_LOOK;
+  const scale = look.captionSize === "s" ? 0.8 : look.captionSize === "l" ? 1.22 : 1;
+  const fs = Math.round(o.height * (o.width > o.height ? 0.05 : 0.034) * scale);
+  const big = Math.round((fs / scale) * 1.5);
   const mv = Math.round(o.height * 0.07);
+  // Altyazı üstteyse sahne başlığı sol alta iner (çakışmasın).
+  const capAlign = look.captionPos === "top" ? 8 : 2;
+  const headAlign = look.captionPos === "top" ? 1 : 7;
+  const head = Math.round(fs / scale * 0.85);
   const lines = [
     "[Script Info]", "ScriptType: v4.00+", `PlayResX: ${o.width}`, `PlayResY: ${o.height}`, "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Cap,DejaVu Sans,${fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,1,0,0,0,100,100,0,0,3,${Math.round(fs * 0.22)},0,2,${mv},${mv},${mv},1`,
-    `Style: Head,DejaVu Sans,${head},&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4202020,1,0,0,0,100,100,0,0,3,${Math.round(head * 0.35)},0,7,${mv},${mv},${mv},1`,
+    // Kutu: BorderStyle 3 (yarı saydam koyu zemin); kontur: BorderStyle 1 (kalın siyah kenar + hafif gölge).
+    look.captionStyle === "outline"
+      ? `Style: Cap,DejaVu Sans,${fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,${Math.max(2, Math.round(fs * 0.09))},${Math.max(1, Math.round(fs * 0.04))},${capAlign},${mv},${mv},${mv},1`
+      : `Style: Cap,DejaVu Sans,${fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,1,0,0,0,100,100,0,0,3,${Math.round(fs * 0.22)},0,${capAlign},${mv},${mv},${mv},1`,
+    `Style: Head,DejaVu Sans,${head},&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4202020,1,0,0,0,100,100,0,0,3,${Math.round(head * 0.35)},0,${headAlign},${mv},${mv},${mv},1`,
     `Style: Title,DejaVu Sans,${big},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,${Math.round(big * 0.06)},${Math.round(big * 0.04)},5,${mv},${mv},${mv},1`,
     "",
     "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
   ];
-  if (title && timings[0]) lines.push(`Dialogue: 2,${assTime(0.2)},${assTime(Math.min(3.2, timings[0].duration))},Title,,0,0,0,,{\\fad(250,300)}${assText(title)}`);
+  const showTitle = !!title && look.titleCard;
+  if (showTitle && timings[0]) lines.push(`Dialogue: 2,${assTime(0.2)},${assTime(Math.min(3.2, timings[0].duration))},Title,,0,0,0,,{\\fad(250,300)}${assText(title)}`);
   timings.forEach((t, i) => {
-    if (t.heading && !(i === 0 && title)) lines.push(`Dialogue: 1,${assTime(t.start + 0.25)},${assTime(t.start + Math.min(3.5, t.duration - 0.2))},Head,,0,0,0,,{\\fad(200,250)}${assText(t.heading)}`);
-    if (o.captions) for (const c of captionChunks(t, o.width > o.height ? 42 : 26)) lines.push(`Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Cap,,0,0,0,,${assText(c.text)}`);
+    if (look.headings && t.heading && !(i === 0 && showTitle)) lines.push(`Dialogue: 1,${assTime(t.start + 0.25)},${assTime(t.start + Math.min(3.5, t.duration - 0.2))},Head,,0,0,0,,{\\fad(200,250)}${assText(t.heading)}`);
+    if (o.captions) for (const c of captionChunks(t, Math.round((o.width > o.height ? 42 : 26) / scale))) lines.push(`Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Cap,,0,0,0,,${assText(c.text)}`);
   });
   return lines.join("\n") + "\n";
 }

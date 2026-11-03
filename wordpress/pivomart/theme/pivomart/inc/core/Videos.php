@@ -66,4 +66,22 @@ final class Videos {
 		}
 		return $out;
 	}
+
+	/**
+	 * Açıklamanın altındaki "Ürün videoları" galerisi gösterilsin mi? Ayar `product.video_gallery`:
+	 * multi = 2+ video (tek videoda görseldeki "Videoyu İzle" yeter), always = 1+, off = hiç.
+	 */
+	public static function show_gallery( string $mode, int $count ): bool {
+		if ( 'off' === $mode || $count < 1 ) {
+			return false;
+		}
+		return 'always' === $mode ? true : $count >= 2;
+	}
+
+	/** Galeri küçük resmi: YouTube'un kendi kapak görseli; dosya videosunda boş (karesi tarayıcıda videodan alınır). */
+	public static function thumb( array $v ): string {
+		return 'youtube' === ( $v['type'] ?? '' ) && preg_match( '/^[A-Za-z0-9_-]{11}$/', (string) ( $v['id'] ?? '' ) )
+			? 'https://i.ytimg.com/vi/' . $v['id'] . '/hqdefault.jpg'
+			: '';
+	}
 }

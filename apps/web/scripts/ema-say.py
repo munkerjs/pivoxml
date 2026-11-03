@@ -22,6 +22,39 @@ os.environ.setdefault("HF_HOME", str(HOME / "hf"))
 os.environ.setdefault("XDG_CACHE_HOME", str(HOME / "cache"))
 
 import numpy as np  # noqa: E402
+import torch  # noqa: E402
+
+
+def _warm_mkl_vml() -> None:
+    """MKL vektör matematiği (vsCos vb.) ilk kez birden çok iş parçacığından aynı anda çağrılınca, işlemciye uygun çekirdeği
+    seçen dağıtıcı yarışa girip AVX-512 çekirdeği seçebiliyor; AVX'siz sanal sunucuda SIGILL (prod ölçümü: 30 çalıştırmada 6
+    çökme; MKL_ENABLE_INSTRUCTIONS bunu engellemiyor). Fonksiyonlar önce TEK iş parçacığında bir kez çağrılır → dağıtıcı
+    belirlenir (aynı ölçüm: 30/30 sorunsuz)."""
+    threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        for dtype in (torch.float32, torch.float64):
+            x = torch.linspace(-3.0, 3.0, 1 << 15, dtype=dtype)
+            unit, pos = x.clamp(-0.99, 0.99), x.abs() + 1.01
+            for fn, arg in (
+                (torch.cos, x), (torch.sin, x), (torch.tan, x), (torch.exp, x), (torch.expm1, x), (torch.log, pos),
+                (torch.log1p, pos), (torch.log10, pos), (torch.log2, pos), (torch.sqrt, pos), (torch.rsqrt, pos),
+                (torch.tanh, x), (torch.sigmoid, x), (torch.erf, x), (torch.erfc, x), (torch.erfinv, unit), (torch.atan, x),
+                (torch.asin, unit), (torch.acos, unit), (torch.atanh, unit), (torch.sinh, x), (torch.cosh, x),
+                (torch.asinh, x), (torch.acosh, pos), (torch.lgamma, pos), (torch.exp2, x), (torch.abs, x),
+                (torch.reciprocal, pos), (torch.ceil, x), (torch.floor, x), (torch.trunc, x), (torch.round, x),
+            ):
+                try:
+                    fn(arg)
+                except Exception:  # noqa: BLE001 — eksik/desteklenmeyen işlem ısınmayı durdurmasın
+                    pass
+            torch.pow(x, 2.5)
+            torch.atan2(x, x + 4)
+    finally:
+        torch.set_num_threads(threads)
+
+
+_warm_mkl_vml()
 from ema_lightning import EMA  # noqa: E402
 
 
