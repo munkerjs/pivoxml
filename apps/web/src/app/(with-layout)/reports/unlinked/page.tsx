@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getMscFacets, listActivePricingRules, listMasterStockCardsPage } from "@velocity/db";
+import { listActivePricingRules, listMasterStockCardsPage } from "@velocity/db";
+import { cachedMscFacets } from "@/lib/msc/facetsCache";
 import type { PrRule } from "@/lib/msc/pricingRules";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
@@ -21,7 +22,7 @@ export default async function UnlinkedPublishedPage() {
   if (!tid) redirect("/login");
 
   const [facets, ruleRows, count] = await Promise.all([
-    getMscFacets(tid),
+    cachedMscFacets(tid),
     listActivePricingRules(tid),
     listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { source: "manual", sold: "yes" } }),
   ]);

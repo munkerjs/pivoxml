@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { listMasterStockCardsPage, getMscFacets, listActivePricingRules } from "@velocity/db";
+import { listMasterStockCardsPage, listActivePricingRules } from "@velocity/db";
+import { cachedMscFacets } from "@/lib/msc/facetsCache";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,7 +19,7 @@ export default async function MscListPage() {
   if (!tid) redirect("/login");
   const [first, facets, ruleRows] = await Promise.all([
     listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 10, filters: { sold: "no" } }),
-    getMscFacets(tid),
+    cachedMscFacets(tid),
     listActivePricingRules(tid),
   ]);
   const rules: PrRule[] = ruleRows.map((r) => ({

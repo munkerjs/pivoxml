@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getMscFacets, listAllCatalog, getManualSyncSettings, listActivePricingRules, CRON_PRESETS } from "@velocity/db";
+import { listAllCatalog, getManualSyncSettings, listActivePricingRules, CRON_PRESETS } from "@velocity/db";
+import { cachedMscFacets } from "@/lib/msc/facetsCache";
 import type { PrRule } from "@/lib/msc/pricingRules";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
@@ -12,7 +13,7 @@ export const metadata = { title: "Manuel Ürünler" };
 export default async function ManualProductsPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
-  const [facets, catalog, manualSync, ruleRows] = await Promise.all([getMscFacets(tid), listAllCatalog(tid), getManualSyncSettings(tid), listActivePricingRules(tid)]);
+  const [facets, catalog, manualSync, ruleRows] = await Promise.all([cachedMscFacets(tid), listAllCatalog(tid), getManualSyncSettings(tid), listActivePricingRules(tid)]);
   const rules: PrRule[] = ruleRows.map((r) => ({
     id: r.id, name: r.name, channelIds: r.channelIds, conditionLogic: r.conditionLogic,
     effectType: r.effectType, effectValue: r.effectValue, priority: r.priority, isActive: r.isActive,

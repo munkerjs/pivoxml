@@ -87,10 +87,10 @@ pnpm install
 
 - **Tip kontrolü** (en sık kullanılan doğrulama):
   ```bash
-  pnpm --filter @velocity/web exec tsc --noEmit   # BASELINE = 25 hata (2026-10-27)
-  pnpm --filter @velocity/db  exec tsc --noEmit   # BASELINE = 5 hata (2026-10-04)
+  pnpm --filter @velocity/web exec tsc --noEmit   # BASELINE = 22 hata (2026-11-03)
+  pnpm --filter @velocity/db  exec tsc --noEmit   # BASELINE = 2 hata (2026-11-03)
   ```
-  **ÖNEMLİ**: Bu iki paketin BİLİNEN baseline hata sayıları vardır (web **25**, db **5**). Değişikliğinden sonra
+  **ÖNEMLİ**: Bu iki paketin BİLİNEN baseline hata sayıları vardır (web **22**, db **2**). Değişikliğinden sonra
   sayının ARTMADIĞINI doğrula (`... 2>&1 | grep -c "error TS"`). Sıfır değil, baseline hedeflenir. (Baseline değerleri
   zamanla değişebilir; ölç ve teyit et.)
 - **Test**: `pnpm test` (turbo) veya nokta atışı: `pnpm --filter @velocity/web exec vitest run <path>`.
@@ -165,6 +165,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (tedarikçi limit/301/boş XML olabilir). `runEngine.ts` içindeki hardWipe/bigDrop mantığını bozma.
 - **RLS-bypass yalnız worker cron'ların özel fonksiyonlarında** (getDb ile tenant-dışı okuma); geri kalan her şey
   `withTenant`.
+- **Panel performansı**: `(with-layout)/layout.tsx` HER sayfada koşar → oraya ağır sorgu koyma (menü sayacı yalnız `countAllMscIds` +
+  `ttlCached` 30 sn). `withTenant` içindeki `Promise.all` AYNI bağlantıda SIRAYLA koşar (paralel değildir); çok tam-taramalı
+  sorguyu tek `array_agg … filter` taramasında birleştir (bkz. `getMscFacets`). Süzgeç seçenekleri sayfalarda `cachedMscFacets` (60 sn).
 - Ürün/UI kartlarına dış margin ekleme (tema/Elementor verir); tablolar search+sort, oluşturma formları modalda.
 
 ## Önemli özelliklerin haritası (nerede ne var)

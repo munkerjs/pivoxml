@@ -962,28 +962,40 @@ export async function suspiciousMscCounts(tenantId: string): Promise<SuspiciousM
   });
 }
 
-/** İşlem Bekleyenler / Yayınlanan liste filtreleri için seçenek listeleri (bu tenant'ın MSC'lerinden). */
+/** İşlem Bekleyenler / Yayınlanan liste filtreleri için seçenek listeleri (bu tenant'ın MSC'lerinden).
+ *  TEK tablo taraması: marka/para birimi/birim/KDV/tedarikçi/feed kimlikleri + fiyat aralığı aynı geçişte toplanır
+ *  (eskiden 7 ayrı tam tarama aynı bağlantıda SIRAYLA koşuyordu: ~50 bin kartta ~1 sn). Adlar küçük tablolardan. */
 export async function getMscFacets(tenantId: string): Promise<MscFacets> {
   return withTenant(tenantId, async (tx) => {
-    const c = schema.masterStockCards, sup = schema.suppliers;
+    const c = schema.masterStockCards, sup = schema.suppliers, sf = schema.supplierFeeds;
     const salePrice = mscSalePriceExpression(c, await globalSalePriceRules(tx));
-    // NOT: vatRate numeric — SQL'de `<> ''` yapılırsa '' numeric'e çevrilmeye çalışılıp hata verir.
-    // Bu yüzden yalnız NULL'ları SQL'de eleyip boşları JS'te filtreliyoruz (metin + sayısal kolon için ortak).
-    const distinct = async (col: typeof c.brand): Promise<string[]> => {
-      const rows = await tx.selectDistinct({ v: col }).from(c).where(sql`${col} is not null`);
-      return rows.map((r) => (r.v == null ? "" : String(r.v))).filter((v) => v !== "").sort((a, b) => a.localeCompare(b, "tr", { numeric: true }));
-    };
-    const [brands, currencies, units, vats, suppliers, feeds, channels, bounds] = await Promise.all([
-      distinct(c.brand), distinct(c.costCurrency), distinct(c.unit), distinct(c.vatRate),
-      tx.selectDistinct({ id: sup.id, name: sup.name }).from(c).innerJoin(sup, eq(sup.id, c.supplierId)).orderBy(asc(sup.name)),
+    const agg = await tx.execute(sql`
+      select
+        array_agg(distinct brand) filter (where brand is not null) as brands,
+        array_agg(distinct cost_currency) filter (where cost_currency is not null) as currencies,
+        array_agg(distinct unit) filter (where unit is not null) as units,
+        array_agg(distinct vat_rate::text) filter (where vat_rate is not null) as vats,
+        array_agg(distinct supplier_id) filter (where supplier_id is not null) as supplier_ids,
+        array_agg(distinct feed_id) filter (where feed_id is not null) as feed_ids,
+        coalesce(min(${salePrice}) filter (where deleted_at is null), 0) as lo,
+        coalesce(max(${salePrice}) filter (where deleted_at is null), 0) as hi
+      from master_stock_cards`);
+    const a = (((agg as unknown as { rows?: unknown[] }).rows ?? (agg as unknown as unknown[])) as Record<string, unknown>[])[0] ?? {};
+    // NOT: boş metinler JS'te elenir (numeric vat_rate'te SQL'de `<> ''` hata verir).
+    const list = (v: unknown): string[] => ((v as (string | number | null)[] | null) ?? [])
+      .map((x) => (x == null ? "" : String(x))).filter((x) => x !== "").sort((x, y) => x.localeCompare(y, "tr", { numeric: true }));
+    const supplierIds = list(a.supplier_ids), feedIds = list(a.feed_ids);
+    const [suppliers, feeds, channels] = await Promise.all([
+      supplierIds.length ? tx.select({ id: sup.id, name: sup.name }).from(sup).where(inArray(sup.id, supplierIds)).orderBy(asc(sup.name)) : Promise.resolve([]),
       // Ürünü olan feed'ler (tedarikçiye göre filtrelemek için supplierId da gelir).
-      tx.selectDistinct({ id: schema.supplierFeeds.id, name: schema.supplierFeeds.name, supplierId: schema.supplierFeeds.supplierId }).from(c).innerJoin(schema.supplierFeeds, eq(schema.supplierFeeds.id, c.feedId)).orderBy(asc(schema.supplierFeeds.name)),
+      feedIds.length ? tx.select({ id: sf.id, name: sf.name, supplierId: sf.supplierId }).from(sf).where(inArray(sf.id, feedIds)).orderBy(asc(sf.name)) : Promise.resolve([]),
       tx.select({ id: schema.channels.id, name: schema.channels.name, type: schema.channels.type }).from(schema.channels).where(and(eq(schema.channels.status, true), eq(schema.channels.purpose, "store"))).orderBy(asc(schema.channels.name)),
-      tx.execute(sql`select coalesce(min(${salePrice}),0) as lo, coalesce(max(${salePrice}),0) as hi from master_stock_cards where deleted_at is null`),
     ]);
-    const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
-    const b = (bRows as Record<string, unknown>[])[0] ?? {};
-    return { brands, currencies, units, vats, suppliers, feeds: feeds as { id: string; name: string; supplierId: string }[], channels: channels as { id: string; name: string; type: string }[], priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) } };
+    return {
+      brands: list(a.brands), currencies: list(a.currencies), units: list(a.units), vats: list(a.vats),
+      suppliers, feeds: feeds as { id: string; name: string; supplierId: string }[], channels: channels as { id: string; name: string; type: string }[],
+      priceBounds: { min: Math.floor(Number(a.lo ?? 0)), max: Math.ceil(Number(a.hi ?? 0)) },
+    };
   });
 }
 export interface MscPageQuery {

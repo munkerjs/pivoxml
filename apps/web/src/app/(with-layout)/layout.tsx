@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { listMasterStockCardsPage, getPlatformSettings, getTenantPortalAccess } from "@velocity/db";
+import { countAllMscIds, getPlatformSettings, getTenantPortalAccess } from "@velocity/db";
+import { ttlCached } from "@/lib/ttlCache";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { getTenantSubscriptionState } from "@/lib/subscription";
@@ -43,12 +44,15 @@ export default async function WithLayout({ children }: { children: ReactNode }) 
     if (subState?.state === "locked") redirect("/renew");
     if (subState?.state === "grace") graceBanner = { daysLeft: subState.graceDaysLeft };
   }
-  // Menü rozeti: İşlem Bekleyenler'deki (yayında olmayan) ürün sayısı.
+  // Menü rozeti: İşlem Bekleyenler'deki (yayında olmayan) ürün sayısı. Her sayfa geçişinde koştuğu için yalnız SAYIM
+  // (eskiden bir sayfalık liste sorgusunun tamamı: ~400 ms) ve 30 sn önbellek. Bağımsız sorgular paralel.
   const tid = await currentTenantId();
-  const pending = tid ? (await listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "no" } })).total : 0;
-  const portalEnabled = tid ? (await getTenantPortalAccess(tid)).enabled : false;
-  // Marka: sidebar'da logo (varsa) yoksa site adı; sekme başlığı da "Sayfa | SiteAdı" olur.
-  const s = await getPlatformSettings().catch(() => null);
+  const [pending, portalEnabled, s] = await Promise.all([
+    tid ? ttlCached(`msc-pending:${tid}`, 30_000, () => countAllMscIds(tid, { sold: "no" })) : Promise.resolve(0),
+    tid ? getTenantPortalAccess(tid).then((r) => r.enabled) : Promise.resolve(false),
+    // Marka: sidebar'da logo (varsa) yoksa site adı; sekme başlığı da "Sayfa | SiteAdı" olur.
+    getPlatformSettings().catch(() => null),
+  ]);
   const brand = { name: s?.siteName || "Velocity", logoUrl: s?.logoUrl ?? null };
   // Tasarım sürümü: v2 (PivoSEO deseni) cookie ile seçilir; sayfalar iki kabukta da aynı.
   const prefs = await resolveUiPrefs();

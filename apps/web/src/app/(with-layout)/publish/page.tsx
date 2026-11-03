@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts, getMscFacets } from "@velocity/db";
+import { listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts } from "@velocity/db";
+import { cachedMscFacets } from "@/lib/msc/facetsCache";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { requireModule } from "@/lib/moduleGate";
@@ -19,7 +20,7 @@ export default async function PublishConsolePage() {
     listAllFeedProductsPage(tid, { pageIndex: 0, pageSize: 10, view: "all", filters: { msc: "not" }, sort: { id: "stock", desc: true } }),
     getAllFeedProductFacets(tid),
     getAllFeedProductTabCounts(tid),
-    getMscFacets(tid),
+    cachedMscFacets(tid),
   ]);
   // WooCommerce siteleri (SmartStore toplu yayına kapalı).
   const wooTargets = targets.filter((t) => t.type !== "smartstore");
