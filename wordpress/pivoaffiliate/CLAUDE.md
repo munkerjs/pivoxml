@@ -1,35 +1,70 @@
-# CLAUDE.md — PivoAffiliate (Pivomart alt teması, affiliate mağaza)
+# CLAUDE.md — PivoAffiliate (affiliate inceleme / blog teması)
 
-Tasarım: `docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md`. Ebeveyn tema kuralları (`wordpress/pivomart/CLAUDE.md`)
-burada da geçerli: çıktı kaçışlı, jQuery yok, sayfa başına tek CSS/JS paketi, sürüm/paket disiplini.
+**1.0.0'dan itibaren KENDİ BAŞINA çalışan ana tema** (alt tema DEĞİL; Pivomart gerekmez, Pivomart'a kod ya da çalışma zamanı
+bağımlılığı YOK). 0.1.x Pivomart alt temasıydı; aynı klasör adı (`pivoaffiliate`) korunur, eski ayarlar ilk etkinleştirmede bir kez
+devralınır (`inc/migrate.php`). Tasarım dili (Inter yerel font, renk/yarıçap belirteçleri, kart gölgeleri) Pivomart'tan esinlidir.
+İlk tasarım: `docs/superpowers/specs/2026-11-03-pivoaffiliate-design.md` (alt tema mimarisi bölümü artık geçersiz; veri sözleşmesi geçerli).
 
 ## Ne yapar
-- Ürünler WooCommerce **harici (external)** ürün; buton `product_url` = Amazon ortaklık kimlikli link, yeni sekme,
-  `rel="sponsored nofollow noopener"`. Satış yok: sepet/ödeme/hesap → ana sayfa, `woocommerce_is_purchasable` false,
-  header/mobil sepet+hesap CSS ile gizli (favoriler kalır).
-- Ürün detayı `woocommerce/content-single-product.php` (harici olmayanda Pivomart şablonu) → `parts/` sırası: hero,
-  highlights, pros-cons, review (+içindekiler, ≥3 H2), specs, videos, faq (+FAQPage), Pivomart benzer ürünler, sticky-cta.
-  Boş veri → bölüm yok. Veri `_pa_*` metalarından (`inc/data.php`, sözleşme spec'te).
-- **Güvenli mod** (Amazon Ortaklık sözleşmesi + telif): fiyat, Amazon puanı/yorum sayısı ve birebir Amazon yorumu YOK;
-  Product JSON-LD'den offers/aggregateRating/review çıkarılır; her sayfada ortaklık açıklaması (`pa_disclosure`).
 
-## Pivomart'a bağlandığı yerler (0.2.27+)
-`pm_asset_files` (pa.css/js tek pakete), `pm_admin_schema` ("Affiliate" sekmesi), `pm_default_settings` (`pa.*`),
-`pm_texts` (dil paketleri + kendi `pa_*` anahtarları). Pivomart'ın `pm_product_gallery()` ve `pm_part_related()` fonksiyonları kullanılır.
+Amazon / Etsy / eBay … ürünleri PivoXML'den WooCommerce **harici (external) ürün** olarak gelir ve **blog yazısı gibi** yayınlanır
+(satış sayfası DEĞİL):
+- **Ürün sayfası** `woocommerce/single-product.php` → `parts/`: hero (galeri + başlık, marka/kategori, kısa karar, "kimler için",
+  platform bağlantısı, not, ortaklık açıklaması, güncelleme tarihi) → "Bu sayfada" gezinmesi (≥1100 px) → highlights ("Kullanıcılar ne
+  diyor": yorum ÖZETİ) → pros-cons → review (`post_content`, H2'ler gezinmede) → compare (aynı en özel kategoriden ≤3 ürün, ortak
+  `_pa_specs`; `pa_compare_rows`) → specs → videos → faq (+FAQPage) → related → sticky-cta (mobil). Boş veri → bölüm yok.
+- **Ana sayfa** `front-page.php`: üst başlık + arama, öne çıkanlar (Woo "öne çıkan", yoksa en yeni), kategoriler, son incelemeler, blog.
+  Düzen `home.layout` = editorial | grid | compact. **Listeler** `woocommerce/archive-product.php` (kategori/etiket/Ürünler sayfası),
+  **arama** `search.php` (ürün + yazı birlikte; `inc/woo.php` pre_get_posts), **blog** `index.php` / `single.php` (+içindekiler), `page.php`.
+- **Blog kısa kodları**: `[pa_product id="…"]` (ürün kutusu), `[pa_compare ids="…,…"]` (karşılaştırma tablosu).
+- **Satışsız**: `woocommerce_is_purchasable` false, fiyat HTML boş, sepet/ödeme/hesap → ana sayfa, Woo stil/betikleri kaldırılır.
 
-## Dil
-`pa.lang` (auto = WordPress dili). `lang/tr.php`, `lang/en.php`; paketi olmayan dil → İngilizce. Pivomart'ın sitede görünen
-metinleri de pakette (sepet/ödeme hariç). Yeni Pivomart ön yüz metni = `inc/texts` anahtarı + en.php çevirisi (koda Türkçe gömme).
-Dil değişince Pivomart önbelleği temizlenmeli (panelden kaydetmek temizler; WP-CLI: `pivomart cache flush`).
+## Güvenli mod (Amazon Ortaklık sözleşmesi + Google Merchant/yanlış beyan) — KIRMA
+- Fiyat, puan yıldızı, yorum sayısı, birebir müşteri yorumu GÖSTERİLMEZ. "Kullanıcılar ne diyor" özgün ÖZETtir (not metniyle belirtilir).
+- Yapısal veri: Article + `about` → Product (ad/marka/görsel/ASIN). `offers` / `aggregateRating` / `review` YOK; Woo'nun Product şeması kapalı.
+- Ortaklık bağlantıları: yeni sekme, `rel="sponsored nofollow noopener"`, `data-pa-click` (yalnız https `_pa_click`) → `pa.js` sendBeacon.
+- Ortaklık açıklaması her sayfada (footer) + ürün sayfasında: Amazon ürününde Amazon'un zorunlu cümlesi (`pa_disclosure_amazon`),
+  diğer platformlarda genel cümle (`pa_disclosure`). Footer'daki Amazon cümlesi `disclosure.amazon` ayarıyla (varsayılan açık).
+
+## Veri sözleşmesi (PivoXML yazar: `apps/web/src/lib/affiliate/publishPayload.ts`)
+Woo `type=external`, `external_url` (kimlikli bağlantı), `button_text` boş, fiyat boş. Metalar: `_pa_asin`, `_pa_marketplace`
+(ör. amazon.com.tr), `_pa_platform` (amazon|etsy|ebay…; yoksa alan adından), `_pa_verdict`, `_pa_best_for` (JSON string[]),
+`_pa_highlights` (JSON {title, tone: positive|mixed|negative, text}[]), `_pa_pros`, `_pa_cons` (JSON string[]), `_pa_specs`
+(JSON {name, value}[]), `_pa_videos` (JSON {url, thumb?, title?}[]), `_pa_faq` (JSON {q, a}[]), `_pa_updated` (ISO), `_pa_click`
+(imzalı https sayaç adresi), `_pa_unavailable` ("1"), `_vst_brand`. SEO: `_pm_seo_title|_pm_seo_desc|_pm_seo_noindex|_pm_seo_og_*|
+_pm_seo_image` (post + term; eklentinin seo arka ucu "pivomart" bu temada da). Temizleme `inc/core/data.php` (bozuk/boş → []).
+
+## Yapı
+```
+style.css functions.php (PA_VERSION) inc/bootstrap.php
+inc/core/        SAF, WordPress'siz birim testli: data, platform (ad + Türkçe ekler), settings (şema/varsayılan/temizleme/belirteç CSS),
+                 i18n (paketler, yer tutucu), content (içindekiler, karşılaştırma, kırpma, JSON-LD), package (Mağaza Kurucu paketi doğrulama)
+inc/*.php        WP bağlantıları: options (pa_settings_update), texts (pa_t/pa_tp), setup, icons (satır içi Tabler SVG), assets, woo,
+                 product (pa_product_data, pa_buy_link), template-tags (kartlar, yol, sayfalama, arama), seo, maintenance (+önizleme
+                 belirteci), package (pa_apply_package), shortcodes, migrate, admin (Görünüm → PivoAffiliate)
+parts/           ürün sayfası bölümleri ($d = pa_product_data, $args)
+lang/en.php      KAYNAK metin paketi (anahtar listesi); tr.php aynı anahtarlar. Yeni metin = iki pakete anahtar (koda metin gömme).
+assets/src → assets/dist (tek CSS + tek JS, esbuild); assets/fonts (Inter, OFL)
+tests/           php tests/run.php ("kalan: 0")
+dev/             ayrı yerel docker ortamı (:8092) + örnek ürünler + REST denetimi
+```
+
+## Kurallar
+- Her çıktı kaçışlı; JS'te kullanıcı verisi yalnız öznitelik/textContent; jQuery yok; sayfa başına tek CSS (`pa.css` + satır içi
+  belirteçler) + tek JS (`pa.js`, defer). Blok stilleri yalnız blok içeren tekil içerikte.
+- Ayar eklerken: `inc/core/settings.php` şeması + varsayılan (test her alanın varsayılanının geçerli olduğunu denetler).
+- Metinler `{yer_tutucu}`; platform: `{platform}`, Türkçede `{platform_dan}` / `{platform_da}`. tr/en yer tutucu kümeleri eşleşmeli (test).
+- Yeni platform: `pa_platforms()` (ad + Türkçe ekli biçimler) + panelde `affiliatePlatformKey` listesi.
+- Eklenti ayar/paket uçları temanın fonksiyonlarını çağırır (`pa_settings_update`, `pa_apply_package`, `pa_preview_token_new`,
+  `pa_settings_schema`, `pa_settings`, `pa_text_keys`) — adlarını değiştirme (eklenti `class-vst-pivoaffiliate.php`).
 
 ## Komutlar
 ```bash
-node build.mjs                      # assets/src → assets/dist (Pivomart'ın esbuild'i)
-php tests/run.php                   # "kalan: 0"
-bash ../../scripts/build-pivoaffiliate.sh   # sürüm denetimi + build + test + zip → apps/web/public/wp/
+npm ci && node build.mjs              # assets/src → assets/dist (yalnız derleme aracı)
+php tests/run.php                     # "kalan: 0"
+bash ../../scripts/build-pivoaffiliate.sh   # sürüm denetimi + build + php -l + test + themeTexts.en.generated.json + zip → apps/web/public/wp/
+cd dev && docker compose up -d && bash install.sh   # http://localhost:8092 (Pivomart ortamından AYRI)
+docker compose run --rm cli eval-file /var/www/html/wp-content/themes/pivoaffiliate/dev/rest-check.php
 ```
-Yerel: `wordpress/pivomart/dev` (docker, temalar bağlı) → `bin/wp.sh theme activate pivoaffiliate`,
-örnek ürün `bin/wp.sh eval-file /var/www/html/wp-content/themes/pivoaffiliate/dev/sample-product.php`. İş bitince
-`theme activate pivomart` (Pivomart geliştirme ortamı paylaşımlı).
-
 Sürüm 3 yerde: `style.css` Version, `functions.php` PA_VERSION, `apps/web/src/lib/storefront/theme.ts` PIVOAFFILIATE_THEME_VERSION.
+Sitelere dağıtım: Mağaza Kurucu affiliate modunun "provision" adımı (`/provision`, switch_theme). Siteleri yalnız kullanıcı isteyince güncelle.

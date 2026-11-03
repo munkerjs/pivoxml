@@ -1,26 +1,24 @@
 <?php
 /**
- * Teknik özellikler tablosu.
+ * Teknik özellikler tablosu (`_pa_specs`).
  *
- * @var array $pa
+ * @var array $d
  * @package PivoAffiliate
  */
 
 defined( 'ABSPATH' ) || exit;
 
-if ( ! $pa['specs'] ) {
+if ( ! $d['specs'] ) {
 	return;
 }
 ?>
-<section class="pa-sec pa-specs" aria-labelledby="pa-h-specs">
-	<h2 class="pa-sec__t" id="pa-h-specs"><?php echo esc_html( pa_t( 'pa_specs' ) ); ?></h2>
-	<div class="pa-specs__wrap">
-		<table class="pa-specs__table">
-			<tbody>
-				<?php foreach ( $pa['specs'] as $s ) : ?>
-					<tr><th scope="row"><?php echo esc_html( $s['name'] ); ?></th><td><?php echo esc_html( $s['value'] ); ?></td></tr>
-				<?php endforeach; ?>
-			</tbody>
-		</table>
-	</div>
+<section class="pa-sec2" id="pa-specs" aria-labelledby="pa-h-specs">
+	<h2 class="pa-sec2__t" id="pa-h-specs"><?php echo esc_html( pa_t( 'pa_specs' ) ); ?></h2>
+	<table class="pa-specs">
+		<tbody>
+			<?php foreach ( $d['specs'] as $pa_s ) : ?>
+				<tr><th scope="row"><?php echo esc_html( $pa_s['name'] ); ?></th><td><?php echo esc_html( $pa_s['value'] ); ?></td></tr>
+			<?php endforeach; ?>
+		</tbody>
+	</table>
 </section>

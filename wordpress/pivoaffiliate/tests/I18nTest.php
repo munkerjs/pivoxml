@@ -1,33 +1,35 @@
 <?php
-function test_merge_texts() {
-	$reg = array(
-		'hdr_skip' => array( 'g' => 'Header', 'l' => 'x', 'd' => 'İçeriğe geç' ),
-		'pd_sku'   => array( 'g' => 'Ürün', 'l' => 'y', 'd' => 'Ürün kodu:' ),
-	);
-	$own = array( 'pa_buy' => 'Ana buton' );
-	$r = pa_merge_texts( $reg, $own, array( 'hdr_skip' => 'Zum Inhalt' ), array( 'pa_buy' => 'Buy on Amazon', 'pd_sku' => 'Product code:' ) );
-	t_eq( 'Zum Inhalt', $r['hdr_skip']['d'], 'paket önce' );
-	t_eq( 'Product code:', $r['pd_sku']['d'], 'pakette yoksa yedek' );
-	t_eq( 'Buy on Amazon', $r['pa_buy']['d'], 'alt tema anahtarı eklenir + yedekten dolar' );
-	t_eq( 'Affiliate', $r['pa_buy']['g'] );
-	$tr = pa_merge_texts( $reg, $own, array( 'pa_buy' => 'Amazon\'dan satın al' ), array() );
-	t_eq( 'Ürün kodu:', $tr['pd_sku']['d'], 'TR: yedek yok, Pivomart varsayılanı kalır' );
+function test_lang_code() {
+	t_eq( 'tr', pa_lang_code( 'auto', 'tr_TR' ) );
+	t_eq( 'de', pa_lang_code( '', 'de_DE' ) );
+	t_eq( 'en', pa_lang_code( 'en', 'tr_TR' ) );
+	t_eq( 'en', pa_lang_code( 'auto', '' ) );
 }
 
-function test_lang_packs_cover_own_keys() {
-	foreach ( array( 'tr', 'en' ) as $l ) {
-		$p = pa_lang_pack( $l );
-		foreach ( array_keys( pa_text_keys() ) as $k ) {
-			t_eq( true, isset( $p[ $k ] ) && '' !== $p[ $k ], "$l paketinde $k" );
-		}
-	}
-}
-
-function test_en_pack_keeps_placeholders() {
+function test_packs_same_keys() {
 	$en = pa_lang_pack( 'en' );
-	foreach ( array( 'cat_more_info' => array( '{gosterilen}', '{toplam}' ), 'pa_updated' => array( '{tarih}' ), 'hdr_mega_all' => array( '{kategori}' ) ) as $k => $ph ) {
-		foreach ( $ph as $p ) {
-			t_eq( true, str_contains( $en[ $k ], $p ), "$k içinde $p" );
-		}
+	$tr = pa_lang_pack( 'tr' );
+	t_eq( true, count( $en ) > 50, 'İngilizce paket dolu' );
+	t_eq( array(), array_values( array_diff( array_keys( $en ), array_keys( $tr ) ) ), 'tr eksik anahtar' );
+	t_eq( array(), array_values( array_diff( array_keys( $tr ), array_keys( $en ) ) ), 'tr fazla anahtar' );
+	t_eq( array_keys( $en ), pa_text_keys() );
+}
+
+function test_packs_placeholders() {
+	$en = pa_lang_pack( 'en' );
+	$tr = pa_lang_pack( 'tr' );
+	foreach ( $en as $k => $v ) {
+		t_eq( pa_placeholders( $v ), pa_placeholders( (string) ( $tr[ $k ] ?? '' ) ), "yer tutucular: $k" );
+		t_eq( true, '' !== trim( (string) ( $tr[ $k ] ?? '' ) ), "tr boş değil: $k" );
 	}
+	t_eq( true, str_contains( $en['pa_disclosure_amazon'], 'As an Amazon Associate we earn from qualifying purchases' ), 'Amazon zorunlu cümle' );
+	t_eq( true, str_contains( $tr['pa_disclosure_amazon'], 'Bir Amazon ortağı olarak uygun alışverişlerden kazanç sağlıyoruz' ) );
+}
+
+function test_texts_resolve_and_fill() {
+	$r = pa_texts_resolve( array( 'a' => 'Paket' ), array( 'a' => 'Pack', 'b' => 'Bee' ), array( 'b' => 'Elle', 'a' => '  ' ) );
+	t_eq( array( 'a' => 'Paket', 'b' => 'Elle' ), $r, 'geçersiz kılma > paket > İngilizce; boş geçersiz kılma sayılmaz' );
+	t_eq( "Amazon'dan satın al", pa_fill( '{platform_dan} satın al', array( 'platform_dan' => "Amazon'dan" ) ) );
+	t_eq( 'x  y', pa_fill( 'x {yok} y', array() ), 'bilinmeyen yer tutucu silinir' );
+	t_eq( array( 'platform', 'tarih' ), pa_placeholders( '{tarih} {platform_da} {platform}' ) );
 }

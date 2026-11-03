@@ -1,19 +1,19 @@
 <?php
 /**
- * Mobil yapışkan çubuk: üstteki buton ekrandan çıkınca görünür (pa.js, IntersectionObserver).
+ * Mobil yapışkan çubuk: üstteki bağlantı ekrandan yukarı çıkınca görünür (pa.js, IntersectionObserver). Yalnız mobil (CSS).
  *
- * @var WC_Product $product
+ * @var array $d
  * @package PivoAffiliate
  */
 
 defined( 'ABSPATH' ) || exit;
 
-if ( ! pa_opt( 'sticky', true ) || '' === pa_buy_url( $product ) ) {
+if ( ! pa_opt( 'product.sticky', true ) || '' === $d['url'] ) {
 	return;
 }
 ?>
 <div class="pa-sbar" data-pa-sbar hidden>
-	<?php echo wp_get_attachment_image( (int) $product->get_image_id(), 'thumbnail', false, array( 'class' => 'pa-sbar__img', 'loading' => 'lazy', 'alt' => '' ) ); ?>
-	<span class="pa-sbar__t"><?php echo esc_html( $product->get_name() ); ?></span>
-	<?php echo pa_buy_button( $product, 'pa_sticky_buy', 'pa-sbar__btn' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+	<?php echo $d['image_id'] ? wp_get_attachment_image( $d['image_id'], 'thumbnail', false, array( 'class' => 'pa-sbar__img', 'loading' => 'lazy', 'alt' => '' ) ) : ''; ?>
+	<span class="pa-sbar__t"><?php echo esc_html( $d['name'] ); ?></span>
+	<?php echo pa_buy_link( $d, 'pa_sticky_buy', 'pa-btn pa-btn--buy pa-btn--sm' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 </div>

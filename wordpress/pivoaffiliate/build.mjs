@@ -1,12 +1,10 @@
-// PivoAffiliate varlık derlemesi (Pivomart'ın esbuild'i): assets/src → assets/dist (minify).
-// Kullanım: node build.mjs   (wordpress/pivomart'ta npm ci yapılmış olmalı)
-import { createRequire } from 'node:module';
+// PivoAffiliate varlık derlemesi: assets/src/pa.{css,js} → assets/dist/pa.{css,js} (esbuild, minify).
+// Kullanım: npm ci && node build.mjs   (yalnız derleme aracı; temanın çalışma zamanında hiçbir bağımlılığı yoktur)
+import * as esbuild from 'esbuild';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const require = createRequire(join(root, '../pivomart/package.json'));
-const esbuild = require('esbuild');
 
 await esbuild.build({
 	entryPoints: [
@@ -14,8 +12,8 @@ await esbuild.build({
 		{ in: join(root, 'assets/src/pa.js'), out: 'pa' },
 	],
 	outdir: join(root, 'assets/dist'),
-	bundle: false,
+	bundle: false, // url(../fonts/…) olduğu gibi kalır (dist/ ile fonts/ kardeş)
 	minify: true,
-	target: ['es2019', 'safari13'],
+	target: ['es2019', 'chrome100', 'safari15', 'firefox100'],
 	logLevel: 'info',
 });

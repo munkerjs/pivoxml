@@ -1,74 +1,97 @@
 <?php
 /**
- * Üst blok: galeri (Pivomart) + başlık, karar özeti, "kimler için", Amazon butonu, not, ortaklık açıklaması, tarih.
+ * Üst blok: galeri + başlık, marka/kategori, kısa karar, "kimler için", platform bağlantısı, not, ortaklık açıklaması,
+ * son güncelleme. Güvenli mod: fiyat/puan yok.
  *
- * @var array      $pa
- * @var WC_Product $product
+ * @var array $d    Ürün verisi (pa_product_data).
+ * @var array $args cat (WP_Term|null).
  * @package PivoAffiliate
  */
 
 defined( 'ABSPATH' ) || exit;
 
-$cats = wc_get_product_term_ids( $product->get_id(), 'product_cat' );
-$cat  = $cats ? get_term( (int) $cats[0], 'product_cat' ) : null;
+$pa_cat  = $args['cat'] ?? null;
+$pa_imgs = array_values( array_unique( array_filter( array_merge( array( $d['image_id'] ), $d['gallery'] ) ) ) );
+$pa_imgs = array_slice( $pa_imgs, 0, 10 );
 ?>
-<div class="pm-pd__top pa-hero">
-	<div class="pm-pd__media">
-		<?php
-		if ( function_exists( 'pm_product_gallery' ) ) {
-			pm_product_gallery();
-		} else {
-			woocommerce_show_product_images();
-		}
-		?>
+<div class="pa-hero2">
+	<div class="pa-gal" data-pa-gal>
+		<?php if ( $pa_imgs ) : ?>
+			<div class="pa-gal__main">
+				<?php
+				echo wp_get_attachment_image( // phpcs:ignore WordPress.Security.EscapeOutput
+					$pa_imgs[0],
+					'woocommerce_single',
+					false,
+					array( 'alt' => $d['name'], 'loading' => 'eager', 'fetchpriority' => 'high', 'decoding' => 'async', 'sizes' => '(min-width: 900px) 560px, 100vw', 'data-pa-gal-main' => '1' )
+				);
+				?>
+			</div>
+			<?php if ( count( $pa_imgs ) > 1 ) : ?>
+				<ul class="pa-gal__thumbs" aria-label="<?php echo esc_attr( pa_t( 'pa_gallery' ) ); ?>">
+					<?php foreach ( $pa_imgs as $pa_n => $pa_img ) : ?>
+						<?php
+						$pa_src = wp_get_attachment_image_src( $pa_img, 'woocommerce_single' );
+						if ( ! $pa_src ) {
+							continue;
+						}
+						?>
+						<li>
+							<button type="button" class="pa-gal__thumb" data-pa-thumb data-src="<?php echo esc_url( $pa_src[0] ); ?>" data-srcset="<?php echo esc_attr( (string) wp_get_attachment_image_srcset( $pa_img, 'woocommerce_single' ) ); ?>"<?php echo 0 === $pa_n ? ' aria-current="true"' : ''; ?>>
+								<?php echo wp_get_attachment_image( $pa_img, 'thumbnail', false, array( 'alt' => '', 'loading' => 'lazy' ) ); ?>
+								<span class="pa-sr"><?php echo esc_html( pa_t( 'pa_image_n', array( 'sayi' => $pa_n + 1 ) ) ); ?></span>
+							</button>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		<?php else : ?>
+			<div class="pa-gal__main pa-gal__main--empty"><?php echo pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></div>
+		<?php endif; ?>
 	</div>
-	<div class="pm-pd__summary pa-hero__summary">
-		<?php if ( $pa['brand'] || ( $cat && ! is_wp_error( $cat ) ) ) : ?>
-			<div class="pa-hero__meta">
-				<?php if ( $cat && ! is_wp_error( $cat ) ) : ?>
-					<a href="<?php echo esc_url( get_term_link( $cat ) ); ?>"><?php echo esc_html( $cat->name ); ?></a>
+
+	<div class="pa-sum">
+		<?php if ( $pa_cat || '' !== $d['brand'] ) : ?>
+			<p class="pa-sum__meta">
+				<?php if ( $pa_cat ) : ?>
+					<a href="<?php echo esc_url( get_term_link( $pa_cat ) ); ?>"><?php echo esc_html( $pa_cat->name ); ?></a>
 				<?php endif; ?>
-				<?php if ( $pa['brand'] ) : ?>
-					<span class="pa-hero__brand"><?php echo esc_html( $pa['brand'] ); ?></span>
+				<?php if ( '' !== $d['brand'] ) : ?>
+					<span><?php echo esc_html( pa_t( 'pa_brand' ) ); ?>: <strong><?php echo esc_html( $d['brand'] ); ?></strong></span>
 				<?php endif; ?>
+			</p>
+		<?php endif; ?>
+		<h1 class="pa-sum__t"><?php echo esc_html( $d['name'] ); ?></h1>
+		<?php if ( '' !== $d['verdict'] ) : ?>
+			<div class="pa-verdict">
+				<p class="pa-verdict__t"><?php echo esc_html( pa_t( 'pa_verdict' ) ); ?></p>
+				<p class="pa-verdict__d"><?php echo esc_html( $d['verdict'] ); ?></p>
 			</div>
 		<?php endif; ?>
-		<h1 class="product_title entry-title pa-hero__title"><?php echo esc_html( $product->get_name() ); ?></h1>
-		<?php if ( $pa['verdict'] ) : ?>
-			<p class="pa-hero__verdict"><?php echo esc_html( $pa['verdict'] ); ?></p>
-		<?php elseif ( $product->get_short_description() ) : ?>
-			<div class="pa-hero__verdict"><?php echo wp_kses_post( wpautop( $product->get_short_description() ) ); ?></div>
-		<?php endif; ?>
-		<?php if ( $pa['best_for'] ) : ?>
+		<?php if ( $d['best_for'] ) : ?>
 			<div class="pa-bestfor">
-				<span class="pa-bestfor__t"><?php echo esc_html( pa_t( 'pa_best_for' ) ); ?></span>
+				<p class="pa-bestfor__t"><?php echo esc_html( pa_t( 'pa_best_for' ) ); ?></p>
 				<ul class="pa-chips">
-					<?php foreach ( $pa['best_for'] as $chip ) : ?>
-						<li class="pa-chip"><?php echo esc_html( $chip ); ?></li>
+					<?php foreach ( $d['best_for'] as $pa_chip ) : ?>
+						<li><span class="pa-chip"><?php echo pa_icon( 'check' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( $pa_chip ); ?></span></li>
 					<?php endforeach; ?>
 				</ul>
 			</div>
 		<?php endif; ?>
-		<?php if ( $pa['unavailable'] ) : ?>
-			<p class="pa-unavail" role="status"><?php echo esc_html( pa_t( 'pa_unavailable' ) ); ?></p>
+		<?php if ( $d['unavailable'] ) : ?>
+			<p class="pa-note pa-note--warn" role="status"><?php echo pa_icon( 'alert-triangle' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( pa_tp( 'pa_unavailable', $d['platform'] ) ); ?></span></p>
 		<?php endif; ?>
-		<div class="pa-cta" data-pa-cta>
-			<?php echo pa_buy_button( $product, 'pa_buy', 'pm-btn--block pa-buy--lg' ); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
-			<?php $note = pa_t( 'pa_buy_note' ); ?>
-			<?php if ( '' !== $note && 'pa_buy_note' !== $note ) : ?>
-				<p class="pa-cta__note"><?php echo esc_html( $note ); ?></p>
-			<?php endif; ?>
-		</div>
-		<?php $disc = pa_t( 'pa_disclosure' ); ?>
-		<?php if ( '' !== $disc && 'pa_disclosure' !== $disc ) : ?>
-			<p class="pa-disclosure"><?php echo esc_html( $disc ); ?></p>
+		<?php if ( '' !== $d['url'] ) : ?>
+			<div class="pa-cta" data-pa-cta>
+				<?php echo pa_buy_link( $d, 'pa_buy', 'pa-btn pa-btn--buy pa-btn--lg' ); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
+				<p class="pa-cta__note"><?php echo esc_html( pa_tp( 'pa_buy_note', $d['platform'] ) ); ?></p>
+			</div>
 		<?php endif; ?>
+		<p class="pa-disclosure"><?php echo pa_icon( 'info-circle' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( pa_disclosure_for( $d ) ); ?></span></p>
 		<?php
-		if ( $pa['updated'] && pa_opt( 'updated', true ) ) {
-			$ts = strtotime( $pa['updated'] );
-			if ( $ts ) {
-				echo '<p class="pa-updated">' . esc_html( pa_t( 'pa_updated', array( 'tarih' => wp_date( get_option( 'date_format' ), $ts ) ) ) ) . '</p>';
-			}
+		$pa_ts = '' !== $d['updated'] ? strtotime( $d['updated'] ) : 0;
+		if ( $pa_ts && pa_opt( 'product.updated', true ) ) {
+			echo '<p class="pa-updated">' . pa_icon( 'calendar' ) . '<span>' . esc_html( pa_t( 'pa_updated', array( 'tarih' => pa_date( $pa_ts ) ) ) ) . '</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 		?>
 	</div>

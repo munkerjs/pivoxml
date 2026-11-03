@@ -1,5 +1,6 @@
 <?php
-// Bağımlılıksız test koşucusu (Pivomart ile aynı tarz): tests/*Test.php içindeki test_* fonksiyonları.
+// Bağımsız (WordPress'siz) birim test koşucusu: tests/*Test.php içindeki test_* fonksiyonları, inc/core/*.php üzerinde.
+// Kullanım: php tests/run.php [Dosya]   → "geçen: N  kalan: 0" (kalan > 0 ise çıkış kodu 1).
 declare(strict_types=1);
 
 $GLOBALS['pa_fail'] = 0;
@@ -16,10 +17,14 @@ function t_eq($exp, $act, string $msg = ''): void {
 }
 
 define('ABSPATH', __DIR__ . '/');
-require_once dirname(__DIR__) . '/inc/data.php';
-require_once dirname(__DIR__) . '/inc/i18n.php';
-foreach (glob(__DIR__ . '/*Test.php') as $f) {
+foreach (glob(dirname(__DIR__) . '/inc/core/*.php') as $f) {
 	require_once $f;
+}
+$only = $argv[1] ?? '';
+foreach (glob(__DIR__ . '/*Test.php') as $f) {
+	if ('' === $only || str_contains(basename($f), $only)) {
+		require_once $f;
+	}
 }
 foreach (get_defined_functions()['user'] as $fn) {
 	if (str_starts_with($fn, 'test_')) {
