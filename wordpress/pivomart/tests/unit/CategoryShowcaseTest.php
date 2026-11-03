@@ -8,8 +8,8 @@ function test_kategori_vitrini_gorsel_onceligi() {
 		return 77;
 	};
 	t_eq( 5, CategoryShowcase::image( 5, 6, 7, $auto ), 'öğenin görseli/ikonu her şeyden önce' );
-	t_eq( 6, CategoryShowcase::image( 0, 6, 7, $auto ), 'görsel yoksa seçilen ürünün fotoğrafı (kategori görselinden önce)' );
-	t_eq( 7, CategoryShowcase::image( 0, 0, 7, $auto ), 'ürün yok/silinmişse kategorinin kendi görseli' );
+	t_eq( 7, CategoryShowcase::image( 0, 6, 7, $auto ), 'görsel yoksa kategorinin kendi görseli (seçilen üründen önce)' );
+	t_eq( 6, CategoryShowcase::image( 0, 6, 0, $auto ), 'kategori görseli yoksa seçilen ürünün fotoğrafı' );
 	t_eq( 0, $called, 'otomatik ürün sorgusu gerekmedikçe çalışmaz' );
 	t_eq( 77, CategoryShowcase::image( 0, 0, 0, $auto ), 'hiçbiri yoksa eski davranış: otomatik ürün görseli' );
 	t_eq( 0, CategoryShowcase::image( -1, 0, 0, fn() => 0 ), 'hiç görsel yok → 0 (kategori gösterilmez)' );

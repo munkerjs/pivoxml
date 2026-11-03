@@ -133,7 +133,7 @@ theme/pivomart/
 
 | Dosya | Görev |
 |---|---|
-| `inc/core/CategoryShowcase.php` | Kategori vitrini: görsel önceliği (öğe görseli > "görsel için ürün" > kategori görseli > otomatik) + slider ayarları (testli) |
+| `inc/core/CategoryShowcase.php` | Kategori vitrini: görsel önceliği (öğe görseli > kategori görseli > "görsel için ürün" > otomatik) + slider ayarları (testli) |
 | `components/category-showcase/variants/slider.php`, `script.js`, `slider.js` | Slider varyantı; `slider.js` saf sayfa hesabı (`tests/js/category-slider.test.mjs`) |
 | `assets/admin/layout-editor.{js,css}` | Geniş ayar paneli + "Paneli genişlet", tekrarlayıcı akordeonu (kapalı satırın alanları DOM'da yok; `rteFlush` önce state'e yazar), tek ürün seçici (`productOne`) |
 

@@ -235,7 +235,7 @@ bizimle konuşun (üst üste binme kuralları).
   duraklar, `prefers-reduced-motion`'da kapalı, durdur/başlat düğmesi var; ← → tuşları. Eski görünümler (Yuvarlak/Kutu/Etiket)
   ve kayıtlı düzenler aynen çalışır. Metinler `cmp_cs_*` (Metinler sekmesinde).
 - Elle seçilen kategori satırına **"Görsel için ürün"** (yeni alan türü `product`: tek ürün kimliği; `Schema` + Yedekle/taşı'da
-  SKU ile eşlenir). Görsel önceliği: satırın görseli/ikonu > seçilen ürünün fotoğrafı > kategori görseli > (eski) otomatik ilk ürün.
+  SKU ile eşlenir). Görsel önceliği: satırın görseli/ikonu > kategorinin kendi görseli > seçilen ürünün fotoğrafı > (eski) otomatik ilk ürün.
   Ürün silinmiş/yayından kalkmışsa otomatiğe düşer (vitrin önbelleği en çok 1 saat). PivoXML Mağaza Kurucu bu alanı yazmaz/çizmez.
 - Düzen düzenleyici (WordPress → Pivomart → Anasayfa/Footer düzeni): ayar paneli geniş (~%46, en az 560 px; "Paneli genişlet"
   ile ~%62; dar ekranda 640 px çekmece, telefonda tam ekran), kısa alanlar iki sütun. Tekrarlanan satırlar (slayt, kategori, SSS…)

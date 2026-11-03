@@ -12,7 +12,7 @@
 		{ "key": "items", "type": "repeater", "label": "Elle seçilen kategoriler (boş = otomatik, en çok ürünlüler)", "row": "Kategori", "max": 24, "default": [], "fields": [
 			{ "key": "term", "type": "term", "taxonomy": "product_cat", "label": "Kategori" },
 			{ "key": "image", "type": "image", "label": "İkon / görsel (boş = aşağıdaki ürünün ya da kategorinin görseli)" },
-			{ "key": "img_product", "type": "product", "label": "Görsel için ürün (görsel seçilmediyse bu ürünün fotoğrafı; boş = otomatik)" },
+			{ "key": "img_product", "type": "product", "label": "Görsel için ürün (görsel seçilmediyse ve kategorinin kendi görseli yoksa bu ürünün fotoğrafı; boş = otomatik)" },
 			{ "key": "label", "type": "text", "label": "Görünen ad (boş = kategori adı)" }
 		] },
 		{ "key": "look", "type": "select", "label": "Öğe görünümü", "variants": ["slider"], "options": [ { "value": "circle", "label": "Yuvarlak" }, { "value": "box", "label": "Kutu" } ], "default": "circle" },

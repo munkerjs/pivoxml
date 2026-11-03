@@ -20,7 +20,7 @@ final class CategoryShowcase {
 	);
 
 	/**
-	 * Öğe görseli önceliği: öğede seçilen görsel/ikon > "görsel için ürün"ün fotoğrafı > kategorinin kendi görseli >
+	 * Öğe görseli önceliği: öğede seçilen görsel/ikon > kategorinin kendi görseli (eklendiyse) > "görsel için ürün"ün fotoğrafı >
 	 * (eski davranış) kategorideki ilk ürünün görseli. $auto pahalıdır, yalnız gerekirse çağrılır. 0 = görsel yok.
 	 *
 	 * @param int      $own         Öğede seçilen görsel (ek kimliği).
@@ -29,7 +29,7 @@ final class CategoryShowcase {
 	 * @param callable $auto        Otomatik ürün görseli: fn(): int.
 	 */
 	public static function image( int $own, int $product_img, int $term_img, callable $auto ): int {
-		foreach ( array( $own, $product_img, $term_img ) as $id ) {
+		foreach ( array( $own, $term_img, $product_img ) as $id ) {
 			if ( $id > 0 ) {
 				return $id;
 			}
