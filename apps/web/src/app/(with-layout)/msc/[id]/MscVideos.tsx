@@ -50,7 +50,8 @@ export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; 
   // AI video üretimleri (ProductVideoStudio): pencere + geçmiş üretimler.
   const [studio, setStudio] = React.useState<{ job: ProductVideoJobRow | null } | null>(null);
   const [jobs, setJobs] = React.useState<ProductVideoJobRow[]>([]);
-  const loadJobs = React.useCallback(() => { getVideoStudioInfo(mscId).then((r) => { if (!("error" in r)) setJobs(r.jobs); }); }, [mscId]);
+  const owner = React.useMemo(() => ({ kind: "msc" as const, id: mscId }), [mscId]);
+  const loadJobs = React.useCallback(() => { getVideoStudioInfo(owner).then((r) => { if (!("error" in r)) setJobs(r.jobs); }); }, [owner]);
   React.useEffect(() => { loadJobs(); }, [loadJobs]);
   // "Sitede yayınla" sunucuda hemen kaydedilir; formdaki (henüz kaydedilmemiş) diğer video değişiklikleri korunur.
   const applyPublished = (server: MscVideo[], url: string, on: boolean) => {
@@ -196,7 +197,7 @@ export function MscVideos({ mscId, images, videos, onChange }: { mscId: string; 
       ) : <p className="text-sm text-muted-foreground">Henüz video yok.</p>}
 
       <ProductVideoJobs jobs={jobs} publishedUrls={publishedUrls} onOpen={(job) => setStudio({ job })} onDeleted={loadJobs} onPublished={applyPublished} />
-      <ProductVideoStudio mscId={mscId} images={images} open={!!studio} initialJob={studio?.job ?? null} publishedUrls={publishedUrls} onClose={() => { setStudio(null); loadJobs(); }} onPublished={applyPublished} onChanged={loadJobs} />
+      <ProductVideoStudio owner={owner} images={images} open={!!studio} initialJob={studio?.job ?? null} publishedUrls={publishedUrls} onClose={() => { setStudio(null); loadJobs(); }} onPublished={applyPublished} onChanged={loadJobs} />
 
       {play && (
         <div role="dialog" aria-modal="true" aria-label="Video önizleme" className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4"

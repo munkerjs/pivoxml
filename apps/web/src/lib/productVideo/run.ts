@@ -1,5 +1,5 @@
-// Ürün videosu render işi — WORKER (relative import). Sıra: ses → sahne görüntüleri (ücretli adımda bütçe denetimi,
-// önbellek) → sahne parçaları → anlatım izi → altyazı → son kodlama → /uploads/videos/v-<rastgele>.mp4 + kapak.
+// Ürün videosu render işi — WORKER (relative import). Sahip MSC kartı ya da affiliate ürün (source.ts, 0194).
+// Sıra: ses → sahne görüntüleri (ücretli adımda bütçe denetimi, önbellek) → sahne parçaları → anlatım izi → altyazı → son kodlama → /uploads/videos/v-<rastgele>.mp4 + kapak.
 // Her sahne arasında iptal denetlenir. Ücretli varlıklar /uploads/videos/assets altında saklanır (işin `cache` alanı);
 // yeniden render aynı istem/görsel için tekrar ödeme yapmaz.
 import { randomBytes } from "node:crypto";
@@ -10,8 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import {
   getMasterStockCard, getVideoProviderKeysForTenant, getProductVideoJob, startProductVideoJob, setProductVideoProgress,
-  finishProductVideoJob, failProductVideoJob, logAiUsage, type ProductVideoJobRow,
+  finishProductVideoJob, failProductVideoJob, logAiUsage, productVideoJobOwner, type ProductVideoJobRow,
 } from "@velocity/db";
+import { loadVideoOwner } from "./source";
 import { loadImageBytes } from "../imageStudio/io";
 import { assetKey, buildAss, normalizeLook, videoSize, OWN_VIDEO_RE, PRICES, AI_CLIP_MODELS, AI_FRAME_MODEL, type SceneTiming } from "./plan";
 import { synthesize } from "./tts";
@@ -73,9 +74,10 @@ async function render(tid: string, job: ProductVideoJobRow, work: string, ctx: C
   const [w, h] = videoSize(o.aspect, look.quality);
   const scenes = job.script.scenes;
   if (!scenes.length) throw new Error("Senaryoda sahne yok.");
-  const msc = await getMasterStockCard(tid, job.mscId);
-  if (!msc) throw new Error("Ürün bulunamadı.");
-  const images = (msc.images ?? []).slice(0, 10);
+  // Sahip: MSC kartı ya da affiliate ürün (0194) — ürün fotoğrafları sahibin kaydından, her render'da tazelenir.
+  const owner = await loadVideoOwner(tid, productVideoJobOwner(job));
+  if (!owner) throw new Error("Ürün bulunamadı.");
+  const images = owner.images;
   if (!images.length) throw new Error("Üründe fotoğraf yok; video için en az bir ürün fotoğrafı gerekli.");
   const keys = await getVideoProviderKeysForTenant(tid);
 

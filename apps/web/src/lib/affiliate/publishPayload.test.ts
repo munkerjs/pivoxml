@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildAffiliateWooPayload, affiliateSku, affiliatePlatformKey, imagesHash, type PayloadInput } from "./publishPayload";
+import { buildAffiliateWooPayload, affiliateSku, affiliatePlatformKey, imagesHash, mergeAffiliateVideos, ownVideoEntry, type PayloadInput } from "./publishPayload";
 import { amazonCountryCode } from "./amazon";
 
 const base: PayloadInput = {
@@ -77,5 +77,29 @@ describe("buildAffiliateWooPayload", () => {
     expect(affiliatePlatformKey("www.etsy.com")).toBe("etsy");
     expect(affiliatePlatformKey("ebay.co.uk")).toBe("ebay");
     expect(affiliatePlatformKey("ornek-magaza.com")).toBe("");
+  });
+});
+
+describe("PivoXML videoları (0194)", () => {
+  const file = { kind: "file" as const, url: "/uploads/videos/v-0123456789abcdef0123456789abcdef.mp4", name: "x.mp4", size: 10, mime: "video/mp4", title: "Tanıtım", poster: "/uploads/videos/p-0123456789abcdef0123456789abcdef.jpg" };
+  it("dosya: sitedeki adres hazırsa o; değilse uygulamanın https adresi; kapak uygulamadan", () => {
+    expect(ownVideoEntry(file, { siteUrl: "https://site.com/wp-content/uploads/v.mp4", appBase: "https://app.pivoxml.com" })).toEqual({
+      url: "https://site.com/wp-content/uploads/v.mp4", thumb: "https://app.pivoxml.com/uploads/videos/p-0123456789abcdef0123456789abcdef.jpg", title: "Tanıtım",
+    });
+    expect(ownVideoEntry(file, { appBase: "https://app.pivoxml.com/" })?.url).toBe("https://app.pivoxml.com/uploads/videos/v-0123456789abcdef0123456789abcdef.mp4");
+  });
+  it("https adres kurulamazsa null; YouTube izleme adresi", () => {
+    expect(ownVideoEntry(file, { appBase: null })).toBeNull();
+    expect(ownVideoEntry(file, { appBase: "http://localhost:3100" })).toBeNull();
+    expect(ownVideoEntry({ kind: "youtube", id: "dQw4w9WgXcQ" }, { appBase: null })).toEqual({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
+    expect(ownVideoEntry({ kind: "youtube", id: "kötü" }, { appBase: null })).toBeNull();
+  });
+  it("_pa_videos: önce PivoXML videoları, sonra platformunkiler, tekrar yok", () => {
+    const own = [{ url: "https://app/v.mp4", title: "AI" }, { url: "https://x/v.mp4" }];
+    expect(mergeAffiliateVideos(own, [{ url: "https://x/v.mp4" }, { url: "https://y/w.m3u8" }])).toEqual([{ url: "https://app/v.mp4", title: "AI" }, { url: "https://x/v.mp4" }, { url: "https://y/w.m3u8" }]);
+    const b = buildAffiliateWooPayload({ ...base, ownVideos: [{ url: "https://app/v.mp4", title: "AI" }] });
+    expect(JSON.parse(metaOf(b)._pa_videos)).toEqual([{ url: "https://app/v.mp4", title: "AI" }, { url: "https://x/v.mp4" }]);
+    // ownVideos verilmezse eski davranış (yalnız platform videoları).
+    expect(metaOf(buildAffiliateWooPayload(base))._pa_videos).toBe(JSON.stringify([{ url: "https://x/v.mp4" }]));
   });
 });

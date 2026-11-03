@@ -11,6 +11,7 @@ import { AffiliateProductDetail } from "./AffiliateProductDetail";
 import { ProductSites } from "./ProductSites";
 import { ProductOffers, type OfferView } from "./ProductOffers";
 import { ContentEditor } from "./ContentEditor";
+import { AffiliateVideoSection } from "./AffiliateVideoSection";
 import { productLang } from "@/lib/affiliate/content";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,7 @@ export default async function AffiliateProductPage({ params }: { params: Promise
       <div className="mt-5">
         <ContentEditor productId={p.id} defaultLang={productLang(p)} contents={contents} />
       </div>
+      <div className="mt-5"><AffiliateVideoSection productId={p.id} images={p.images.slice(0, 10)} ownVideos={p.ownVideos ?? []} isOffer={!!p.primaryId} /></div>
     </div>
   );
 }

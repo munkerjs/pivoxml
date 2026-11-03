@@ -1,7 +1,9 @@
 // AI ürün videosu işleri (0191). Türler istemci de kullanır (yalnız `import type`).
 import { index, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { tenants } from "./foundation";
 import { masterStockCards } from "./feeds";
+import { affiliateProducts } from "./affiliate";
 
 export type ProductVideoStatus = "script" | "queued" | "rendering" | "done" | "failed" | "cancelled";
 export type VideoVoiceProvider = "ema" | "piper" | "gemini" | "elevenlabs";
@@ -76,7 +78,9 @@ export interface ProductVideoOutput { url: string; poster: string | null; durati
 export const productVideoJobs = pgTable("product_video_jobs", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-  mscId: uuid("msc_id").notNull().references(() => masterStockCards.id, { onDelete: "cascade" }),
+  // Sahiplik (0194): ya MSC ya affiliate ürün — CHECK product_video_jobs_owner_check tam olarak birinin dolu olmasını ister.
+  mscId: uuid("msc_id").references(() => masterStockCards.id, { onDelete: "cascade" }),
+  affiliateProductId: uuid("affiliate_product_id").references(() => affiliateProducts.id, { onDelete: "cascade" }),
   status: text("status").$type<ProductVideoStatus>().notNull().default("script"),
   options: jsonb("options").$type<ProductVideoOptions>().notNull(),
   script: jsonb("script").$type<ProductVideoScript>().notNull(),
@@ -92,4 +96,5 @@ export const productVideoJobs = pgTable("product_video_jobs", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   byMsc: index("product_video_jobs_msc_idx").on(t.tenantId, t.mscId, t.createdAt),
+  byAffiliate: index("product_video_jobs_affiliate_idx").on(t.tenantId, t.affiliateProductId, t.createdAt).where(sql`${t.affiliateProductId} is not null`),
 }));
