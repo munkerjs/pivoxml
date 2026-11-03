@@ -1,5 +1,5 @@
 import PageHeader from "@/components/layout/PageHeader";
-import { listAffiliateCategories } from "@velocity/db";
+import { getAffiliateListFacets } from "@velocity/db";
 import { requireModule } from "@/lib/moduleGate";
 import { currentTenantId } from "@/lib/tenant";
 import { AffiliateCategoriesManager } from "./AffiliateCategoriesManager";
@@ -10,7 +10,7 @@ export const metadata = { title: "Affiliate Kategoriler" };
 export default async function AffiliateCategoriesPage() {
   const gate = await requireModule("affiliate"); if (gate) return gate;
   const tid = await currentTenantId();
-  const rows = tid ? await listAffiliateCategories(tid) : [];
+  const facets = tid ? await getAffiliateListFacets(tid) : null;
   return (
     <div>
       <PageHeader title="Kategoriler" parent="Affiliate Marketing" parentHref="/affiliate/products" />
@@ -18,7 +18,7 @@ export default async function AffiliateCategoriesPage() {
         Affiliate sitelerinizin kategori ağacı. Ürün eklerken Amazon&apos;daki kategori yolu buraya otomatik eklenir; adlarını,
         hiyerarşisini ve açıklamalarını düzenleyebilirsiniz. Bir kategori silinince ürünleri kategorisiz kalır, alt kategorileri üst seviyeye çıkar.
       </p>
-      <AffiliateCategoriesManager initialRows={rows} />
+      {facets && <AffiliateCategoriesManager initialFacets={facets} />}
     </div>
   );
 }

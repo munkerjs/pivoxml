@@ -224,3 +224,41 @@ export interface AffiliateTrendItem {
   asin: string; rank: number; title: string | null; image: string | null;
   ratings: number | null; pctChange: number | null; section: string | null;
 }
+
+/** Çok ürünlü affiliate içeriği (0193): karşılaştırma / "en iyi X" listesi / satın alma rehberi. data şeması
+ *  apps/web/src/lib/affiliate/articles.ts (ArticleContent); tek ürünlü içerikler affiliate_contents'te. */
+export const affiliateArticles = pgTable("affiliate_articles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // compare | roundup | guide
+  lang: text("lang").notNull(),
+  title: text("title").notNull().default(""),
+  productIds: uuid("product_ids").array().notNull().default(sql`'{}'::uuid[]`),
+  options: jsonb("options").$type<Record<string, unknown>>().notNull().default({}),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  model: text("model"),
+  edited: boolean("edited").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byTenant: index("affiliate_articles_tenant_idx").on(t.tenantId, t.updatedAt),
+  // GIN (product_ids) — migration 0193 (affiliate_articles_products_idx).
+}));
+
+/** Çok ürünlü içeriğin bir affiliate sitesinde WordPress yazısı olarak yayını (0193). */
+export const affiliateArticlePublications = pgTable("affiliate_article_publications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  articleId: uuid("article_id").notNull().references(() => affiliateArticles.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  wpPostId: integer("wp_post_id"),
+  link: text("link"),
+  status: text("status").notNull().default("published"), // published | draft | error | removed
+  lastError: text("last_error"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_article_publications_uniq").on(t.articleId, t.channelId),
+  byChannel: index("affiliate_article_publications_channel_idx").on(t.tenantId, t.channelId),
+}));

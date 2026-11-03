@@ -4,12 +4,12 @@ import { getAffiliateProduct, getAffiliateSettings, getActiveAiConfigForTenant, 
 import { generateText, extractJson } from "../ai/generate";
 import { affiliateKindOf, affiliateLinkFor } from "./links";
 import {
-  pagePrompt, youtubePrompt, normalizePageContent, normalizeYoutubeContent, pageContentUsable, disclosureFor, type ContentSource,
+  pagePrompt, youtubePrompt, normalizePageContent, normalizeYoutubeContent, pageContentUsable, disclosureFor, type ContentSource, type ContentStyle,
 } from "./content";
 
 export interface GenerateResult { ok: boolean; error?: string; needsForce?: boolean }
 
-export async function generateAffiliateContent(tenantId: string, productId: string, lang: string, kind: AffiliateContentKind, opts: { force?: boolean } = {}): Promise<GenerateResult> {
+export async function generateAffiliateContent(tenantId: string, productId: string, lang: string, kind: AffiliateContentKind, opts: { force?: boolean; style?: ContentStyle } = {}): Promise<GenerateResult> {
   const [detail, settings, cfg] = await Promise.all([getAffiliateProduct(tenantId, productId), getAffiliateSettings(tenantId), getActiveAiConfigForTenant(tenantId)]);
   if (!detail) return { ok: false, error: "Ürün bulunamadı." };
   if (!detail.product.title) return { ok: false, error: "Ürün bilgisi henüz toplanmadı." };
@@ -21,15 +21,15 @@ export async function generateAffiliateContent(tenantId: string, productId: stri
   const src: ContentSource = { product: detail.product, brandName: detail.brandName, reviews: detail.reviews };
   const tag = detail.platform?.trackingTag || settings.amazonTag;
   let prompt: { system: string; user: string };
-  if (kind === "page") prompt = pagePrompt(src, lang);
+  if (kind === "page") prompt = pagePrompt(src, lang, opts.style);
   else {
     const api = await getAffiliateApiConfig(tenantId);
     const link = affiliateLinkFor(detail.product, { amazonTag: tag, awinPublisherId: api.etsy.awinPublisherId, awinEtsyMid: api.etsy.awinEtsyMid, ebayCampaignId: api.ebay.campaignId });
-    prompt = youtubePrompt(src, lang, link.url, disclosureFor(lang, affiliateKindOf(detail.product.marketplace)));
+    prompt = youtubePrompt(src, lang, link.url, disclosureFor(lang, affiliateKindOf(detail.product.marketplace)), opts.style);
   }
   let text: string;
   try {
-    text = await generateText({ ...cfg, tenantId }, prompt.system, prompt.user, kind === "page" ? 7000 : 5000, { feature: "affiliate-content", json: true });
+    text = await generateText({ ...cfg, tenantId }, prompt.system, prompt.user, kind === "page" ? (opts.style?.length === "long" ? 10000 : 7000) : (opts.style?.length === "long" ? 7000 : 5000), { feature: "affiliate-content", json: true });
   } catch (e) {
     return { ok: false, error: (e as Error).message || "AI yanıt vermedi." };
   }

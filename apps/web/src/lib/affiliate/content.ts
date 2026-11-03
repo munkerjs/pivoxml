@@ -89,32 +89,37 @@ export interface ContentSource {
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
-/** AI'a giden kaynak özeti (token bütçesi sınırlı: yorumlar 20 × 500 karakter). */
-export function sourceBlock(src: ContentSource): string {
+/** Kaynak özetinin boyut sınırları (çok ürünlü içerikte ürün başına daha az veri gider). */
+export interface SourceLimits { features: number; specs: number; description: number; aspects: number; reviews: number; reviewChars: number }
+export const DEFAULT_SOURCE_LIMITS: SourceLimits = { features: 12, specs: 40, description: 2500, aspects: 12, reviews: 20, reviewChars: 500 };
+
+/** AI'a giden kaynak özeti (token bütçesi sınırlı: varsayılan yorumlar 20 × 500 karakter). */
+export function sourceBlock(src: ContentSource, limits: SourceLimits = DEFAULT_SOURCE_LIMITS): string {
+  const L = limits;
   const p = src.product;
   const lines: string[] = [];
   const platform = /^(www\.)?etsy\./i.test(p.marketplace) ? "Etsy listing" : /^(www\.)?ebay\./i.test(p.marketplace) ? "eBay listing" : "Amazon";
   lines.push(`PRODUCT TITLE (${platform}, may be keyword-stuffed): ${p.title}`);
   if (src.brandName || p.rawBrand) lines.push(`BRAND / MANUFACTURER: ${src.brandName ?? p.rawBrand}`);
   if (p.categoryPath?.length) lines.push(`CATEGORY: ${p.categoryPath.join(" > ")}`);
-  if (p.features?.length) lines.push(`FEATURE BULLETS (source only, do not copy):\n- ${p.features.slice(0, 12).map((f) => cut(f, 400)).join("\n- ")}`);
-  if (p.specs?.length) lines.push(`SPECIFICATIONS (facts you may state):\n${p.specs.slice(0, 40).map((s) => `- ${s.name}: ${s.value}`).join("\n")}`);
-  if (p.description) lines.push(`MANUFACTURER DESCRIPTION (source only, do not copy):\n${cut(p.description, 2500)}`);
+  if (p.features?.length && L.features) lines.push(`FEATURE BULLETS (source only, do not copy):\n- ${p.features.slice(0, L.features).map((f) => cut(f, 400)).join("\n- ")}`);
+  if (p.specs?.length) lines.push(`SPECIFICATIONS (facts you may state):\n${p.specs.slice(0, L.specs).map((s) => `- ${s.name}: ${s.value}`).join("\n")}`);
+  if (p.description && L.description) lines.push(`MANUFACTURER DESCRIPTION (source only, do not copy):\n${cut(p.description, L.description)}`);
   const ins = p.reviewInsights;
   if (ins?.summary || ins?.aspects?.length) {
     lines.push(`CUSTOMER FEEDBACK SUMMARY (aggregated; never quote, never cite numbers):\n${ins.summary ?? ""}`);
-    for (const a of (ins.aspects ?? []).slice(0, 12)) {
+    for (const a of (ins.aspects ?? []).slice(0, L.aspects)) {
       lines.push(`- ASPECT "${a.label}" — sentiment: ${a.sentiment}${a.summary ? ` — ${cut(a.summary, 300)}` : ""}`);
     }
   }
-  const reviews = src.reviews.filter((r) => r.isSelected && (r.body || r.title)).slice(0, 20);
+  const reviews = src.reviews.filter((r) => r.isSelected && (r.body || r.title)).slice(0, L.reviews);
   if (reviews.length) {
-    lines.push(`INDIVIDUAL CUSTOMER REVIEWS (paraphrase only, never quote):\n${reviews.map((r) => `- [${r.rating ?? "?"}★] ${cut(`${r.title ? r.title + ". " : ""}${r.body}`, 500)}`).join("\n")}`);
+    lines.push(`INDIVIDUAL CUSTOMER REVIEWS (paraphrase only, never quote):\n${reviews.map((r) => `- [${r.rating ?? "?"}★] ${cut(`${r.title ? r.title + ". " : ""}${r.body}`, L.reviewChars)}`).join("\n")}`);
   }
   return lines.join("\n\n");
 }
 
-const RULES = `HARD RULES (violations make the output unusable):
+export const RULES = `HARD RULES (violations make the output unusable):
 1. Write 100% ORIGINAL text in your own words. Never copy or closely paraphrase sentences from the bullets, description or reviews. No quotation marks around customer words.
 2. No prices, currency amounts, discounts, deals, coupons, shipping/delivery promises, stock or availability claims.
 3. Do not mention star ratings, review counts, "Amazon's Choice", "best seller" or any numbers taken from customer feedback.
@@ -125,7 +130,43 @@ const RULES = `HARD RULES (violations make the output unusable):
 8. Do not say the site is the manufacturer or an official seller. Brand names only as product facts.
 9. Output ONLY valid JSON matching the schema. No markdown fences, no commentary.`;
 
-export function pagePrompt(src: ContentSource, lang: string): { system: string; user: string } {
+// ── Üslup (ton / uzunluk / ek yönlendirme) — "Yeni Üret" akışı; verilmezse eski davranış ────────────────
+
+export type ContentLength = "short" | "normal" | "long";
+export interface ContentStyle { tone?: string; length?: ContentLength; guidance?: string }
+/** Ton seçenekleri (panel etiketi + AI'a giden tarif). Varsayılan "neutral". */
+export const CONTENT_TONES: { key: string; label: string; prompt: string }[] = [
+  { key: "neutral", label: "Dürüst & tarafsız", prompt: "honest, neutral and balanced" },
+  { key: "friendly", label: "Samimi", prompt: "warm, friendly and conversational, still factual" },
+  { key: "professional", label: "Profesyonel", prompt: "professional, concise and clear" },
+  { key: "expert", label: "Uzman / teknik", prompt: "expert and technical but accessible to non-experts" },
+  { key: "enthusiastic", label: "Heyecanlı", prompt: "energetic and enthusiastic, without hype or exaggeration" },
+];
+export const CONTENT_LENGTHS: { key: ContentLength; label: string }[] = [
+  { key: "short", label: "Kısa" }, { key: "normal", label: "Normal" }, { key: "long", label: "Uzun" },
+];
+/** Panelden gelen üslup girdisi → güvenli biçim (bilinmeyen ton/uzunluk atılır, yönlendirme kırpılır). */
+export function normalizeStyle(raw: unknown): ContentStyle {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const tone = typeof o.tone === "string" && CONTENT_TONES.some((t) => t.key === o.tone) ? o.tone : undefined;
+  const length = o.length === "short" || o.length === "normal" || o.length === "long" ? o.length : undefined;
+  // eslint-disable-next-line no-control-regex
+  const guidance = typeof o.guidance === "string" ? o.guidance.replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, 1000) : "";
+  return { ...(tone ? { tone } : {}), ...(length ? { length } : {}), ...(guidance ? { guidance } : {}) };
+}
+/** İsteme eklenen üslup satırları (boş üslupta boş metin). Ek yönlendirme kuralları EZEMEZ. */
+export function styleBlock(style: ContentStyle | undefined): string {
+  if (!style) return "";
+  const out: string[] = [];
+  const tone = CONTENT_TONES.find((t) => t.key === style.tone);
+  if (tone) out.push(`TONE OF VOICE: ${tone.prompt}.`);
+  if (style.guidance) out.push(`EDITOR NOTES (follow them unless they conflict with the HARD RULES, which always win):\n${style.guidance}`);
+  return out.length ? `\n\n${out.join("\n")}` : "";
+}
+const PAGE_WORDS: Record<ContentLength, string> = { short: "400-600", normal: "700-1100", long: "1300-1800" };
+const VIDEO_MINUTES: Record<ContentLength, string> = { short: "2-3", normal: "4-6", long: "7-9" };
+
+export function pagePrompt(src: ContentSource, lang: string, style?: ContentStyle): { system: string; user: string } {
   const system = `You are an expert product reviewer and SEO copywriter for an independent affiliate review website. You write in ${langName(lang)} for real shoppers: clear, specific, honest, scannable.
 ${RULES}`;
   const user = `Write the product page content in ${langName(lang)} using ONLY the data below.
@@ -142,14 +183,14 @@ Return JSON with exactly these keys:
   "highlights": [{"title": "aspect name, 1-3 words", "tone": "positive | mixed | negative", "text": "1-2 sentence original explanation"}],
   "pros": ["4-6 concise pros"],
   "cons": ["2-4 concise cons — real drawbacks from feedback or specs"],
-  "reviewHtml": "an in-depth review of 700-1100 words in HTML using only <h2>, <h3>, <p>, <ul>, <li>, <strong>. At least 4 <h2> sections covering: overview, design & build, performance/use, ease of use & maintenance, who it is for / alternatives to consider, conclusion",
+  "reviewHtml": "an in-depth review of ${PAGE_WORDS[style?.length ?? "normal"]} words in HTML using only <h2>, <h3>, <p>, <ul>, <li>, <strong>. At least 4 <h2> sections covering: overview, design & build, performance/use, ease of use & maintenance, who it is for / alternatives to consider, conclusion",
   "faq": [{"q": "real shopper question", "a": "answer from the data, 1-3 sentences"}]
 }
-Use 4-8 highlights (mix tones honestly) and 4-6 FAQ items.`;
+Use 4-8 highlights (mix tones honestly) and 4-6 FAQ items.${styleBlock(style)}`;
   return { system, user };
 }
 
-export function youtubePrompt(src: ContentSource, lang: string, affiliateUrl: string, disclosure: string): { system: string; user: string } {
+export function youtubePrompt(src: ContentSource, lang: string, affiliateUrl: string, disclosure: string, style?: ContentStyle): { system: string; user: string } {
   const system = `You are a YouTube scriptwriter for honest product review videos, writing in ${langName(lang)}. Videos are voiced by text-to-speech over product images and clips, so write natural spoken sentences.
 ${RULES}`;
   const user = `Create a YouTube review video package in ${langName(lang)} for this product, using ONLY the data below.
@@ -166,7 +207,7 @@ Return JSON with exactly these keys:
   "chapters": [{"time": "0:00", "title": "chapter title"}],
   "script": [{"section": "Hook | Overview | ...", "voiceover": "spoken text", "onScreen": "short on-screen text", "visual": "which product image/clip or b-roll to show"}]
 }
-The script should run about 4-6 minutes of speech: hook (10s), what it is, key features, real pros, real cons, who it is for, verdict, call to action to check the price via the link in the description.`;
+The script should run about ${VIDEO_MINUTES[style?.length ?? "normal"]} minutes of speech: hook (10s), what it is, key features, real pros, real cons, who it is for, verdict, call to action to check the price via the link in the description.${styleBlock(style)}`;
   return { system, user };
 }
 
