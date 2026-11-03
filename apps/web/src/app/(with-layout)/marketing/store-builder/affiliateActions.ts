@@ -147,7 +147,8 @@ export async function afBuildPhase(channelId: string, bpIn: AfBlueprint, phase: 
         return `eklenti v${s.version ?? "?"}, Pivomart v${s.pivomart.version}`;
       });
       await step("Bakım modu açıldı (ziyaretçiler kurulumu görmez)", async () => {
-        await vst("/pivomart/settings", { values: { "maintenance.enabled": true } }, "PUT");
+        // Başlık sitenin dilinde (alan daha önce e-ticaret sihirbazından Türkçe kalmış olabilir).
+        await vst("/pivomart/settings", { values: { "maintenance.enabled": true, "maintenance.title": bp.lang === "tr" ? "Sitemiz hazırlanıyor" : "Coming soon" } }, "PUT");
       });
     }
 

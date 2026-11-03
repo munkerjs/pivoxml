@@ -67,7 +67,6 @@ async function ctx(channelId: string) {
   if (!tid) throw new Error("Oturum yok.");
   const cred = await getChannelCredentials(tid, channelId);
   if (!cred || cred.type !== "woocommerce") throw new Error("WooCommerce sitesi bulunamadı.");
-  if (cred.purpose === "affiliate") throw new Error("Bu site bir affiliate sitesi; e-ticaret mağazası kurulamaz.");
   if (cred.authMethod !== "app_password") throw new Error("Kurulum için sitede Application Password gerekir (Site > Bağlantı).");
   return { tid, cred };
 }
@@ -296,6 +295,8 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
   };
   try {
     const { tid, cred } = await ctx(channelId);
+    // Yalnız e-ticaret kurulumu türe bakar: Önizle / Siteyi aç (pmPreview / pmOpenStore) affiliate sihirbazı da kullanır.
+    if (cred.purpose === "affiliate") throw new Error("Bu site bir affiliate sitesi; e-ticaret mağazası kurulamaz.");
     const vst = async (path: string, body?: unknown, method = "POST", timeout = 120_000) => {
       const r = await vstRequest(cred, path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(timeout) });
       const j = await r.json().catch(() => ({}));
