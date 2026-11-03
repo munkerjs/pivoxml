@@ -79,7 +79,7 @@ export function StoreManageCard({ channelId }: { channelId: string }) {
             <div className="flex flex-wrap gap-2 text-xs">
               <span className="rounded-md bg-muted px-2 py-1">Eklenti v{h.pluginVersion ?? "?"} {h.pluginVersion && cmpVer(h.pluginVersion, h.latestPlugin) < 0 ? `→ v${h.latestPlugin} mevcut` : "· güncel"}</span>
               <span className="rounded-md bg-muted px-2 py-1">Tema v{h.themeVersion ?? "?"} {h.themeVersion && cmpVer(h.themeVersion, h.latestTheme) < 0 ? `→ v${h.latestTheme} mevcut` : ""}</span>
-              {outdated && <span className="text-amber-700 dark:text-amber-300">Yukarıdaki &quot;Uzaktan Güncelle&quot; ile güncelleyin.</span>}
+              {outdated && <span className="text-amber-700 dark:text-amber-300">Eklenti &amp; Sürümler sekmesindeki &quot;Uzaktan Güncelle&quot; ile güncelleyin.</span>}
             </div>
             <ul className="grid gap-1.5 sm:grid-cols-2">
               {h.checks.map((c) => (

@@ -8,25 +8,21 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { SeoEditor } from "../SeoEditor";
-import { listSitePages, getSeo, saveSeo, generateSeo, type WpPageRow } from "../seoActions";
+import { getSeo, saveSeo, generateSeo, type WpPageRow } from "../seoActions";
+import { CacheStamp, useCachedSiteList } from "../SiteCacheContext";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const STATUS_LABEL: Record<string, string> = { publish: "Yayında", draft: "Taslak", pending: "Beklemede", private: "Özel", future: "Zamanlı" };
 
 /** Sayfalar sekmesi: WP sayfalarını listeler; her sayfanın SEO meta'sını (AI ile) düzenler + toplu doldurma. */
 export function PageManager({ channelId }: { channelId: string }) {
-  const [all, setAll] = React.useState<WpPageRow[]>([]);
-  const [loaded, setLoaded] = React.useState(false);
+  const { rows: all, loading, refreshing, reload, fetchedAt, cached } = useCachedSiteList(channelId, "pages");
+  const loaded = !loading || all.length > 0;
   const [reloadKey, setReloadKey] = React.useState(0);
   const [edit, setEdit] = React.useState<WpPageRow | null>(null);
   const [bulk, setBulk] = React.useState<{ running: boolean; done: number; total: number }>({ running: false, done: 0, total: 0 });
 
-  const load = React.useCallback(async () => {
-    const r = await listSitePages(channelId);
-    if (r.ok) setAll(r.items ?? []); else { setAll([]); toast.error(r.error ?? "Sayfalar alınamadı"); }
-    setLoaded(true); setReloadKey((k) => k + 1);
-  }, [channelId]);
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { setReloadKey((k) => k + 1); }, [all]);
 
   const fetcher = React.useCallback(async (q: DataGridQuery): Promise<{ rows: WpPageRow[]; total: number }> => {
     let rows = all;
@@ -77,7 +73,8 @@ export function PageManager({ channelId }: { channelId: string }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm text-muted-foreground">Sitenin sayfalarının <strong>SEO meta</strong> ayarlarını (başlık, açıklama, odak kelime, robots, OG) buradan yönet. AI ile tek tık doldur.</p>
-        <Button variant="outline" size="sm" className="ml-auto" onClick={fillAll} disabled={bulk.running || all.length === 0}>
+        <span className="ml-auto"><CacheStamp at={fetchedAt} cached={cached} refreshing={refreshing} onRefresh={() => void reload(true)} /></span>
+        <Button variant="outline" size="sm" onClick={fillAll} disabled={bulk.running || all.length === 0}>
           {bulk.running ? <><Loader2 className="size-4 animate-spin" /> Dolduruluyor {bulk.done}/{bulk.total}</> : <><Sparkles className="size-4" /> Tümünü AI ile Doldur</>}
         </Button>
       </div>

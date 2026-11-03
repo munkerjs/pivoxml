@@ -2,7 +2,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, ExternalLink } from "lucide-react";
+import { Plus, ExternalLink, Loader2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,8 @@ import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { confirmDialog } from "@/lib/confirm";
-import { listWpPosts, deleteWpPost, listWpCategories, type WpPost, type WpTerm } from "../blogActions";
+import { deleteWpPost, type WpPost } from "../blogActions";
+import { CacheStamp, useCachedSiteList } from "../SiteCacheContext";
 
 const STATUS_LABEL: Record<string, string> = { publish: "Yayında", draft: "Taslak", pending: "Beklemede", private: "Gizli", future: "Zamanlanmış" };
 type PostFilters = { status: string; category: string; from: string; to: string };
@@ -19,26 +20,21 @@ const F0: PostFilters = { status: "", category: "", from: "", to: "" };
 
 function PostsTab({ channelId }: { channelId: string }) {
   const router = useRouter();
-  const [all, setAll] = React.useState<WpPost[]>([]);
-  const [cats, setCats] = React.useState<WpTerm[]>([]);
-  const [loaded, setLoaded] = React.useState(false);
+  const { rows: all, loading, refreshing, reload, fetchedAt, cached } = useCachedSiteList(channelId, "posts");
+  const { rows: cats } = useCachedSiteList(channelId, "postCategories");
+  const loaded = !loading || all.length > 0;
   const [reloadKey, setReloadKey] = React.useState(0);
   const [filters, setFilters] = React.useState<PostFilters>(F0);
   const [df, setDf] = React.useState<PostFilters>(F0);
   const catName = React.useMemo(() => new Map(cats.map((c) => [c.id, c.name])), [cats]);
 
-  const load = React.useCallback(async () => {
-    const r = await listWpPosts(channelId);
-    if (r.ok) setAll(r.items ?? []); else { setAll([]); toast.error(r.error ?? "Yazılar alınamadı"); }
-    setLoaded(true); setReloadKey((k) => k + 1);
-  }, [channelId]);
-  React.useEffect(() => { load(); listWpCategories(channelId).then((r) => { if (r.ok) setCats(r.items ?? []); }); }, [load, channelId]);
+  React.useEffect(() => { setReloadKey((k) => k + 1); }, [all]);
 
   const compose = (postId?: number) => router.push(`/channels/${channelId}/blog/compose${postId ? `?post=${postId}` : ""}`);
   const del = async (p: WpPost) => {
     if (!(await confirmDialog({ text: `"${p.title}" yazısı WordPress sitesinden KALICI olarak silinecek (ve yazıya ait görseller medyadan temizlenecek). Emin misiniz?`, danger: true, confirmText: "Evet, siteden sil" }))) return;
     const r = await deleteWpPost(channelId, p.id);
-    if (r.ok) { toast.success(r.mediaDeleted ? `Siteden silindi (${r.mediaDeleted} görsel de temizlendi)` : "Siteden silindi"); load(); } else toast.error(r.error ?? "Silinemedi");
+    if (r.ok) { toast.success(r.mediaDeleted ? `Siteden silindi (${r.mediaDeleted} görsel de temizlendi)` : "Siteden silindi"); void reload(); } else toast.error(r.error ?? "Silinemedi");
   };
 
   const fetcher = React.useCallback(async (q: DataGridQuery): Promise<{ rows: WpPost[]; total: number }> => {
@@ -77,10 +73,13 @@ function PostsTab({ channelId }: { channelId: string }) {
   );
   const activeCount = (filters.status ? 1 : 0) + (filters.category ? 1 : 0) + (filters.from || filters.to ? 1 : 0);
 
-  if (!loaded) return null;
+  if (!loaded) return <div className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Yazılar yükleniyor…</div>;
   return (
     <div>
-      <div className="mb-3 flex items-center"><Button size="sm" className="ml-auto" onClick={() => compose()}><Plus className="size-4" /> Yeni İçerik</Button></div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <CacheStamp at={fetchedAt} cached={cached} refreshing={refreshing} onRefresh={() => void reload(true)} />
+        <Button size="sm" className="ml-auto" onClick={() => compose()}><Plus className="size-4" /> Yeni İçerik</Button>
+      </div>
       <DataGrid
         columns={columns} fetcher={fetcher} getRowId={(p) => String(p.id)} reloadKey={reloadKey}
         rowActions={rowActions} searchPlaceholder="Başlıkta ara…" defaultSort={[{ id: "date", desc: true }]}

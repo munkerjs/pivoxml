@@ -179,7 +179,18 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Toplu yayın konsolu: `src/app/(with-layout)/publish/*` (+ toplu kaldırma).
 - Siparişler: `src/app/(with-layout)/channels/orders/AllOrders.tsx` (havuz: `orders*` db modülleri).
 - Dışa Aktar (XML): `src/app/(with-layout)/tools/export/*` + `src/lib/exportFeeds/*` + `export-feeds.ts` (db).
-- Kanal/site detayı: `src/app/(with-layout)/channels/[id]/*` (REST API yük paneli, senkron sırası, taksonomi, blog…).
+- Kanal/site detayı: `src/app/(with-layout)/channels/[id]/*`. `SiteDetail.tsx` = başlık + SOL dikey gruplu menü (`SiteNav`,
+  mobilde açılır seçim) + bölüm; menü tanımı SAF `siteTabs.ts` (`?tab=` anahtarları ESKİ sekmelerle aynı — derin bağlantılar
+  `?tab=orphans|settings|blog…` bozulmasın; affiliate yalnız 7 bölüm). Bölümler ilk açılışta yüklenir (lazy), sonra bağlı kalır.
+  Tasarım alt sekmeleri `?tab=design&sub=surum|magaza|pivomart|marka|paket|yetkili|whatsapp` (`DesignTab.tsx`; marka/paket/
+  yetkili/WhatsApp tek `saveBrandKit` kaydı). Genişlik yalnız bu sayfada `max-w-[1400px]`.
+  **Canlı liste önbelleği** (ürün/sipariş/kategori/marka/nitelik/sayfa/yazı/yazı kategorisi/para birimi): Redis, `lib/channels/siteCache.ts`
+  + saf `siteCacheKeys.ts`; veri anahtarı tenant+kanal+kaynak+nesil+sorgu varyantı, TTL ürün 30 dk / sipariş 10 dk / diğerleri 12 sa.
+  Geçersiz kılma = SİTE (storeUrl) başına kaynak nesli INCR: `lib/woo/client.ts tracedFetch` siteye YAZAN her istekten sonra
+  `resourcesForWrite` eşlemesiyle otomatik (panel + worker + toplu yayın), Woo webhook'u da (ürün/sipariş). YENİ bir okunan liste
+  eklersen `siteCacheKeys`'e kaynak + yazma eşlemesi ekle. Uçlar `siteCacheActions.ts` (önbellekli okuma, `refreshSiteResource`,
+  `getSiteCacheStatus`); istemci `SiteCacheContext.tsx` (üstte "Güncelle", "Son güncelleme" damgası, açılışta eksikleri doldurma).
+  Redis yoksa her şey canlıya düşer. Ürün/sipariş grid'inin açılış sorgusu `DEFAULT_*_QUERY` ile aynı olmalı (ısıtma).
 - Worker cron'ları: `apps/web/worker/index.ts` (feed zamanlama, site-drain her 5 dk, abonelik mailleri, AI görünürlük…).
 - Feed "fiyatlar KDV dahil": `supplier_feeds.prices_include_vat` → `parseFeedPrice`/`applyFinance` (feeds-pipeline).
 - Toplu SEO Editörü: `/marketing/seo-editor` + `src/lib/seo/*` + `seo_plans/items/calls/templates`; onaylı plan
