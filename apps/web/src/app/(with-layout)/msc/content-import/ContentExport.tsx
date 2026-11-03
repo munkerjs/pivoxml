@@ -4,6 +4,7 @@
 import React from "react";
 import { FileJson, FileSpreadsheet, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { DEFAULT_EXPORT, EXPORT_MAX, exportQueryToParams, type ContentExportQuery } from "@/lib/contentImport/exportQuery";
@@ -64,8 +65,7 @@ export function ContentExport() {
               </select>
             </label>
             <label className="space-y-1 text-xs font-medium">Kategori (içerir)
-              <Input list="content-export-cats" value={q.category} onChange={(e) => set("category", e.target.value)} placeholder="ör. Toner" />
-              <datalist id="content-export-cats">{facets?.categories.slice(0, 500).map((c) => <option key={c} value={c} />)}</datalist>
+              <SearchSelect value={q.category} onChange={(v) => set("category", v)} options={(facets?.categories ?? []).map((c) => ({ value: c, label: c }))} placeholder="ör. Toner" allLabel="Tüm kategoriler" allowCustom />
             </label>
             <label className="space-y-1 text-xs font-medium">Arama
               <Input value={q.q} onChange={(e) => set("q", e.target.value)} placeholder="Ad, SKU, barkod" />

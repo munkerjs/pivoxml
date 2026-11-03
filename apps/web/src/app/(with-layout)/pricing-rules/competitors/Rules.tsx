@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
+import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Switch } from "@/components/ui/switch";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
@@ -209,8 +210,9 @@ function RuleForm({ row, productName, onDone }: { row: RepricingRuleRow | null; 
         </div>
         {(f.scope === "brand" || f.scope === "category") && (
           <div className="space-y-1.5"><Label>{f.scope === "brand" ? "Marka" : "Kategori (içeren)"}</Label>
-            <Input list="scope-values" value={f.scopeValue} onChange={(e) => set("scopeValue", e.target.value)} placeholder={f.scope === "brand" ? "ör. Faber-Castell" : "ör. Kalem"} />
-            <datalist id="scope-values">{(f.scope === "brand" ? facets.brands : facets.categories).slice(0, 500).map((v) => <option key={v} value={v} />)}</datalist>
+            {/* Tüm liste aranır (eskiden datalist ilk 500 ile sınırlıydı → alfabede geride kalan PARKER gibi markalar çıkmıyordu). */}
+            <SearchSelect value={f.scopeValue} onChange={(v) => set("scopeValue", v)} options={(f.scope === "brand" ? facets.brands : facets.categories).map((v) => ({ value: v, label: v }))}
+              placeholder={f.scope === "brand" ? "Marka seç ya da yaz (ör. Faber-Castell)" : "Kategori seç ya da yaz (ör. Kalem)"} allLabel="Seçimi temizle" allowCustom />
           </div>
         )}
       </div>
