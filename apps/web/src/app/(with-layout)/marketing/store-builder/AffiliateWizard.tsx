@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { CONTENT_LANGS } from "@/lib/affiliate/content";
 import { categoryPathLabels } from "@/lib/affiliate/taxonomy";
 import { AF_PHASES, type AfBlueprint, type AfPhase } from "@/lib/affiliate/storeKit";
+import { PIVOAFFILIATE_THEME_VERSION } from "@/lib/storefront/theme";
 import { afBuildPhase, afCountSelection, afLoadBlueprint, afOpenStore, afPreview, afSaveBlueprint } from "./affiliateActions";
 
 interface Channel { id: string; name: string; storeUrl: string; appPassword: boolean }
@@ -95,6 +96,16 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
       if (!r.ok || stop.current) { toast.error(`"${ph.label}" adımında durdu.`); return; }
     }
     toast.success("Kurulum tamamlandı. Önizleyip mağazayı açabilirsiniz.");
+  };
+
+  // Site daha önce ESKİ sürümle kurulduysa (ör. PivoAffiliate 0.1.x alt teması) "devam et" tamamlanmış adımları atlar ve
+  // hiçbir şey güncellenmez → uyarı + "Baştan kur" (tüm adımlar, eklenti güncellemesi dahil).
+  const provDone = bp.build?.done?.provision;
+  const siteThemeVer = /PivoAffiliate v?(\d+\.\d+\.\d+)/.exec(provDone?.detail ?? "")?.[1] ?? null;
+  const stale = !!provDone && siteThemeVer !== PIVOAFFILIATE_THEME_VERSION;
+  const rebuild = () => {
+    if (!window.confirm("Tüm adımlar baştan çalıştırılacak: eklenti güncellenir, PivoAffiliate kurulur/güncellenir, ayarlar, kategoriler, ürün sayfaları, sayfalar ve menüler yeniden uygulanır. Sitedeki ürünler silinmez. Kurulum sırasında site bakım modunda olur. Devam edilsin mi?")) return;
+    void runAll("provision");
   };
 
   const pickedCats = new Set(bp.selection.categoryIds);
@@ -205,6 +216,13 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
 
           {step === 3 && (
             <div className="space-y-3">
+              {stale && (
+                <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  <AlertTriangle className="size-4 shrink-0" />
+                  <span className="flex-1">Bu site daha önce eski sürümle kurulmuş (PivoAffiliate {siteThemeVer ?? "?"}); güncel sürüm {PIVOAFFILIATE_THEME_VERSION}. Yeni temaya geçmek için tüm adımları baştan çalıştırın — eklenti de güncellenir.</span>
+                  <Button size="sm" disabled={!!running} onClick={rebuild}>Baştan kur</Button>
+                </div>
+              )}
               <ul className="space-y-2">
                 {AF_PHASES.map((ph) => {
                   const d = bp.build?.done?.[ph.id];
@@ -230,7 +248,10 @@ export function AffiliateWizard({ channels, data, initialChannel }: { channels: 
               <div className="flex flex-wrap gap-2">
                 {running
                   ? <Button variant="outline" onClick={() => { stop.current = true; }}>Durdur</Button>
-                  : <Button onClick={() => runAll()}><Play className="size-4" /> Kurulumu başlat / devam et</Button>}
+                  : <>
+                      <Button onClick={() => runAll()}><Play className="size-4" /> Kurulumu başlat / devam et</Button>
+                      {provDone && <Button variant="outline" onClick={rebuild}>Baştan kur (tüm adımlar)</Button>}
+                    </>}
                 <Button variant="outline" disabled={!!running || busy === "preview"} onClick={async () => {
                   setBusy("preview");
                   const r = await afPreview(channelId).finally(() => setBusy(null));
