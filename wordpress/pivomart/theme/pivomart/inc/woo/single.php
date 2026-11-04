@@ -18,7 +18,11 @@ defined( 'ABSPATH' ) || exit;
 
 function pm_part_on( string $name ): bool {
 	// Panelden açılıp kapatılabilen bölümler (Pivomart → Ürün sayfası).
-	$from_settings = in_array( $name, array( 'related', 'alternatives', 'together', 'recent', 'relations', 'stock', 'cutoff', 'actions', 'trust' ), true ) ? (bool) Settings::get( 'product.show_' . $name, true ) : true;
+	$from_settings = in_array( $name, array( 'related', 'alternatives', 'together', 'recent', 'relations', 'stock', 'cutoff', 'actions', 'trust', 'colors' ), true ) ? (bool) Settings::get( 'product.show_' . $name, true ) : true;
+	// Alternatifler: ürün tükendiğinde ayrı ayar ("Stokta olan alternatifler" kurtarma kutusu).
+	if ( 'alternatives' === $name && isset( $GLOBALS['product'] ) && $GLOBALS['product'] instanceof WC_Product && ! $GLOBALS['product']->is_in_stock() ) {
+		$from_settings = (bool) Settings::get( 'product.show_alternatives_oos', true );
+	}
 	return (bool) apply_filters( 'pm_product_part_' . $name . '_enabled', $from_settings );
 }
 
@@ -34,6 +38,7 @@ add_action(
 			'brand'     => 7,
 			'price_ext' => 12,
 			'payment'   => 14,
+			'colors'    => 15,
 			'social'    => 16,
 			'compat'    => 22,
 			'cutoff'    => 26,
@@ -416,7 +421,7 @@ function pm_part_oos(): void {
 			<label class="pm-alert__consent"><input type="checkbox" name="consent" value="1" required> <span><?php echo esc_html( pm_alert_consent() ); ?></span></label>
 			<p class="pm-alert__msg" role="status" aria-live="polite"></p>
 		</form>
-		<a class="pm-pd__oos-alt" href="#pm-alternatives"><?php echo pm_icon( 'arrow-right' ); // phpcs:ignore ?><?php echo esc_html( pm_txt( 'pd_oos_alt' ) ); ?></a>
+		<?php if ( pm_part_on( 'alternatives' ) ) : ?><a class="pm-pd__oos-alt" href="#pm-alternatives"><?php echo pm_icon( 'arrow-right' ); // phpcs:ignore ?><?php echo esc_html( pm_txt( 'pd_oos_alt' ) ); ?></a><?php endif; ?>
 	</div>
 	<?php
 }
@@ -562,6 +567,10 @@ function pm_alternative_ids( WC_Product $p, int $limit = 6 ): array {
 function pm_part_alternatives(): bool {
 	global $product;
 	$ids = pm_alternative_ids( $product );
+	// Stoktayken renk kutucuklarında görünen kardeş renkler alternatif listesinde tekrar edilmez (tükendiğinde kalır: kurtarma).
+	if ( $ids && $product->is_in_stock() && function_exists( 'pm_color_siblings' ) && pm_part_on( 'colors' ) ) {
+		$ids = array_values( array_diff( $ids, array_keys( pm_color_siblings( $product->get_id() ) ) ) );
+	}
 	if ( ! $ids ) {
 		return false;
 	}

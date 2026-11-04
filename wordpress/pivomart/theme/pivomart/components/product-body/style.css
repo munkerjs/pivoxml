@@ -404,3 +404,28 @@ button.pm-dbox__addr { width: 100%; margin: 0; border: 0; border-top: 1px solid 
 .pm-dbox__l button { width: 100%; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--pm-radius); background: none; color: var(--pm-text); font: inherit; text-align: left; cursor: pointer; }
 .pm-dbox__l button:hover, .pm-dbox__l button[aria-current] { background: var(--pm-surface2); }
 .pm-dbox__l button[aria-current] { font-weight: 700; }
+
+/* Renk seçenekleri (aynı ürünün diğer renkleri; görünüm product.color_style) */
+.pm-colors { margin: 14px 0 6px; }
+.pm-colors__head { margin: 0 0 8px; font-size: 14px; color: var(--pm-muted, #6b7280); }
+.pm-colors__head strong { color: var(--pm-text, #111827); font-weight: 600; }
+.pm-colors__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.pm-colors__opt { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--pm-border, #e5e7eb); border-radius: 8px; background: #fff; color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+a.pm-colors__opt:hover { border-color: var(--pm-primary, #df352e); }
+.pm-colors__opt.is-current { border: 2px solid var(--pm-primary, #df352e); }
+.pm-colors__opt:focus-visible { outline: 2px solid var(--pm-primary, #df352e); outline-offset: 2px; }
+.pm-colors__img { display: block; width: 56px; height: 56px; object-fit: contain; border-radius: 6px; }
+.pm-colors--photo .pm-colors__opt, .pm-colors--photo_round .pm-colors__opt { padding: 3px; }
+.pm-colors--photo_round .pm-colors__opt, .pm-colors--photo_round .pm-colors__img { border-radius: 50%; }
+.pm-colors--photo_name .pm-colors__opt { padding: 3px 10px 3px 3px; }
+.pm-colors--photo_name .pm-colors__img { width: 40px; height: 40px; }
+.pm-colors__opt.is-text { padding: 7px 12px; }
+.pm-colors__name { font-size: 13px; line-height: 1.2; }
+.pm-colors--dot .pm-colors__opt { border-radius: 50%; padding: 3px; }
+.pm-colors--dot .pm-colors__opt.has-name { border-radius: 8px; }
+.pm-colors__dot { display: block; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.pm-colors__dot.is-clear { background: repeating-conic-gradient(#e5e7eb 0 25%, #fff 0 50%) 50% / 10px 10px !important; }
+/* Tükenmiş renk: soluk + çapraz çizgi (yine tıklanır; sayfasında "haber ver" var) */
+.pm-colors__opt.is-oos { opacity: .55; }
+.pm-colors__opt.is-oos::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(to top right, transparent calc(50% - 1px), rgba(107,114,128,.8) 50%, transparent calc(50% + 1px)); pointer-events: none; }
+@media (max-width: 600px) { .pm-colors__img { width: 48px; height: 48px; } }

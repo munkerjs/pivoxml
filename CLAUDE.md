@@ -515,6 +515,10 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `/videos/sideload` ucuyla sitenin medyasına iner; hazır değilse/eski eklentide `_pa_videos` kaydı uygulamanın https adresini gösterir
   (sonraki yayında siteye geçer). `_pa_videos` = own (önce) + platform videoları (`mergeAffiliateVideos`). YouTube'a yükleme YOK (ileride:
   `own_videos`'a `{kind:"youtube", id, jobId}`).
+- **Renk seçenekleri** (Pivomart ≥0.2.38, ürün sayfası): aynı ürünün diğer renkleri ADDAN otomatik (tema `ColorVariants` saf kuralı:
+  tek renk ifadesi farkı + aynı marka + ortak kategori; tablo `pm_color_variants`, ürün değişince 3 dk sonra yeniden hesap). PivoXML
+  veri göndermez; görünüm `product.color_style` (foto/yuvarlak foto/foto+ad/renk noktası/ad) Site > Tasarım > Pivomart'tan. Alternatifler
+  kutusu stokta (`show_alternatives`) / tükendiğinde (`show_alternatives_oos`) ayrı kapatılır.
 - **Bildirimler** (Site > Satış > Bildirimler, `?tab=push`; eklenti ≥0.72.0 `VST_Push` + Pivomart ≥0.2.37): tarayıcı bildirimi
   aboneleri SİTEDE (`pm_push_subs`, panel saklamaz; `pushActions.ts` → `/velocity/v1/push*`). Abone, ziyaretçi alışveriş analizine
   (eklenti Canlı Alışveriş, modül `live_shopping` + `vst_live_settings.enabled`, onay sorulur) de onay verdiyse oturumuna bağlanır

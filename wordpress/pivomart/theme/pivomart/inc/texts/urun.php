@@ -110,6 +110,8 @@ return array(
 	'pd_tog_add_n'          => array( 'g' => 'Ürün sayfası', 'l' => 'Sıkça birlikte alınanlar: düğme, birden çok ürün seçiliyken', 'd' => '{adet} ürünü sepete ekle', 'js' => true ),
 	'pd_tog_add_one'        => array( 'g' => 'Ürün sayfası', 'l' => 'Sıkça birlikte alınanlar: düğme, yalnız ana ürün seçiliyken', 'd' => 'Sepete ekle', 'js' => true ),
 	'pd_alts_title'         => array( 'g' => 'Ürün sayfası', 'l' => 'Alternatifler bölüm başlığı', 'd' => 'Bu ürünün alternatifleri' ),
+	'pd_color'              => array( 'g' => 'Ürün sayfası', 'l' => 'Renk seçenekleri etiketi', 'd' => 'Renk' ),
+	'pd_color_oos'          => array( 'g' => 'Ürün sayfası', 'l' => 'Renk seçeneği tükenmiş notu', 'd' => 'Tükendi' ),
 	'pd_alts_oos'           => array( 'g' => 'Ürün sayfası', 'l' => 'Alternatifler bölüm başlığı (ürün tükenmişse)', 'd' => 'Stokta olan alternatifler' ),
 	'pd_tab_specs'          => array( 'g' => 'Ürün sayfası', 'l' => 'Sekme adı: ürün özellikleri', 'd' => 'Ürün özellikleri' ),
 	'pd_tab_delivery'       => array( 'g' => 'Ürün sayfası', 'l' => 'Sekme adı: teslimat ve iade', 'd' => 'Teslimat ve iade' ),

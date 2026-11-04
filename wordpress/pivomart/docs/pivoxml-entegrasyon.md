@@ -229,6 +229,23 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.38 (04.11.2026) — renk seçenekleri (otomatik), alternatifler stok/tükendi ayrı ayar
+
+- **Renk seçenekleri**: aynı ürünün diğer renkleri ürün özetinde kutucuk olarak (Trendyol/Hepsiburada gibi; her renk kendi ürün
+  sayfasıdır, WooCommerce değişkenli ürün DEĞİL). Aileler ADDAN otomatik: saf kural `Pivomart\ColorVariants` — adlar TEK renk
+  ifadesi dışında kelimesi kelimesine aynı (tonlu "Açık Mavi", iki kelimeli "Fıstık Yeşili", bileşik "Siyah-Kırmızı"), marka aynı
+  (`_vst_brand` → `product_brand`), en az bir ortak kategori, renk dışında ≥2 kelime; aynı renkten iki ürün → o renk atılır; iki
+  aileye düşen ürün hiçbirine girmez; "Beyaz Tahta", "Yeşil Çay", "Siyah Beyaz" renk sayılmaz. Tablo `pm_color_variants`
+  (`pm_db_version` 6); ürün eklenince/değişince 3 dk sonra tek iş + günde bir yeniden hesap (`pm_color_variants_rebuild`, Lider
+  kataloğu 23 bin üründe ~0,25 sn, 636 aile), ailesi değişen ürünlerin LiteSpeed önbelleği temizlenir. PivoXML'in elle yapması gereken
+  bir şey YOK (adlandırma tutarlı olsun yeter).
+- Ayarlar (Ürün sayfası; PivoXML Site > Tasarım > Pivomart formunda kendiliğinden): `product.show_colors` (açık), `product.color_style`
+  photo | photo_round | photo_name | dot | name (renk noktası `ColorVariants::swatch`; bilinmeyen renk adıyla gösterilir). Özet sırası
+  anahtarı `colors` (yuva 15; sıralanır/gizlenir). Tükenmiş renk soluk + çapraz çizgi, yine tıklanır.
+- Stoktayken kutucukta görünen renkler "Bu ürünün alternatifleri" listesinde tekrar edilmez (tükendiğinde kurtarma listesinde kalır).
+- **Alternatifler**: `product.show_alternatives` artık yalnız ürün stoktayken; yeni `product.show_alternatives_oos` tükendiğinde çıkan
+  "Stokta olan alternatifler" kutusu (+ "haber ver" kutusundaki alternatiflere git bağlantısı).
+
 ### 0.2.37 (04.11.2026) — bildirim aboneleri panelde, hedefli bildirim
 
 - Bildirim aboneliği, ziyaretçi **alışveriş analizine de onay verdiyse** eklentinin Canlı Alışveriş oturumuna bağlanır

@@ -11,7 +11,7 @@ use Pivomart\Pricing;
 
 defined( 'ABSPATH' ) || exit;
 
-const PM_DB_VERSION = '5';
+const PM_DB_VERSION = '6';
 
 /** Tema tabloları (fiyat geçmişi + stok uyarıları). */
 function pm_install_tables(): void {
@@ -117,7 +117,18 @@ function pm_install_tables(): void {
 			KEY status_send (status, send_at)
 		) $c;"
 	);
+	// Renk seçenekleri (ad tabanlı otomatik aileler; inc/woo/color-variants.php yeniden hesaplar, kaynak ürün adları).
+	dbDelta(
+		"CREATE TABLE {$wpdb->prefix}pm_color_variants (
+			product_id bigint(20) unsigned NOT NULL,
+			grp char(32) NOT NULL,
+			color varchar(60) NOT NULL,
+			PRIMARY KEY  (product_id),
+			KEY grp (grp)
+		) $c;"
+	);
 	update_option( 'pm_db_version', PM_DB_VERSION, true );
+	update_option( 'pm_cv_dirty', time(), false ); // tablo yeni: ilk hesap
 }
 add_action(
 	'init',
