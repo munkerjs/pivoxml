@@ -126,6 +126,25 @@ return array(
 	'search_reviews'     => 'İncelemeler',
 	'search_posts'       => 'Blog yazıları',
 
+
+	// 1.3.0: vitrin tasarımı (header, kartlar, kenar çubuğu, ana sayfa bölümleri).
+	'card_unavailable'   => 'Satışta değil',
+	'sidebar_title'      => 'Keşfet',
+	'recent_posts'       => 'Son yazılar',
+	'categories'         => 'Kategoriler',
+	'popular_now'        => 'Popüler:',
+	'header_blog_sub'    => 'Rehber ve yazılar',
+	'header_cats_sub'    => 'Kategori dizini',
+	'nav_latest'         => 'Son incelemeler',
+	'cta_title'          => 'Aradığınız ürünü bulun',
+	'cta_text'           => 'İncelemelerimiz ve rehberlerimiz arasında arayın.',
+	'spotlight_eyebrow'  => 'Haftanın incelemesi',
+	'picks_title'        => 'Bu haftanın öne çıkanları',
+	'spotlight_title'    => 'Öne çıkan inceleme',
+	'more_reviews'       => 'Diğer incelemeler',
+	'popular_cats'       => 'Popüler kategoriler',
+	'go_category'        => '{kategori} kategorisine git',
+
 	'mt_title'           => 'Sitemiz hazırlanıyor',
 	'mt_text'            => 'Çok yakında buradayız. Lütfen kısa bir süre sonra tekrar uğrayın.',
 );

@@ -27,15 +27,15 @@ $pa_desc = is_archive() ? get_the_archive_description() : '';
 		<?php endif; ?>
 	</header>
 	<?php if ( have_posts() ) : ?>
-		<div class="pa-grid pa-grid--3">
+		<div class="pa-pgrid">
 			<?php
 			$pa_i = 0;
 			while ( have_posts() ) {
 				the_post();
 				if ( 'product' === get_post_type() ) {
-					pa_product_card( get_the_ID(), 'card', 0 === $pa_i );
+					pa_product_card( get_the_ID(), 'card', 0 === $pa_i, 'h2' );
 				} else {
-					pa_post_card( get_post(), 0 === $pa_i );
+					pa_post_card( get_post(), 0 === $pa_i, 'h2' );
 				}
 				++$pa_i;
 			}

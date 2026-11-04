@@ -75,22 +75,28 @@
 		});
 	});
 
-	// Kaydırmalı vitrin (hero): önceki/sonraki + noktalar; hareket azaltılmadıysa 6 sn'de bir ilerler (üzerindeyken durur).
+	// Kaydırmalı vitrin (hero): önceki/sonraki + noktalar; görünümde birden çok kart olabilir (masaüstünde 2). Sona gelince başa
+	// döner; hareket azaltılmadıysa 6 sn'de bir ilerler (üzerindeyken/odaktayken durur).
 	d.querySelectorAll('[data-pa-slider]').forEach((sl) => {
 		const track = sl.querySelector('[data-pa-track]');
 		if (!track) return;
 		const slides = Array.from(track.children);
 		const dots = Array.from(sl.querySelectorAll('[data-pa-dot]'));
+		const pos = (el) => el.offsetLeft - slides[0].offsetLeft;
+		const atEnd = () => track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
 		let idx = 0;
 		const go = (i) => {
-			idx = (i + slides.length) % slides.length;
-			track.scrollTo({ left: slides[idx].offsetLeft - track.offsetLeft, behavior: reduced ? 'auto' : 'smooth' });
+			if (i >= slides.length || (i > idx && atEnd())) i = 0;
+			if (i < 0) i = slides.length - 1;
+			idx = i;
+			track.scrollTo({ left: pos(slides[idx]), behavior: reduced ? 'auto' : 'smooth' });
 		};
 		sl.querySelectorAll('[data-pa-step]').forEach((b) => b.addEventListener('click', () => go(idx + Number(b.getAttribute('data-pa-step')))));
 		dots.forEach((b, i) => b.addEventListener('click', () => go(i)));
 		track.addEventListener('scroll', () => {
-			const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-			if (i !== idx && slides[i]) idx = i;
+			let best = 0;
+			slides.forEach((s, k) => { if (Math.abs(pos(s) - track.scrollLeft) < Math.abs(pos(slides[best]) - track.scrollLeft)) best = k; });
+			idx = best;
 			dots.forEach((b, k) => b.setAttribute('aria-current', String(k === idx)));
 		}, { passive: true });
 		if (!reduced && slides.length > 1) {
@@ -98,6 +104,7 @@
 			sl.addEventListener('mouseenter', () => { hold = true; });
 			sl.addEventListener('mouseleave', () => { hold = false; });
 			sl.addEventListener('focusin', () => { hold = true; });
+			sl.addEventListener('focusout', () => { hold = false; });
 			setInterval(() => { if (!hold && !d.hidden) go(idx + 1); }, 6000);
 		}
 	});

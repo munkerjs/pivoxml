@@ -23,21 +23,28 @@ while ( have_posts() ) :
 	}
 	$pa_bc[] = array( get_the_title(), '' );
 	?>
-	<article <?php post_class( 'pa-wrap pa-sec pa-article' ); ?>>
-		<?php pa_breadcrumbs( $pa_bc ); ?>
+	<div class="pa-wrap pa-sec">
+	<?php pa_breadcrumbs( $pa_bc ); ?>
+	<div class="pa-blog">
+	<article <?php post_class( 'pa-article pa-blog__main' ); ?>>
+		<?php if ( has_post_thumbnail() ) : ?>
+			<figure class="pa-article__img pa-frame"><span class="pa-fold"><?php the_post_thumbnail( 'large', array( 'loading' => 'eager', 'fetchpriority' => 'high', 'decoding' => 'async', 'sizes' => '(min-width: 900px) 760px, 100vw' ) ); ?></span></figure>
+		<?php endif; ?>
 		<header class="pa-phead">
+			<p class="pa-pcard__meta">
+				<?php if ( $pa_cats ) : ?>
+					<a href="<?php echo esc_url( get_category_link( $pa_cats[0] ) ); ?>"><?php echo esc_html( $pa_cats[0]->name ); ?></a><span aria-hidden="true">/</span>
+				<?php endif; ?>
+				<time datetime="<?php echo esc_attr( get_the_date( 'c' ) ); ?>"><?php echo esc_html( get_the_date() ); ?></time>
+			</p>
 			<h1 class="pa-phead__t"><?php the_title(); ?></h1>
 			<p class="pa-meta">
-				<span><?php echo pa_icon( 'calendar' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><time datetime="<?php echo esc_attr( get_the_date( 'c' ) ); ?>"><?php echo esc_html( get_the_date() ); ?></time></span>
 				<?php if ( get_the_modified_time( 'U' ) > get_the_time( 'U' ) + DAY_IN_SECONDS ) : ?>
 					<span><?php echo esc_html( pa_t( 'updated_on', array( 'tarih' => get_the_modified_date() ) ) ); ?></span>
 				<?php endif; ?>
 				<span><?php echo pa_icon( 'clock' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'reading_time', array( 'dakika' => pa_reading_minutes( $pa_html ) ) ) ); ?></span>
 			</p>
 		</header>
-		<?php if ( has_post_thumbnail() ) : ?>
-			<figure class="pa-article__img"><?php the_post_thumbnail( 'large', array( 'loading' => 'eager', 'fetchpriority' => 'high', 'decoding' => 'async', 'sizes' => '(min-width: 900px) 860px, 100vw' ) ); ?></figure>
-		<?php endif; ?>
 		<div class="pa-read<?php echo $pa_toc['toc'] ? ' has-toc' : ''; ?>">
 			<?php if ( $pa_toc['toc'] ) : ?>
 				<nav class="pa-toc" aria-label="<?php echo esc_attr( pa_t( 'toc' ) ); ?>">
@@ -66,6 +73,9 @@ while ( have_posts() ) :
 		}
 		?>
 	</article>
+	<?php pa_sidebar( get_the_ID() ); ?>
+	</div>
+	</div>
 	<?php
 	$pa_rel = get_posts(
 		array(
@@ -78,8 +88,8 @@ while ( have_posts() ) :
 	if ( $pa_rel ) :
 		?>
 		<section class="pa-wrap pa-sec" aria-labelledby="pa-h-rel">
-			<?php pa_section_head( pa_t( 'related_posts' ), '', 'pa-h-rel' ); ?>
-			<div class="pa-grid pa-grid--3">
+			<?php pa_box_head( pa_t( 'related_posts' ), '', 'pa-h-rel' ); ?>
+			<div class="pa-pgrid">
 				<?php
 				foreach ( $pa_rel as $pa_p ) {
 					pa_post_card( $pa_p );

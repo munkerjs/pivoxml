@@ -374,7 +374,8 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   platform, sıralama, ızgara/liste; `inc/catalog.php`), "Tüm kategoriler" sayfa şablonu, Amazon tarzı video galerisi (görünürken sessiz
   otomatik, `product.video_autoplay`), Product `additionalProperty` + CollectionPage JSON-LD. Panel: Site > Tasarım > "PivoAffiliate
   Teması" formu temanın şemasından çizilir (yeni alan kendiliğinden görünür). Blog kısa kodları
-  `[pa_product id]` / `[pa_compare ids]`. Güvenli mod: fiyat/puan/birebir yorum YOK; JSON-LD = Article + about Product (offers/rating YOK).
+  `[pa_product id]` / `[pa_compare ids]`. ≥1.3.0 vitrin tasarımı (Unimart düzeninden esinli; sekme başlıklı kutular, katlanmış köşeli
+  kartlar, blog düzeni + sağ kenar çubuğu; ayrıntı temanın CLAUDE.md'si). Güvenli mod: fiyat/puan/birebir yorum YOK; JSON-LD = Article + about Product (offers/rating YOK).
   Platform: `_pa_platform` → `_pa_marketplace` → bağlantı alan adı (`inc/core/platform.php`, Türkçe ekler). Ayarlar `pa_settings`
   (şema/temizleme `inc/core/settings.php`, WP Görünüm → PivoAffiliate); metinler `lang/en.php` (KAYNAK, anahtar listesi) + `tr.php`,
   geçersiz kılma `texts.<anahtar>`. SEO meta anahtarları `_pm_seo_*` (sözleşme; eklenti seo arka ucu "pivomart" bu temada da).

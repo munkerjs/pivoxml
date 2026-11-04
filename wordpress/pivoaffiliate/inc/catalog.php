@@ -32,7 +32,7 @@ function pa_cat_tree(): array {
 	if ( ! taxonomy_exists( 'product_cat' ) ) {
 		return array();
 	}
-	$key  = 'pa_cat_tree_' . pa_cache_ver();
+	$key  = 'pa_cat_tree3_' . pa_cache_ver();
 	$tree = get_transient( $key );
 	if ( is_array( $tree ) ) {
 		return $tree;
@@ -48,10 +48,11 @@ function pa_cat_tree(): array {
 		$link = get_term_link( $t );
 		return array(
 			'id'    => (int) $t->term_id,
+			'slug'  => $t->slug,
 			'name'  => $t->name,
 			'url'   => is_wp_error( $link ) ? '' : (string) $link,
 			'count' => (int) $t->count,
-			'thumb' => (int) get_term_meta( $t->term_id, 'thumbnail_id', true ),
+			'thumb' => (int) get_term_meta( $t->term_id, 'thumbnail_id', true ) ?: pa_cat_product_thumb( (int) $t->term_id ),
 		);
 	};
 	$tree = array();
@@ -66,6 +67,22 @@ function pa_cat_tree(): array {
 	}
 	set_transient( $key, $tree, 12 * HOUR_IN_SECONDS );
 	return $tree;
+}
+
+/** Kategori görseli yoksa: o kategorideki en yeni görselli incelemenin görseli (vitrin kutuları boş kalmasın). */
+function pa_cat_product_thumb( int $term_id ): int {
+	$q = new WP_Query(
+		array(
+			'post_type'      => 'product',
+			'post_status'    => 'publish',
+			'posts_per_page' => 1,
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+			'meta_key'       => '_thumbnail_id', // phpcs:ignore WordPress.DB.SlowDBQuery
+			'tax_query'      => array( array( 'taxonomy' => 'product_cat', 'field' => 'term_id', 'terms' => $term_id ) ), // phpcs:ignore WordPress.DB.SlowDBQuery
+		)
+	);
+	return $q->posts ? (int) get_post_thumbnail_id( (int) $q->posts[0] ) : 0;
 }
 
 /** Tüm kategoriler sayfası: "Tüm kategoriler" şablonlu sayfa, yoksa ürünler sayfası (başında dizin gösterir). */
@@ -184,6 +201,31 @@ add_filter(
 	30
 );
 
+/**
+ * Yuvarlak kategori şeridi (liste sayfalarının başı): alt kategoriler (kategori sayfasında) ya da üst kategoriler. Görsel =
+ * kategori görseli ya da kategorideki bir incelemenin görseli. Dekoratif gezinme; başlık etiketi yok.
+ */
+function pa_cat_circles( ?WP_Term $term ): void {
+	$items = array();
+	foreach ( pa_cat_tree() as $c ) {
+		if ( ! $term ) {
+			$items[] = $c;
+		} elseif ( $c['id'] === (int) $term->term_id ) {
+			$items = $c['children'];
+		}
+	}
+	if ( count( $items ) < 2 ) {
+		return;
+	}
+	echo '<nav class="pa-circles" aria-label="' . esc_attr( $term ? pa_t( 'subcategories' ) : pa_t( 'categories' ) ) . '"><ul>';
+	foreach ( array_slice( $items, 0, 12 ) as $c ) {
+		echo '<li><a href="' . esc_url( $c['url'] ) . '"><span class="pa-circles__img">';
+		echo ! empty( $c['thumb'] ) ? wp_get_attachment_image( (int) $c['thumb'], 'woocommerce_thumbnail', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '120px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '</span><span class="pa-circles__n">' . esc_html( $c['name'] ) . '</span></a></li>';
+	}
+	echo '</ul></nav>';
+}
+
 /** Kategoriler dizini: üst kategori kartı (görsel, ad, inceleme sayısı) + alt kategori bağlantıları. */
 function pa_category_directory( string $heading_tag = 'h2', int $max_children = 6 ): void {
 	$tree = pa_cat_tree();
@@ -240,19 +282,18 @@ function pa_list_sidebar( ?WP_Term $term ): void {
 		return;
 	}
 	?>
-	<aside class="pa-side" id="pa-side" aria-label="<?php echo esc_attr( pa_t( 'filter_title' ) ); ?>">
-		<div class="pa-side__head">
-			<p class="pa-side__t"><?php echo pa_icon( 'filter' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'filter_title' ) ); ?></p>
-			<?php if ( '' !== $f['marka'] || '' !== $f['platform'] ) : ?>
-				<a class="pa-side__clear" href="<?php echo esc_url( pa_filter_url( array( 'marka' => '', 'platform' => '' ) ) ); ?>"><?php echo esc_html( pa_t( 'filter_clear' ) ); ?></a>
-			<?php endif; ?>
-		</div>
+	<aside class="pa-side pa-tabbox" id="pa-side" aria-label="<?php echo esc_attr( pa_t( 'filter_title' ) ); ?>">
+		<p class="pa-tabbox__tab"><?php echo pa_icon( 'adjustments' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'filter_title' ) ); ?></p>
+		<div class="pa-tabbox__body">
+		<?php if ( '' !== $f['marka'] || '' !== $f['platform'] ) : ?>
+			<a class="pa-side__clear" href="<?php echo esc_url( pa_filter_url( array( 'marka' => '', 'platform' => '' ) ) ); ?>"><?php echo pa_icon( 'x' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'filter_clear' ) ); ?></a>
+		<?php endif; ?>
 		<?php if ( $cats ) : ?>
 			<div class="pa-side__box">
 				<p class="pa-side__h"><?php echo esc_html( $tid ? pa_t( 'subcategories' ) : pa_t( 'all_categories' ) ); ?></p>
 				<ul class="pa-side__list">
 					<?php foreach ( array_slice( $cats, 0, 30 ) as $c ) : ?>
-						<li><a href="<?php echo esc_url( $c['url'] ); ?>"><span><?php echo esc_html( $c['name'] ); ?></span><span class="pa-side__n"><?php echo esc_html( number_format_i18n( $c['count'] ) ); ?></span></a></li>
+						<li><a href="<?php echo esc_url( $c['url'] ); ?>"><span class="pa-side__box-ic" aria-hidden="true"></span><span><?php echo esc_html( $c['name'] ); ?></span><span class="pa-side__n"><?php echo esc_html( number_format_i18n( $c['count'] ) ); ?></span></a></li>
 					<?php endforeach; ?>
 				</ul>
 			</div>
@@ -274,6 +315,7 @@ function pa_list_sidebar( ?WP_Term $term ): void {
 				</div>
 			<?php endif; ?>
 		<?php endforeach; ?>
+		</div>
 	</aside>
 	<?php
 }

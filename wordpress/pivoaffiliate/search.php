@@ -56,7 +56,7 @@ $pa_side = (string) ob_get_clean();
 				<?php if ( $pa_posts ) : ?>
 					<section class="pa-ssec" aria-labelledby="pa-h-sp">
 						<h2 class="pa-sh__t" id="pa-h-sp"><?php echo esc_html( pa_t( 'search_posts' ) ); ?></h2>
-						<div class="pa-grid pa-grid--3">
+						<div class="pa-pgrid">
 							<?php
 							foreach ( $pa_posts as $pa_p ) {
 								pa_post_card( $pa_p );

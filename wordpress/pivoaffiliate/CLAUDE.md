@@ -42,6 +42,21 @@ Amazon / Etsy / eBay … ürünleri PivoXML'den WooCommerce **harici (external) 
   `<time datetime>` (= Article dateModified kaynağı), tablolarda `<caption>` + `th scope`. Kart başlık seviyesi `pa_product_card(…, $hl)`.
 - **Panel**: Site > Tasarım > "PivoAffiliate Teması" (`PivoaffiliateCard.tsx` + `pivoaffiliateActions.ts`) formu temanın şemasından çizer
   (`GET /pivoaffiliate` schema+settings) → yeni ayar alanı panelde kendiliğinden görünür; `order` türü sıra/görünürlük listesi.
+- **Vitrin tasarımı (≥1.3.0, Unimart "electronics" demosunun DÜZENİnden esinli — kod/görsel kopyası YOK)**: sekme başlıklı kutular
+  (`pa_box_head` + `.pa-box`; kenar çubuğu `.pa-tabbox`), katlanmış köşe (`.pa-fold` / `.pa-hcard::before` / `.pa-promo::before`:
+  CSS mask katmanları, köşe genişliği `--fw` cqw → maskeyi taşıyanın ebeveyni `container-type: inline-size`), pastel vitrin kutuları
+  (`.pa-tint-0..4`), yuvarlak "İncele" düğmesi (`pa_round_cta`). Header: üst çubuk (popüler kategoriler | `header.topbar` metni) +
+  kategori seçimli arama (`pa_search_form(…, true)` → `product_cat`) + ikonlu iki satırlı bağlantılar + `--pa-accent` renginde kategori
+  çubuğu. Ana sayfa bölüm anahtarları DEĞİŞMEDİ (kayıtlı `home.sections` bozulmasın), görünümleri yenilendi: hero = yan yana 2 kaydırmalı
+  kart (ilki H1'li giriş kartı, görsel yoksa ürün kolajı); cats = kategori kutuları (ilk 3 alt kategori) + yanında Banner 1 ya da
+  "Haftanın incelemesi"; featured = büyük kutu + 2 küçük; tabs = hap sekmeler; banners = ayarlı Banner 2/3, yoksa geniş ürün vitrini;
+  latest = "Bu haftanın öne çıkanları" (2 sütun küçük kart + büyük vitrin); brands = kutu ızgara; trust = kartlar. Küçük katalogda
+  gösterilmemiş ürün kalmazsa bölüm boş kalmaz (ürünler yeniden kullanılır). Kartlar: gri görsel alanı + platform rozeti, mavi kategori,
+  marka, tam genişlik "İncelemeyi oku" + altta platform bağlantısı (`pa_product_card`), küçük satır kartı `pa_mini_card`, blog kartı
+  `pa_post_card` (katlanmış görsel + hap düğme). Blog yazısı + inceleme sayfasının hero ALTI = blog düzeni `.pa-blog` (solda içerik,
+  sağda yapışkan `pa_sidebar`: "Bu sayfada" + son incelemeler + son yazılar + kategoriler). Listeler: renkli başlık bandı + sayı hapı,
+  yuvarlak kategori şeridi `pa_cat_circles`, süzgeçler sekme kutuda. Footer: marka renginde arama şeridi (bülten DEĞİL) + açık sütunlar.
+  Kategori ağacında görsel yoksa kategorideki bir incelemenin görseli (`pa_cat_product_thumb`).
 - **Blog kısa kodları**: `[pa_product id="…"]` (ürün kutusu), `[pa_compare ids="…,…"]` (karşılaştırma tablosu).
 - **Satışsız**: `woocommerce_is_purchasable` false, fiyat HTML boş, sepet/ödeme/hesap → ana sayfa, Woo stil/betikleri kaldırılır.
 

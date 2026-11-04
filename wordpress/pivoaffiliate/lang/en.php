@@ -132,6 +132,25 @@ return array(
 	'search_posts'       => 'Blog posts',
 
 	// Bakım modu.
+
+	// 1.3.0: storefront design (header, cards, sidebar, home sections).
+	'card_unavailable'   => 'Not available',
+	'sidebar_title'      => 'Explore',
+	'recent_posts'       => 'Recent posts',
+	'categories'         => 'Categories',
+	'popular_now'        => 'Trending:',
+	'header_blog_sub'    => 'Guides & articles',
+	'header_cats_sub'    => 'Category index',
+	'nav_latest'         => 'Latest reviews',
+	'cta_title'          => 'Find the product you need',
+	'cta_text'           => 'Search our reviews and buying guides.',
+	'spotlight_eyebrow'  => 'Review of the week',
+	'picks_title'        => 'This week\'s highlights',
+	'spotlight_title'    => 'Featured review',
+	'more_reviews'       => 'More reviews',
+	'popular_cats'       => 'Popular categories',
+	'go_category'        => 'Go to {kategori}',
+
 	'mt_title'           => 'Coming soon',
 	'mt_text'            => 'We are preparing the site. Please check back shortly.',
 );

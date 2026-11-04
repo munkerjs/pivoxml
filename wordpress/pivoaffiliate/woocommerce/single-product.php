@@ -5,7 +5,7 @@
  * Üstte: görseller + başlık, kısa karar, "kimler için", platform bağlantısı (ör. "Amazon'dan satın al"), not, ortaklık
  * açıklaması, güncelleme tarihi. Altta (veri varsa; boş bölüm basılmaz): kullanıcılar ne diyor (yorum özeti), artılar/
  * eksiler, detaylı inceleme, karşılaştırma, teknik özellikler, videolar, nereden alınır (birden çok platform), SSS; ardından benzer ürünler.
- * Masaüstünde solda "Bu sayfada" gezinmesi. Harici olmayan (elle eklenmiş) üründe sade içerik görünümü.
+ * 1.3.0: hero altı blog yazısı düzeni — solda bölümler, sağda kenar çubuğu ("Bu sayfada" + son incelemeler/yazılar/kategoriler). Harici olmayan (elle eklenmiş) üründe sade içerik görünümü.
  * Woo kancaları (before/after_single_product: bildirimler, eklentiler) korunur.
  *
  * @package PivoAffiliate
@@ -81,27 +81,34 @@ while ( have_posts() ) :
 			<?php pa_part( 'hero', $pa_d, array( 'cat' => $pa_cat ) ); ?>
 		</div>
 		<?php if ( $pa_sections ) : ?>
-			<div class="pa-wrap pa-pd__layout<?php echo count( $pa_sections ) > 1 ? ' has-nav' : ''; ?>">
-				<?php if ( count( $pa_sections ) > 1 ) : ?>
-					<nav class="pa-pd__nav" aria-label="<?php echo esc_attr( pa_t( 'on_this_page' ) ); ?>">
-						<p class="pa-toc__t"><?php echo esc_html( pa_t( 'on_this_page' ) ); ?></p>
-						<ol>
-							<?php foreach ( $pa_sections as $pa_id => $pa_label ) : ?>
-								<li>
-									<a href="#pa-<?php echo esc_attr( $pa_id ); ?>"><?php echo esc_html( $pa_label ); ?></a>
-									<?php if ( 'review' === $pa_id && $pa_review['toc'] ) : ?>
-										<ol>
-											<?php foreach ( $pa_review['toc'] as $pa_h ) : ?>
-												<li><a href="#<?php echo esc_attr( $pa_h['id'] ); ?>"><?php echo esc_html( $pa_h['text'] ); ?></a></li>
-											<?php endforeach; ?>
-										</ol>
-									<?php endif; ?>
-								</li>
-							<?php endforeach; ?>
-						</ol>
-					</nav>
-				<?php endif; ?>
-				<div class="pa-pd__body">
+			<?php
+			// "Bu sayfada" (≥2 bölüm) sağ kenar çubuğunun ilk kutusudur (yapışkan); altında son incelemeler, yazılar, kategoriler.
+			ob_start();
+			if ( count( $pa_sections ) > 1 ) :
+				?>
+				<nav class="pa-pd__nav pa-aside__sec" aria-label="<?php echo esc_attr( pa_t( 'on_this_page' ) ); ?>">
+					<p class="pa-aside__h"><?php echo esc_html( pa_t( 'on_this_page' ) ); ?></p>
+					<ol>
+						<?php foreach ( $pa_sections as $pa_id => $pa_label ) : ?>
+							<li>
+								<a href="#pa-<?php echo esc_attr( $pa_id ); ?>"><?php echo esc_html( $pa_label ); ?></a>
+								<?php if ( 'review' === $pa_id && $pa_review['toc'] ) : ?>
+									<ol>
+										<?php foreach ( $pa_review['toc'] as $pa_h ) : ?>
+											<li><a href="#<?php echo esc_attr( $pa_h['id'] ); ?>"><?php echo esc_html( $pa_h['text'] ); ?></a></li>
+										<?php endforeach; ?>
+									</ol>
+								<?php endif; ?>
+							</li>
+						<?php endforeach; ?>
+					</ol>
+				</nav>
+				<?php
+			endif;
+			$pa_nav = (string) ob_get_clean();
+			?>
+			<div class="pa-wrap pa-blog pa-pd__layout">
+				<div class="pa-pd__body pa-blog__main">
 					<?php
 					foreach ( array_keys( $pa_sections ) as $pa_id ) {
 						pa_part(
@@ -116,6 +123,7 @@ while ( have_posts() ) :
 					}
 					?>
 				</div>
+				<?php pa_sidebar( get_the_ID(), $pa_nav ); ?>
 			</div>
 		<?php endif; ?>
 		<?php pa_part( 'related', $pa_d, array( 'ids' => array_slice( $pa_related, 0, (int) pa_opt( 'product.related', 4 ) ) ) ); ?>

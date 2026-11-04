@@ -15,8 +15,8 @@ if ( ! $pa_ids ) {
 }
 ?>
 <section class="pa-wrap pa-sec pa-related" aria-labelledby="pa-h-related">
-	<?php pa_section_head( pa_t( 'pa_related' ), '', 'pa-h-related' ); ?>
-	<div class="pa-grid">
+	<?php pa_box_head( pa_t( 'pa_related' ), '', 'pa-h-related' ); ?>
+	<div class="pa-grid pa-grid--4">
 		<?php
 		foreach ( $pa_ids as $pa_id ) {
 			pa_product_card( $pa_id );

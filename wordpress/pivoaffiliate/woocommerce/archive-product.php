@@ -32,14 +32,24 @@ $pa_side  = (string) ob_get_clean();
 <div class="pa-wrap pa-sec">
 	<?php pa_breadcrumbs( $pa_bc ); ?>
 	<header class="pa-phead pa-phead--band">
-		<h1 class="pa-phead__t"><?php echo esc_html( $pa_title ); ?></h1>
-		<?php if ( $pa_desc ) : ?>
-			<div class="pa-phead__d pa-prose"><?php echo wp_kses_post( $pa_desc ); ?></div>
+		<div class="pa-phead__txt">
+			<h1 class="pa-phead__t"><?php echo esc_html( $pa_title ); ?></h1>
+			<?php if ( $pa_desc ) : ?>
+				<div class="pa-phead__d pa-prose"><?php echo wp_kses_post( $pa_desc ); ?></div>
+			<?php endif; ?>
+		</div>
+		<?php if ( woocommerce_product_loop() && have_posts() ) : ?>
+			<p class="pa-phead__count"><?php echo esc_html( pa_t( 'reviews_count', array( 'sayi' => number_format_i18n( (int) $wp_query->found_posts ) ) ) ); ?></p>
 		<?php endif; ?>
 	</header>
+	<?php
+	if ( ! $pa_dir ) {
+		pa_cat_circles( $pa_term );
+	}
+	?>
 	<?php if ( $pa_dir && pa_cat_tree() ) : ?>
 		<section class="pa-sec" aria-labelledby="pa-h-dir" style="padding-top:0">
-			<?php pa_section_head( pa_t( 'all_categories' ), '', 'pa-h-dir' ); ?>
+			<?php pa_box_head( pa_t( 'all_categories' ), '', 'pa-h-dir' ); ?>
 			<?php pa_category_directory( 'h3' ); ?>
 		</section>
 	<?php endif; ?>

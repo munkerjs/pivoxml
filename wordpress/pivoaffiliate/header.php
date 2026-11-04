@@ -1,6 +1,7 @@
 <?php
 /**
- * Header (1.2.0, Pivomart varsayılan header yapısından uyarlandı; sepet/hesap YOK — satışsız site):
+ * Header (1.2.0, Pivomart varsayılan header yapısından uyarlandı; 1.3.0 vitrin: üst çubukta popüler kategoriler + bağlantılar,
+ * aramada kategori seçimi, ikonlu iki satırlı bağlantılar, marka renginde kategori çubuğu; sepet/hesap YOK — satışsız site):
  * [isteğe bağlı duyuru çubuğu] → logo + geniş arama + sağda bağlantılar → koyu çubukta "Tüm Kategoriler" açılır mega
  * menü (Woo ürün kategorileri ağacı, önbellekli: inc/catalog.php) + ana menü. Mobilde: menü düğmesi → çekmece (kategoriler
  * + ana menü), arama düğmesi → arama satırı. Logo H1 DEĞİL (sayfanın H1'i içerikte).
@@ -14,6 +15,7 @@ $pa_topbar  = (string) pa_opt( 'header.topbar', '' );
 $pa_allcats = pa_opt( 'header.all_cats', true ) ? pa_cat_tree() : array();
 $pa_depth   = (int) pa_opt( 'header.cats_depth', 8 );
 $pa_blog    = pa_opt( 'header.blog_link', true ) ? pa_blog_url() : '';
+$pa_popular = array_slice( pa_cat_tree(), 0, 5 );
 
 /** Ana menü (yoksa en çok inceleme içeren üst kategoriler). */
 $pa_menu = static function ( string $class ) {
@@ -41,27 +43,44 @@ $pa_menu = static function ( string $class ) {
 <body <?php body_class( 'pa-cards--' . sanitize_html_class( (string) pa_opt( 'cards.style', 'shadow' ) ) ); ?>>
 <?php wp_body_open(); ?>
 <a class="pa-skip" href="#pa-main"><?php echo esc_html( pa_t( 'skip_link' ) ); ?></a>
-<?php if ( '' !== $pa_topbar ) : ?>
-	<div class="pa-topbar"><div class="pa-wrap"><p><?php echo esc_html( $pa_topbar ); ?></p></div></div>
-<?php endif; ?>
+<div class="pa-topbar">
+	<div class="pa-wrap pa-topbar__in">
+		<?php if ( '' !== $pa_topbar ) : ?>
+			<p class="pa-topbar__msg"><?php echo esc_html( $pa_topbar ); ?></p>
+		<?php elseif ( $pa_popular ) : ?>
+			<p class="pa-topbar__msg"><strong><?php echo esc_html( pa_t( 'popular_now' ) ); ?></strong>
+				<?php foreach ( $pa_popular as $pa_i => $pa_c ) : ?>
+					<a href="<?php echo esc_url( $pa_c['url'] ); ?>"><?php echo esc_html( $pa_c['name'] ); ?></a><?php echo $pa_i < count( $pa_popular ) - 1 ? ',' : ''; ?>
+				<?php endforeach; ?>
+			</p>
+		<?php endif; ?>
+		<ul class="pa-topbar__links">
+			<li><a href="<?php echo esc_url( pa_shop_url() ); ?>"><?php echo esc_html( pa_t( 'nav_latest' ) ); ?></a></li>
+			<?php if ( '' !== $pa_blog ) : ?>
+				<li><a href="<?php echo esc_url( $pa_blog ); ?>"><?php echo esc_html( pa_t( 'blog' ) ); ?></a></li>
+			<?php endif; ?>
+			<li><a href="<?php echo esc_url( pa_categories_url() ); ?>"><?php echo esc_html( pa_t( 'all_categories' ) ); ?></a></li>
+		</ul>
+	</div>
+</div>
 <header class="pa-header<?php echo pa_opt( 'header.sticky', true ) ? '' : ' is-static'; ?>">
 	<div class="pa-wrap pa-header__in">
 		<button type="button" class="pa-iconbtn pa-menubtn" data-pa-toggle="pa-drawer" aria-controls="pa-drawer" aria-expanded="false">
 			<?php echo pa_icon( 'menu' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span class="pa-sr"><?php echo esc_html( pa_t( 'menu' ) ); ?></span>
 		</button>
 		<?php echo pa_logo(); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
-		<div class="pa-header__search"><?php pa_search_form( 'pa-s-header', 'pa-search--header' ); ?></div>
+		<div class="pa-header__search"><?php pa_search_form( 'pa-s-header', 'pa-search--header', true ); ?></div>
 		<div class="pa-header__tools">
 			<button type="button" class="pa-iconbtn pa-searchbtn" data-pa-toggle="pa-hsearch" aria-controls="pa-hsearch" aria-expanded="false">
 				<?php echo pa_icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span class="pa-sr"><?php echo esc_html( pa_t( 'search' ) ); ?></span>
 			</button>
 			<?php if ( '' !== $pa_blog ) : ?>
-				<a class="pa-hlink" href="<?php echo esc_url( $pa_blog ); ?>"><?php echo pa_icon( 'news' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( pa_t( 'blog' ) ); ?></span></a>
+				<a class="pa-hlink" href="<?php echo esc_url( $pa_blog ); ?>"><span class="pa-hlink__ic"><?php echo pa_icon( 'news' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span><span class="pa-hlink__txt"><small><?php echo esc_html( pa_t( 'header_blog_sub' ) ); ?></small><span><?php echo esc_html( pa_t( 'blog' ) ); ?></span></span></a>
 			<?php endif; ?>
-			<a class="pa-hlink" href="<?php echo esc_url( pa_categories_url() ); ?>"><?php echo pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( pa_t( 'all_categories' ) ); ?></span></a>
+			<a class="pa-hlink" href="<?php echo esc_url( pa_categories_url() ); ?>"><span class="pa-hlink__ic"><?php echo pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span><span class="pa-hlink__txt"><small><?php echo esc_html( pa_t( 'header_cats_sub' ) ); ?></small><span><?php echo esc_html( pa_t( 'all_categories' ) ); ?></span></span></a>
 		</div>
 	</div>
-	<div class="pa-hsearch" id="pa-hsearch">
+<div class="pa-hsearch" id="pa-hsearch">
 		<div class="pa-wrap"><?php pa_search_form( 'pa-s-mobile' ); ?></div>
 	</div>
 	<div class="pa-navbar">
@@ -97,6 +116,12 @@ $pa_menu = static function ( string $class ) {
 			<nav class="pa-nav" aria-label="<?php echo esc_attr( pa_t( 'nav_label' ) ); ?>">
 				<?php $pa_menu( 'pa-nav__list' ); ?>
 			</nav>
+			<p class="pa-navbar__side">
+				<a href="<?php echo esc_url( pa_shop_url() ); ?>"><?php echo pa_icon( 'flame' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'nav_latest' ) ); ?></a>
+				<?php if ( '' !== $pa_blog ) : ?>
+					<span aria-hidden="true">|</span><a href="<?php echo esc_url( $pa_blog ); ?>"><?php echo esc_html( pa_t( 'blog' ) ); ?></a>
+				<?php endif; ?>
+			</p>
 		</div>
 	</div>
 </header>
