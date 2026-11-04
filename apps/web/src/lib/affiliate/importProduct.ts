@@ -95,12 +95,30 @@ async function fetchAmazonPage(tenantId: string, ref: AmazonRef, cfg: AffiliateS
   return direct;
 }
 
+/** scrape.do'nun geçici hataları (502 "amazon session client timeout", 503, 504): bir kez daha denenir. */
+const SCRAPEDO_RETRY = new Set([502, 503, 504]);
+/** Liste/arama sayfası: scrape.do'ya süre sınırı ver (yoksa 2–3 dk bekleyip 502 dönebiliyor) — 2 deneme ≈ en çok ~2 dk. */
+const LIST_SCRAPEDO_TIMEOUT_MS = 45_000;
+
 async function fetchViaScrapeDo(tenantId: string, ref: AmazonRef, cfg: AffiliateScraperConfig, pageUrl?: string): Promise<Fetched> {
-  const url = cfg.token ? scrapeDoAmazonUrl(cfg.token, ref, cfg.useSuper, pageUrl) : null;
+  const remoteTimeout = pageUrl ? LIST_SCRAPEDO_TIMEOUT_MS : undefined;
+  const url = cfg.token ? scrapeDoAmazonUrl(cfg.token, ref, cfg.useSuper, pageUrl, remoteTimeout) : null;
   if (!url) return { error: "Bu Amazon pazaryeri scrape.do tarafından desteklenmiyor." };
-  try {
-    const res = await safeFetch(url, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(90000) });
-    const body = await res.text();
+  const abortMs = remoteTimeout ? remoteTimeout + 15_000 : 90_000;
+  let last: Fetched = { error: "scrape.do yanıt vermedi.", via: "scrapedo" };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 1500));
+    let res: Response;
+    let body: string;
+    try {
+      res = await safeFetch(url, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(abortMs) });
+      body = await res.text();
+    } catch (e) {
+      const err = e as Error;
+      const timedOut = err.name === "TimeoutError" || err.name === "AbortError";
+      last = { error: timedOut ? `scrape.do ${Math.round(abortMs / 1000)} sn içinde yanıt vermedi; biraz sonra tekrar deneyin.` : `scrape.do: ${err.message}`, via: "scrapedo" };
+      continue; // ağ hatası / zaman aşımı: bir kez daha
+    }
     // scrape.do yalnız başarılı yanıtları (2xx/400/404/410) ücretlendirir — sayaç da öyle.
     if (res.ok || [400, 404, 410].includes(res.status)) await addAffiliateScrapeUsage(tenantId, cfg.useSuper ? 10 : 1).catch(() => {});
     if (res.status === 401 || res.status === 403) return { error: "scrape.do anahtarı geçersiz ya da aylık kredi bitti.", via: "scrapedo" };
@@ -109,13 +127,18 @@ async function fetchViaScrapeDo(tenantId: string, ref: AmazonRef, cfg: Affiliate
     if (!res.ok) {
       let msg = body.slice(0, 200);
       try { const j = JSON.parse(body) as { message?: string; error?: string }; msg = j.message || j.error || msg; } catch { /* düz metin */ }
-      return { error: `scrape.do HTTP ${res.status}: ${msg}`, via: "scrapedo" };
+      last = SCRAPEDO_RETRY.has(res.status)
+        ? { error: `scrape.do Amazon oturumu zaman aşımına uğradı (HTTP ${res.status}, iki deneme); biraz sonra tekrar deneyin.`, via: "scrapedo" }
+        : { error: `scrape.do HTTP ${res.status}: ${msg}`, via: "scrapedo" };
+      if (SCRAPEDO_RETRY.has(res.status)) continue;
+      return last;
     }
     if (isAmazonBlocked(body)) {
       return { blocked: true, via: "scrapedo", error: cfg.useSuper ? "scrape.do üzerinden de robot doğrulaması geldi." : "scrape.do üzerinden de robot doğrulaması geldi; ayarlardan residential proxy'yi açmayı deneyin." };
     }
     return { html: body, via: "scrapedo" };
-  } catch (e) { return { error: `scrape.do: ${(e as Error).message}`, via: "scrapedo" }; }
+  }
+  return last;
 }
 
 async function fetchDirect(ref: AmazonRef, pageUrl?: string): Promise<Fetched> {

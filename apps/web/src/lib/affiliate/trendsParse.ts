@@ -28,6 +28,28 @@ const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").t
 /** "$9.99 - $19.99" gibi aralıkta ilk fiyat. */
 const firstPrice = (t: string) => clean(t).split(/\s[-–]\s/)[0];
 
+/** Bölüm başlıklarındaki "daha fazla" linkleri (departman adı değil). */
+const SEE_MORE_RE = /^(see (more|less|all)|show (more|less|all)|daha (fazla|az)( göster)?|tümünü (gör|göster)|mehr (anzeigen|sehen)|weniger anzeigen|alle (anzeigen|ansehen)|voir (plus|moins|tout)|ver (más|menos|todo)|mostra (di più|altro|tutto)|meer (weergeven|bekijken)|toon meer|zobacz (więcej|wszystko)|visa (mer|fler|alla)|ver mais|もっと見る|すべて見る|عرض (المزيد|الكل))$/i;
+/** Eski ayrıştırıcının önbelleğe yazdığı "See More" departmanlarını at; `dirty` = önbellek yeniden çekilmeli. */
+export function cleanTrendDepartments(deps: TrendDepartment[]): { departments: TrendDepartment[]; dirty: boolean } {
+  const departments = deps.filter((d) => !SEE_MORE_RE.test(d.name.trim()));
+  return { departments, dirty: departments.length !== deps.length };
+}
+const LIST_PATH_CODE: Partial<Record<TrendList, string>> = { bestsellers: "zgbs" };
+
+/**
+ * Menü linki → kategori anahtarı ("kitchen" | "kitchen/289668"), değilse null. İki biçim: `/gp/<liste>/<slug>[/<düğüm>]` ve
+ * amazon.com'un yeni Çok Satanlar biçimi `/Best-Sellers-<Ad>/zgbs/<slug>[/<düğüm>]` (ref=… / sorgu atılır).
+ */
+export function trendMenuLink(raw: string, list: TrendList): string | null {
+  const href = raw.split("/ref=")[0].split("?")[0];
+  const code = LIST_PATH_CODE[list];
+  const re = new RegExp(`^(?:https?://[^/]+)?(?:/gp/${list}${code ? `|/[^/]+/${code}` : ""})/([a-z0-9-]+)(?:/(\\d{3,20}))?/?$`, "i");
+  const m = href.match(re);
+  if (!m || m[1].toLowerCase() === "ref") return null;
+  return m[2] ? `${m[1].toLowerCase()}/${m[2]}` : m[1].toLowerCase();
+}
+
 /** current: açılan kategori (kendine giden menü linki alt kategori sayılmaz); domain: para birimi tahmini için. */
 export function parseTrendPage(html: string, list: TrendList, current = "", domain = ""): TrendParse {
   const $ = cheerio.load(html);
@@ -91,15 +113,14 @@ export function parseTrendPage(html: string, list: TrendList, current = "", doma
   // Departmanlar (kök sayfada) + alt kategoriler (kategori sayfasında): aynı listenin sol menü linkleri.
   const departments: TrendDepartment[] = [];
   const seen = new Set<string>();
-  const re = new RegExp(`^(?:https?://[^/]+)?/gp/${list}/([a-z0-9-]+)(?:/(\\d{3,20}))?/?$`, "i");
-  $("a[href]").each((_, a) => {
-    const href = ($(a).attr("href") ?? "").split("/ref=")[0].split("?")[0];
-    const m = href.match(re);
+  // Menü ağacı varsa YALNIZ onun linkleri (bölüm başlıklarındaki "See More" linkleri de aynı listeye gider ama departman değildir).
+  const nav = $("[class*='zg-browse-item'] a[href], #zg-left-col a[href], [role='treeitem'] a[href]");
+  (nav.length ? nav : $("a[href]")).each((_, a) => {
+    const m = trendMenuLink($(a).attr("href") ?? "", list);
     const name = $(a).text().replace(/\s+/g, " ").trim();
-    if (!m || !name || name.length > 60 || m[1].toLowerCase() === "ref") return;
-    const slug = m[2] ? `${m[1].toLowerCase()}/${m[2]}` : m[1].toLowerCase();
-    if (seen.has(slug) || (current && slug === current)) return;
-    seen.add(slug); departments.push({ slug, name });
+    if (!m || !name || name.length > 60 || SEE_MORE_RE.test(name)) return;
+    if (seen.has(m) || (current && m === current)) return;
+    seen.add(m); departments.push({ slug: m, name });
   });
   const empty = items.length === 0;
   return { items, departments: departments.sort((x, y) => x.name.localeCompare(y.name, "tr")), empty };

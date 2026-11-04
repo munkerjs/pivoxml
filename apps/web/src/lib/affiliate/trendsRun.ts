@@ -8,7 +8,7 @@ import {
 } from "@velocity/db";
 import { AMAZON_MARKETS } from "./amazon";
 import { fetchAmazonListPage } from "./importProduct";
-import { parseSearchPage, parseTrendPage } from "./trendsParse";
+import { cleanTrendDepartments, parseSearchPage, parseTrendPage } from "./trendsParse";
 import {
   filterTrendItems, isTrendList, newEntries, normalizeSearchParams, normalizeTrendCategory, normalizeTrendFilters, searchCacheKey, searchPath,
   trendKeywords, trendPath, type TrendDepartment, type TrendItem, type TrendList, type TrendSearchParams,
@@ -195,10 +195,11 @@ async function loadSearchPages(tid: string, marketplace: string, p: TrendSearchP
 export async function loadAffiliateTrendDepartments(tid: string, marketplace: string): Promise<{ ok: true; departments: TrendDepartment[] } | { ok: false; error: string }> {
   if (!AMAZON_MARKETS[marketplace]) return { ok: false, error: "Geçersiz pazaryeri." };
   const snap = await getAffiliateTrendSnapshot(tid, marketplace, "bestsellers", "");
-  if (snap && snap.departments.length && Date.now() - new Date(snap.fetchedAt).getTime() < DEPARTMENTS_MS) return { ok: true, departments: snap.departments };
+  const cached = snap ? cleanTrendDepartments(snap.departments) : null;
+  if (snap && cached && cached.departments.length && !cached.dirty && Date.now() - new Date(snap.fetchedAt).getTime() < DEPARTMENTS_MS) return { ok: true, departments: cached.departments };
   const r = await fetchListSnapshot(tid, marketplace, "bestsellers", "");
   if (r.snap?.departments.length) return { ok: true, departments: r.snap.departments };
-  if (snap?.departments.length) return { ok: true, departments: snap.departments };
+  if (cached?.departments.length) return { ok: true, departments: cached.departments };
   return { ok: false, error: r.error ?? "Kategori listesi okunamadı." };
 }
 
@@ -214,9 +215,10 @@ export async function loadAffiliateTrendNode(tid: string, marketplace: string, s
     return r.ok ? { ok: true, links: r.departments, cached: true } : r;
   }
   const snap = await getAffiliateTrendSnapshot(tid, marketplace, "bestsellers", slug);
-  if (snap && Date.now() - new Date(snap.fetchedAt).getTime() < DEPARTMENTS_MS) return { ok: true, links: snap.departments, cached: true };
+  const cached = snap ? cleanTrendDepartments(snap.departments) : null;
+  if (snap && cached && !cached.dirty && Date.now() - new Date(snap.fetchedAt).getTime() < DEPARTMENTS_MS) return { ok: true, links: cached.departments, cached: true };
   const r = await fetchListSnapshot(tid, marketplace, "bestsellers", slug);
   if (r.snap) return { ok: true, links: r.snap.departments, cached: false };
-  if (snap) return { ok: true, links: snap.departments, cached: true };
+  if (cached) return { ok: true, links: cached.departments, cached: true };
   return { ok: false, error: r.error ?? "Alt kategoriler okunamadı." };
 }

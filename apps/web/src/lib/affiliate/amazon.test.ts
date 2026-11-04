@@ -232,6 +232,12 @@ describe("scrape.do Amazon isteği", () => {
     expect(u.origin + u.pathname).toBe("https://api.scrape.do/plugin/amazon/");
     expect(Object.fromEntries(u.searchParams)).toEqual({ token: "TOKEN123", url: "https://www.amazon.com/dp/B0C7BKZ883", geocode: "us", zipcode: "10001", currency: "USD" });
   });
+  it("liste sayfasında süre sınırı (timeout, ms) geçer", () => {
+    const u = new URL(scrapeDoAmazonUrl("T", { domain: "amazon.com", asin: "" }, false, "https://www.amazon.com/s?k=yoga+mat", 45000)!);
+    expect(u.searchParams.get("url")).toBe("https://www.amazon.com/s?k=yoga+mat");
+    expect(u.searchParams.get("timeout")).toBe("45000");
+    expect(new URL(scrapeDoAmazonUrl("T", { domain: "amazon.com", asin: "B0C7BKZ883" })!).searchParams.has("timeout")).toBe(false);
+  });
   it("ülke düzeyinde konum yok; super isteğe bağlı", () => {
     const u = new URL(scrapeDoAmazonUrl("T", { domain: "amazon.com.mx", asin: "B0C7BKZ883" }, true)!);
     expect(u.searchParams.get("geocode")).toBe("mx");

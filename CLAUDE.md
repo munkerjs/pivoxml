@@ -347,6 +347,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   süzgeç `useGridFilters("affiliate:grid:trends")`, son sorgu sessionStorage `affiliate:trends:query`; kredi ipucu (sayfa başına 1 / super 10).
   Kayıtlı aramalar = ad + {query, filters} (aynı ad üzerine yazar). "Listeye yeni giren" = ≥5 gün önceki görüntüde olmayan (yalnız listeler).
   amazon.com.tr'de Yükselenler çoğu kategoride BOŞ döner → ekran açıklar. Ekleme `importAffiliateLink` döngüsüyle (ürün başına ayrı toplama).
+  Menü linkleri İKİ biçimde (`trendMenuLink`): `/gp/<liste>/<slug>[/<düğüm>]` (amazon.com.tr, Yeni Çıkanlar) ve amazon.com Çok Satanlar'ın
+  `/Best-Sellers-<Ad>/zgbs/<slug>[/<düğüm>]`; menü ağacı (`zg-browse-item`) varsa yalnız onun linkleri, "See More/Daha fazla…" adlıları ATILIR
+  (bölüm başlığı linki; eskiden 6 "See More" departmanı çıkıyordu — önbellekte böyle kayıt varsa `cleanTrendDepartments` süzer + yeniden çeker).
+  Düzen: sorgu alanları SOLDA (sticky), sonuçlar sağda. scrape.do liste/arama isteğine `timeout=45000` gider; 502/503/504 ("amazon session
+  client timeout") ve zaman aşımında bir kez daha denenir (`fetchViaScrapeDo`, ürün sayfası da).
 - **Etsy / eBay + çok platform** (0192, 2026-11-03): Etsy ve eBay sayfaları KAZINMAZ, bot korumasını aşmaya ÇALIŞMA — YALNIZ resmi API.
   Etsy Open API v3 (`lib/affiliate/etsyApi.ts`: `/listings/{id}?includes=Images,Shop,Videos` + `/reviews` + `/seller-taxonomy/nodes`
   süreç içi 24 sa önbellek; `x-api-key: <keystring>:<shared secret>`, 401/403'te eski biçim yalnız keystring, çalışan biçim hatırlanır).

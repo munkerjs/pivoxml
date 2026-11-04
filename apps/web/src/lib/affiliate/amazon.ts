@@ -110,8 +110,9 @@ const SCRAPEDO_GEO: Record<string, { geo: string; zip?: string }> = {
   "amazon.ae": { geo: "ae" }, "amazon.sa": { geo: "sa" }, "amazon.sg": { geo: "sg" }, "amazon.eg": { geo: "eg" },
 };
 
-/** scrape.do Amazon ham HTML isteği (1 kredi; super=residential 10 kredi). Desteklenmeyen pazaryerinde null. */
-export function scrapeDoAmazonUrl(token: string, ref: AmazonRef, useSuper = false, pageUrl?: string): string | null {
+/** scrape.do Amazon ham HTML isteği (1 kredi; super=residential 10 kredi). Desteklenmeyen pazaryerinde null.
+ *  timeoutMs: scrape.do'nun kendi istek süresi sınırı (`timeout`, ms) — vermezsek kendi varsayılanıyla dakikalarca bekleyebilir. */
+export function scrapeDoAmazonUrl(token: string, ref: AmazonRef, useSuper = false, pageUrl?: string, timeoutMs?: number): string | null {
   const g = SCRAPEDO_GEO[ref.domain];
   if (!g) return null;
   const q = new URLSearchParams({ token, url: pageUrl ?? `https://www.${ref.domain}/dp/${ref.asin}`, geocode: g.geo });
@@ -119,6 +120,7 @@ export function scrapeDoAmazonUrl(token: string, ref: AmazonRef, useSuper = fals
   const cur = amazonMarketCurrency(ref.domain);
   if (cur) q.set("currency", cur);
   if (useSuper) q.set("super", "true");
+  if (timeoutMs) q.set("timeout", String(Math.round(timeoutMs)));
   return `https://api.scrape.do/plugin/amazon/?${q.toString()}`;
 }
 

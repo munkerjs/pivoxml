@@ -274,118 +274,113 @@ export function TrendsExplorer({ markets, defaultMarket, hasScrapeDo, scrapeMode
       ? `Önce ücretsiz doğrudan istek; Amazon engellerse scrape.do (sayfa başına ${perCredit} kredi, en çok ${pagesHint * perCredit}). Süzgeç değişiklikleri önbellekten.`
       : "Doğrudan istek (ücretsiz). Süzgeç değişiklikleri önbellekten.";
 
+  const segBtn = (active: boolean) =>
+    `whitespace-nowrap rounded px-2 py-1.5 text-sm transition ${active ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`;
+
   return (
-    <div className="space-y-4">
-      <Card>
+    <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+      {/* Sol: sorgu */}
+      <Card className="lg:sticky lg:top-4">
         <CardContent className="space-y-4 py-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1.5">
-              <Label>Keşif yolu</Label>
-              <div className="flex rounded-md border p-0.5" role="radiogroup" aria-label="Keşif yolu">
-                {([["search", "Kelime ile ara"], ["list", "Kategori listeleri"]] as const).map(([id, label]) => (
-                  <button key={id} type="button" role="radio" aria-checked={query.mode === id} disabled={loading}
-                    onClick={() => patch({ mode: id })}
-                    className={`whitespace-nowrap rounded px-3 py-1.5 text-sm transition ${query.mode === id ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
-                    {id === "search" ? <Search className="mr-1 inline size-3.5" /> : <TrendingUp className="mr-1 inline size-3.5" />}{label}
-                  </button>
-                ))}
-              </div>
+          <div className="space-y-1.5">
+            <Label>Keşif yolu</Label>
+            <div className="grid grid-cols-2 rounded-md border p-0.5" role="radiogroup" aria-label="Keşif yolu">
+              {([["search", "Kelime ile ara"], ["list", "Kategori listeleri"]] as const).map(([id, label]) => (
+                <button key={id} type="button" role="radio" aria-checked={query.mode === id} disabled={loading}
+                  onClick={() => patch({ mode: id })} className={segBtn(query.mode === id)}>
+                  {id === "search" ? <Search className="mr-1 inline size-3.5" /> : <TrendingUp className="mr-1 inline size-3.5" />}{label}
+                </button>
+              ))}
             </div>
-            <div className="w-full space-y-1.5 sm:w-56">
-              <Label htmlFor="trend-market">Ülke</Label>
-              <select id="trend-market" value={query.marketplace} disabled={loading} className={selectCls}
-                onChange={(e) => patch({ marketplace: e.target.value, categoryPath: [] }, true)}>
-                {markets.map((x) => <option key={x.domain} value={x.domain}>{x.name} ({x.domain})</option>)}
-              </select>
-            </div>
-            <div className="ml-auto flex flex-wrap items-end gap-2">
-              <div className="w-full space-y-1.5 sm:w-56">
-                <Label htmlFor="trend-saved">Kayıtlı aramalar</Label>
-                <select id="trend-saved" value={savedId} onChange={(e) => openSaved(e.target.value)} className={selectCls} disabled={loading || !saved.length}>
-                  <option value="">{saved.length ? "Seçin…" : "Kayıtlı arama yok"}</option>
-                  {saved.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </div>
-              {savedId && <Button variant="ghost" size="sm" className="text-destructive" title="Kayıtlı aramayı sil" onClick={removeSaved}><Trash2 className="size-4" /></Button>}
-              <Button variant="outline" size="sm" onClick={() => setSaveOpen(true)} title="Sorgu + süzgeçleri adıyla kaydet"><Bookmark className="size-4" /> Aramayı kaydet</Button>
-            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="trend-market">Ülke</Label>
+            <select id="trend-market" value={query.marketplace} disabled={loading} className={selectCls}
+              onChange={(e) => patch({ marketplace: e.target.value, categoryPath: [] }, true)}>
+              {markets.map((x) => <option key={x.domain} value={x.domain}>{x.name} ({x.domain})</option>)}
+            </select>
           </div>
 
           {query.mode === "search" ? (
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="trend-kw">Arama kelimesi</Label>
-                  <div className="flex gap-2">
-                    <Input id="trend-kw" value={query.keyword} maxLength={120} placeholder="ör. espresso makinesi, wireless earbuds, yoga mat"
-                      onChange={(e) => setQuery({ ...query, keyword: e.target.value })}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); start(query); } }} />
-                    <Button onClick={() => start(query)} disabled={loading || blocked}>
-                      {loading ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Ara
-                    </Button>
-                  </div>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="trend-sort">Amazon sıralaması</Label>
-                    <select id="trend-sort" value={query.sort} onChange={(e) => setQuery({ ...query, sort: e.target.value as TrendQuery["sort"] })} className={selectCls}>
-                      {SEARCH_SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="trend-pages">Getirilecek sayfa</Label>
-                    <select id="trend-pages" value={query.pages} onChange={(e) => setQuery({ ...query, pages: Number(e.target.value) })} className={selectCls}>
-                      {Array.from({ length: SEARCH_MAX_PAGES }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} sayfa{n > 1 ? " (daha çok aday)" : ""}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <label className="flex items-start gap-2 text-xs text-muted-foreground">
-                  <input type="checkbox" className="mt-0.5" checked={query.priceToAmazon} onChange={(e) => setQuery({ ...query, priceToAmazon: e.target.checked })} />
-                  <span>Süzgeçlerdeki fiyat aralığını Amazon aramasına da gönder (o aralıkta daha çok aday gelir; fiyat değişince yeni arama sayılır).</span>
-                </label>
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="trend-kw">Arama kelimesi</Label>
+                <Input id="trend-kw" value={query.keyword} maxLength={120} placeholder="ör. espresso makinesi, yoga mat"
+                  onChange={(e) => setQuery({ ...query, keyword: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); start(query); } }} />
               </div>
               <div className="space-y-1.5">
                 <Label>Kategori (isteğe bağlı)</Label>
                 <CategoryPicker market={query.marketplace} path={query.categoryPath} onChange={(p) => setQuery({ ...query, categoryPath: p })} disabled={loading} blocked={blocked} />
                 <p className="text-[11px] text-muted-foreground">Arama seçilen kategori düğümüyle sınırlanır. Önbellekte olmayan bir alt kategoriyi açmak 1 sayfa isteğidir.</p>
               </div>
-            </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="trend-sort">Amazon sıralaması</Label>
+                  <select id="trend-sort" value={query.sort} onChange={(e) => setQuery({ ...query, sort: e.target.value as TrendQuery["sort"] })} className={selectCls}>
+                    {SEARCH_SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="trend-pages">Sayfa</Label>
+                  <select id="trend-pages" value={query.pages} onChange={(e) => setQuery({ ...query, pages: Number(e.target.value) })} className={selectCls}>
+                    {Array.from({ length: SEARCH_MAX_PAGES }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} sayfa</option>)}
+                  </select>
+                </div>
+              </div>
+              <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" className="mt-0.5" checked={query.priceToAmazon} onChange={(e) => setQuery({ ...query, priceToAmazon: e.target.checked })} />
+                <span>Süzgeçlerdeki fiyat aralığını Amazon aramasına da gönder (o aralıkta daha çok aday gelir; fiyat değişince yeni arama sayılır).</span>
+              </label>
+              <Button className="w-full" onClick={() => start(query)} disabled={loading || blocked}>
+                {loading ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Ara
+              </Button>
+            </>
           ) : (
-            <div className="grid gap-3 lg:grid-cols-[auto_minmax(0,1fr)]">
+            <>
               <div className="space-y-1.5">
                 <Label>Liste</Label>
-                <div className="flex rounded-md border p-0.5" role="radiogroup" aria-label="Liste">
+                <div className="grid grid-cols-3 rounded-md border p-0.5" role="radiogroup" aria-label="Liste">
                   {TREND_LISTS.map((l) => (
                     <button key={l.id} type="button" role="radio" aria-checked={query.list === l.id} title={l.hint} disabled={loading}
-                      onClick={() => patch({ list: l.id as TrendList }, true)}
-                      className={`whitespace-nowrap rounded px-3 py-1.5 text-sm transition ${query.list === l.id ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+                      onClick={() => patch({ list: l.id as TrendList }, true)} className={`${segBtn(query.list === l.id)} truncate text-xs`}>
                       {l.label}
                     </button>
                   ))}
                 </div>
-                <p className="max-w-sm text-[11px] text-muted-foreground">{listMeta.hint}</p>
+                <p className="text-[11px] text-muted-foreground">{listMeta.hint}</p>
               </div>
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label>Kategori</Label>
-                  <Button size="sm" variant="outline" className="h-7" onClick={() => start(query)} disabled={loading || blocked}>
-                    {loading ? <Loader2 className="size-3.5 animate-spin" /> : <TrendingUp className="size-3.5" />} Listeyi getir
-                  </Button>
-                </div>
+                <Label>Kategori</Label>
                 <CategoryPicker market={query.marketplace} path={query.categoryPath} onChange={(p) => patch({ categoryPath: p }, true)} disabled={loading} blocked={blocked} />
               </div>
-            </div>
+              <Button className="w-full" onClick={() => start(query)} disabled={loading || blocked}>
+                {loading ? <Loader2 className="size-4 animate-spin" /> : <TrendingUp className="size-4" />} Listeyi getir
+              </Button>
+            </>
           )}
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-            {progress && <span className="inline-flex items-center gap-1 font-medium text-foreground"><Loader2 className="size-3.5 animate-spin" /> {progress}</span>}
-            <span>{creditHint}</span>
-            {hasScrapeDo && <span>Bu ay scrape.do: ~{(usageCredits + spent).toLocaleString("tr-TR")} kredi (tahmini).</span>}
+          <div className="space-y-1.5 border-t pt-3">
+            <Label htmlFor="trend-saved">Kayıtlı aramalar</Label>
+            <div className="flex gap-1.5">
+              <select id="trend-saved" value={savedId} onChange={(e) => openSaved(e.target.value)} className={selectCls} disabled={loading || !saved.length}>
+                <option value="">{saved.length ? "Seçin…" : "Kayıtlı arama yok"}</option>
+                {saved.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              {savedId && <Button variant="ghost" size="sm" className="shrink-0 text-destructive" title="Kayıtlı aramayı sil" onClick={removeSaved}><Trash2 className="size-4" /></Button>}
+            </div>
+            <Button variant="outline" size="sm" className="w-full" onClick={() => setSaveOpen(true)} title="Sorgu + süzgeçleri adıyla kaydet"><Bookmark className="size-4" /> Aramayı kaydet</Button>
+          </div>
+
+          <div className="space-y-1.5 border-t pt-3 text-xs text-muted-foreground">
+            {progress && <p className="inline-flex items-center gap-1 font-medium text-foreground"><Loader2 className="size-3.5 animate-spin" /> {progress}</p>}
+            <p>{creditHint}</p>
+            {hasScrapeDo && <p>Bu ay scrape.do: ~{(usageCredits + spent).toLocaleString("tr-TR")} kredi (tahmini).</p>}
             {view?.fetchedAt && (
-              <span>Sonuç: {fmtDateTime(view.fetchedAt)}{view.cached ? " (önbellekten — kredi harcanmadı)" : view.via === "scrapedo" ? ` (scrape.do · ~${view.credits} kredi)` : " (doğrudan · ücretsiz)"}</span>
+              <p>Sonuç: {fmtDateTime(view.fetchedAt)}{view.cached ? " (önbellekten — kredi harcanmadı)" : view.via === "scrapedo" ? ` (scrape.do · ~${view.credits} kredi)` : " (doğrudan · ücretsiz)"}</p>
             )}
             {lastRun && (
-              <Button size="sm" variant="outline" className="ml-auto h-7" onClick={() => start(lastRun, { refresh: true })} disabled={loading || blocked} title="Amazon'dan yeniden çek (en erken 15 dk sonra)">
+              <Button size="sm" variant="outline" className="h-7 w-full" onClick={() => start(lastRun, { refresh: true })} disabled={loading || blocked} title="Amazon'dan yeniden çek (en erken 15 dk sonra)">
                 {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Yenile
               </Button>
             )}
@@ -399,6 +394,15 @@ export function TrendsExplorer({ markets, defaultMarket, hasScrapeDo, scrapeMode
         </CardContent>
       </Card>
 
+      {/* Sağ: sonuçlar */}
+      <div className="min-w-0 space-y-4">
+      {!view && !error && (
+        <Card><CardContent className="space-y-2 py-12 text-center text-sm text-muted-foreground">
+          {loading
+            ? <><Loader2 className="mx-auto size-7 animate-spin" /><p>{progress || "Amazon'dan getiriliyor… (scrape.do ile 1 dakikayı bulabilir)"}</p></>
+            : <><Search className="mx-auto size-7" /><p>Soldan bir kelime arayın ya da kategori listesi getirin; sonuçlar burada listelenir.</p></>}
+        </CardContent></Card>
+      )}
       {error && <Card><CardContent className="py-6 text-sm text-destructive">{error}</CardContent></Card>}
       {!!view?.warnings.length && (
         <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-sm">
@@ -482,6 +486,8 @@ export function TrendsExplorer({ markets, defaultMarket, hasScrapeDo, scrapeMode
           {!hasTag && <p className="text-xs text-amber-700">Ürün eklemek için önce <Link href="/affiliate/platforms" className="underline">Platformlar</Link> sayfasından Amazon Ortaklık kimliğinizi kaydedin.</p>}
         </>
       )}
+
+      </div>
 
       {adding && view && (
         <AddDialog market={view.marketplace} rows={adding} onClose={() => setAdding(null)}
