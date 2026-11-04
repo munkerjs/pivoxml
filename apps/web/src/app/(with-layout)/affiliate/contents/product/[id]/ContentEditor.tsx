@@ -1,4 +1,7 @@
 "use client";
+// İçerikler > Ürün içerikleri: ürün başına içerikler (affiliate_contents) — "Ürün sayfası içeriği" (sitedeki inceleme SAYFASI) ve
+// "YouTube senaryosu". Önizle / elle düzenle / yeniden üret / sil. (2026-11-04'ten beri ürün detayında üretim YOK; tek yer İçerikler.)
+// Sunucu eylemi ağ/zaman aşımıyla düşerse kullanıcı uyarılır (eskiden sessizce hiçbir şey olmuyordu).
 import React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -9,21 +12,28 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CONTENT_LANGS, sanitizeReviewHtml, type PageContent, type YoutubeContent } from "@/lib/affiliate/content";
-import { generateAffiliateContentAction, saveAffiliateContentAction, deleteAffiliateContentAction } from "../../actions";
-import { textareaCls } from "../../shared";
+import { countWords } from "@/lib/affiliate/articleSettings";
+import { generateAffiliateContentAction, saveAffiliateContentAction, deleteAffiliateContentAction } from "../../../actions";
+import { textareaCls } from "../../../shared";
 
 type Kind = "page" | "youtube";
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+/** Sunucu eylemi istisnası (zaman aşımı / bağlantı / eski sürüm sekmesi): kullanıcıya anlaşılır metin. */
+export const actionFailMsg = (e: unknown) =>
+  /Server Action|deployment/i.test(String((e as Error)?.message ?? "")) ? "Panel güncellendi; sayfayı yenileyip tekrar deneyin."
+    : "Sunucuya ulaşılamadı ya da yanıt çok uzun sürdü. İçerik arka planda üretilmiş olabilir — birkaç dakika sonra sayfayı yenileyin.";
 
-export function ContentEditor({ productId, defaultLang, contents }: { productId: string; defaultLang: string; contents: AffiliateContentRow[] }) {
+export function ContentEditor({ productId, defaultLang, contents, initialKind, initialLang }: {
+  productId: string; defaultLang: string; contents: AffiliateContentRow[]; initialKind?: Kind; initialLang?: string;
+}) {
   const router = useRouter();
-  const langs = [...new Set([defaultLang, ...contents.map((c) => c.lang)])];
+  const langs = [...new Set([initialLang ?? defaultLang, defaultLang, ...contents.map((c) => c.lang)])];
   const [lang, setLang] = React.useState(langs[0]);
-  const [kind, setKind] = React.useState<Kind>("page");
+  const [kind, setKind] = React.useState<Kind>(initialKind ?? "page");
   const [busy, setBusy] = React.useState<null | "gen" | "save" | "del">(null);
   const row = contents.find((c) => c.lang === lang && c.kind === kind) ?? null;
 
-  const generate = async (force = false) => {
+  const generate = async (force = false): Promise<void> => {
     setBusy("gen");
     try {
       const r = await generateAffiliateContentAction(productId, lang, kind, force);
@@ -33,25 +43,29 @@ export function ContentEditor({ productId, defaultLang, contents }: { productId:
         return;
       }
       if (!r.data?.ok) { toast.error(r.data?.error ?? "Üretilemedi"); return; }
-      toast.success("İçerik üretildi.");
+      toast.success(`İçerik üretildi${r.data.words ? ` (${r.data.words.toLocaleString("tr-TR")} kelime)` : ""}.`);
       router.refresh();
+    } catch (e) {
+      toast.error(actionFailMsg(e));
     } finally { setBusy(null); }
   };
 
   const remove = async () => {
     if (!window.confirm("Bu içerik silinsin mi?")) return;
     setBusy("del");
-    try { const r = await deleteAffiliateContentAction(productId, lang, kind); if (!r.ok) toast.error(r.error); else router.refresh(); } finally { setBusy(null); }
+    try { const r = await deleteAffiliateContentAction(productId, lang, kind); if (!r.ok) toast.error(r.error); else router.refresh(); }
+    catch (e) { toast.error(actionFailMsg(e)); }
+    finally { setBusy(null); }
   };
 
   return (
     <Card id="icerik">
       <CardContent className="space-y-4 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-semibold">İçerik (AI)</h3>
+          <h3 className="text-sm font-semibold">Ürün içerikleri</h3>
           <div className="flex gap-1">
             {(["page", "youtube"] as Kind[]).map((k) => (
-              <Button key={k} size="sm" variant={kind === k ? "default" : "outline"} className="h-7 text-xs" onClick={() => setKind(k)}>{k === "page" ? "Site içeriği" : "YouTube paketi"}</Button>
+              <Button key={k} size="sm" variant={kind === k ? "default" : "outline"} className="h-7 text-xs" onClick={() => setKind(k)}>{k === "page" ? "Ürün sayfası içeriği" : "YouTube senaryosu"}</Button>
             ))}
           </div>
           <select value={lang} onChange={(e) => setLang(e.target.value)} className="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
@@ -68,8 +82,9 @@ export function ContentEditor({ productId, defaultLang, contents }: { productId:
         {busy === "gen" && <p className="text-xs text-muted-foreground">Yapay zekâ yazıyor; uzun inceleme metni 30–90 saniye sürebilir.</p>}
         {!row && busy !== "gen" && (
           <p className="text-sm text-muted-foreground">
-            Bu dilde {kind === "page" ? "site içeriği" : "YouTube paketi"} yok. “Üret” ile Amazon AI özeti, seçili yorumlar ve ürün bilgilerinden özgün içerik yazılır.
-            {kind === "page" ? " Ürün siteye gönderildiğinde (sitenin dili buysa) sayfa bu içerikle dolar." : ""}
+            Bu dilde {kind === "page" ? "ürün sayfası içeriği" : "YouTube senaryosu"} yok. “Üret” ile platformun AI özeti, seçili yorumlar ve ürün bilgilerinden özgün içerik yazılır
+            (ayrıntılı ayarlar ve blog yazısı için İçerikler &gt; Yeni Üret).
+            {kind === "page" ? " Ürün siteye gönderildiğinde (sitenin dili buysa) inceleme sayfası bu içerikle dolar." : ""}
           </p>
         )}
         {row && kind === "page" && <PageForm key={row.id + row.updatedAt.toString()} productId={productId} lang={lang} initial={row.data as unknown as PageContent} onSaved={() => router.refresh()} />}
@@ -92,7 +107,8 @@ function PageForm({ productId, lang, initial, onSaved }: { productId: string; la
       const data: PageContent = { ...c, bestFor: txt.bestFor.split(",").map((s) => s.trim()).filter(Boolean), pros: lines(txt.pros), cons: lines(txt.cons) };
       const r = await saveAffiliateContentAction(productId, lang, "page", data);
       if (!r.ok) toast.error(r.error); else { toast.success("Kaydedildi. Siteye yansıması için ürünü sitede güncelleyin."); onSaved(); }
-    } finally { setSaving(false); }
+    } catch (e) { toast.error(actionFailMsg(e)); }
+    finally { setSaving(false); }
   };
 
   return (
@@ -126,7 +142,7 @@ function PageForm({ productId, lang, initial, onSaved }: { productId: string; la
         <div className="flex items-center gap-2">
           <Label>İnceleme yazısı</Label>
           <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setPreview((p) => !p)}>{preview ? "HTML düzenle" : "Önizle"}</Button>
-          <span className="text-xs text-muted-foreground">{c.reviewHtml.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length} kelime</span>
+          <span className="text-xs text-muted-foreground">{countWords(c.reviewHtml).toLocaleString("tr-TR")} kelime</span>
         </div>
         {preview
           ? <div className="max-h-[420px] overflow-auto rounded-md border p-4 text-sm leading-relaxed [&_h2]:mb-2 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:mb-2" dangerouslySetInnerHTML={{ __html: sanitizeReviewHtml(c.reviewHtml) }} />
@@ -155,7 +171,7 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
   return <div className={`space-y-1.5 ${wide ? "sm:col-span-2" : ""}`}><Label>{label}</Label>{children}</div>;
 }
 
-function YoutubeView({ data }: { data: YoutubeContent }) {
+export function YoutubeView({ data }: { data: YoutubeContent }) {
   const copy = async (s: string) => { try { await navigator.clipboard.writeText(s); toast.success("Kopyalandı."); } catch { toast.error("Kopyalanamadı."); } };
   const script = data.script.map((s) => `[${s.section}]\n${s.voiceover}${s.onScreen ? `\n(Ekranda: ${s.onScreen})` : ""}${s.visual ? `\n(Görüntü: ${s.visual})` : ""}`).join("\n\n");
   const voice = data.script.map((s) => s.voiceover).join("\n\n");
@@ -168,7 +184,7 @@ function YoutubeView({ data }: { data: YoutubeContent }) {
   );
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">Seslendirme ≈ {words} kelime (~{Math.max(1, Math.round(words / 150))} dk). Video otomatik üretimi ve YouTube&apos;a yükleme sıradaki adımda; şimdilik metinleri kopyalayıp kullanabilirsiniz.</p>
+      <p className="text-xs text-muted-foreground">Seslendirme ≈ {words} kelime (~{Math.max(1, Math.round(words / 150))} dk). Metinleri kopyalayıp kullanabilirsiniz; AI video ilgili “Video” bölümünden ya da Yeni Üret’te yazıyla birlikte üretilir. YouTube&apos;a otomatik yükleme yoktur.</p>
       <Block title="Başlık" text={data.title} />
       <Block title="Kapak yazısı" text={data.thumbnailText} />
       <Block title="Açıklama" text={data.description + (data.chapters.length ? "\n\n" + data.chapters.map((c) => `${c.time} ${c.title}`).join("\n") : "")} />

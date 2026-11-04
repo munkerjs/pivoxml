@@ -1,9 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
   articlePrompt, normalizeArticleContent, articleContentUsable, renderArticleHtml, articleSlug, missingOnSite, multiSourceLimits,
-  NEW_CONTENT_TYPES, defaultLabels,
+  NEW_CONTENT_TYPES, defaultLabels, isArticleKind, articleWordCount, articleYoutubePrompt, ARTICLE_KIND_LABEL,
 } from "./articles";
 import { normalizeStyle, styleBlock, pagePrompt, youtubePrompt, sourceBlock, type ContentSource } from "./content";
+import {
+  normalizeArticleSettings, defaultArticleSettings, settingsPromptBlock, countWords, wordFit, wordRange, maxTokensForWords, timeoutForWords,
+  settingsSummary,
+} from "./articleSettings";
 
 const src = (title: string, extra: Partial<ContentSource["product"]> = {}): ContentSource => ({
   product: {
@@ -67,8 +71,12 @@ describe("çok ürünlü istem", () => {
     const r = articlePrompt("roundup", [src("A"), src("B"), src("C")], "en", { topic: "laminators", year: 2026 });
     expect(r.user).toContain("2026");
     expect(r.user).toContain("NEVER claim any product is objectively the best");
-    expect(r.user).toContain('"comparison": null');
+    // "En iyi X" listesinde karşılaştırma tablosu varsayılan açık; kapatılınca null istenir.
+    expect(r.user).toContain('"criteria"');
+    const off = articlePrompt("roundup", [src("A"), src("B"), src("C")], "en", { include: { comparisonTable: false } as never });
+    expect(off.user).toContain('"comparison": null');
     expect(articlePrompt("guide", [src("A")], "de").user).toContain("BUYING GUIDE");
+    expect(articlePrompt("guide", [src("A")], "de").user).toContain('"comparison": null');
   });
 });
 
@@ -153,5 +161,212 @@ describe("renderArticleHtml", () => {
     expect(h).not.toContain("[pa_product id=");
     expect(h).toContain("bu sitede yayında değil");
     expect(missingOnSite(ids, { [ids[0]]: 1 })).toEqual([ids[1], ids[2]]);
+  });
+});
+
+// ── 2026-11-04: blog-öncelikli türler + ayrıntılı ayarlar + video ───────────────────────────────
+
+describe("yeni türler", () => {
+  it("blog türleri yazı (post), ürün sayfası/YouTube ürün başına", () => {
+    const m = Object.fromEntries(NEW_CONTENT_TYPES.map((t) => [t.key, t]));
+    expect(m.review.output).toBe("post");
+    expect(m.review.multi).toBe(false);
+    expect([m.versus.min, m.versus.max]).toEqual([2, 2]);
+    expect(m.alternatives.min).toBe(2);
+    expect(m.howto.output).toBe("post");
+    expect(m.faq.output).toBe("post");
+    expect(m.page.output).toBe("page");
+    expect(m.youtube.output).toBe("youtube");
+    for (const k of ["review", "compare", "versus", "roundup", "alternatives", "guide", "howto", "faq"]) {
+      expect(isArticleKind(k)).toBe(true);
+      expect(ARTICLE_KIND_LABEL[k]).toBeTruthy();
+    }
+    expect(isArticleKind("page")).toBe(false);
+    expect(isArticleKind("youtube")).toBe(false);
+  });
+});
+
+describe("ayarlar (articleSettings)", () => {
+  it("bilinmeyen değerler varsayılana düşer, sınırlar uygulanır", () => {
+    const s = normalizeArticleSettings({
+      tone: "kızgın", words: 99999, audience: "uzaylılar", pov: "you_formal", headings: "h4", sections: 40, faqCount: 50,
+      keywords: "A4 laminasyon, a4 LAMINASYON, ofis, , x".split(","), sites: ["yok", "11111111-1111-4111-8111-111111111111"],
+      guidance: "Kısa\u0007 yaz", publishStatus: "publish", include: { faq: false, summary: "evet" },
+    }, "review");
+    expect(s.tone).toBe("neutral");
+    expect(s.words).toBe(5000);
+    expect(s.audience).toBe("general");
+    expect(s.pov).toBe("you_formal");
+    expect(s.headings).toBe("h2h3");
+    expect(s.sections).toBe(12);
+    expect(s.faqCount).toBe(12);
+    expect(s.keywords).toEqual(["A4 laminasyon", "ofis", "x"]);
+    expect(s.sites).toEqual(["11111111-1111-4111-8111-111111111111"]);
+    expect(s.guidance).toBe("Kısa  yaz");
+    expect(s.publishStatus).toBe("publish");
+    expect(s.include.faq).toBe(false);
+    expect(s.include.summary).toBe(true); // boolean değil → varsayılan
+    expect(normalizeArticleSettings({ faqCount: 18 }, "faq").faqCount).toBe(18);
+    expect(normalizeArticleSettings({ words: 10 }).words).toBe(300);
+  });
+  it("eski kayıt (length) kelime hedefine çevrilir; sections 0 = otomatik", () => {
+    expect(normalizeArticleSettings({ length: "long", tone: "expert", topic: " laminasyon " }, "compare")).toMatchObject({ words: 2200, tone: "expert", topic: "laminasyon", sections: 0 });
+    expect(normalizeArticleSettings({}, "faq").words).toBe(defaultArticleSettings("faq").words);
+    expect(defaultArticleSettings("versus").titleStyle).toBe("versus");
+    expect(defaultArticleSettings("review").include.comparisonTable).toBe(false);
+  });
+  it("kelime sayımı / uyum / bütçe", () => {
+    expect(countWords("<h2>Başlık</h2><p>Bir iki — üç. 4 &amp; beş</p>")).toBe(6);
+    expect(countWords("")).toBe(0);
+    expect(wordRange(1000)).toEqual([850, 1150]);
+    expect(wordFit(700, 1000)).toBe("short");
+    expect(wordFit(1000, 1000)).toBe("ok");
+    expect(wordFit(1400, 1000)).toBe("long");
+    expect(maxTokensForWords(300, "en")).toBe(6000);
+    expect(maxTokensForWords(5000, "tr")).toBe(16000);
+    expect(maxTokensForWords(1500, "tr")).toBeGreaterThan(maxTokensForWords(1500, "en"));
+    expect(timeoutForWords(300)).toBe(90_000);
+    expect(timeoutForWords(5000)).toBe(240_000);
+  });
+  it("istem satırları: hedef kelime, kapalı bölümler boş istenir, SEO, başlık derinliği, güvenli mod", () => {
+    const s = normalizeArticleSettings({
+      words: 2000, focusKeyword: "laminasyon makinesi", keywords: ["A4"], seoMeta: false, headings: "h2", sections: 6, cta: "none", pov: "we",
+      include: { summary: false, prosCons: false, faq: true, whoFor: false, verdict: true }, faqCount: 7, guidance: "Fiyat yaz",
+    }, "review");
+    const b = settingsPromptBlock(s, "review", 1);
+    expect(b).toContain("about 2000 words");
+    expect(b).toContain("1700-2300");
+    expect(b).toContain('"laminasyon makinesi"');
+    expect(b).not.toContain("meta description"); // seoMeta kapalı
+    expect(b).toContain('Return "seoTitle" and "metaDescription" as empty strings.');
+    expect(b).toContain("only <h2>");
+    expect(b).toContain("about 6 <h2> sections");
+    expect(b).toContain('"summary": return [].');
+    expect(b).toContain("pros/cons: return []");
+    expect(b).toContain('"faq": exactly 7 items.');
+    expect(b).toContain('"whoFor": {"for": [], "notFor": []}');
+    expect(b).toContain('"cta": return "".');
+    expect(b).toContain('"comparison": null.');
+    expect(b).toContain("never claim hands-on testing");
+    expect(b).toContain("HARD RULES, which always win");
+    expect(settingsPromptBlock(defaultArticleSettings("compare"), "compare", 3)).toContain('"comparison": required');
+    expect(settingsSummary(s)).toContain("2.000 kelime");
+  });
+  it("yazı istemi ayarları ve kurallarını taşır (tekli inceleme / nasıl yapılır / X vs Y)", () => {
+    const r = articlePrompt("review", [src("Saturn 3i")], "tr", { words: 1500, focusKeyword: "laminasyon" });
+    expect(r.system).toContain("HARD RULES");
+    expect(r.system).toContain("never mention prices");
+    expect(r.user).toContain("single-product REVIEW");
+    expect(r.user).toContain("about 1500 words");
+    expect(r.user).toContain('"laminasyon"');
+    expect(articlePrompt("howto", [src("A")], "tr", { topic: "belge lamine etme" }).user).toContain("HOW-TO");
+    expect(articlePrompt("howto", [src("A")], "tr").user).toContain('"title": "step title"');
+    expect(articlePrompt("versus", [src("A"), src("B")], "en").user).toContain('"X vs Y"');
+    expect(articlePrompt("alternatives", [src("A"), src("B"), src("C")], "en").user).toContain("ALTERNATIVES TO P1");
+    expect(articlePrompt("faq", [src("A")], "en").user).toContain("FREQUENTLY ASKED QUESTIONS");
+  });
+});
+
+describe("yazı içeriği: yeni alanlar + kelime sayısı + YouTube", () => {
+  const raw = {
+    title: "Saturn 3i incelemesi", summary: ["Hızlı ısınır", "Hızlı ısınır", "Şimdi 999 TL indirimde"], intro: "<p>Giriş metni.</p>",
+    items: [{ ref: "P1", heading: "Saturn 3i", summary: "Ofis için uygun.", pros: ["Hızlı"], cons: ["Büyük"] }],
+    steps: [{ title: "Isıtın", text: "Makineyi açın." }, { title: "", text: "atılır" }, { title: "Yerleştirin", text: "En ucuz film bu. Belgeyi koyun." }],
+    bodyHtml: "<h2>Tasarım</h2><h3>Gövde</h3><p>" + "Sağlam gövde. ".repeat(60) + "</p>",
+    whoFor: { for: ["Küçük ofisler"], notFor: ["A3 isteyenler", "Fiyatı $49 olan arayanlar."] },
+    verdict: "Küçük ofis için iyi.", cta: "Güncel ayrıntılara satıcı sayfasından bakabilirsiniz. Sadece bugün 10 € indirim!",
+    faq: [{ q: "Kaç mikron?", a: "125 mikrona kadar." }],
+    youtube: { title: "Saturn 3i", script: [{ section: "Hook", voiceover: "Merhaba." }] },
+  };
+  const c = normalizeArticleContent(raw, "review", [ids[0]], "tr");
+  it("özet / adımlar / kimler için / CTA güvenli modda", () => {
+    expect(c.summary).toEqual(["Hızlı ısınır"]);
+    expect(c.steps).toEqual([{ title: "Isıtın", text: "Makineyi açın." }, { title: "Yerleştirin", text: "Belgeyi koyun." }]);
+    expect(c.whoFor).toEqual({ for: ["Küçük ofisler"], notFor: ["A3 isteyenler"] });
+    expect(c.cta).toBe("Güncel ayrıntılara satıcı sayfasından bakabilirsiniz.");
+    expect(c.youtube?.title).toBe("Saturn 3i");
+    expect(normalizeArticleContent({ ...raw, youtube: { title: "x", script: [] } }, "review", [ids[0]], "tr").youtube).toBeNull();
+  });
+  it("kelime sayısı okurun gördüğü metinden", () => {
+    expect(c.wordCount).toBe(articleWordCount(c));
+    expect(c.wordCount).toBeGreaterThan(120);
+    expect(normalizeArticleContent({}, "guide", ids, "tr").wordCount).toBe(0);
+  });
+  it("yeterlilik: yeni türler", () => {
+    expect(articleContentUsable(c, "review", 1)).toBeNull();
+    expect(articleContentUsable({ ...c, bodyHtml: "<p>kısa</p>" }, "review", 1)).toMatch(/kısa/);
+    expect(articleContentUsable({ ...c, steps: [] }, "howto", 1)).toMatch(/Adım/);
+    expect(articleContentUsable({ ...c, faq: [] }, "faq", 1)).toMatch(/Soru/);
+    const noVerdict = { ...c, verdict: "" };
+    expect(articleContentUsable(noVerdict, "review", 1)).toMatch(/Sonuç/);
+    expect(articleContentUsable(noVerdict, "review", 1, normalizeArticleSettings({ include: { verdict: false } }, "review"))).toBeNull();
+  });
+  it("YouTube istemi: yazıdan, bildirim + bağlantı + kurallar", () => {
+    const p = articleYoutubePrompt(c, "review", { [ids[0]]: "Fellowes Saturn 3i" }, "tr", "https://amzn.to/x", "Bir Amazon ortağı olarak…", "short");
+    expect(p.system).toContain("HARD RULES");
+    expect(p.user).toContain("Fellowes Saturn 3i");
+    expect(p.user).toContain("https://amzn.to/x");
+    expect(p.user).toContain("Bir Amazon ortağı olarak");
+    expect(p.user).toContain("about 2-3 minutes");
+  });
+});
+
+describe("renderArticleHtml: ayarlar, özellik tablosu, iç bağlantı, video", () => {
+  const c = normalizeArticleContent({
+    title: "T", summary: ["A", "B"], intro: "<p>Giriş</p>", verdict: "Karar.", cta: "Ayrıntılara satıcı sayfasından bakın.",
+    items: [{ ref: "P1", heading: "Saturn", summary: "Özet", pros: ["Artı"], cons: ["Eksi"] }],
+    bodyHtml: "<h2>Bölüm</h2><h3>Alt</h3><p>Metin</p>", whoFor: { for: ["Ofis"], notFor: ["A3"] },
+    faq: [{ q: "S?", a: "C." }],
+  }, "review", [ids[0]], "tr");
+  const base = { wooIds: { [ids[0]]: 101 }, names: { [ids[0]]: "Saturn" } };
+  it("tekli inceleme düzeni: özet kutusu → giriş → ürün kutusu → gövde → artı/eksi → özellikler → kimler için → karar → CTA → SSS", () => {
+    const h = renderArticleHtml(c, "review", { ...base, specs: { [ids[0]]: [{ name: "Genişlik", value: "A4" }, { name: "Fiyat", value: "999 TL" }] } });
+    const order = ['class="pa-summary"', "<p>Giriş</p>", '[pa_product id="101"]', "<h2>Bölüm</h2>", "<h2>Artılar / Eksiler</h2>", "<h2>Teknik özellikler</h2>", "<h2>Kimler için uygun?</h2>", "<h2>Sonuç: hangisini seçmeli?</h2>", 'class="pa-cta"', "<h2>Sık sorulan sorular</h2>"];
+    const pos = order.map((x) => h.indexOf(x));
+    expect(pos.every((p) => p >= 0)).toBe(true);
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+    expect(h).toContain("<tr><th>Genişlik</th><td>A4</td></tr>");
+    expect(h).not.toContain("999 TL"); // fiyat içeren özellik değeri atılır
+  });
+  it("kapalı bölümler ve yalnız H2", () => {
+    const s = normalizeArticleSettings({ headings: "h2", cta: "none", productBoxes: "none", include: { summary: false, whoFor: false, specsTable: false, prosCons: false } }, "review");
+    const h = renderArticleHtml(c, "review", { ...base, settings: s, specs: { [ids[0]]: [{ name: "Genişlik", value: "A4" }] } });
+    expect(h).not.toContain("pa-summary");
+    expect(h).not.toContain("[pa_product");
+    expect(h).not.toContain("<h3>");
+    expect(h).toContain("<h2>Alt</h2>");
+    expect(h).toContain("<p><strong>S?</strong></p>");
+    expect(h).not.toContain("pa-cta");
+    expect(h).not.toContain("Kimler için");
+    expect(h).not.toContain("Teknik özellikler");
+    expect(h).not.toContain("Artılar");
+  });
+  it("ürün kutuları sonda topluca", () => {
+    const s = normalizeArticleSettings({ productBoxes: "end" }, "review");
+    const h = renderArticleHtml(c, "review", { ...base, settings: s });
+    expect(h.indexOf('[pa_product id="101"]')).toBeGreaterThan(h.indexOf("Kimler için"));
+  });
+  it("iç bağlantılar yalnız https, kaçışlı; video en altta", () => {
+    const h = renderArticleHtml(c, "review", {
+      ...base,
+      related: [{ title: "Diğer <yazı>", url: "https://site.com/a?x=1&y=2" }, { title: "Kötü", url: "javascript:alert(1)" }, { title: "HTTP", url: "http://site.com/b" }],
+      video: { url: "https://site.com/wp-content/uploads/v.mp4", poster: "https://app.x/p.jpg", title: "Tanıtım" },
+    });
+    expect(h).toContain('<a href="https://site.com/a?x=1&amp;y=2">Diğer &lt;yazı&gt;</a>');
+    expect(h).not.toContain("javascript:");
+    expect(h).not.toContain("http://site.com/b");
+    expect(h).toMatch(/<h2>Video<\/h2>\n<figure class="wp-block-video pa-video"><video controls preload="none" playsinline src="https:\/\/site\.com\/wp-content\/uploads\/v\.mp4" poster="https:\/\/app\.x\/p\.jpg"><\/video><figcaption>Tanıtım<\/figcaption><\/figure>$/);
+    // Uygulamanın göreli yolu yalnız önizlemede; sitede https şart.
+    expect(renderArticleHtml(c, "review", { ...base, video: { url: "/uploads/videos/v-abc.mp4" } })).not.toContain("<video");
+    expect(renderArticleHtml(c, "review", { ...base, preview: true, video: { url: "/uploads/videos/v-abc.mp4" } })).toContain('src="/uploads/videos/v-abc.mp4"');
+    expect(renderArticleHtml(c, "review", { ...base, video: { url: 'https://x.com/a.mp4" onerror="x' } })).not.toContain("onerror");
+  });
+  it("SSS yazısı: sorular gövdeden hemen sonra; nasıl yapılır: adımlar numaralı", () => {
+    const f = normalizeArticleContent({ title: "SSS", intro: "<p>G</p>", faq: [{ q: "A?", a: "B." }], items: [{ ref: "P1", heading: "Ürün", summary: "Ö" }] }, "faq", [ids[0]], "tr");
+    const h = renderArticleHtml(f, "faq", base);
+    expect(h.indexOf("<h2>Sık sorulan sorular</h2>")).toBeLessThan(h.indexOf("<h2>Öne çıkan ürünler</h2>"));
+    expect((h.match(/Sık sorulan sorular/g) ?? []).length).toBe(1);
+    const t = normalizeArticleContent({ title: "Nasıl", steps: [{ title: "Aç", text: "Düğmeye basın." }] }, "howto", [ids[0]], "tr");
+    expect(renderArticleHtml(t, "howto", base)).toContain("<h2>Adım adım</h2>\n<ol><li><strong>Aç</strong> — Düğmeye basın.</li></ol>");
   });
 });

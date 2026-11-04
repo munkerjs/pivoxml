@@ -133,7 +133,11 @@ export const RULES = `HARD RULES (violations make the output unusable):
 // ── Üslup (ton / uzunluk / ek yönlendirme) — "Yeni Üret" akışı; verilmezse eski davranış ────────────────
 
 export type ContentLength = "short" | "normal" | "long";
-export interface ContentStyle { tone?: string; length?: ContentLength; guidance?: string }
+export interface ContentStyle {
+  tone?: string; length?: ContentLength; guidance?: string;
+  /** Hedef kelime sayısı (300–5000; "Yeni Üret" ayarı). Verilirse uzunluk (length) yerine inceleme metni buna göre yazılır. */
+  words?: number;
+}
 /** Ton seçenekleri (panel etiketi + AI'a giden tarif). Varsayılan "neutral". */
 export const CONTENT_TONES: { key: string; label: string; prompt: string }[] = [
   { key: "neutral", label: "Dürüst & tarafsız", prompt: "honest, neutral and balanced" },
@@ -152,7 +156,9 @@ export function normalizeStyle(raw: unknown): ContentStyle {
   const length = o.length === "short" || o.length === "normal" || o.length === "long" ? o.length : undefined;
   // eslint-disable-next-line no-control-regex
   const guidance = typeof o.guidance === "string" ? o.guidance.replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, 1000) : "";
-  return { ...(tone ? { tone } : {}), ...(length ? { length } : {}), ...(guidance ? { guidance } : {}) };
+  const w = Math.round(Number(o.words));
+  const words = o.words != null && Number.isFinite(w) && w > 0 ? Math.max(300, Math.min(5000, w)) : undefined;
+  return { ...(tone ? { tone } : {}), ...(length ? { length } : {}), ...(guidance ? { guidance } : {}), ...(words ? { words } : {}) };
 }
 /** İsteme eklenen üslup satırları (boş üslupta boş metin). Ek yönlendirme kuralları EZEMEZ. */
 export function styleBlock(style: ContentStyle | undefined): string {
@@ -164,6 +170,9 @@ export function styleBlock(style: ContentStyle | undefined): string {
   return out.length ? `\n\n${out.join("\n")}` : "";
 }
 const PAGE_WORDS: Record<ContentLength, string> = { short: "400-600", normal: "700-1100", long: "1300-1800" };
+/** İnceleme metninin kelime aralığı: hedef kelime (±%15) ya da uzunluk seçeneği. */
+export const pageWordsFor = (style?: ContentStyle): string =>
+  style?.words ? `${Math.round(style.words * 0.85)}-${Math.round(style.words * 1.15)}` : PAGE_WORDS[style?.length ?? "normal"];
 const VIDEO_MINUTES: Record<ContentLength, string> = { short: "2-3", normal: "4-6", long: "7-9" };
 
 export function pagePrompt(src: ContentSource, lang: string, style?: ContentStyle): { system: string; user: string } {
@@ -183,7 +192,7 @@ Return JSON with exactly these keys:
   "highlights": [{"title": "aspect name, 1-3 words", "tone": "positive | mixed | negative", "text": "1-2 sentence original explanation"}],
   "pros": ["4-6 concise pros"],
   "cons": ["2-4 concise cons — real drawbacks from feedback or specs"],
-  "reviewHtml": "an in-depth review of ${PAGE_WORDS[style?.length ?? "normal"]} words in HTML using only <h2>, <h3>, <p>, <ul>, <li>, <strong>. At least 4 <h2> sections covering: overview, design & build, performance/use, ease of use & maintenance, who it is for / alternatives to consider, conclusion",
+  "reviewHtml": "an in-depth review of ${pageWordsFor(style)} words in HTML using only <h2>, <h3>, <p>, <ul>, <li>, <strong>. At least 4 <h2> sections covering: overview, design & build, performance/use, ease of use & maintenance, who it is for / alternatives to consider, conclusion",
   "faq": [{"q": "real shopper question", "a": "answer from the data, 1-3 sentences"}]
 }
 Use 4-8 highlights (mix tones honestly) and 4-6 FAQ items.${styleBlock(style)}`;

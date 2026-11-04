@@ -2,17 +2,16 @@ import { notFound } from "next/navigation";
 import PageHeader from "@/components/layout/PageHeader";
 import {
   getAffiliateProduct, listAffiliateCategories, listAffiliateBrands, listAffiliatePlatforms, getAffiliateSettings, listAffiliatePublications,
-  listChannelsPage, listAffiliateContents, getAffiliateApiConfig, listAffiliateOffers,
+  listChannelsPage, getAffiliateApiConfig, listAffiliateOffers,
 } from "@velocity/db";
 import { requireModule } from "@/lib/moduleGate";
 import { currentTenantId } from "@/lib/tenant";
 import { affiliateKindOf, affiliateLinkFor } from "@/lib/affiliate/links";
+import { loadProductContentSummary } from "@/lib/affiliate/contentSummary";
 import { AffiliateProductDetail } from "./AffiliateProductDetail";
 import { ProductSites } from "./ProductSites";
 import { ProductOffers, type OfferView } from "./ProductOffers";
-import { ContentEditor } from "./ContentEditor";
-import { AffiliateVideoSection } from "./AffiliateVideoSection";
-import { productLang } from "@/lib/affiliate/content";
+import { ProductContentSummary } from "../../contents/ProductContentSummary";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Affiliate Ürün" };
@@ -28,8 +27,8 @@ export default async function AffiliateProductPage({ params }: { params: Promise
   ]);
   if (!detail) notFound();
   const p = detail.product;
-  const [contents, offers, primary] = await Promise.all([
-    listAffiliateContents(tid, id),
+  const [summary, offers, primary] = await Promise.all([
+    loadProductContentSummary(tid, id, p.ownVideos ?? []),
     p.primaryId ? Promise.resolve([]) : listAffiliateOffers(tid, id),
     p.primaryId ? getAffiliateProduct(tid, p.primaryId) : Promise.resolve(null),
   ]);
@@ -58,6 +57,8 @@ export default async function AffiliateProductPage({ params }: { params: Promise
           offers={offerViews}
           ownPublished={ownPublished}
         />
+        {/* İçerik ve video ÜRETİMİ yalnız Affiliate > İçerikler'de (2026-11-04); burada salt okunur özet + "Bu ürün için içerik üret". */}
+        <ProductContentSummary productId={p.id} isOffer={!!p.primaryId} ready={!!p.title} {...summary} />
       </div>
       <AffiliateProductDetail
         detail={detail}
@@ -67,10 +68,6 @@ export default async function AffiliateProductPage({ params }: { params: Promise
         brands={brands.map((b) => ({ id: b.id, name: b.name }))}
         platforms={platforms.map((x) => ({ id: x.id, name: x.name, domain: x.domain, trackingTag: x.trackingTag }))}
       />
-      <div className="mt-5">
-        <ContentEditor productId={p.id} defaultLang={productLang(p)} contents={contents} />
-      </div>
-      <div className="mt-5"><AffiliateVideoSection productId={p.id} images={p.images.slice(0, 10)} ownVideos={p.ownVideos ?? []} isOffer={!!p.primaryId} /></div>
     </div>
   );
 }

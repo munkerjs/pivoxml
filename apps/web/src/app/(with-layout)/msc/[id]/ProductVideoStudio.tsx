@@ -66,7 +66,10 @@ export function ProductVideoStudio({ owner, images, open, initialJob, publishedU
       // (pencere yeniden açılınca kullanıcının ayarları korunur). MSC'de dokunulmaz (başlangıç "tr" varsayılanı, eski davranış).
       if (r.affiliate && !initialJob && seeded.current !== ownerRef.id) {
         seeded.current = ownerRef.id;
-        const d = defaultVideoOptions(r.defaultLang);
+        const d0 = defaultVideoOptions(r.defaultLang);
+        // Varsayılan ses bu hesapta/sunucuda yoksa (ör. Almanca → Gemini sesi, Gemini anahtarı yok) kullanılabilir ilk sese geç.
+        const usable = VOICES.find((v) => voiceFits(v, d0.lang) && (v.provider === "gemini" ? r.keys.gemini : v.provider === "ema" ? r.engines.ema : r.engines.piper.includes(v.id)));
+        const d = usable ? { ...d0, voice: { provider: usable.provider, voiceId: usable.id } } : d0;
         setOpts(r.keys.pexels || r.keys.pixabay ? { ...d, sources: { ...d.sources, stock: true } } : d);
       }
     });
@@ -103,31 +106,36 @@ export function ProductVideoStudio({ owner, images, open, initialJob, publishedU
     return { ...o, lang, voice: ok ? o.voice : next ? { provider: next.provider, voiceId: next.id } : o.voice };
   });
 
+  // Sunucu eylemi istisna fırlatırsa (zaman aşımı / bağlantı / eski sürüm sekmesi) düğme sonsuza dek "yazılıyor…" kalıyordu → yakala, bildir.
+  const fail = (e: unknown) => toast.error(/Server Action|deployment/i.test(String((e as Error)?.message ?? "")) ? "Panel güncellendi; sayfayı yenileyip tekrar deneyin." : "Sunucuya ulaşılamadı ya da yanıt çok uzun sürdü; tekrar deneyin.");
   const draft = async () => {
     setBusy("draft");
-    const r = await draftVideoScriptAction(ownerRef, opts);
-    setBusy(null);
-    if (!r.ok || !r.job) { toast.error(r.error ?? "Senaryo yazılamadı"); return; }
-    setJob(r.job); setOpts(r.job.options); setScript(r.job.script); setStep("script"); onChanged();
+    try {
+      const r = await draftVideoScriptAction(ownerRef, opts);
+      if (!r.ok || !r.job) { toast.error(r.error ?? "Senaryo yazılamadı"); return; }
+      setJob(r.job); setOpts(r.job.options); setScript(r.job.script); setStep("script"); onChanged();
+    } catch (e) { fail(e); } finally { setBusy(null); }
   };
   const save = async (quiet = false): Promise<ProductVideoJobRow | null> => {
     if (!job || !script) return null;
     setBusy("save");
-    const r = await saveVideoScriptAction(job.id, script, opts);
-    setBusy(null);
-    if (!r.ok || !r.job) { toast.error(r.error ?? "Kaydedilemedi"); return null; }
-    setJob(r.job); setScript(r.job.script); setOpts(r.job.options);
-    if (!quiet) toast.success("Senaryo kaydedildi");
-    return r.job;
+    try {
+      const r = await saveVideoScriptAction(job.id, script, opts);
+      if (!r.ok || !r.job) { toast.error(r.error ?? "Kaydedilemedi"); return null; }
+      setJob(r.job); setScript(r.job.script); setOpts(r.job.options);
+      if (!quiet) toast.success("Senaryo kaydedildi");
+      return r.job;
+    } catch (e) { fail(e); return null; } finally { setBusy(null); }
   };
   const render = async () => {
     const saved = await save(true);
     if (!saved) return;
     setBusy("render");
-    const r = await renderVideoAction(saved.id);
-    setBusy(null);
-    if (!r.ok || !r.job) { toast.error(r.error ?? "Başlatılamadı"); return; }
-    setJob(r.job); setStep("render"); onChanged();
+    try {
+      const r = await renderVideoAction(saved.id);
+      if (!r.ok || !r.job) { toast.error(r.error ?? "Başlatılamadı"); return; }
+      setJob(r.job); setStep("render"); onChanged();
+    } catch (e) { fail(e); } finally { setBusy(null); }
   };
   const cancel = async () => {
     if (!job) return;
@@ -150,8 +158,9 @@ export function ProductVideoStudio({ owner, images, open, initialJob, publishedU
   const addToCard = async () => {
     if (!job?.output) return;
     setBusy("publish");
-    const r = await setVideoJobPublishedAction(job.id, true);
+    const r = await setVideoJobPublishedAction(job.id, true).catch((e) => { fail(e); return null; });
     setBusy(null);
+    if (!r) return;
     // Affiliate: video ürüne kaydedilip site güncellemesi başarısız olabilir → liste yine de güncellenir.
     if (r.videos) onPublished(r.videos, job.output.url, true);
     if (!r.ok || !r.videos) { toast.error(r.error ?? "Yayına alınamadı"); return; }
@@ -311,6 +320,9 @@ export function ProductVideoStudio({ owner, images, open, initialJob, publishedU
               </div>
               <LookSettings opts={opts} setOpts={setOpts} />
 
+              {voices.length + (info.keys.elevenlabs ? 1 : 0) === 0 && (
+                <Warn>{VIDEO_LANGS.find((l) => l.code === opts.lang)?.label ?? opts.lang} için kullanılabilir ses yok: sunucuda ücretsiz ses yalnız Türkçe ve İngilizce. Entegrasyonlar&apos;dan Gemini ya da ElevenLabs anahtarı ekleyin veya dili değiştirin.</Warn>
+              )}
               <div className="flex flex-wrap justify-end gap-2">
                 {script && <Button type="button" variant="outline" onClick={() => setStep("script")}>Senaryoya dön (yeniden yazmadan)</Button>}
                 <Button type="button" onClick={draft} disabled={busy !== null || !info.aiReady || info.imageCount === 0 || !!info.affiliate?.isOffer || (opts.mode === "ai" && !info.keys.fal) || (templateById(opts.template).needsCompanion && !(opts.companions ?? []).length) || (opts.voice.provider === "elevenlabs" && !opts.voice.voiceId) || voices.length + (info.keys.elevenlabs ? 1 : 0) === 0}>
@@ -531,7 +543,7 @@ export function ProductVideoJobs({ jobs, publishedUrls, onOpen, onPublished, onD
   if (!jobs.length) return null;
   const toggle = async (j: ProductVideoJobRow, on: boolean) => {
     setBusy(j.id);
-    const r = await setVideoJobPublishedAction(j.id, on);
+    const r = await setVideoJobPublishedAction(j.id, on).catch(() => ({ ok: false as const, videos: undefined, sites: 0, error: "Sunucuya ulaşılamadı; sayfayı yenileyip tekrar deneyin." }));
     setBusy(null);
     if (r.videos) onPublished(r.videos, j.output!.url, on);
     if (!r.ok || !r.videos) { toast.error(r.error ?? "Değiştirilemedi"); return; }

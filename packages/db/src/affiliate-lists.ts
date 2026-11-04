@@ -13,6 +13,8 @@ const dateRe = /^\d{4}-\d{2}-\d{2}$/;
 /** ILIKE kalıbı (kullanıcı girdisindeki % _ \ kaçışlı). */
 const likePat = (s: string) => `%${s.trim().toLowerCase().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 const uuidArr = (ids: string[]) => sql`array[${sql.join(ids.filter(isUuid).map((id) => sql`${id}`), sql`, `)}]::uuid[]`;
+/** HTML/düz metin kelime sayısı (etiketler atılır) — apps/web articleSettings.countWords ile aynı kural. */
+const countWordsPlain = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 /** Alt kategoriler dahil kategori kümesi (alt sorgu). */
 const categorySubtree = (id: string) => sql`(with recursive t(id, d) as (
     select ${id}::uuid, 0 union all select c.id, t.d + 1 from affiliate_categories c join t on c.parent_id = t.id where t.d < 12
@@ -450,17 +452,25 @@ export interface AffiliateContentGridRow {
   products: { id: string; title: string }[];
   sites: { channelId: string; name: string; status: string; link: string | null }[];
   createdAt: string; updatedAt: string;
+  /** Metnin kelime sayısı (yazı: kayıtlı sayım; ürün sayfası içeriği: inceleme metni; YouTube: seslendirme). */
+  wordCount: number | null;
+  /** Yazıya bağlı AI video işinin durumu (script/queued/rendering/done/failed/cancelled) ya da null. */
+  videoStatus: string | null;
+  /** Yazının altında YouTube senaryosu var mı (ürün YouTube içeriğinde her zaman true). */
+  hasYoutube: boolean;
 }
 /** Birleşik içerik kümesi: her satırın ürün(ler)i `pids`. Yayın: sayfa içeriği = ürünün o dildeki sitelerde yayını; yazı = WP yazısı. */
 const CONTENT_ITEMS = sql`items as (
     select 'c:' || c.id as id, 'product' as source, c.id as raw_id, c.kind, c.lang, c.edited, c.model, c.created_at, c.updated_at,
       coalesce(nullif(c.data->>'name', ''), nullif(c.data->>'title', ''), p.title) as title,
-      c.product_id, p.title as product_title, p.images->>0 as image, array[c.product_id] as pids
+      c.product_id, p.title as product_title, p.images->>0 as image, array[c.product_id] as pids,
+      null::text as video_job_id, false as has_yt
     from affiliate_contents c join affiliate_products p on p.id = c.product_id
     union all
     select 'a:' || ar.id, 'article', ar.id, ar.kind, ar.lang, ar.edited, ar.model, ar.created_at, ar.updated_at,
       ar.title, null::uuid, null::text,
-      (select pp.images->>0 from affiliate_products pp where pp.id = ar.product_ids[1]), ar.product_ids
+      (select pp.images->>0 from affiliate_products pp where pp.id = ar.product_ids[1]), ar.product_ids,
+      ar.options->'video'->>'jobId', coalesce(jsonb_typeof(ar.data->'youtube') = 'object', false)
     from affiliate_articles ar
   )`;
 function contentSiteExists(i: SQL, channelId?: string): SQL {
@@ -516,6 +526,23 @@ export async function listAffiliateContentsPage(tenantId: string, q: AffiliatePa
     const prodSites = productIds.length ? rowsOf<{ productId: string; channelId: string; name: string; status: string; lang: string }>(await tx.execute(sql`
       select x.product_id as "productId", x.channel_id as "channelId", ch.name, x.status, coalesce(ch.settings->'affiliate'->>'lang', '') as lang
       from affiliate_publications x join channels ch on ch.id = x.channel_id where x.product_id = any(${uuidArr(productIds)}) and x.status <> 'removed'`)) : [];
+    // Kelime sayısı (yalnız sayfadaki satırlar): yazıda kayıtlı sayım; ürün içeriğinde metinden.
+    const contentIds = rows.filter((r) => r.source === "product").map((r) => String(r.raw_id));
+    const words = new Map<string, number>();
+    if (articleIds.length) {
+      for (const w of rowsOf<{ id: string; w: string | null }>(await tx.execute(sql`select id, data->>'wordCount' as w from affiliate_articles where id = any(${uuidArr(articleIds)})`))) {
+        if (w.w && /^\d+$/.test(w.w)) words.set(String(w.id), Number(w.w));
+      }
+    }
+    if (contentIds.length) {
+      for (const c of rowsOf<{ id: string; kind: string; html: string | null; script: unknown }>(await tx.execute(sql`
+        select id, kind, data->>'reviewHtml' as html, data->'script' as script from affiliate_contents where id = any(${uuidArr(contentIds)})`))) {
+        const text = c.kind === "page" ? c.html ?? "" : (Array.isArray(c.script) ? c.script : []).map((x) => String((x as { voiceover?: unknown })?.voiceover ?? "")).join(" ");
+        words.set(String(c.id), countWordsPlain(text));
+      }
+    }
+    const jobIds = [...new Set(rows.map((r) => r.video_job_id as string | null).filter((x): x is string => isUuid(x)))];
+    const jobStatus = new Map(rowsOf<{ id: string; status: string }>(jobIds.length ? await tx.execute(sql`select id::text as id, status from product_video_jobs where id = any(${uuidArr(jobIds)})`) : []).map((j) => [String(j.id), j.status]));
     const out: AffiliateContentGridRow[] = rows.map((r) => {
       const pids = ((r.pids as string[] | null) ?? []).map(String);
       const isArticle = r.source === "article";
@@ -530,6 +557,9 @@ export async function listAffiliateContentsPage(tenantId: string, q: AffiliatePa
         productId: r.product_id ? String(r.product_id) : null, productTitle: (r.product_title as string | null) ?? null, image: (r.image as string | null) ?? null,
         productCount: pids.length, products: pids.map((id) => ({ id, title: names.get(id) ?? "" })), sites,
         createdAt: String(r.created_iso), updatedAt: String(r.updated_iso),
+        wordCount: words.get(String(r.raw_id)) ?? null,
+        videoStatus: isUuid(r.video_job_id) ? (jobStatus.get(String(r.video_job_id)) ?? null) : null,
+        hasYoutube: r.kind === "youtube" || !!r.has_yt,
       };
     });
     return { rows: out, total };

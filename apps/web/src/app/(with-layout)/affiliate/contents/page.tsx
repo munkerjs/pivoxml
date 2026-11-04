@@ -16,11 +16,11 @@ export default async function AffiliateContentsPage() {
     <div>
       <PageHeader title="İçerikler" parent="Affiliate Marketing" parentHref="/affiliate/products" />
       <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
-        Ürünlerin AI özeti, seçili müşteri yorumları, özellikleri ve teknik bilgilerinden yapay zekâyla <strong>özgün</strong> içerik
-        üretin: <strong>tekli inceleme</strong> (ürün sayfası: karar, kimler için, artı/eksi, detaylı inceleme, SSS),
-        <strong> karşılaştırma</strong>, <strong>“en iyi X” listesi</strong>, <strong>satın alma rehberi</strong> (sitede WordPress yazısı;
-        ürün kutuları ve karşılaştırma tablosu PivoAffiliate kısa kodlarıyla) ve <strong>YouTube senaryosu</strong>. Metinler platformdan
-        birebir alınmaz; fiyat, indirim ve doğrulanamaz iddia içermez (ortaklık programı kuralları).
+        Tüm içerik ve video üretimi <strong>buradan</strong> yapılır (“Yeni Üret”). Ana çıktı sitede yayınlanan <strong>blog yazısıdır</strong>:
+        tekli inceleme, karşılaştırma, X vs Y, “en iyi X” listesi, alternatifleri, satın alma rehberi, nasıl yapılır ve SSS yazısı — kelime
+        sayısından SEO&apos;ya kadar ayrıntılı ayarlarla. İsteğe bağlı olarak yazının altına <strong>AI video</strong> gömülür ve
+        <strong> YouTube senaryosu</strong> eklenir. Ürünün sitedeki inceleme sayfası için “Ürün sayfası içeriği” de üretilebilir.
+        Metinler platformdan birebir alınmaz; fiyat, indirim ve doğrulanamaz iddia içermez (ortaklık programı kuralları).
       </p>
       {facets && facets.sites.length > 0 && (
         <p className="mb-3 text-xs text-muted-foreground">

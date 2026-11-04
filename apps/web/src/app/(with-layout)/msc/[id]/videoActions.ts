@@ -1,25 +1,22 @@
 "use server";
 // Ürün detayı > Fotoğraf & Video > "AI ile video oluştur": senaryo (senkron AI) → düzenleme → render (worker `video-runs`).
 // Ücretli sağlayıcılar hesabın kendi anahtarlarıyla çalışır; ücretli adımlar işin bütçe tavanıyla sınırlı.
-// Sahip (0194): MSC kartı ya da affiliate ürün (Affiliate > Ürünler > ürün detayı > Video). Kaynak verisi `lib/productVideo/source`;
-// affiliate'te yardımcı ürün ve kendi video kesiti yok, senaryo güvenli moddadır (fiyat/puan/yorum alıntısı yok, nötr kapanış).
+// Sahip (0194): MSC kartı ya da affiliate ürün (Affiliate > İçerikler > ürün içerikleri > Video / yazı > Video). Kaynak verisi
+// `lib/productVideo/source`; affiliate'te yardımcı ürün ve kendi video kesiti yok, senaryo güvenli moddadır (fiyat/puan/yorum alıntısı yok,
+// nötr kapanış). Senaryo taslağı + render kuyruğu `lib/productVideo/draft.ts` (yazıya bağlı video da aynı yolu kullanır).
 import {
   getMasterStockCard, getActiveAiConfigForTenant, getTenantAiSettings, getVideoProviderKeysForTenant,
-  createProductVideoJob, getProductVideoJob, listProductVideoJobsFor, saveProductVideoScript, queueProductVideoJob,
+  getProductVideoJob, listProductVideoJobsFor, saveProductVideoScript,
   cancelProductVideoJob, deleteProductVideoJob, markPublicationsPendingFields, productVideoJobOwner, getAffiliateOwnVideos,
   setAffiliateOwnVideos, listAffiliatePublications,
-  type MscVideo, type ProductVideoJobRow, type ProductVideoOptions, type ProductVideoScript, type ProductVideoOwner, type AffiliateOwnVideo,
+  type MscVideo, type ProductVideoJobRow, type ProductVideoScript, type ProductVideoOwner, type AffiliateOwnVideo,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
-import { generateText, extractJson, AiFreeExhaustedError } from "@/lib/ai/generate";
-import { normalizeVideoOptions, normalizeVideoScript, ownVideosOf, scriptPrompt, templateById, type ScriptSource } from "@/lib/productVideo/plan";
-import { loadVideoOwner, cardSpecs } from "@/lib/productVideo/source";
-import { probeDuration } from "@/lib/productVideo/ffmpeg";
-import path from "node:path";
+import { normalizeVideoScript, ownVideosOf } from "@/lib/productVideo/plan";
+import { loadVideoOwner } from "@/lib/productVideo/source";
 import { localVoiceEngines, listElevenVoices } from "@/lib/productVideo/tts";
-import { enqueueProductVideo } from "@/lib/productVideo/queue";
+import { draftVideoJob, startVideoRender, effectiveVideoOptions } from "@/lib/productVideo/draft";
 import { VIDEO_MAX } from "@/lib/msc/videos";
-import { stripHtml } from "@/lib/siteFeeds/xml";
 import { publishAffiliateProduct } from "@/lib/affiliate/publish";
 import { updateMsc } from "../actions";
 
@@ -68,8 +65,6 @@ export async function getVideoStudioInfo(ref: VideoOwnerRef): Promise<VideoStudi
 }
 
 const aiOutputs = (jobs: ProductVideoJobRow[]) => jobs.flatMap((j) => (j.output?.url ? [j.output.url] : []));
-const cardText = (m: { shortDescription?: string | null; longDescription?: string | null }) =>
-  [stripHtml(m.shortDescription), stripHtml(m.longDescription)].filter(Boolean).join("\n").replace(/\s+\n/g, "\n").trim();
 
 export async function getElevenVoicesAction(): Promise<{ ok: boolean; voices?: { id: string; name: string; labels: string }[]; error?: string }> {
   const tid = await currentTenantId();
@@ -79,73 +74,11 @@ export async function getElevenVoicesAction(): Promise<{ ok: boolean; voices?: {
   try { return { ok: true, voices: await listElevenVoices(keys.elevenlabs) }; } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Seçilen kaynakları hesabın anahtarlarına göre kapatır (anahtar yoksa senaryoya o tür sahne yazılmaz). */
-async function effectiveOptions(tid: string, raw: unknown): Promise<ProductVideoOptions> {
-  const o = normalizeVideoOptions(raw);
-  const s = await getTenantAiSettings(tid);
-  return {
-    ...o,
-    sources: {
-      stock: o.sources.stock && (s.pexelsKeySet || s.pixabayKeySet),
-      aiImage: o.sources.aiImage && s.geminiKeySet,
-      aiClip: s.falKeySet ? o.sources.aiClip : "off",
-      ownClips: !!o.sources.ownClips,
-    },
-  };
-}
-
 export async function draftVideoScriptAction(ref: VideoOwnerRef, rawOptions: unknown): Promise<{ ok: boolean; job?: ProductVideoJobRow; error?: string }> {
   const tid = await currentTenantId();
   const owner = toOwner(ref);
   if (!tid || !owner) return { ok: false, error: "Oturum bulunamadı." };
-  const options = await effectiveOptions(tid, rawOptions);
-  const data = await loadVideoOwner(tid, owner, options.lang);
-  if (!data) return { ok: false, error: "Ürün bulunamadı." };
-  if (data.affiliate?.isOffer) return { ok: false, error: "Bu ürün başka bir ürünün teklifi; sitede ana ürünün sayfasında görünür. Videoyu ana ürünün detayında üretin." };
-  const imageCount = data.images.length;
-  if (!imageCount) return { ok: false, error: "Video için üründe en az bir fotoğraf olmalı." };
-  const cfg = await getActiveAiConfigForTenant(tid);
-  if (!cfg) return { ok: false, error: "Senaryo için bir AI modeli tanımlı değil (Entegrasyonlar)." };
-  if (options.mode === "ai" && options.sources.aiClip === "off") return { ok: false, error: "AI hareketli video için Entegrasyonlar'da fal.ai anahtarı gerekli." };
-  const comps: NonNullable<ScriptSource["companions"]> = [];
-  const companions: NonNullable<ProductVideoOptions["companions"]> = [];
-  let ownVideos: { url: string; title: string }[] = [];
-  if (owner.kind === "msc") {
-    // Yardımcı ürünler: yalnız bu hesabın kartları (RLS); ad/görseller karttan tazelenir. Ana ürün yardımcı olamaz.
-    for (const c of options.companions ?? []) {
-      if (c.id === owner.id) continue;
-      const m = await getMasterStockCard(tid, c.id);
-      if (!m) continue;
-      const images = (m.images ?? []).slice(0, 10);
-      companions.push({ id: m.id, name: m.name.slice(0, 120), images });
-      comps.push({ name: m.name, brand: m.brand, category: m.category, description: cardText(m), specs: cardSpecs(m), imageCount: images.length });
-    }
-    // Kartın kendi videoları (seçiliyse): listeyi işe dondur — own_clip sahneleri bu sırayı kullanır.
-    if (options.sources.ownClips) ownVideos = ownVideosOf(data.videos, aiOutputs(await listProductVideoJobsFor(tid, owner)));
-  } else {
-    // Affiliate: yardımcı ürün (MSC kartı) ve kendi video kesiti yok; "Birlikte kullanım" şablonu kullanılamaz.
-    delete options.companionNote;
-    if (templateById(options.template).needsCompanion) options.template = "usage";
-  }
-  options.companions = companions;
-  options.ownVideos = ownVideos;
-  if (!ownVideos.length) options.sources = { ...options.sources, ownClips: false };
-  const ownClips = await Promise.all(ownVideos.map(async (v) => ({
-    title: v.title,
-    seconds: await probeDuration(path.join(process.cwd(), "public", v.url)).then((d) => Math.round(d)).catch(() => null),
-  })));
-  const { system, user } = scriptPrompt({ ...data.source, imageCount, companions: comps, ownClips }, options);
-  try {
-    const text = await generateText({ ...cfg, userId: (await currentUserId()) ?? undefined }, system, user, 4000, { json: true, feature: "product-video" });
-    const script = normalizeVideoScript(extractJson<unknown>(text), options, imageCount);
-    if (script.scenes.length < 2) return { ok: false, error: "AI geçerli bir senaryo üretemedi; tekrar deneyin." };
-    if (!script.title) script.title = data.source.name.slice(0, 100);
-    const job = await createProductVideoJob(tid, { owner, options, script, createdBy: await currentUserId() });
-    return { ok: true, job };
-  } catch (e) {
-    if (e instanceof AiFreeExhaustedError) return { ok: false, error: e.message };
-    return { ok: false, error: `Senaryo yazılamadı: ${(e as Error).message}` };
-  }
+  return draftVideoJob(tid, owner, rawOptions, await currentUserId());
 }
 
 async function ownedJob(jobId: string): Promise<{ tid: string; job: ProductVideoJobRow } | { error: string }> {
@@ -159,7 +92,7 @@ export async function saveVideoScriptAction(jobId: string, rawScript: unknown, r
   const r = await ownedJob(jobId);
   if ("error" in r) return { ok: false, error: r.error };
   const data = await loadVideoOwner(r.tid, productVideoJobOwner(r.job));
-  const options = await effectiveOptions(r.tid, rawOptions);
+  const options = await effectiveVideoOptions(r.tid, rawOptions);
   // Yardımcı ürünler ve kendi video listesi senaryo yazılırken sunucuda belirlenir; istemciden gelen değiştirilmez
   // (başka kartın/kiracının dosyası işe yazılamasın). Değiştirmek = senaryoyu yeniden yazmak.
   options.companions = r.job.options.companions ?? [];
@@ -176,15 +109,7 @@ export async function saveVideoScriptAction(jobId: string, rawScript: unknown, r
 export async function renderVideoAction(jobId: string): Promise<{ ok: boolean; job?: ProductVideoJobRow; error?: string }> {
   const r = await ownedJob(jobId);
   if ("error" in r) return { ok: false, error: r.error };
-  if (!r.job.script.scenes?.length) return { ok: false, error: "Senaryoda sahne yok." };
-  const v = r.job.options.voice;
-  const eng = localVoiceEngines();
-  if (v.provider === "ema" && !eng.ema) return { ok: false, error: "Ücretsiz Türkçe ses motoru bu sunucuda kurulu değil; başka bir ses seçin." };
-  if (v.provider === "piper" && !eng.piper.includes(v.voiceId)) return { ok: false, error: "Seçilen ücretsiz İngilizce ses bu sunucuda kurulu değil." };
-  if (!(await queueProductVideoJob(r.tid, jobId))) return { ok: false, error: "Bu video zaten üretiliyor." };
-  try { await enqueueProductVideo({ tenantId: r.tid, jobId }); }
-  catch (e) { await cancelProductVideoJob(r.tid, jobId); return { ok: false, error: `Kuyruğa alınamadı: ${(e as Error).message}` }; }
-  return { ok: true, job: (await getProductVideoJob(r.tid, jobId)) ?? undefined };
+  return startVideoRender(r.tid, r.job);
 }
 
 export async function getVideoJobAction(jobId: string): Promise<ProductVideoJobRow | null> {

@@ -292,11 +292,12 @@ export type {
 } from "./affiliate-lists";
 export {
   getAffiliateArticle, saveAffiliateArticle, deleteAffiliateArticle, listAffiliateArticlePublications, getAffiliateArticlePublication,
-  saveAffiliateArticlePublication, affiliateWooIdsFor,
+  saveAffiliateArticlePublication, affiliateWooIdsFor, patchAffiliateArticleOptions, findAffiliateArticlesByVideoJob,
+  listAffiliateArticlesForProduct, listRelatedArticleLinks,
 } from "./affiliate-articles";
 export type {
   AffiliateArticleKind, AffiliateArticleRow, AffiliateArticlePublicationRow, AffiliateArticlePublicationStatus, AffiliateArticleInput,
-  AffiliateArticlePublicationView,
+  AffiliateArticlePublicationView, AffiliateArticleBrief,
 } from "./affiliate-articles";
 export type { MscVideo } from "./schema/feeds";
 export {

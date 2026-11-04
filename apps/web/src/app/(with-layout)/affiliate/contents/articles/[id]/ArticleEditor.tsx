@@ -16,13 +16,15 @@ import { cn } from "@/lib/utils";
 import { CONTENT_LANGS, disclosureFor } from "@/lib/affiliate/content";
 import { affiliateKindOf } from "@/lib/affiliate/platformKind";
 import {
-  normalizeArticleContent, renderArticleHtml, missingOnSite, ARTICLE_KIND_LABEL, defaultLabels,
+  normalizeArticleContent, renderArticleHtml, missingOnSite, articleWordCount, ARTICLE_KIND_LABEL, defaultLabels,
   type ArticleContent, type ArticleKind, type ArticleLabels,
 } from "@/lib/affiliate/articles";
+import { settingsSummary, wordFit, type ArticleSettings } from "@/lib/affiliate/articleSettings";
 import {
   saveAffiliateArticleAction, publishAffiliateArticleAction, unpublishAffiliateArticleAction, deleteAffiliateArticleAction, generateAffiliateArticleAction,
 } from "../../../actions";
 import { textareaCls } from "../../../shared";
+import { actionFailMsg } from "../../product/[id]/ContentEditor";
 import { selectCls, fmtDateTime } from "../../../gridKit";
 
 interface ArticleMeta { id: string; kind: ArticleKind; lang: string; productIds: string[]; edited: boolean; model: string | null; updatedAt: string; options: Record<string, unknown> }
@@ -39,12 +41,20 @@ const PUB_LABEL: Record<string, { label: string; cls: string }> = {
 };
 const LABEL_NAMES: Record<keyof ArticleLabels, string> = {
   table: "Karşılaştırma tablosu başlığı", specs: "Teknik özellikler başlığı", picks: "Ürün listesi başlığı", pros: "Artılar", cons: "Eksiler",
-  verdict: "Sonuç başlığı", faq: "SSS başlığı", criterion: "Tablo ilk sütunu",
+  verdict: "Sonuç başlığı", faq: "SSS başlığı", criterion: "Tablo ilk sütunu", summary: "Özet kutusu başlığı", whoFor: "Kimler için başlığı",
+  notFor: "Kimler almamalı başlığı", steps: "Adımlar başlığı", video: "Video başlığı", related: "İlgili yazılar başlığı",
 };
 
-export function ArticleEditor({ article, initial, products, sites, publications, wooBySite, preselectSites }: {
+export function ArticleEditor({ article, initial, products, sites, publications, wooBySite, preselectSites, settings, specs, previewVideo, videoPanel }: {
   article: ArticleMeta; initial: ArticleContent; products: Prod[]; sites: Site[]; publications: Pub[];
   wooBySite: Record<string, Record<string, number>>; preselectSites: string[];
+  /** Yazının kayıtlı ayarları (önizleme bölümleri + varsayılan yayın seçenekleri). */
+  settings: ArticleSettings;
+  /** İlk ürünün teknik bilgileri (tek ürünlü özellik tablosu önizlemesi). */
+  specs: Record<string, { name: string; value: string }[]>;
+  /** Yazıya bağlı hazır video (önizlemede en altta). */
+  previewVideo: { url: string; poster: string | null; title?: string } | null;
+  videoPanel: React.ReactNode;
 }) {
   const router = useRouter();
   const [d, setD] = React.useState<ArticleContent>(initial);
@@ -52,10 +62,11 @@ export function ArticleEditor({ article, initial, products, sites, publications,
   const dirty = JSON.stringify(d) !== saved;
   const [tab, setTab] = React.useState<"preview" | "edit">("preview");
   const [busy, setBusy] = React.useState<null | "save" | "publish" | "regen" | "delete" | string>(null);
-  const [pubSites, setPubSites] = React.useState<string[]>(preselectSites.length ? preselectSites : publications.filter((p) => p.status !== "removed").map((p) => p.channelId));
-  const [pubStatus, setPubStatus] = React.useState<"draft" | "publish">("draft");
+  const livePubs = publications.filter((p) => p.status !== "removed").map((p) => p.channelId);
+  const [pubSites, setPubSites] = React.useState<string[]>(preselectSites.length ? preselectSites : livePubs.length ? livePubs : settings.sites.filter((x) => sites.some((s) => s.id === x)));
+  const [pubStatus, setPubStatus] = React.useState<"draft" | "publish">(settings.publishStatus);
   const [publishMissing, setPublishMissing] = React.useState(true);
-  const [disclosure, setDisclosure] = React.useState(true);
+  const [disclosure, setDisclosure] = React.useState(settings.disclosure);
   const [previewSite, setPreviewSite] = React.useState(pubSites[0] ?? sites[0]?.id ?? "");
   const names = React.useMemo(() => Object.fromEntries(products.map((p) => [p.id, p.title])), [products]);
   const set = <K extends keyof ArticleContent>(k: K, v: ArticleContent[K]) => setD((p) => ({ ...p, [k]: v }));
@@ -73,8 +84,12 @@ export function ArticleEditor({ article, initial, products, sites, publications,
   }, [products, article.lang]);
   const previewHtml = React.useMemo(() => {
     const clean = normalizeArticleContent(d, article.kind, article.productIds, article.lang);
-    return renderArticleHtml(clean, article.kind, { wooIds: wooBySite[previewSite] ?? {}, names, preview: true, disclosure: disclosure ? disclosureText : "" });
-  }, [d, article, wooBySite, previewSite, names, disclosure, disclosureText]);
+    return renderArticleHtml(clean, article.kind, {
+      wooIds: wooBySite[previewSite] ?? {}, names, preview: true, disclosure: disclosure ? disclosureText : "", settings, specs, video: previewVideo,
+    });
+  }, [d, article, wooBySite, previewSite, names, disclosure, disclosureText, settings, specs, previewVideo]);
+  const words = React.useMemo(() => articleWordCount(normalizeArticleContent(d, article.kind, article.productIds, article.lang)), [d, article]);
+  const fit = wordFit(words, settings.words);
   const previewMissing = missingOnSite(article.productIds, wooBySite[previewSite] ?? {});
 
   const save = async (): Promise<boolean> => {
@@ -88,7 +103,7 @@ export function ArticleEditor({ article, initial, products, sites, publications,
       toast.success(changed ? "Kaydedildi (güvenli mod temizliği bazı ifadeleri çıkardı)." : "Kaydedildi.");
       router.refresh();
       return true;
-    } finally { setBusy(null); }
+    } catch (e) { toast.error(actionFailMsg(e)); return false; } finally { setBusy(null); }
   };
 
   const publish = async () => {
@@ -106,7 +121,7 @@ export function ArticleEditor({ article, initial, products, sites, publications,
       }
       if (ok) toast.success(`${ok} sitede ${pubStatus === "publish" ? "yayınlandı" : "taslak olarak kaydedildi"}.`);
       router.refresh();
-    } finally { setBusy(null); }
+    } catch (e) { toast.error(actionFailMsg(e)); } finally { setBusy(null); }
   };
   const unpublish = async (p: Pub) => {
     if (!(await confirmDialog({ text: `Yazı ${p.channelName} sitesinden kaldırılsın mı? Sitede çöpe taşınır (geri alınabilir).`, danger: true, confirmText: "Kaldır" }))) return;
@@ -115,7 +130,7 @@ export function ArticleEditor({ article, initial, products, sites, publications,
       const r = await unpublishAffiliateArticleAction(article.id, p.channelId);
       if (!r.ok) toast.error(r.error); else if (r.data && !r.data.ok) toast.error(r.data.error ?? "Kaldırılamadı"); else toast.success("Siteden kaldırıldı (çöpte).");
       router.refresh();
-    } finally { setBusy(null); }
+    } catch (e) { toast.error(actionFailMsg(e)); } finally { setBusy(null); }
   };
   const regenerate = async () => {
     const force = article.edited || dirty;
@@ -126,7 +141,7 @@ export function ArticleEditor({ article, initial, products, sites, publications,
       const res = r.ok ? r.data : undefined;
       if (res?.ok) { toast.success("Yeniden üretildi."); window.location.reload(); }
       else toast.error((r.ok ? res?.error : r.error) ?? "Üretilemedi");
-    } finally { setBusy(null); }
+    } catch (e) { toast.error(actionFailMsg(e)); } finally { setBusy(null); }
   };
   const remove = async () => {
     const live = publications.filter((p) => p.status !== "removed" && p.wpPostId).length;
@@ -136,7 +151,7 @@ export function ArticleEditor({ article, initial, products, sites, publications,
       const r = await deleteAffiliateArticleAction(article.id);
       if (!r.ok) { toast.error(r.error); return; }
       toast.success("Silindi."); router.push("/affiliate/contents");
-    } finally { setBusy(null); }
+    } catch (e) { toast.error(actionFailMsg(e)); } finally { setBusy(null); }
   };
 
   const cmp = d.comparison;
@@ -149,11 +164,16 @@ export function ArticleEditor({ article, initial, products, sites, publications,
           <Badge>{ARTICLE_KIND_LABEL[article.kind]}</Badge>
           <Badge variant="secondary">{CONTENT_LANGS.find((l) => l.code === article.lang)?.label ?? article.lang}</Badge>
           {article.edited && <span className="flex items-center gap-1 text-xs text-muted-foreground"><PenLine className="size-3.5" /> Elle düzenlendi</span>}
+          <span className={cn("rounded px-1.5 py-0.5 text-xs tabular-nums", fit === "ok" ? "bg-muted" : "bg-amber-500/10 text-amber-800 dark:text-amber-300")}
+            title={fit === "short" ? "Hedefin belirgin altında; yeniden üretebilir ya da elle genişletebilirsiniz." : fit === "long" ? "Hedefin belirgin üstünde." : "Hedefe uygun."}>
+            {words.toLocaleString("tr-TR")} / {settings.words.toLocaleString("tr-TR")} kelime
+          </span>
           <span className="text-xs text-muted-foreground">{article.model ? `${article.model} · ` : ""}{fmtDateTime(article.updatedAt)}</span>
           <div className="ml-auto flex gap-1">
             <Button size="sm" variant={tab === "preview" ? "default" : "outline"} onClick={() => setTab("preview")}><Eye className="size-4" /> Önizleme</Button>
             <Button size="sm" variant={tab === "edit" ? "default" : "outline"} onClick={() => setTab("edit")}><PenLine className="size-4" /> Düzenle</Button>
           </div>
+          <p className="basis-full text-[11px] text-muted-foreground">Ayarlar: {settingsSummary(settings)}. “Yeniden üret” bu ayarlarla yazar; farklı ayar için Yeni Üret.</p>
         </div>
 
         {tab === "preview" ? (
@@ -182,6 +202,19 @@ export function ArticleEditor({ article, initial, products, sites, publications,
               </div>
               <div className="space-y-1.5"><Label>Meta açıklama <span className="text-muted-foreground">({d.metaDescription.length}/155)</span></Label><textarea rows={2} className={textareaCls} value={d.metaDescription} onChange={(e) => set("metaDescription", e.target.value)} maxLength={170} /></div>
               <div className="space-y-1.5"><Label>Giriş (HTML: p, strong, em, ul, li)</Label><textarea rows={5} className={cn(textareaCls, "font-mono text-xs")} value={d.intro} onChange={(e) => set("intro", e.target.value)} /></div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-1.5"><Label>Özet kutusu (her satır bir madde)</Label><textarea rows={4} className={textareaCls} value={d.summary.join("\n")} onChange={(e) => set("summary", lines(e.target.value))} /></div>
+                <div className="space-y-1.5"><Label>Kapanış cümlesi (CTA)</Label><textarea rows={4} className={textareaCls} value={d.cta} maxLength={300} onChange={(e) => set("cta", e.target.value)} /></div>
+                <div className="space-y-1.5"><Label>Kimler için (her satır bir madde)</Label><textarea rows={3} className={textareaCls} value={d.whoFor.for.join("\n")} onChange={(e) => set("whoFor", { ...d.whoFor, for: lines(e.target.value) })} /></div>
+                <div className="space-y-1.5"><Label>Kimler başka seçeneğe bakmalı (her satır bir madde)</Label><textarea rows={3} className={textareaCls} value={d.whoFor.notFor.join("\n")} onChange={(e) => set("whoFor", { ...d.whoFor, notFor: lines(e.target.value) })} /></div>
+              </div>
+              {(article.kind === "howto" || d.steps.length > 0) && (
+                <div className="space-y-1.5">
+                  <Label>Adımlar (her satır: başlık | açıklama)</Label>
+                  <textarea rows={6} className={textareaCls} value={d.steps.map((s) => `${s.title} | ${s.text}`).join("\n")}
+                    onChange={(e) => set("steps", lines(e.target.value).map((l) => { const [t, ...rest] = l.split("|"); return { title: t.trim(), text: rest.join("|").trim() }; }))} />
+                </div>
+              )}
             </CardContent></Card>
 
             {cmp && (
@@ -260,6 +293,7 @@ export function ArticleEditor({ article, initial, products, sites, publications,
             </details>
           </div>
         )}
+        {videoPanel}
       </div>
 
       {/* Sağ panel: kaydet + yayınla */}

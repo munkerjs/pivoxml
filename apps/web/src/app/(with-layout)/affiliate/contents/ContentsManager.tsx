@@ -15,12 +15,13 @@ import {
   fetchAffiliateContentsPage, fetchAffiliateContentIds, deleteAffiliateContentItemsAction, generateAffiliateContentAction, generateAffiliateArticleAction,
 } from "../actions";
 import { useGridFilters, compact, Field, Sel, DateRange, CategorySelect, BrandSelect, SelectionBar, useBatch, fmtDate, fmtDateTime } from "../gridKit";
+import { VIDEO_STATUS } from "./ProductContentSummary";
 
 interface Draft { [k: string]: string; scope: string; kind: string; lang: string; edited: string; platform: string; categoryId: string; brandId: string; onSite: string; channelId: string; dateFrom: string; dateTo: string }
 const EMPTY: Draft = { scope: "", kind: "", lang: "", edited: "", platform: "", categoryId: "", brandId: "", onSite: "", channelId: "", dateFrom: "", dateTo: "" };
 const langLabel = (c: string) => CONTENT_LANGS.find((l) => l.code === c)?.label ?? c;
 const SITE_STATUS: Record<string, string> = { published: "yayında", draft: "taslak", error: "hata" };
-export const editHref = (r: AffiliateContentGridRow) => (r.source === "article" ? `/affiliate/contents/articles/${r.rawId}` : `/affiliate/products/${r.productId}#icerik`);
+export const editHref = (r: AffiliateContentGridRow) => (r.source === "article" ? `/affiliate/contents/articles/${r.rawId}` : `/affiliate/contents/product/${r.productId}?tur=${r.kind}&dil=${r.lang}`);
 
 export function ContentsManager({ facets }: { facets: AffiliateListFacets }) {
   const f = useGridFilters<Draft>("affiliate:grid:contents", EMPTY);
@@ -76,7 +77,32 @@ export function ContentsManager({ facets }: { facets: AffiliateListFacets }) {
         </Link>
       ),
     },
-    { id: "kind", header: "Tür", enableSorting: true, cell: ({ row: { original: r } }) => <Badge variant={r.source === "article" ? "default" : "secondary"} className="whitespace-nowrap">{ARTICLE_KIND_LABEL[r.kind] ?? r.kind}</Badge> },
+    {
+      id: "kind", header: "Tür", enableSorting: true,
+      cell: ({ row: { original: r } }) => (
+        <div className="space-y-0.5">
+          <Badge variant={r.source === "article" ? "default" : "secondary"} className="whitespace-nowrap">{ARTICLE_KIND_LABEL[r.kind] ?? r.kind}</Badge>
+          <span className="block text-[11px] text-muted-foreground">{r.source === "article" ? "Blog yazısı" : r.kind === "page" ? "Ürün sayfası" : "Video senaryosu"}</span>
+        </div>
+      ),
+    },
+    {
+      id: "words", header: "Kelime", enableSorting: false,
+      cell: ({ row: { original: r } }) => <span className="whitespace-nowrap text-sm tabular-nums">{r.wordCount != null ? r.wordCount.toLocaleString("tr-TR") : "—"}</span>,
+    },
+    {
+      id: "video", header: "Video", enableSorting: false,
+      cell: ({ row: { original: r } }) => {
+        const v = r.videoStatus ? VIDEO_STATUS[r.videoStatus] : null;
+        return (
+          <div className="flex flex-wrap gap-1 text-[11px]">
+            {v && <span className={`whitespace-nowrap rounded px-1.5 py-0.5 ${v.cls}`}>{v.label}</span>}
+            {r.source === "article" && r.hasYoutube && <span className="whitespace-nowrap rounded bg-red-500/10 px-1.5 py-0.5 text-red-700 dark:text-red-400">YouTube senaryosu</span>}
+            {!v && !(r.source === "article" && r.hasYoutube) && <span className="text-muted-foreground">—</span>}
+          </div>
+        );
+      },
+    },
     { id: "lang", header: "Dil", enableSorting: true, cell: ({ row: { original: r } }) => <span className="whitespace-nowrap text-sm">{langLabel(r.lang)}</span> },
     {
       id: "products", header: "Ürün(ler)", enableSorting: true,
@@ -164,7 +190,7 @@ export function ContentsManager({ facets }: { facets: AffiliateListFacets }) {
         toolbarLeft={<Button size="sm" asChild><Link href="/affiliate/contents/new"><Sparkles className="size-4" /> Yeni Üret</Link></Button>}
         toolbarExtra={({ resetPage }) => (
           <>
-            {[{ v: "", l: "Tümü" }, { v: "single", l: "Ürün içerikleri" }, { v: "multi", l: "Çok ürünlü yazılar" }].map((o) => {
+            {[{ v: "", l: "Tümü" }, { v: "multi", l: "Blog yazıları" }, { v: "single", l: "Ürün sayfası / YouTube" }].map((o) => {
               const active = o.v === "" ? !f.applied.kind && !f.applied.scope : f.applied.scope === o.v && !f.applied.kind;
               return (
                 <Button key={o.v} size="sm" variant={active ? "default" : "outline"}

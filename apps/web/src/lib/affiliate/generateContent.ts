@@ -6,8 +6,18 @@ import { affiliateKindOf, affiliateLinkFor } from "./links";
 import {
   pagePrompt, youtubePrompt, normalizePageContent, normalizeYoutubeContent, pageContentUsable, disclosureFor, type ContentSource, type ContentStyle,
 } from "./content";
+import { maxTokensForWords, timeoutForWords, countWords } from "./articleSettings";
 
-export interface GenerateResult { ok: boolean; error?: string; needsForce?: boolean }
+/** Uzunluk seçeneğinin kelime karşılığı (token/zaman bütçesi için). */
+const LENGTH_WORDS = { short: 600, normal: 1000, long: 1600 } as const;
+/** Gemini 2.5'te düşünme token'ları çıktı sınırından düşer; sınırsız düşünme uzun JSON'u yarıda kesiyordu ("çözümlenemedi"). */
+export const CONTENT_THINKING_BUDGET = 2048;
+
+export interface GenerateResult {
+  ok: boolean; error?: string; needsForce?: boolean;
+  /** Üretilen metnin kelime sayısı (sayfa: inceleme metni; YouTube: seslendirme). */
+  words?: number;
+}
 
 export async function generateAffiliateContent(tenantId: string, productId: string, lang: string, kind: AffiliateContentKind, opts: { force?: boolean; style?: ContentStyle } = {}): Promise<GenerateResult> {
   const [detail, settings, cfg] = await Promise.all([getAffiliateProduct(tenantId, productId), getAffiliateSettings(tenantId), getActiveAiConfigForTenant(tenantId)]);
@@ -28,8 +38,13 @@ export async function generateAffiliateContent(tenantId: string, productId: stri
     prompt = youtubePrompt(src, lang, link.url, disclosureFor(lang, affiliateKindOf(detail.product.marketplace)), opts.style);
   }
   let text: string;
+  const words = opts.style?.words ?? LENGTH_WORDS[opts.style?.length ?? "normal"];
+  // Sayfa içeriği: inceleme metni + öne çıkanlar/artı-eksi/SSS payı. YouTube: konuşma metni uzunluğa göre.
+  const maxTokens = kind === "page" ? Math.min(16000, maxTokensForWords(words, lang) + 2500) : (opts.style?.length === "long" ? 9000 : 7000);
   try {
-    text = await generateText({ ...cfg, tenantId }, prompt.system, prompt.user, kind === "page" ? (opts.style?.length === "long" ? 10000 : 7000) : (opts.style?.length === "long" ? 7000 : 5000), { feature: "affiliate-content", json: true });
+    text = await generateText({ ...cfg, tenantId }, prompt.system, prompt.user, maxTokens, {
+      feature: "affiliate-content", json: true, thinkingBudget: CONTENT_THINKING_BUDGET, timeoutMs: timeoutForWords(words + 600),
+    });
   } catch (e) {
     return { ok: false, error: (e as Error).message || "AI yanıt vermedi." };
   }
@@ -39,10 +54,10 @@ export async function generateAffiliateContent(tenantId: string, productId: stri
     const data = normalizePageContent(raw);
     if (!pageContentUsable(data)) return { ok: false, error: "AI içeriği eksik üretti (inceleme ya da artılar boş); tekrar deneyin." };
     await saveAffiliateContent(tenantId, { productId, lang, kind, data: data as unknown as Record<string, unknown>, model: cfg.modelId, edited: false });
-  } else {
-    const data = normalizeYoutubeContent(raw);
-    if (!data.title || !data.script.length) return { ok: false, error: "AI video paketini eksik üretti; tekrar deneyin." };
-    await saveAffiliateContent(tenantId, { productId, lang, kind, data: data as unknown as Record<string, unknown>, model: cfg.modelId, edited: false });
+    return { ok: true, words: countWords(data.reviewHtml) };
   }
-  return { ok: true };
+  const data = normalizeYoutubeContent(raw);
+  if (!data.title || !data.script.length) return { ok: false, error: "AI video paketini eksik üretti; tekrar deneyin." };
+  await saveAffiliateContent(tenantId, { productId, lang, kind, data: data as unknown as Record<string, unknown>, model: cfg.modelId, edited: false });
+  return { ok: true, words: countWords(data.script.map((x) => x.voiceover).join(" ")) };
 }
