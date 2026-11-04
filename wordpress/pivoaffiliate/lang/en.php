@@ -151,6 +151,11 @@ return array(
 	'popular_cats'       => 'Popular categories',
 	'go_category'        => 'Go to {kategori}',
 
+	'ad_label'           => 'Advertisements',
+	'in_this_post'       => 'Products in this article',
+	'contact'            => 'Contact',
+	'follow_us'          => 'Follow us',
+
 	'mt_title'           => 'Coming soon',
 	'mt_text'            => 'We are preparing the site. Please check back shortly.',
 );

@@ -18,7 +18,7 @@ add_action(
 		$css = PA_DIR . '/assets/dist/pa.css';
 		$js  = PA_DIR . '/assets/dist/pa.js';
 		wp_enqueue_style( 'pa', PA_URI . '/assets/dist/pa.css', array(), PA_VERSION . '-' . ( is_file( $css ) ? filemtime( $css ) : 0 ) );
-		wp_add_inline_style( 'pa', pa_tokens_css( (array) pa_opt( 'tokens', array() ) ) );
+		wp_add_inline_style( 'pa', pa_tokens_css( (array) pa_opt( 'tokens', array() ) ) . pa_layout_css() );
 		wp_enqueue_script( 'pa', PA_URI . '/assets/dist/pa.js', array(), PA_VERSION . '-' . ( is_file( $js ) ? filemtime( $js ) : 0 ), array( 'in_footer' => true, 'strategy' => 'defer' ) );
 	}
 );
@@ -68,3 +68,40 @@ add_action(
 	},
 	1
 );
+
+/** Düzen değişkenleri (logo, kart satırları, sütunlar, kategori çubuğu rengi) — yalnız doğrulanmış sayılar/anahtarlar. */
+function pa_layout_css(): string {
+	$nav  = array( 'accent' => 'var(--pa-accent)', 'primary' => 'var(--pa-primary)', 'dark' => 'var(--pa-dark)' );
+	$vars = array(
+		'--pa-logo-h'      => max( 24, min( 90, (int) pa_opt( 'header.logo_height', 44 ) ) ) . 'px',
+		'--pa-title-lines' => (string) max( 1, min( 4, (int) pa_opt( 'cards.title_lines', 2 ) ) ),
+		'--pa-text-lines'  => (string) max( 1, min( 5, (int) pa_opt( 'cards.text_lines', 2 ) ) ),
+		'--pa-cols'        => (string) max( 3, min( 5, (int) pa_opt( 'cards.cols', '4' ) ) ),
+		'--pa-cols-m'      => (string) max( 1, min( 2, (int) pa_opt( 'cards.cols_mobile', '2' ) ) ),
+		'--pa-nav-bg'      => $nav[ (string) pa_opt( 'tokens.navbar', 'accent' ) ] ?? $nav['accent'],
+	);
+	$out = array();
+	foreach ( $vars as $k => $v ) {
+		$out[] = $k . ':' . $v;
+	}
+	return ':root{' . implode( ';', $out ) . '}';
+}
+
+/** Gövde sınıfları: kart görünüm seçenekleri (CSS bunlara göre). */
+function pa_body_classes(): array {
+	$c = array();
+	foreach ( array( 'style' => 'border', 'ratio' => '1-1', 'fit' => 'contain', 'media_bg' => 'white', 'hover' => 'lift', 'button' => 'outline' ) as $k => $d ) {
+		$c[] = 'pa-c-' . str_replace( '_', '-', $k ) . '--' . sanitize_html_class( (string) pa_opt( 'cards.' . $k, $d ) );
+	}
+	$c[] = 'pa-cards--' . sanitize_html_class( (string) pa_opt( 'cards.style', 'border' ) );
+	if ( ! pa_opt( 'tokens.tints', true ) ) {
+		$c[] = 'pa-no-tints';
+	}
+	if ( 'right' === pa_opt( 'archive.sidebar_side', 'left' ) ) {
+		$c[] = 'pa-side-right';
+	}
+	if ( 'right' === pa_opt( 'product.gallery_side', 'left' ) ) {
+		$c[] = 'pa-gal-right';
+	}
+	return $c;
+}

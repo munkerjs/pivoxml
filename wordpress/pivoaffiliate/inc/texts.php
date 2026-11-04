@@ -33,3 +33,8 @@ function pa_t( string $key, array $vars = array() ): string {
 function pa_tp( string $key, array $platform, array $vars = array() ): string {
 	return pa_t( $key, $vars + pa_platform_vars( $platform ) );
 }
+
+/** Geçersiz kılmasız varsayılan metinler (panel "Metinler" bölümünün yer tutucuları). */
+function pa_texts_defaults(): array {
+	return pa_texts_resolve( pa_lang_pack( pa_lang() ), pa_lang_pack( 'en' ), array() );
+}

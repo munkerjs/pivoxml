@@ -31,7 +31,7 @@ $pa_side  = (string) ob_get_clean();
 ?>
 <div class="pa-wrap pa-sec">
 	<?php pa_breadcrumbs( $pa_bc ); ?>
-	<header class="pa-phead pa-phead--band">
+	<header class="pa-phead<?php echo pa_opt( 'archive.band', true ) ? ' pa-phead--band' : ''; ?>">
 		<div class="pa-phead__txt">
 			<h1 class="pa-phead__t"><?php echo esc_html( $pa_title ); ?></h1>
 			<?php if ( $pa_desc ) : ?>
@@ -43,7 +43,7 @@ $pa_side  = (string) ob_get_clean();
 		<?php endif; ?>
 	</header>
 	<?php
-	if ( ! $pa_dir ) {
+	if ( ! $pa_dir && pa_opt( 'archive.circles', true ) ) {
 		pa_cat_circles( $pa_term );
 	}
 	?>
@@ -57,6 +57,7 @@ $pa_side  = (string) ob_get_clean();
 		<?php echo $pa_side; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı çıktı. ?>
 		<div class="pa-list__main">
 			<?php if ( woocommerce_product_loop() && have_posts() ) : ?>
+				<?php pa_ad( 'list_top' ); ?>
 				<?php pa_list_toolbar( (int) $wp_query->found_posts ); ?>
 				<div class="pa-grid" data-pa-list="<?php echo esc_attr( (string) pa_opt( 'archive.view', 'grid' ) ); ?>">
 					<?php
@@ -67,11 +68,16 @@ $pa_side  = (string) ob_get_clean();
 						pa_product_card( get_the_ID(), 'card', $pa_i < 2, 'h2' );
 						$pa_items[] = array( get_the_title(), (string) get_permalink() );
 						++$pa_i;
+						// Liste içi reklam: kartlardan ayrı, tam genişlik satır (kartın kendisine benzemez); en çok 2.
+						if ( 0 === $pa_i % max( 4, (int) pa_opt( 'ads.infeed_every', 8 ) ) && $pa_i < (int) $wp_query->post_count && $pa_i <= 2 * max( 4, (int) pa_opt( 'ads.infeed_every', 8 ) ) ) {
+							pa_ad( 'list_infeed', 'pa-ad--row' );
+						}
 					}
 					?>
 				</div>
 				<?php
 				pa_pagination();
+				pa_ad( 'list_bottom' );
 				pa_print_jsonld(
 					pa_jsonld_collection(
 						array(

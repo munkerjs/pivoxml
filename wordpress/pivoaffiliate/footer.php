@@ -11,10 +11,23 @@ defined( 'ABSPATH' ) || exit;
 
 $pa_about = (string) pa_opt( 'footer.about', '' );
 $pa_about = '' !== $pa_about ? $pa_about : (string) get_bloginfo( 'description' );
-$pa_fcats = array_slice( pa_cat_tree(), 0, 6 );
+$pa_fcats = pa_opt( 'footer.categories', true ) ? array_slice( pa_cat_tree(), 0, 6 ) : array();
+$pa_store = (array) pa_opt( 'store', array() );
+$pa_cont  = pa_opt( 'footer.contact', true ) ? array_filter( array( 'email' => (string) ( $pa_store['email'] ?? '' ), 'phone' => (string) ( $pa_store['phone'] ?? '' ), 'address' => (string) ( $pa_store['address'] ?? '' ) ) ) : array();
+$pa_soc   = array();
+foreach ( array( 'facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'youtube' => 'YouTube', 'pinterest' => 'Pinterest', 'tiktok' => 'TikTok' ) as $pa_k => $pa_n ) {
+	$pa_u = (string) pa_opt( 'footer.' . $pa_k, '' );
+	if ( str_starts_with( $pa_u, 'https://' ) ) {
+		$pa_soc[ $pa_k ] = array( $pa_n, $pa_u );
+	}
+}
+$pa_copy = (string) pa_opt( 'footer.copyright', '' );
+$pa_copy = pa_fill( '' !== $pa_copy ? $pa_copy : pa_t( 'copyright' ), array( 'yil' => wp_date( 'Y' ), 'site' => get_bloginfo( 'name' ) ) );
 ?>
+<?php pa_ad( 'footer', 'pa-wrap' ); ?>
 </main>
 <footer class="pa-footer">
+	<?php if ( pa_opt( 'footer.cta', true ) ) : ?>
 	<div class="pa-fcta">
 		<div class="pa-wrap pa-fcta__in">
 			<p class="pa-fcta__t"><?php echo esc_html( pa_t( 'cta_title' ) ); ?></p>
@@ -22,6 +35,7 @@ $pa_fcats = array_slice( pa_cat_tree(), 0, 6 );
 			<?php pa_search_form( 'pa-s-footer', 'pa-search--pill' ); ?>
 		</div>
 	</div>
+	<?php endif; ?>
 	<div class="pa-wrap pa-footer__grid">
 		<div class="pa-footer__about">
 			<?php echo pa_logo(); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
@@ -45,6 +59,22 @@ $pa_fcats = array_slice( pa_cat_tree(), 0, 6 );
 				</ul>
 			</nav>
 		<?php endif; ?>
+		<?php if ( $pa_cont ) : ?>
+			<div class="pa-footer__contact">
+				<p class="pa-footer__h"><?php echo esc_html( pa_t( 'contact' ) ); ?></p>
+				<ul class="pa-footer__list">
+					<?php if ( ! empty( $pa_cont['email'] ) ) : ?>
+						<li><a href="mailto:<?php echo esc_attr( antispambot( $pa_cont['email'] ) ); ?>"><?php echo esc_html( antispambot( $pa_cont['email'] ) ); ?></a></li>
+					<?php endif; ?>
+					<?php if ( ! empty( $pa_cont['phone'] ) ) : ?>
+						<li><a href="tel:<?php echo esc_attr( preg_replace( '/[^0-9+]/', '', $pa_cont['phone'] ) ); ?>"><?php echo esc_html( $pa_cont['phone'] ); ?></a></li>
+					<?php endif; ?>
+					<?php if ( ! empty( $pa_cont['address'] ) ) : ?>
+						<li><address><?php echo nl2br( esc_html( $pa_cont['address'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?></address></li>
+					<?php endif; ?>
+				</ul>
+			</div>
+		<?php endif; ?>
 		<div class="pa-footer__disc">
 			<p class="pa-footer__h"><?php echo esc_html( pa_t( 'footer_disclosure' ) ); ?></p>
 			<p><?php echo esc_html( pa_t( 'pa_disclosure' ) ); ?></p>
@@ -55,7 +85,14 @@ $pa_fcats = array_slice( pa_cat_tree(), 0, 6 );
 	</div>
 	<div class="pa-footer__bottom">
 		<div class="pa-wrap pa-footer__bin">
-			<p><?php echo esc_html( pa_t( 'copyright', array( 'yil' => wp_date( 'Y' ), 'site' => get_bloginfo( 'name' ) ) ) ); ?></p>
+			<p><?php echo esc_html( $pa_copy ); ?></p>
+			<?php if ( $pa_soc ) : ?>
+				<ul class="pa-social" aria-label="<?php echo esc_attr( pa_t( 'follow_us' ) ); ?>">
+					<?php foreach ( $pa_soc as $pa_k => $pa_s ) : ?>
+						<li><a href="<?php echo esc_url( $pa_s[1] ); ?>" rel="me noopener" target="_blank"><?php echo esc_html( $pa_s[0] ); ?></a></li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
 			<?php if ( has_nav_menu( 'footer' ) ) : ?>
 				<?php wp_nav_menu( array( 'theme_location' => 'footer', 'container' => false, 'menu_class' => 'pa-footer__inline', 'depth' => 1, 'fallback_cb' => false ) ); ?>
 			<?php endif; ?>

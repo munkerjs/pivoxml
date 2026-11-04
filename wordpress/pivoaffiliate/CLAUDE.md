@@ -57,6 +57,24 @@ Amazon / Etsy / eBay … ürünleri PivoXML'den WooCommerce **harici (external) 
   sağda yapışkan `pa_sidebar`: "Bu sayfada" + son incelemeler + son yazılar + kategoriler). Listeler: renkli başlık bandı + sayı hapı,
   yuvarlak kategori şeridi `pa_cat_circles`, süzgeçler sekme kutuda. Footer: marka renginde arama şeridi (bülten DEĞİL) + açık sütunlar.
   Kategori ağacında görsel yoksa kategorideki bir incelemenin görseli (`pa_cat_product_thumb`).
+- **1.4.0 — reklam, ayarlar, hız**: **Reklam (AdSense)** `inc/ads.php` + saf `inc/core/ads.php` (`pa_ads_inject`: yalnız ÜST DÜZEY
+  `</p>` sonrası, son paragraftan sonra değil, en çok 2): alanlar `pa_ad_slots()` (header, home_top/middle/bottom, list_top/infeed/bottom,
+  product_top/content/bottom, post_top/content/bottom, sidebar, footer) → kod `ads.slot_<anahtar>` (alan türü `code`). Google kuralları:
+  etiket yalnız "Reklamlar", sayfa başına `ads.max`, metin içi reklam `ads.min_words` altında yok, liste içi reklam kart DEĞİL tam
+  genişlik ayrı satır, menü/düğmelere bitişik değil, pop-up/yenileme/büyük yapışkan yok. Yer önceden ayrılır (`--pa-ad-h`), `ads.lazy`
+  → kod `<template>`te, pa.js alan yaklaşınca canlandırır; adsbygoogle.js TEK kez (birim kodundaki yükleyici atılır). `/ads.txt` = `ads.ads_txt`.
+  **Ölçüm/özel kod/hız** `inc/head.php`: GA4/GTM/Clarity/Meta Pixel + doğrulama meta (kimlikler şemada `pattern` ile), `measure.delay` →
+  `type="text/plain" data-pa-delay` (pa.js ilk etkileşim / 4 sn); `code.css|head|body|footer`; Speculation Rules (`speed.prefetch`), oEmbed
+  kaldırma, wc-blocks CSS süzme, `wp_img_tag_add_auto_sizes` KAPALI (sizes=auto + 3000px intrinsic boyut tembel görselleri taşırıyordu).
+  **Şema** yeni türler: `code` (ham; CSS'te `</style` etkisiz; yönetim ekranında yalnız unfiltered_html), `stamp` (gizli; `cache.flush`
+  → `pa_cache_bump`), `pattern`; bölüm `kind`: texts (her dil anahtarı alan, yer tutucu = varsayılan; `pa_settings_fields` bunları
+  ATLAR) | cache | backup (panel dışa/içe aktarma; WP yönetiminde JSON metni). Boş sayı = varsayılan. Yeni bölümler: Mağaza bilgileri
+  (Organization JSON-LD + footer iletişim), Footer (sosyal, telif), Ürün kartı ve listeler (oran, sığdır/doldur, zemin, düğme, satır,
+  sütun → gövde sınıfları `pa-c-*` + `pa_layout_css`), Ürün sayfası (`product.sections` sıra, galeri tarafı), Blog ("Bu yazıdaki ürünler" =
+  içerikteki `[pa_product]`/`[pa_compare]` kimlikleri `pa_shortcode_product_ids`), Reklam, Ölçüm, Hız, Özel kod, Önbellek, Metinler,
+  Yedekle/Taşı. **Hız**: katlanmış köşe artık CSS mask DEĞİL (kutuda taşan ::before sekme, görselde sayfa zemini renginde tek ::before),
+  mix-blend-mode / container query / `:has()` YOK; vitrin otomatik kaydırması yalnız görünürken, kaydırma olayı rAF ile. Tüm ürün görsel
+  kutuları 1:1, görsel `object-fit: contain` ile kutuya sığar. Header aramasında kategori seçimi KALDIRILDI.
 - **Blog kısa kodları**: `[pa_product id="…"]` (ürün kutusu), `[pa_compare ids="…,…"]` (karşılaştırma tablosu).
 - **Satışsız**: `woocommerce_is_purchasable` false, fiyat HTML boş, sepet/ödeme/hesap → ana sayfa, Woo stil/betikleri kaldırılır.
 

@@ -8,16 +8,26 @@ import { currentTenantId } from "@/lib/tenant";
 import { vstRequest } from "@/lib/woo/client";
 
 export interface PaField {
+  /** text | textarea | color | number | toggle | select | order | code (ham HTML/CSS/JS) | stamp (gizli; ör. önbellek temizleme damgası) */
   path: string; type: string; label: string;
   min?: number; max?: number; max_len?: number;
+  /** Alan altında gösterilen kısa açıklama. */
+  help?: string;
+  /** Boş değerde gösterilen yer tutucu (Metinler'de varsayılan metin). */
+  placeholder?: string;
+  /** code: "html" | "css" | "js" */
+  lang?: string;
   /** select: [{value,label}] ; order: { anahtar: etiket } */
   options?: { value: string; label: string }[] | Record<string, string>;
 }
-export interface PaSection { key: string; title: string; fields: PaField[] }
+/** kind: "texts" (Metinler, aramalı liste) | "cache" (Önbelleği temizle düğmesi) | "backup" (Yedekle / Taşı) | yok = normal. */
+export interface PaSection { key: string; title: string; description?: string; kind?: string; fields: PaField[] }
 export interface PaState {
   ok: boolean; error?: string;
   manageable: boolean; reason?: string; version: string | null;
   sections: PaSection[]; values: Record<string, unknown>;
+  /** Temanın metin anahtarları (`texts.<anahtar>` yolları; yedek yüklemede doğrulama). */
+  textKeys: string[];
 }
 
 async function credFor(channelId: string) {
@@ -36,7 +46,7 @@ function readPath(obj: unknown, path: string): unknown {
   return cur;
 }
 
-const EMPTY: Omit<PaState, "ok"> = { manageable: false, version: null, sections: [], values: {} };
+const EMPTY: Omit<PaState, "ok"> = { manageable: false, version: null, sections: [], values: {}, textKeys: [] };
 
 export async function getPivoaffiliateState(channelId: string): Promise<PaState> {
   const c = await credFor(channelId);
@@ -46,11 +56,26 @@ export async function getPivoaffiliateState(channelId: string): Promise<PaState>
     if (r.status === 404) return { ok: false, error: "Eklenti PivoAffiliate uçlarını desteklemiyor — eklentiyi güncelleyin (≥0.71.0).", ...EMPTY };
     if (r.status === 401 || r.status === 403) return { ok: false, error: "Site yetkisi yok — bağlantı WordPress Uygulama Şifresi (App Password) ile olmalı.", ...EMPTY };
     if (!r.ok) return { ok: false, error: `Site yanıtı HTTP ${r.status}`, ...EMPTY };
-    const j = (await r.json()) as { manageable?: boolean; reason?: string; version?: string | null; schema?: Record<string, { title?: string; fields?: PaField[] }>; settings?: unknown };
-    const sections: PaSection[] = Object.entries(j.schema ?? {}).map(([key, s]) => ({ key, title: String(s?.title ?? key), fields: Array.isArray(s?.fields) ? s.fields : [] }));
+    const j = (await r.json()) as {
+      manageable?: boolean; reason?: string; version?: string | null;
+      schema?: Record<string, { title?: string; description?: string; kind?: string; fields?: PaField[] }>;
+      settings?: unknown; text_keys?: unknown;
+    };
+    const sections: PaSection[] = Object.entries(j.schema ?? {}).map(([key, s]) => ({
+      key,
+      title: String(s?.title ?? key),
+      description: s?.description ? String(s.description) : undefined,
+      kind: s?.kind ? String(s.kind) : undefined,
+      fields: Array.isArray(s?.fields) ? s.fields.filter((f) => f && typeof f.path === "string") : [],
+    }));
+    const tk = j.text_keys;
+    const textKeys = Array.isArray(tk) ? tk.map(String) : tk && typeof tk === "object" ? Object.keys(tk) : [];
     const values: Record<string, unknown> = {};
-    for (const s of sections) for (const f of s.fields) values[f.path] = readPath(j.settings, f.path);
-    return { ok: true, manageable: !!j.manageable, reason: j.reason, version: j.version ?? null, sections, values };
+    // stamp alanları (gizli damga) değer listesine girmez → hiçbir zaman "değişti" sayılmaz.
+    for (const s of sections) for (const f of s.fields) if (f.type !== "stamp") values[f.path] = readPath(j.settings, f.path);
+    // Şemada alanı olmayan metin anahtarları da okunur (yedek dosyası tüm özelleştirilmiş metinleri taşısın).
+    for (const k of textKeys) if (!(`texts.${k}` in values)) values[`texts.${k}`] = readPath(j.settings, `texts.${k}`);
+    return { ok: true, manageable: !!j.manageable, reason: j.reason, version: j.version ?? null, sections, values, textKeys };
   } catch {
     return { ok: false, error: "Siteye bağlanılamadı.", ...EMPTY };
   }

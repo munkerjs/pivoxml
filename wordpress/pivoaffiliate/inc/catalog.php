@@ -28,6 +28,24 @@ foreach ( array( 'created_product_cat', 'edited_product_cat', 'delete_product_ca
  * Ürün kategorisi ağacı: [ {id, name, url, count, thumb, children: [ {id, name, url, count} ]} ] — üst kategoriler ürün
  * sayısına göre, alt kategoriler ada göre. Varsayılan "Kategorisiz" ve boş kategoriler hariç.
  */
+/** Tema önbellek süresi (saniye; `cache.ttl` saat). */
+function pa_cache_ttl(): int {
+	return max( 1, min( 72, (int) pa_opt( 'cache.ttl', 12 ) ) ) * HOUR_IN_SECONDS;
+}
+
+// Panel "Önbelleği temizle" (`cache.flush` damgası) ya da kategori/ürün ayarı değişince tema önbellek nesli artar.
+add_action(
+	'pa_settings_saved',
+	static function ( array $saved ) {
+		if ( array_intersect( $saved, array( 'cache.flush', 'cache.ttl' ) ) ) {
+			pa_cache_bump();
+			if ( function_exists( 'wp_cache_flush' ) ) {
+				wp_cache_flush();
+			}
+		}
+	}
+);
+
 function pa_cat_tree(): array {
 	if ( ! taxonomy_exists( 'product_cat' ) ) {
 		return array();
@@ -65,7 +83,7 @@ function pa_cat_tree(): array {
 		$n['children'] = array_map( $node, $kids );
 		$tree[]        = $n;
 	}
-	set_transient( $key, $tree, 12 * HOUR_IN_SECONDS );
+	set_transient( $key, $tree, pa_cache_ttl() );
 	return $tree;
 }
 
@@ -92,7 +110,7 @@ function pa_categories_url(): string {
 	if ( false === $id ) {
 		$pages = get_posts( array( 'post_type' => 'page', 'post_status' => 'publish', 'numberposts' => 1, 'fields' => 'ids', 'meta_key' => '_wp_page_template', 'meta_value' => 'template-categories.php' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
 		$id    = $pages ? (int) $pages[0] : 0;
-		set_transient( $key, $id, DAY_IN_SECONDS );
+		set_transient( $key, $id, pa_cache_ttl() );
 	}
 	return $id ? (string) get_permalink( (int) $id ) : pa_shop_url();
 }
@@ -126,7 +144,7 @@ function pa_meta_facet( string $meta_key, int $term_id = 0, int $limit = 30 ): a
 			$out[] = array( 'name' => $n, 'count' => (int) $r->c );
 		}
 	}
-	set_transient( $key, $out, 6 * HOUR_IN_SECONDS );
+	set_transient( $key, $out, pa_cache_ttl() );
 	return $out;
 }
 

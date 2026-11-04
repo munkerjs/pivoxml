@@ -23,7 +23,7 @@ $pa_imgs = array_slice( $pa_imgs, 0, 10 );
 					$pa_imgs[0],
 					'woocommerce_single',
 					false,
-					array( 'alt' => $d['name'], 'loading' => 'eager', 'fetchpriority' => 'high', 'decoding' => 'async', 'sizes' => '(min-width: 900px) 560px, 100vw', 'data-pa-gal-main' => '1' )
+					pa_lcp_attrs() + array( 'alt' => $d['name'], 'decoding' => 'async', 'sizes' => '(min-width: 900px) 560px, 100vw', 'data-pa-gal-main' => '1' )
 				);
 				?>
 			</div>
@@ -68,7 +68,7 @@ $pa_imgs = array_slice( $pa_imgs, 0, 10 );
 				<p class="pa-verdict__d"><?php echo esc_html( $d['verdict'] ); ?></p>
 			</div>
 		<?php endif; ?>
-		<?php if ( $d['best_for'] ) : ?>
+		<?php if ( $d['best_for'] && pa_opt( 'product.best_for', true ) ) : ?>
 			<div class="pa-bestfor">
 				<p class="pa-bestfor__t"><?php echo esc_html( pa_t( 'pa_best_for' ) ); ?></p>
 				<ul class="pa-chips">

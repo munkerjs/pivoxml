@@ -145,6 +145,11 @@ return array(
 	'popular_cats'       => 'Popüler kategoriler',
 	'go_category'        => '{kategori} kategorisine git',
 
+	'ad_label'           => 'Reklamlar',
+	'in_this_post'       => 'Bu yazıdaki ürünler',
+	'contact'            => 'İletişim',
+	'follow_us'          => 'Bizi takip edin',
+
 	'mt_title'           => 'Sitemiz hazırlanıyor',
 	'mt_text'            => 'Çok yakında buradayız. Lütfen kısa bir süre sonra tekrar uğrayın.',
 );

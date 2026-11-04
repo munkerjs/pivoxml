@@ -162,10 +162,35 @@ function pa_seo_head(): void {
 
 /** Sayfa türüne göre yapısal veri (FAQ ve Breadcrumb görünür bölümle birlikte gövdede basılır). */
 function pa_seo_jsonld(): void {
-	$site = get_bloginfo( 'name' );
+	$site = (string) pa_opt( 'store.name', '' );
+	$site = '' !== $site ? $site : get_bloginfo( 'name' );
 	$logo = (int) get_theme_mod( 'custom_logo' );
 	$logo = $logo ? (string) wp_get_attachment_image_url( $logo, 'medium' ) : '';
+	$logo = '' !== $logo ? $logo : (string) pa_opt( 'store.logo', '' );
 	if ( is_front_page() ) {
+		// Kuruluş (Mağaza bilgileri + footer'daki sosyal hesaplar) — yalnız dolu alanlar.
+		$same = array();
+		foreach ( array( 'facebook', 'instagram', 'x', 'youtube', 'pinterest', 'tiktok' ) as $k ) {
+			$u = (string) pa_opt( 'footer.' . $k, '' );
+			if ( str_starts_with( $u, 'https://' ) ) {
+				$same[] = $u;
+			}
+		}
+		pa_print_jsonld(
+			array_filter(
+				array(
+					'@context'  => 'https://schema.org',
+					'@type'     => 'Organization',
+					'name'      => $site,
+					'url'       => home_url( '/' ),
+					'logo'      => '' !== $logo ? $logo : null,
+					'email'     => (string) pa_opt( 'store.email', '' ) ?: null,
+					'telephone' => (string) pa_opt( 'store.phone', '' ) ?: null,
+					'address'   => (string) pa_opt( 'store.address', '' ) ?: null,
+					'sameAs'    => $same ?: null,
+				)
+			)
+		);
 		pa_print_jsonld(
 			array(
 				'@context'        => 'https://schema.org',

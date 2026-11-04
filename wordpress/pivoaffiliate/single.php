@@ -22,13 +22,20 @@ while ( have_posts() ) :
 		$pa_bc[] = array( $pa_cats[0]->name, get_category_link( $pa_cats[0] ) );
 	}
 	$pa_bc[] = array( get_the_title(), '' );
+	$pa_side  = (bool) pa_opt( 'blog.sidebar', true );
+	// "Bu yazıdaki ürünler": içerikteki [pa_product] / [pa_compare] kısa kodlarının incelemeleri (yayında olanlar).
+	$pa_prods = pa_opt( 'blog.products', true ) ? array_values( array_filter( pa_shortcode_product_ids( (string) get_post()->post_content ), static fn( $i ) => 'publish' === get_post_status( $i ) && 'product' === get_post_type( $i ) ) ) : array();
+	if ( ! pa_opt( 'blog.toc', true ) ) {
+		$pa_toc['toc'] = array();
+	}
+	$pa_toc['html'] = pa_ads_in_content( $pa_toc['html'], 'post_content' );
 	?>
 	<div class="pa-wrap pa-sec">
 	<?php pa_breadcrumbs( $pa_bc ); ?>
-	<div class="pa-blog">
+	<div class="pa-blog<?php echo $pa_side ? '' : ' no-side'; ?>">
 	<article <?php post_class( 'pa-article pa-blog__main' ); ?>>
 		<?php if ( has_post_thumbnail() ) : ?>
-			<figure class="pa-article__img pa-frame"><span class="pa-fold"><?php the_post_thumbnail( 'large', array( 'loading' => 'eager', 'fetchpriority' => 'high', 'decoding' => 'async', 'sizes' => '(min-width: 900px) 760px, 100vw' ) ); ?></span></figure>
+			<figure class="pa-article__img<?php echo pa_opt( 'blog.frame', true ) ? ' pa-frame' : ''; ?>"><span class="pa-fold"><?php the_post_thumbnail( 'large', pa_lcp_attrs() + array( 'decoding' => 'async', 'sizes' => '(min-width: 900px) 760px, 100vw' ) ); ?></span></figure>
 		<?php endif; ?>
 		<header class="pa-phead">
 			<p class="pa-pcard__meta">
@@ -42,9 +49,35 @@ while ( have_posts() ) :
 				<?php if ( get_the_modified_time( 'U' ) > get_the_time( 'U' ) + DAY_IN_SECONDS ) : ?>
 					<span><?php echo esc_html( pa_t( 'updated_on', array( 'tarih' => get_the_modified_date() ) ) ); ?></span>
 				<?php endif; ?>
-				<span><?php echo pa_icon( 'clock' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'reading_time', array( 'dakika' => pa_reading_minutes( $pa_html ) ) ) ); ?></span>
+				<?php if ( pa_opt( 'blog.reading_time', true ) ) : ?>
+					<span><?php echo pa_icon( 'clock' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'reading_time', array( 'dakika' => pa_reading_minutes( $pa_html ) ) ) ); ?></span>
+				<?php endif; ?>
 			</p>
 		</header>
+		<?php pa_ad( 'post_top' ); ?>
+		<?php if ( $pa_prods ) : ?>
+			<section class="pa-inpost" aria-labelledby="pa-h-inpost">
+				<p class="pa-inpost__t" id="pa-h-inpost"><?php echo pa_icon( 'tag' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'in_this_post' ) ); ?></p>
+				<ul class="pa-inpost__list">
+					<?php foreach ( array_slice( $pa_prods, 0, 8 ) as $pa_pid ) : ?>
+						<?php $pa_pd = pa_product_data( (int) $pa_pid ); ?>
+						<?php if ( '' === $pa_pd['name'] ) : ?>
+							<?php continue; ?>
+						<?php endif; ?>
+						<li class="pa-inpost__item">
+							<a class="pa-inpost__img" href="<?php echo esc_url( $pa_pd['permalink'] ); ?>" tabindex="-1" aria-hidden="true"><?php echo $pa_pd['image_id'] ? wp_get_attachment_image( $pa_pd['image_id'], 'woocommerce_thumbnail', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '72px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></a>
+							<span class="pa-inpost__txt">
+								<a class="pa-inpost__name" href="<?php echo esc_url( $pa_pd['permalink'] ); ?>"><?php echo esc_html( $pa_pd['name'] ); ?></a>
+								<span class="pa-inpost__acts">
+									<a href="<?php echo esc_url( $pa_pd['permalink'] ); ?>"><?php echo esc_html( pa_t( 'read_review' ) ); ?></a>
+									<?php echo pa_buy_link( $pa_pd, 'pa_card_buy', 'pa-inpost__buy' ); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
+								</span>
+							</span>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			</section>
+		<?php endif; ?>
 		<div class="pa-read<?php echo $pa_toc['toc'] ? ' has-toc' : ''; ?>">
 			<?php if ( $pa_toc['toc'] ) : ?>
 				<nav class="pa-toc" aria-label="<?php echo esc_attr( pa_t( 'toc' ) ); ?>">
@@ -58,6 +91,7 @@ while ( have_posts() ) :
 			<?php endif; ?>
 			<div class="pa-prose"><?php echo $pa_toc['html']; // phpcs:ignore WordPress.Security.EscapeOutput -- the_content çıktısı. ?></div>
 		</div>
+		<?php pa_ad( 'post_bottom' ); ?>
 		<?php
 		wp_link_pages();
 		$pa_tags = get_the_tags();
@@ -73,19 +107,23 @@ while ( have_posts() ) :
 		}
 		?>
 	</article>
-	<?php pa_sidebar( get_the_ID() ); ?>
+	<?php
+	if ( $pa_side ) {
+		pa_sidebar( get_the_ID(), '', $pa_prods );
+	}
+	?>
 	</div>
 	</div>
 	<?php
 	$pa_rel = get_posts(
 		array(
 			'post_type'      => 'post',
-			'posts_per_page' => 3,
+			'posts_per_page' => max( 1, (int) pa_opt( 'blog.related', 3 ) ),
 			'post__not_in'   => array( get_the_ID() ),
 			'category__in'   => $pa_cats ? array( (int) $pa_cats[0]->term_id ) : array(),
 		)
 	);
-	if ( $pa_rel ) :
+	if ( $pa_rel && (int) pa_opt( 'blog.related', 3 ) > 0 ) :
 		?>
 		<section class="pa-wrap pa-sec" aria-labelledby="pa-h-rel">
 			<?php pa_box_head( pa_t( 'related_posts' ), '', 'pa-h-rel' ); ?>

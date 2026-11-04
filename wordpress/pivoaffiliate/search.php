@@ -40,6 +40,7 @@ $pa_side = (string) ob_get_clean();
 		<?php echo $pa_side; // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı çıktı. ?>
 		<div class="pa-list__main">
 			<?php if ( $pa_products || $pa_posts ) : ?>
+				<?php pa_ad( 'list_top' ); ?>
 				<?php pa_list_toolbar( (int) $wp_query->found_posts ); ?>
 				<?php if ( $pa_products ) : ?>
 					<section class="pa-ssec" aria-labelledby="pa-h-sr">
@@ -66,6 +67,7 @@ $pa_side = (string) ob_get_clean();
 					</section>
 				<?php endif; ?>
 				<?php pa_pagination(); ?>
+				<?php pa_ad( 'list_bottom' ); ?>
 			<?php else : ?>
 				<p class="pa-empty"><?php echo esc_html( pa_t( 'search_empty' ) ); ?></p>
 				<?php

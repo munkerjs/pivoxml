@@ -58,27 +58,41 @@ while ( have_posts() ) :
 		array_map( static fn( $i ) => array( 'id' => $i, 'specs' => pa_product_data( $i )['specs'] ), array_merge( array( get_the_ID() ), $pa_cmp_ids ) )
 	) : array();
 
-	// Bölümler (sırayla) — yalnız verisi olanlar; "Bu sayfada" gezinmesi bunlardan.
-	$pa_sections = array_filter(
-		array(
-			'highlights' => $pa_d['highlights'] ? pa_t( 'pa_highlights' ) : '',
-			'pros-cons'  => ( $pa_d['pros'] || $pa_d['cons'] ) ? pa_t( 'pa_pros' ) . ' / ' . pa_t( 'pa_cons' ) : '',
-			'review'     => '' !== $pa_review['html'] ? pa_t( 'pa_review' ) : '',
-			'compare'    => $pa_cmp_rows ? pa_t( 'pa_compare' ) : '',
-			'specs'      => $pa_d['specs'] ? pa_t( 'pa_specs' ) : '',
-			'videos'     => ( $pa_d['videos'] && pa_opt( 'product.videos', true ) ) ? pa_t( 'pa_videos' ) : '',
-			'offers'     => count( $pa_d['offers'] ) > 1 ? pa_t( 'pa_where_to_buy' ) : '',
-			'faq'        => $pa_d['faq'] ? pa_t( 'pa_faq' ) : '',
-		)
+	// Bölümler — yalnız verisi olanlar, `product.sections` sırası/görünürlüğüyle; "Bu sayfada" gezinmesi bunlardan.
+	$pa_avail = array(
+		'highlights' => $pa_d['highlights'] ? pa_t( 'pa_highlights' ) : '',
+		'pros-cons'  => ( $pa_d['pros'] || $pa_d['cons'] ) ? pa_t( 'pa_pros' ) . ' / ' . pa_t( 'pa_cons' ) : '',
+		'review'     => '' !== $pa_review['html'] ? pa_t( 'pa_review' ) : '',
+		'compare'    => $pa_cmp_rows ? pa_t( 'pa_compare' ) : '',
+		'specs'      => $pa_d['specs'] ? pa_t( 'pa_specs' ) : '',
+		'videos'     => ( $pa_d['videos'] && pa_opt( 'product.videos', true ) ) ? pa_t( 'pa_videos' ) : '',
+		'offers'     => count( $pa_d['offers'] ) > 1 ? pa_t( 'pa_where_to_buy' ) : '',
+		'faq'        => $pa_d['faq'] ? pa_t( 'pa_faq' ) : '',
 	);
+	list( , $pa_order ) = pa_sanitize_order( array( 'options' => pa_product_sections() ), (string) pa_opt( 'product.sections', '' ) );
+	$pa_sections        = array();
+	foreach ( '' === (string) $pa_order ? array() : explode( ',', (string) $pa_order ) as $pa_k ) {
+		if ( '' !== ( $pa_avail[ $pa_k ] ?? '' ) ) {
+			$pa_sections[ $pa_k ] = $pa_avail[ $pa_k ];
+		}
+	}
+	// Detaylı inceleme metnine (yeterince uzunsa) metin içi reklam.
+	if ( '' !== $pa_review['html'] && function_exists( 'pa_ads_in_content' ) ) {
+		$pa_review['html'] = pa_ads_in_content( $pa_review['html'], 'product_content' );
+	}
 
 	$pa_bc   = array_merge( array( array( pa_t( 'home' ), home_url( '/' ) ) ), pa_term_trail( $pa_cat ) );
 	$pa_bc[] = array( $pa_d['name'], '' );
 	?>
 	<article id="product-<?php the_ID(); ?>" <?php wc_product_class( 'pa-pd', $pa_product ); ?>>
 		<div class="pa-wrap">
-			<?php pa_breadcrumbs( $pa_bc ); ?>
-			<?php pa_part( 'hero', $pa_d, array( 'cat' => $pa_cat ) ); ?>
+			<?php
+			if ( pa_opt( 'product.breadcrumbs', true ) ) {
+				pa_breadcrumbs( $pa_bc );
+			}
+			pa_part( 'hero', $pa_d, array( 'cat' => $pa_cat ) );
+			pa_ad( 'product_top' );
+			?>
 		</div>
 		<?php if ( $pa_sections ) : ?>
 			<?php
@@ -107,7 +121,7 @@ while ( have_posts() ) :
 			endif;
 			$pa_nav = (string) ob_get_clean();
 			?>
-			<div class="pa-wrap pa-blog pa-pd__layout">
+			<div class="pa-wrap pa-blog pa-pd__layout<?php echo pa_opt( 'product.sidebar', true ) ? '' : ' no-side'; ?>">
 				<div class="pa-pd__body pa-blog__main">
 					<?php
 					foreach ( array_keys( $pa_sections ) as $pa_id ) {
@@ -123,9 +137,14 @@ while ( have_posts() ) :
 					}
 					?>
 				</div>
-				<?php pa_sidebar( get_the_ID(), $pa_nav ); ?>
+				<?php
+				if ( pa_opt( 'product.sidebar', true ) ) {
+					pa_sidebar( get_the_ID(), $pa_nav );
+				}
+				?>
 			</div>
 		<?php endif; ?>
+		<div class="pa-wrap"><?php pa_ad( 'product_bottom' ); ?></div>
 		<?php pa_part( 'related', $pa_d, array( 'ids' => array_slice( $pa_related, 0, (int) pa_opt( 'product.related', 4 ) ) ) ); ?>
 		<?php pa_part( 'sticky-cta', $pa_d ); ?>
 	</article>

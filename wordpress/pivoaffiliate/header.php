@@ -40,9 +40,10 @@ $pa_menu = static function ( string $class ) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <?php wp_head(); ?>
 </head>
-<body <?php body_class( 'pa-cards--' . sanitize_html_class( (string) pa_opt( 'cards.style', 'shadow' ) ) ); ?>>
+<body <?php body_class( pa_body_classes() ); ?>>
 <?php wp_body_open(); ?>
 <a class="pa-skip" href="#pa-main"><?php echo esc_html( pa_t( 'skip_link' ) ); ?></a>
+<?php if ( pa_opt( 'header.topbar_on', true ) ) : ?>
 <div class="pa-topbar">
 	<div class="pa-wrap pa-topbar__in">
 		<?php if ( '' !== $pa_topbar ) : ?>
@@ -63,21 +64,24 @@ $pa_menu = static function ( string $class ) {
 		</ul>
 	</div>
 </div>
+<?php endif; ?>
 <header class="pa-header<?php echo pa_opt( 'header.sticky', true ) ? '' : ' is-static'; ?>">
 	<div class="pa-wrap pa-header__in">
 		<button type="button" class="pa-iconbtn pa-menubtn" data-pa-toggle="pa-drawer" aria-controls="pa-drawer" aria-expanded="false">
 			<?php echo pa_icon( 'menu' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span class="pa-sr"><?php echo esc_html( pa_t( 'menu' ) ); ?></span>
 		</button>
 		<?php echo pa_logo(); // phpcs:ignore WordPress.Security.EscapeOutput -- kaçışlı. ?>
-		<div class="pa-header__search"><?php pa_search_form( 'pa-s-header', 'pa-search--header', true ); ?></div>
+		<div class="pa-header__search"><?php pa_search_form( 'pa-s-header', 'pa-search--header' ); ?></div>
 		<div class="pa-header__tools">
 			<button type="button" class="pa-iconbtn pa-searchbtn" data-pa-toggle="pa-hsearch" aria-controls="pa-hsearch" aria-expanded="false">
 				<?php echo pa_icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span class="pa-sr"><?php echo esc_html( pa_t( 'search' ) ); ?></span>
 			</button>
-			<?php if ( '' !== $pa_blog ) : ?>
+			<?php if ( '' !== $pa_blog && pa_opt( 'header.icons', true ) ) : ?>
 				<a class="pa-hlink" href="<?php echo esc_url( $pa_blog ); ?>"><span class="pa-hlink__ic"><?php echo pa_icon( 'news' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span><span class="pa-hlink__txt"><small><?php echo esc_html( pa_t( 'header_blog_sub' ) ); ?></small><span><?php echo esc_html( pa_t( 'blog' ) ); ?></span></span></a>
 			<?php endif; ?>
-			<a class="pa-hlink" href="<?php echo esc_url( pa_categories_url() ); ?>"><span class="pa-hlink__ic"><?php echo pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span><span class="pa-hlink__txt"><small><?php echo esc_html( pa_t( 'header_cats_sub' ) ); ?></small><span><?php echo esc_html( pa_t( 'all_categories' ) ); ?></span></span></a>
+			<?php if ( pa_opt( 'header.icons', true ) ) : ?>
+				<a class="pa-hlink" href="<?php echo esc_url( pa_categories_url() ); ?>"><span class="pa-hlink__ic"><?php echo pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span><span class="pa-hlink__txt"><small><?php echo esc_html( pa_t( 'header_cats_sub' ) ); ?></small><span><?php echo esc_html( pa_t( 'all_categories' ) ); ?></span></span></a>
+			<?php endif; ?>
 		</div>
 	</div>
 <div class="pa-hsearch" id="pa-hsearch">
@@ -163,3 +167,4 @@ $pa_menu = static function ( string $class ) {
 	</div>
 </div>
 <main id="pa-main" class="pa-main" tabindex="-1">
+<?php pa_ad( 'header', 'pa-wrap' ); ?>

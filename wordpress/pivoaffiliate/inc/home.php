@@ -92,7 +92,7 @@ function pa_home_hero(): void {
 	$collage = array_slice( array_filter( array_map( static fn( $i ) => pa_product_data( $i )['image_id'], $ids ) ), 0, 3 );
 	?>
 	<section class="pa-hband pa-hband--hero">
-		<div class="pa-wrap pa-hhero" data-pa-slider>
+		<div class="pa-wrap pa-hhero" data-pa-slider data-pa-auto="<?php echo pa_opt( 'home.hero_autoplay', true ) ? '1' : '0'; ?>">
 			<div class="pa-hhero__track" data-pa-track>
 				<div class="pa-hcard pa-hcard--intro pa-tint-1">
 					<div class="pa-hcard__txt">

@@ -253,3 +253,23 @@ function pa_jsonld_breadcrumbs( array $items ): array {
 	}
 	return array( '@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $list );
 }
+
+/**
+ * Yazı içeriğindeki ürün kısa kodlarından ürün kimlikleri (sırayla, tekil): [pa_product id="12"], [pa_compare ids="3,4"].
+ * "Bu yazıdaki ürünler" kutusu bunlardan çizilir.
+ */
+function pa_shortcode_product_ids( string $content ): array {
+	$ids = array();
+	if ( preg_match_all( '~\[pa_(product|compare)\b([^\]]*)\]~i', $content, $m, PREG_SET_ORDER ) ) {
+		foreach ( $m as $sc ) {
+			if ( preg_match( '~\bids?\s*=\s*["\']?([0-9,\s]+)~i', $sc[2], $a ) ) {
+				foreach ( preg_split( '~[,\s]+~', $a[1] ) as $id ) {
+					if ( (int) $id > 0 ) {
+						$ids[] = (int) $id;
+					}
+				}
+			}
+		}
+	}
+	return array_values( array_unique( $ids ) );
+}

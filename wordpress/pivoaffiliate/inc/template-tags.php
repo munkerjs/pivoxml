@@ -97,14 +97,14 @@ function pa_product_card( int $id, string $variant = 'card', bool $eager = false
 			<?php endif; ?>
 		</a>
 		<div class="pa-card__body">
-			<?php if ( $cat ) : ?>
+			<?php if ( $cat && pa_opt( 'cards.category', true ) ) : ?>
 				<a class="pa-card__cat" href="<?php echo esc_url( get_term_link( $cat ) ); ?>"><?php echo esc_html( $cat->name ); ?></a>
 			<?php endif; ?>
 			<<?php echo $hl; // phpcs:ignore WordPress.Security.EscapeOutput -- h2|h3 ?> class="pa-card__title"><a href="<?php echo esc_url( $d['permalink'] ); ?>"><?php echo esc_html( $d['name'] ); ?></a></<?php echo $hl; // phpcs:ignore WordPress.Security.EscapeOutput ?>>
-			<?php if ( '' !== $d['brand'] ) : ?>
+			<?php if ( '' !== $d['brand'] && pa_opt( 'cards.brand', true ) ) : ?>
 				<p class="pa-card__brand"><?php echo pa_icon( 'tag' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php echo esc_html( $d['brand'] ); ?></span></p>
 			<?php endif; ?>
-			<?php if ( '' !== $d['verdict'] ) : ?>
+			<?php if ( '' !== $d['verdict'] && pa_opt( 'cards.verdict', true ) ) : ?>
 				<p class="pa-card__text"><?php echo esc_html( $d['verdict'] ); ?></p>
 			<?php endif; ?>
 			<div class="pa-card__foot">
@@ -173,8 +173,8 @@ function pa_post_card( WP_Post $post, bool $eager = false, string $hl = 'h3' ): 
  * Kenar çubuğu (blog yazısı, inceleme sayfası, blog listesi): sekme başlıklı kutu içinde son incelemeler, son yazılar,
  * kategoriler (inceleme sayılarıyla). $exclude: gösterilmeyecek ürün/yazı kimliği. Başlıklar p (sayfa hiyerarşisini bozmaz).
  */
-function pa_sidebar( int $exclude = 0, string $first = '' ): void {
-	$reviews = pa_home_query( array( 'posts_per_page' => 4, 'post__not_in' => array( $exclude ?: 0 ) ) );
+function pa_sidebar( int $exclude = 0, string $first = '', array $products = array() ): void {
+	$reviews = pa_home_query( array( 'posts_per_page' => 4, 'post__not_in' => array_merge( array( $exclude ?: 0 ), $products ) ) );
 	$posts   = get_posts( array( 'post_type' => 'post', 'posts_per_page' => 4, 'post__not_in' => array( $exclude ?: 0 ), 'ignore_sticky_posts' => true ) );
 	$cats    = array_slice( pa_cat_tree(), 0, 10 );
 	?>
@@ -183,6 +183,16 @@ function pa_sidebar( int $exclude = 0, string $first = '' ): void {
 			<p class="pa-tabbox__tab"><?php echo pa_icon( 'adjustments' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php echo esc_html( pa_t( 'sidebar_title' ) ); ?></p>
 			<div class="pa-tabbox__body">
 				<?php echo $first; // phpcs:ignore WordPress.Security.EscapeOutput -- çağıran kaçışlı üretir (ör. "Bu sayfada"). ?>
+				<?php if ( $products ) : ?>
+					<div class="pa-aside__sec pa-aside__sec--products">
+						<p class="pa-aside__h"><?php echo esc_html( pa_t( 'in_this_post' ) ); ?></p>
+						<?php
+						foreach ( array_slice( $products, 0, 6 ) as $pid ) {
+							pa_mini_card( (int) $pid, 'p' );
+						}
+						?>
+					</div>
+				<?php endif; ?>
 				<?php if ( $reviews ) : ?>
 					<div class="pa-aside__sec">
 						<p class="pa-aside__h"><?php echo esc_html( pa_t( 'latest_title' ) ); ?></p>
@@ -216,6 +226,7 @@ function pa_sidebar( int $exclude = 0, string $first = '' ): void {
 						</ul>
 					</div>
 				<?php endif; ?>
+				<?php pa_ad( 'sidebar' ); ?>
 			</div>
 		</div>
 	</aside>

@@ -20,6 +20,7 @@
 		const t = d.getElementById(btn.getAttribute('data-pa-toggle'));
 		if (t) t.classList.remove('is-open');
 		btn.setAttribute('aria-expanded', 'false');
+		d.documentElement.classList.toggle('pa-lock', !!d.querySelector('.pa-drawer.is-open'));
 	};
 	toggles.forEach((btn) => {
 		btn.addEventListener('click', () => {
@@ -29,6 +30,7 @@
 			toggles.forEach((o) => { if (o !== btn) close(o); });
 			t.classList.toggle('is-open', open);
 			btn.setAttribute('aria-expanded', String(open));
+			d.documentElement.classList.toggle('pa-lock', !!d.querySelector('.pa-drawer.is-open'));
 			if (open) {
 				const f = t.querySelector('input[type="search"], a');
 				if (f) f.focus();
@@ -76,36 +78,58 @@
 	});
 
 	// Kaydırmalı vitrin (hero): önceki/sonraki + noktalar; görünümde birden çok kart olabilir (masaüstünde 2). Sona gelince başa
-	// döner; hareket azaltılmadıysa 6 sn'de bir ilerler (üzerindeyken/odaktayken durur).
+	// döner. Otomatik kaydırma (data-pa-auto="1", hareket azaltılmadıysa) YALNIZ vitrin ekrandayken ve sekme görünürken çalışır;
+	// kaydırma olayı karede bir işlenir, nokta öznitelikleri yalnız değişince yazılır (gereksiz stil hesaplaması yok).
 	d.querySelectorAll('[data-pa-slider]').forEach((sl) => {
 		const track = sl.querySelector('[data-pa-track]');
 		if (!track) return;
 		const slides = Array.from(track.children);
+		if (!slides.length) return;
 		const dots = Array.from(sl.querySelectorAll('[data-pa-dot]'));
 		const pos = (el) => el.offsetLeft - slides[0].offsetLeft;
 		const atEnd = () => track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
 		let idx = 0;
+		let shown = -1;
+		const mark = () => {
+			if (shown === idx) return;
+			if (dots[shown]) dots[shown].setAttribute('aria-current', 'false');
+			if (dots[idx]) dots[idx].setAttribute('aria-current', 'true');
+			shown = idx;
+		};
 		const go = (i) => {
 			if (i >= slides.length || (i > idx && atEnd())) i = 0;
 			if (i < 0) i = slides.length - 1;
 			idx = i;
+			mark();
 			track.scrollTo({ left: pos(slides[idx]), behavior: reduced ? 'auto' : 'smooth' });
 		};
 		sl.querySelectorAll('[data-pa-step]').forEach((b) => b.addEventListener('click', () => go(idx + Number(b.getAttribute('data-pa-step')))));
 		dots.forEach((b, i) => b.addEventListener('click', () => go(i)));
+		let raf = 0;
 		track.addEventListener('scroll', () => {
-			let best = 0;
-			slides.forEach((s, k) => { if (Math.abs(pos(s) - track.scrollLeft) < Math.abs(pos(slides[best]) - track.scrollLeft)) best = k; });
-			idx = best;
-			dots.forEach((b, k) => b.setAttribute('aria-current', String(k === idx)));
+			if (raf) return;
+			raf = requestAnimationFrame(() => {
+				raf = 0;
+				const x = track.scrollLeft;
+				let best = 0;
+				for (let k = 1; k < slides.length; k++) if (Math.abs(pos(slides[k]) - x) < Math.abs(pos(slides[best]) - x)) best = k;
+				idx = best;
+				mark();
+			});
 		}, { passive: true });
-		if (!reduced && slides.length > 1) {
-			let hold = false;
-			sl.addEventListener('mouseenter', () => { hold = true; });
-			sl.addEventListener('mouseleave', () => { hold = false; });
-			sl.addEventListener('focusin', () => { hold = true; });
-			sl.addEventListener('focusout', () => { hold = false; });
-			setInterval(() => { if (!hold && !d.hidden) go(idx + 1); }, 6000);
+		if (reduced || slides.length < 2 || sl.getAttribute('data-pa-auto') === '0') return;
+		let hold = false;
+		let visible = false;
+		let timer = 0;
+		const tick = () => { if (!hold && visible && !d.hidden) go(idx + 1); };
+		const run = () => { clearInterval(timer); timer = visible ? setInterval(tick, 6000) : 0; };
+		sl.addEventListener('mouseenter', () => { hold = true; });
+		sl.addEventListener('mouseleave', () => { hold = false; });
+		sl.addEventListener('focusin', () => { hold = true; });
+		sl.addEventListener('focusout', () => { hold = false; });
+		sl.addEventListener('pointerdown', () => { hold = true; }, { passive: true });
+		if ('IntersectionObserver' in window) {
+			new IntersectionObserver(([e]) => { visible = e.isIntersecting; run(); }, { threshold: 0.4 }).observe(sl);
 		}
 	});
 
@@ -243,5 +267,68 @@
 			});
 		}, { rootMargin: '-30% 0px -60% 0px' });
 		links.forEach((_, s) => io.observe(s));
+	}
+
+	// Ölçüm kodları (measure.delay): ilk etkileşimde ya da 4 sn sonra <script type="text/plain" data-pa-delay> → gerçek betik.
+	const delayed = d.querySelectorAll('script[type="text/plain"][data-pa-delay]');
+	if (delayed.length) {
+		let fired = false;
+		const evs = ['pointerdown', 'keydown', 'touchstart', 'scroll', 'mousemove'];
+		const fire = () => {
+			if (fired) return;
+			fired = true;
+			evs.forEach((e) => window.removeEventListener(e, fire, { passive: true }));
+			delayed.forEach((o) => {
+				const s = d.createElement('script');
+				const src = o.getAttribute('data-src');
+				if (src) { if (!/^https:\/\//i.test(src)) return; s.src = src; s.async = true; } else { s.text = o.text; }
+				o.replaceWith(s);
+			});
+		};
+		evs.forEach((e) => window.addEventListener(e, fire, { passive: true, once: true }));
+		setTimeout(fire, 4000);
+	}
+
+	// Reklam alanları (ads.lazy): <template> içindeki birim kodu alan ekrana ~600 px yaklaşınca canlanır; adsbygoogle.js ilk
+	// alanda (otomatik reklamlarda ilk etkileşimde / 4 sn sonra) TEK kez yüklenir. Birim kodundaki yükleyici atılır.
+	const cfg = window.paAds;
+	let libOn = false;
+	const lib = () => {
+		if (libOn || !cfg || !/^https:\/\/pagead2\.googlesyndication\.com\//.test(cfg.src || '')) return;
+		libOn = true;
+		const s = d.createElement('script');
+		s.async = true; s.src = cfg.src; s.crossOrigin = 'anonymous';
+		d.head.appendChild(s);
+	};
+	const live = (box) => {
+		const t = box.querySelector('template');
+		if (!t) return;
+		const frag = t.content.cloneNode(true);
+		t.remove();
+		frag.querySelectorAll('script').forEach((o) => {
+			if (/adsbygoogle\.js/i.test(o.getAttribute('src') || '')) { o.remove(); return; }
+			const s = d.createElement('script');
+			Array.from(o.attributes).forEach((a) => s.setAttribute(a.name, a.value));
+			s.text = o.text;
+			o.replaceWith(s);
+		});
+		lib();
+		box.appendChild(frag);
+		box.classList.add('is-live');
+	};
+	const boxes = d.querySelectorAll('[data-pa-ad]');
+	if (boxes.length) {
+		if ('IntersectionObserver' in window) {
+			const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); live(e.target); } }), { rootMargin: '600px 0px' });
+			boxes.forEach((b) => io.observe(b));
+		} else {
+			boxes.forEach(live);
+		}
+	}
+	if (cfg && cfg.auto) {
+		const evs2 = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+		const go2 = () => { evs2.forEach((e) => window.removeEventListener(e, go2)); lib(); };
+		evs2.forEach((e) => window.addEventListener(e, go2, { passive: true, once: true }));
+		setTimeout(go2, 4000);
 	}
 })();

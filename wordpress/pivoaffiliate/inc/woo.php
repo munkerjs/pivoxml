@@ -40,7 +40,7 @@ add_action(
 
 // Listeler en yeniden eskiye (fiyat sıralaması bu sitede anlamsız); sayfa başına 12.
 add_filter( 'woocommerce_default_catalog_orderby', static fn() => 'date' );
-add_filter( 'loop_shop_per_page', static fn() => 12, 20 );
+add_filter( 'loop_shop_per_page', static fn() => max( 6, min( 60, (int) pa_opt( 'archive.per_page', 12 ) ) ), 20 );
 
 /**
  * Arama: ürün + yazı birlikte (post_type belirtilmemişse). Woo ürün aramasından (post_type=product) gelen istek Woo'nun
