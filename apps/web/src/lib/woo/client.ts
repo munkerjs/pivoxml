@@ -116,6 +116,8 @@ export async function vstRequest(cred: ChannelCredentials, path: string, init?: 
 export interface VstStatus {
   installed: boolean; version?: string; wcActive?: boolean; wcVersion?: string | null;
   elementor?: boolean; elementorPro?: boolean; theme?: string; error?: string;
+  /** Etkin temanın (stylesheet) sürümü — alt tema etkinse alt temanınki. */
+  themeVersion?: string | null;
   /** Pivomart teması (eklenti ≥0.67): kurulu mu, ana tema olarak etkin mi (alt tema etkinken de true), sürüm. */
   pivomart?: { installed: boolean; active: boolean; version: string | null } | null;
   /** PivoAffiliate teması (eklenti ≥0.71): etkin mi, kendi başına (≥1.0.0) mı, /pivoaffiliate/* API'si var mı. */
@@ -139,6 +141,7 @@ export async function getVstStatus(cred: ChannelCredentials): Promise<VstStatus>
       elementor: !!j.elementor_active,
       elementorPro: !!j.elementor_pro_active,
       theme: j.theme ? String(j.theme) : undefined,
+      themeVersion: j.theme_version ? String(j.theme_version) : null,
       pivomart: j.pivomart && typeof j.pivomart === "object"
         ? { installed: !!(j.pivomart as Record<string, unknown>).installed, active: !!(j.pivomart as Record<string, unknown>).active, version: ((j.pivomart as Record<string, unknown>).version as string | null) ?? null }
         : null,

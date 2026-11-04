@@ -188,13 +188,14 @@ export async function recheckPlugin(channelId: string): Promise<{ installed: boo
  * kullanıcı her sürümde manuel zip yüklemek zorunda kalmaz. Yalnız https uygulama adresinde çalışır
  * (lokal/http'de indirilecek zip yok → sessizce atlar). Eski eklentide /self-update yoktur (404) → atlanır.
  */
-export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean; skipped?: boolean; plugin?: string; theme?: string; themeName?: string; error?: string }> {
+export async function ensureSiteLatest(channelId: string, parts: { plugin?: boolean; theme?: boolean } = { plugin: true, theme: true }): Promise<{ ok: boolean; skipped?: boolean; plugin?: string; theme?: string; themeName?: string; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const cred = await getChannelCredentials(tid, channelId);
   if (!cred || cred.type !== "woocommerce") return { ok: false, error: "WooCommerce sitesi bulunamadı." };
   if (cred.authMethod !== "app_password") return { ok: false, error: "App Password gerekir." };
-  const pluginZip = velocityPluginZipUrl();
+  // parts: Siteler grid'inde eklenti ve tema AYRI güncellenebilir (varsayılan ikisi birden).
+  const pluginZip = parts.plugin === false ? null : velocityPluginZipUrl();
   // Tema: sitenin KENDİ temasının paketi. Pivomart kuruluysa Pivomart (alt tema pivomart-child etkinken de; alt temaya
   // dokunulmaz), velocity-theme etkinse velocity-theme; ikisi de değilse (ör. Woodmart) tema gönderilmez — başka siteye
   // istenmeden tema kurulmasın.
@@ -202,7 +203,7 @@ export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean
   const pm = st?.pivomart;
   // PivoAffiliate sitesi (≥1.0.0 kendi başına tema): tema burada gönderilmez — Mağaza Kurucu affiliate modunun /provision adımı
   // kurar/günceller (eski eklenti /self-update'te pivoaffiliate slug'ını tanımazdı). Sitede kalan Pivomart'a da dokunulmaz.
-  const theme = st?.theme === PIVOAFFILIATE_THEME_SLUG
+  const theme = parts.theme === false || st?.theme === PIVOAFFILIATE_THEME_SLUG
     ? null
     : pm?.installed
     ? { zip: pivomartZipUrl(), slug: PIVOMART_THEME_SLUG, version: PIVOMART_THEME_VERSION, file: `pivomart-${PIVOMART_THEME_VERSION}.zip`, name: "Pivomart" }
@@ -236,7 +237,7 @@ export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean
     }
     // PivoAffiliate sitesi: eklenti güncellendikten sonra tema AYRI istekle (eklenti ≥0.71.0 pivoaffiliate slug'ını tanır;
     // aynı istekte eski eklenti temayı reddederdi). Tema zaten güncelse gönderilmez.
-    if (st?.theme === PIVOAFFILIATE_THEME_SLUG || st?.pivoaffiliate?.active) {
+    if (parts.theme !== false && (st?.theme === PIVOAFFILIATE_THEME_SLUG || st?.pivoaffiliate?.active)) {
       const pa = await updatePivoaffiliateTheme(cred);
       if (!pa.ok) return { ok: false, plugin: j.results?.plugin?.version, error: pa.error };
       return { ok: true, plugin: j.results?.plugin?.version, theme: pa.version, themeName: "PivoAffiliate" };
