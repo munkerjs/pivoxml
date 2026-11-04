@@ -330,13 +330,23 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   Site detayı affiliate'te yalnız Kategoriler/Sayfalar/Yazılar/Tasarım/REST API/Ayarlar/İzinler. Korumalar: `publishMscToChannel`
   affiliate siteyi, `publishAffiliateProduct`/affiliate kurucu e-ticaret sitesini reddeder (`ChannelCredentials.purpose`); yayını olan site
   karşı türe çevrilemez (`channelPurposeUsage`). YENİ site listesi yazarsan türü filtrele.
-- **Trend Ürün Keşfi** (Affiliate > `/affiliate/trends`, 0189 `affiliate_trend_snapshots`): Amazon Çok Satanlar / Yükselenler /
-  Yeni Çıkanlar × ülke × kategori (`kitchen` ya da alt düğüm `kitchen/13511256031`). `lib/affiliate/trends.ts` SAF (istemci de import
-  eder: listeler, `trendKeywords`, `newEntries`), `trendsParse.ts` cheerio (kategori sayfası `data-client-recs-list` = 50 sıra + yükseliş %,
-  DOM'da ilk ~30'un başlık/görseli; kök sayfa `data-a-carousel-options` karuselleri; departman/alt kategori sol menü linkleri),
-  `trendsRun.ts` (çekim `fetchAmazonListPage` = ürünle aynı doğrudan/scrape.do stratejisi; 6 sa önbellek, "Yenile" ≥15 dk; "listeye yeni
-  giren" = ≥5 gün önceki görüntüde olmayan; liste başına son 30 görüntü). amazon.com.tr'de Yükselenler çoğu kategoride BOŞ döner (Amazon
-  "en iyi performans gösteren ürün yok") → ekran açıklar. Ekleme mevcut `importAffiliateLink` döngüsüyle (ürün başına ayrı toplama).
+- **Trend Ürün Keşfi** (Affiliate > `/affiliate/trends`, 0189 `affiliate_trend_snapshots`, 0195 `affiliate_trend_searches`; 2026-11-04
+  yeniden tasarım): iki keşif yolu tek ekranda — (1) **kelime araması**: Amazon `/s?k=` + kategori düğümü (`i=` departman takma adı
+  `searchAlias`, `rh=n:<düğüm>`), Amazon sıralaması `s=` (popülerlik/puan/yeni/fiyat), isteğe bağlı fiyat `rh=p_36:<kuruş>`, 1–3 sayfa;
+  (2) **kategori listeleri**: Çok Satanlar / Yükselenler / Yeni Çıkanlar × ülke × kategori. Kategori seçici (`trends/CategoryPicker.tsx`)
+  Çok Satanlar sol menüsünden düğüm düğüm açılır (aranabilir; yol/kardeş ayrımı saf `childNodes`; önbellekte olmayan düğüm 1 sayfa isteği).
+  `lib/affiliate/trends.ts` SAF (istemci de import eder): `searchPath`/`searchCacheKey`, `parseCompactNumber`/`parseBoughtPastMonth`
+  (çok dilli "geçen ay X+ satın alındı"), süzgeçler `filterTrendItems` (yorum/fiyat/puan/geçen ay/sıra/yükseliş aralıkları, Çok Satan /
+  Amazon'un Seçimi rozeti, sponsorlu, Prime, indirim, marka+başlık içersin/içermesin, ürünlerimde gizle/yalnız; bilinmeyen değer sınırı
+  SAĞLAMAZ), `sortTrendItems` (bilinmeyen sona), `normalizeTrendQuery`. `trendsParse.ts` cheerio: liste sayfası (+kart fiyatı/puanı) ve
+  `parseSearchPage` (kart: ASIN/başlık/marka/fiyat+liste fiyatı/puan/yorum/geçen ay/rozet/Prime/sponsorlu, "Sponsored Ad –" öneki atılır,
+  `hasNext`). `trendsRun.ts discoverAffiliateTrends`: çekim `fetchAmazonListPage` (ürünle aynı doğrudan/scrape.do; bot korumasını AŞMA),
+  6 sa önbellek, "Yenile" ≥15 dk; arama sayfası başına görüntü `list='search'`, `category=searchCacheKey` (anahtar başına 1, 14 günden
+  eskisi silinir, "sonraki sayfa" işareti departments'ta `__next`); süzgeç SUNUCUDA, `cacheOnly` = süzgeç uygulama/sayfaya dönüş Amazon'a
+  istek atmaz. İstemci (`TrendsExplorer.tsx`) arama sayfalarını TEK TEK ister (istek süresi sınırı), sıralama/sayfalama DataGrid'de yerel,
+  süzgeç `useGridFilters("affiliate:grid:trends")`, son sorgu sessionStorage `affiliate:trends:query`; kredi ipucu (sayfa başına 1 / super 10).
+  Kayıtlı aramalar = ad + {query, filters} (aynı ad üzerine yazar). "Listeye yeni giren" = ≥5 gün önceki görüntüde olmayan (yalnız listeler).
+  amazon.com.tr'de Yükselenler çoğu kategoride BOŞ döner → ekran açıklar. Ekleme `importAffiliateLink` döngüsüyle (ürün başına ayrı toplama).
 - **Etsy / eBay + çok platform** (0192, 2026-11-03): Etsy ve eBay sayfaları KAZINMAZ, bot korumasını aşmaya ÇALIŞMA — YALNIZ resmi API.
   Etsy Open API v3 (`lib/affiliate/etsyApi.ts`: `/listings/{id}?includes=Images,Shop,Videos` + `/reviews` + `/seller-taxonomy/nodes`
   süreç içi 24 sa önbellek; `x-api-key: <keystring>:<shared secret>`, 401/403'te eski biçim yalnız keystring, çalışan biçim hatırlanır).

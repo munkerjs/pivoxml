@@ -15,6 +15,7 @@ import {
   listAffiliatePublicationsPage, listAffiliatePublicationPairs, listAffiliatePublicationIds,
   listAffiliateContentsPage, listAffiliateContentIds, getAffiliateContentKeys,
   getAffiliateArticle, saveAffiliateArticle, deleteAffiliateArticle, listAffiliateArticlePublications,
+  listAffiliateTrendSearches, saveAffiliateTrendSearch, deleteAffiliateTrendSearch,
   type AffiliateProductFilters, type AffiliateCategoryFilters, type AffiliateBrandFilters, type AffiliatePublicationFilters, type AffiliateContentFilters,
   type AffiliatePlatformInput, type AffiliateScrapeMode, type AffiliateCategoryInput, type AffiliateBrandInput, type AffiliateProductStatus,
 } from "@velocity/db";
@@ -27,7 +28,7 @@ import { testEtsyConnection } from "@/lib/affiliate/etsyApi";
 import { testEbayConnection } from "@/lib/affiliate/ebayApi";
 import { publishAffiliateProduct, unpublishAffiliateProduct, type PublishResult } from "@/lib/affiliate/publish";
 import { generateAffiliateContent, type GenerateResult } from "@/lib/affiliate/generateContent";
-import { loadAffiliateTrend, loadAffiliateTrendDepartments } from "@/lib/affiliate/trendsRun";
+import { discoverAffiliateTrends, loadAffiliateTrendNode, type DiscoverRequest } from "@/lib/affiliate/trendsRun";
 import { CONTENT_LANGS, normalizePageContent, normalizeYoutubeContent, normalizeStyle } from "@/lib/affiliate/content";
 import { normalizeArticleContent, isArticleKind, type ArticleKind } from "@/lib/affiliate/articles";
 import { generateAffiliateArticle, type GenerateArticleResult } from "@/lib/affiliate/generateArticle";
@@ -86,22 +87,41 @@ export async function importAffiliateLink(url: string): Promise<{ ok: true; data
   return run(async (tid) => { await requirePlatform(tid, url.trim()); return importAffiliateUrl(tid, url.trim()); }, [`${P}/products`]);
 }
 
-/** Trend Ürün Keşfi: liste (önbellekli; refresh = yeniden çek, en erken 15 dk sonra). */
-export async function loadAffiliateTrendAction(marketplace: string, list: string, category: string, refresh = false) {
+/** Trend Ürün Keşfi: kategori listesi ya da kelime araması → süzülmüş sonuç (önbellekli; refresh = yeniden çek, en erken 15 dk sonra). */
+export async function discoverAffiliateTrendsAction(req: DiscoverRequest) {
   return run(async (tid) => {
-    const r = await loadAffiliateTrend(tid, marketplace, list, category, refresh);
+    const r = await discoverAffiliateTrends(tid, {
+      mode: req.mode === "search" ? "search" : "list", marketplace: clip(req.marketplace, 40), list: clip(req.list, 40), category: clip(req.category, 100),
+      keyword: clip(req.keyword, 200), sort: clip(req.sort, 60), pages: Number(req.pages) || 1, priceToAmazon: req.priceToAmazon === true,
+      refresh: req.refresh === true, cacheOnly: req.cacheOnly === true, filters: req.filters,
+    });
     if (!r.ok) throw new Error(r.error);
     return r.view;
   });
 }
 
-/** Trend Ürün Keşfi: ülkenin kategori (departman) listesi. */
-export async function loadAffiliateTrendDepartmentsAction(marketplace: string) {
+/** Trend Ürün Keşfi: kategori ağacı düğümünün menü linkleri ("" = ülkenin departmanları). */
+export async function loadAffiliateTrendNodeAction(marketplace: string, slug: string) {
   return run(async (tid) => {
-    const r = await loadAffiliateTrendDepartments(tid, marketplace);
+    const r = await loadAffiliateTrendNode(tid, marketplace, slug);
     if (!r.ok) throw new Error(r.error);
-    return r.departments;
+    return { links: r.links, cached: r.cached };
   });
+}
+
+/** Trend Ürün Keşfi: kayıtlı aramalar. */
+export async function listAffiliateTrendSearchesAction() {
+  return run((tid) => listAffiliateTrendSearches(tid));
+}
+export async function saveAffiliateTrendSearchAction(name: string, params: Record<string, unknown>) {
+  const n = clip(name, 80);
+  if (!n) return { ok: false as const, error: "Aramaya bir ad verin." };
+  const json = JSON.stringify(params ?? {});
+  if (json.length > 8000) return { ok: false as const, error: "Arama ayarı çok büyük." };
+  return run((tid) => saveAffiliateTrendSearch(tid, n, JSON.parse(json) as Record<string, unknown>));
+}
+export async function deleteAffiliateTrendSearchAction(id: string) {
+  return run((tid) => deleteAffiliateTrendSearch(tid, id));
 }
 
 /** Arama / kategori / çok satanlar linki → içindeki ürün linkleri (en çok 50). */

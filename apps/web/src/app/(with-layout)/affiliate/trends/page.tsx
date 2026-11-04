@@ -13,21 +13,24 @@ export default async function AffiliateTrendsPage() {
   const tid = await currentTenantId();
   const [settings, platforms] = tid ? await Promise.all([getAffiliateSettings(tid), listAffiliatePlatforms(tid)]) : [null, []];
   // İstemci amazon.ts'i (cheerio) import etmesin → pazaryeri listesi prop olarak gider.
-  const markets = Object.entries(AMAZON_MARKETS).map(([domain, m]) => ({ domain, name: m.name, needsScrapeDo: AMAZON_DIRECT_BLOCKED.has(domain) }));
+  const markets = Object.entries(AMAZON_MARKETS).map(([domain, m]) => ({ domain, name: m.name, currency: m.currency, needsScrapeDo: AMAZON_DIRECT_BLOCKED.has(domain) }));
   // Varsayılan ülke: en çok kullanılan platform (yoksa amazon.com.tr).
   const used = platforms.map((p) => p.domain).find((d) => !!AMAZON_MARKETS[d]);
   return (
     <div>
       <PageHeader title="Trend Ürün Keşfi" parent="Affiliate Marketing" parentHref="/affiliate/products" />
       <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
-        Amazon&apos;un ülke ve kategori bazlı <strong>Çok Satanlar</strong>, <strong>Yükselenler</strong> (son 24 saatte satış sırası en çok
-        yükselenler) ve <strong>Yeni Çıkanlar</strong> listelerini getirir; listede öne çıkan kelimeleri özetler, son bir haftada listeye
-        yeni girenleri işaretler. Beğendiklerinizi tek tıkla Ürünler&apos;e ekleyin (her ürün ayrı toplanır).
+        Bir <strong>arama kelimesiyle</strong> (isteğe bağlı kategori ve Amazon sıralamasıyla, 1–3 sayfa) ya da bir <strong>Amazon kategorisinin</strong>{" "}
+        Çok Satanlar / Yükselenler / Yeni Çıkanlar listesiyle popüler ürünleri keşfedin. Sonuçları yorum sayısı, fiyat, puan, “geçen ay satın
+        alındı”, rozet, sponsorlu, Prime, marka ve başlık kelimeleriyle süzün; beğendiklerinizi seçip Ürünler&apos;e ekleyin (her ürün ayrı toplanır).
       </p>
       <TrendsExplorer
         markets={markets}
         defaultMarket={used ?? (AMAZON_MARKETS["amazon.com.tr"] ? "amazon.com.tr" : markets[0]?.domain ?? "")}
         hasScrapeDo={!!settings?.hasToken}
+        scrapeMode={settings?.scrapeMode ?? "auto"}
+        scrapeSuper={!!settings?.scrapeSuper}
+        usageCredits={settings?.usageCredits ?? 0}
         hasTag={!!settings?.amazonTag}
       />
     </div>
