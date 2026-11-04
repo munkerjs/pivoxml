@@ -805,16 +805,45 @@ export async function getAffiliateTrendSnapshot(tenantId: string, marketplace: s
   });
 }
 
-/** Yeni görüntüyü kaydet; liste başına son 30 görüntü tutulur. */
-export async function saveAffiliateTrendSnapshot(tenantId: string, s: Omit<AffiliateTrendSnapshot, "id" | "fetchedAt">): Promise<AffiliateTrendSnapshot> {
+/** Yeni görüntüyü kaydet; anahtar başına son `keep` (varsayılan 30) görüntü tutulur. Arama sayfaları (list = 'search')
+ *  yalnız önbellektir: anahtar başına 1 görüntü + 14 günden eski arama görüntüleri silinir (anahtar sayısı sınırsız büyümesin). */
+export async function saveAffiliateTrendSnapshot(tenantId: string, s: Omit<AffiliateTrendSnapshot, "id" | "fetchedAt">, keep = 30): Promise<AffiliateTrendSnapshot> {
   return withTenant(tenantId, async (tx) => {
     const t = schema.affiliateTrendSnapshots;
     const [row] = await tx.insert(t).values({ tenantId, marketplace: s.marketplace, list: s.list, category: s.category, items: s.items, departments: s.departments, via: s.via }).returning();
     await tx.execute(sql`delete from affiliate_trend_snapshots where id in (
       select id from affiliate_trend_snapshots where marketplace = ${s.marketplace} and list = ${s.list} and category = ${s.category}
-      order by fetched_at desc offset 30)`);
+      order by fetched_at desc offset ${Math.max(1, Math.floor(keep))})`);
+    if (s.list === "search") await tx.execute(sql`delete from affiliate_trend_snapshots where list = 'search' and fetched_at < now() - interval '14 days'`);
     return { id: row.id, marketplace: row.marketplace, list: row.list, category: row.category, items: row.items, departments: row.departments, via: row.via, fetchedAt: row.fetchedAt };
   });
+}
+
+// ── Trend Ürün Keşfi kayıtlı aramaları (0195) ─────────────────────────────────
+
+export interface AffiliateTrendSearchRow { id: string; name: string; params: Record<string, unknown>; updatedAt: Date }
+
+export async function listAffiliateTrendSearches(tenantId: string): Promise<AffiliateTrendSearchRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const t = schema.affiliateTrendSearches;
+    const rows = await tx.select({ id: t.id, name: t.name, params: t.params, updatedAt: t.updatedAt }).from(t).orderBy(asc(t.name)).limit(200);
+    return rows;
+  });
+}
+
+/** Aynı adla kayıt varsa üzerine yazar (ad = kullanıcının anahtarı). */
+export async function saveAffiliateTrendSearch(tenantId: string, name: string, params: Record<string, unknown>): Promise<AffiliateTrendSearchRow> {
+  return withTenant(tenantId, async (tx) => {
+    const t = schema.affiliateTrendSearches;
+    const [row] = await tx.insert(t).values({ tenantId, name, params })
+      .onConflictDoUpdate({ target: [t.tenantId, t.name], set: { params, updatedAt: new Date() } })
+      .returning({ id: t.id, name: t.name, params: t.params, updatedAt: t.updatedAt });
+    return row;
+  });
+}
+
+export async function deleteAffiliateTrendSearch(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(schema.affiliateTrendSearches).where(eq(schema.affiliateTrendSearches.id, id)));
 }
 
 /** Bu pazaryerinde zaten eklenmiş ASIN → ürün id (trend listesinde "Eklendi" rozeti). */

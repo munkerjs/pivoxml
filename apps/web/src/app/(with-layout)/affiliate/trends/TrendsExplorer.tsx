@@ -1,193 +1,428 @@
 "use client";
+// Trend Ürün Keşfi: (1) kelime araması (Amazon arama sonuç sayfası, isteğe bağlı kategori düğümü + Amazon sıralaması, 1–3 sayfa) ya da
+// (2) kategori listeleri (Çok Satanlar / Yükselenler / Yeni Çıkanlar). Sonuçlar sunucuda süzülür (lib/affiliate/trends.ts saf
+// süzgeçleri; "Filtreler" paneli), istemcide sıralanır/sayfalanır (DataGrid). Süzgeç ve sorgu sekme oturumunda hatırlanır; süzgeç
+// uygulamak Amazon'a yeni istek ATMAZ (yalnız önbellek). Seçilenler sıralı döngüyle Ürünler'e eklenir (ürün başına ayrı toplama).
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ExternalLink, Loader2, Plus, RefreshCw, Sparkles, TrendingUp, X, CheckCircle2, AlertTriangle } from "lucide-react";
-import type { AffiliateTrendItem } from "@velocity/db";
+import type { ColumnDef } from "@tanstack/react-table";
+import {
+  AlertTriangle, Bookmark, CheckCircle2, ExternalLink, Loader2, Plus, RefreshCw, Search, Sparkles, Trash2, TrendingUp, X,
+} from "lucide-react";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
-import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
-import { TREND_LISTS, type TrendDepartment, type TrendList } from "@/lib/affiliate/trends";
-import type { TrendView } from "@/lib/affiliate/trendsRun";
-import { importAffiliateLink, loadAffiliateTrendAction, loadAffiliateTrendDepartmentsAction } from "../actions";
+import { confirmDialog } from "@/lib/confirm";
+import {
+  SEARCH_MAX_PAGES, SEARCH_SORTS, TREND_LISTS, fold, normalizeTrendQuery, queryCategory, sortTrendItems,
+  type SavedTrendSearch, type TrendQuery, type TrendList,
+} from "@/lib/affiliate/trends";
+import type { DiscoverRow, DiscoverView } from "@/lib/affiliate/trendsRun";
+import {
+  importAffiliateLink, discoverAffiliateTrendsAction, listAffiliateTrendSearchesAction, saveAffiliateTrendSearchAction, deleteAffiliateTrendSearchAction,
+} from "../actions";
+import { money, Stars } from "../shared";
+import { useGridFilters, SelectionBar, selectCls, fmtDateTime } from "../gridKit";
+import { CategoryPicker } from "./CategoryPicker";
+import { TrendFilterFields, EMPTY_TREND_DRAFT, type TrendDraft } from "./TrendFilterPanel";
 
-type Market = { domain: string; name: string; needsScrapeDo: boolean };
-const sel = "h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm";
-const fmtN = (n: number | null) => (n == null ? "—" : n.toLocaleString("tr-TR"));
+type Market = { domain: string; name: string; currency: string; needsScrapeDo: boolean };
+type Saved = { id: string; name: string; params: Record<string, unknown> };
+const QUERY_KEY = "affiliate:trends:query";
+const fmtN = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("tr-TR"));
 
-export function TrendsExplorer({ markets, defaultMarket, hasScrapeDo, hasTag }: { markets: Market[]; defaultMarket: string; hasScrapeDo: boolean; hasTag: boolean }) {
-  const [market, setMarket] = React.useState(defaultMarket);
-  const [list, setList] = React.useState<TrendList>("bestsellers");
-  const [dept, setDept] = React.useState("");
-  const [sub, setSub] = React.useState("");
-  const [departments, setDepartments] = React.useState<TrendDepartment[] | null>(null);
-  const [deptErr, setDeptErr] = React.useState<string | null>(null);
-  const [view, setView] = React.useState<TrendView | null>(null);
+function matches(r: DiscoverRow, words: string[]): boolean {
+  if (!words.length) return true;
+  const t = fold(`${r.title ?? ""} ${r.brand ?? ""} ${r.asin} ${r.section ?? ""}`);
+  return words.every((w) => t.includes(w));
+}
+const wordsOf = (s: string) => fold(s).split(/\s+/).filter(Boolean);
+
+export function TrendsExplorer({ markets, defaultMarket, hasScrapeDo, scrapeMode, scrapeSuper, usageCredits, hasTag }: {
+  markets: Market[]; defaultMarket: string; hasScrapeDo: boolean; scrapeMode: string; scrapeSuper: boolean; usageCredits: number; hasTag: boolean;
+}) {
+  const [query, setQuery] = React.useState<TrendQuery>(() => normalizeTrendQuery({ marketplace: defaultMarket }, defaultMarket));
+  const [lastRun, setLastRun] = React.useState<TrendQuery | null>(null);
+  const [view, setView] = React.useState<DiscoverView | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [kw, setKw] = React.useState<string | null>(null);
-  const [picked, setPicked] = React.useState<Set<string>>(new Set());
-  const [adding, setAdding] = React.useState(false);
-  const m = markets.find((x) => x.domain === market);
-  const blocked = !!m?.needsScrapeDo && !hasScrapeDo;
-  const category = sub || dept;
+  const [gridKey, setGridKey] = React.useState(0);
+  const [selIds, setSelIds] = React.useState<string[]>([]);
+  const [adding, setAdding] = React.useState<DiscoverRow[] | null>(null);
+  const [spent, setSpent] = React.useState(0);
+  const [progress, setProgress] = React.useState("");
+  const [trigger, setTrigger] = React.useState(0);
+  const [saved, setSaved] = React.useState<Saved[]>([]);
+  const [savedId, setSavedId] = React.useState("");
+  const [saveOpen, setSaveOpen] = React.useState(false);
+  const f = useGridFilters<TrendDraft>("affiliate:grid:trends", EMPTY_TREND_DRAFT);
+  const appliedRef = React.useRef(f.applied);
+  appliedRef.current = f.applied;
+  const reqSeq = React.useRef(0);
+  /** Sonraki süzgeç tetiklemesinde Amazon'dan çekmeye izin ver (kayıtlı arama açılınca). */
+  const allowFetchRef = React.useRef(false);
 
-  // Ülke değişince departmanları getir (7 gün önbellek; ilk seferde 1 sayfa).
-  React.useEffect(() => {
-    if (blocked) { setDepartments([]); return; }
-    let live = true;
-    setDepartments(null); setDeptErr(null); setDept(""); setSub("");
-    loadAffiliateTrendDepartmentsAction(market).then((r) => {
-      if (!live) return;
-      if (r.ok) setDepartments(r.data ?? []); else { setDepartments([]); setDeptErr(r.error); }
-    }).catch(() => { if (live) { setDepartments([]); setDeptErr("Kategoriler alınamadı."); } });
-    return () => { live = false; };
-  }, [market, blocked]);
+  const market = markets.find((x) => x.domain === query.marketplace) ?? markets[0];
+  const blocked = !!market?.needsScrapeDo && !hasScrapeDo;
+  const perCredit = scrapeSuper ? 10 : 1;
+  const viaScrape = hasScrapeDo && (scrapeMode === "always" || !!market?.needsScrapeDo);
 
-  const load = React.useCallback(async (refresh = false) => {
-    if (blocked) return;
-    setLoading(true); setError(null); setKw(null); setPicked(new Set());
+  const execute = React.useCallback(async (q: TrendQuery, opts: { refresh?: boolean; cacheOnly?: boolean; silent?: boolean } = {}) => {
+    const seq = ++reqSeq.current;
+    setLoading(true);
+    if (!opts.silent) setError(null);
+    // Arama sayfaları TEK TEK istenir (her çağrı en çok 1 yeni sayfa çeker; öncekiler önbellekten) → istek süresi sınırına
+    // takılmaz, sonuç sayfa sayfa büyür. Yalnız-önbellek çağrısı tüm sayfaları bir kerede okur.
+    const steps = q.mode === "search" && !opts.cacheOnly ? q.pages : 1;
+    let credits = 0, fetched = 0;
     try {
-      const r = await loadAffiliateTrendAction(market, list, category, refresh);
-      if (r.ok && r.data) {
-        setView(r.data);
-        if (refresh && r.data.cached) toast.info("Liste 15 dakikadan yeni; önbellekteki gösteriliyor.");
-      } else { setView(null); setError(r.ok ? "Liste alınamadı." : r.error); }
-    } catch { setError("Liste alınamadı."); }
-    finally { setLoading(false); }
-  }, [market, list, category, blocked]);
+      for (let p = 1; p <= steps; p++) {
+        if (steps > 1) setProgress(`Sayfa ${p}/${steps} getiriliyor…`);
+        const r = await discoverAffiliateTrendsAction({
+          mode: q.mode, marketplace: q.marketplace, list: q.list, category: queryCategory(q), keyword: q.keyword, sort: q.sort,
+          pages: steps > 1 ? p : q.pages, priceToAmazon: q.priceToAmazon, refresh: opts.refresh, cacheOnly: opts.cacheOnly, filters: appliedRef.current,
+        });
+        if (seq !== reqSeq.current) return;
+        if (!r.ok || !r.data) {
+          const msg = r.ok ? "Sonuç alınamadı." : r.error;
+          if (p === 1) { if (!opts.silent) setError(msg); } else toast.warning(`${p}. sayfa alınamadı: ${msg}`);
+          break;
+        }
+        const v = r.data;
+        credits += v.credits; fetched += v.fetchedPages;
+        setView({ ...v, credits, fetchedPages: fetched, cached: fetched === 0 });
+        setError(null); setGridKey((k) => k + 1); setSelIds([]);
+        if (!v.hasMore || v.warnings.length) break; // sayfa alınamadıysa aynı sayfayı tekrar denemeyelim
+      }
+      if (credits) { setSpent((s) => s + credits); toast.info(`scrape.do: bu istek ~${credits} kredi (${fetched} sayfa).`); }
+      if (opts.refresh && fetched === 0) toast.info("Sonuç 15 dakikadan yeni; önbellekteki gösteriliyor.");
+    } catch { if (seq === reqSeq.current && !opts.silent) setError("Sonuç alınamadı."); }
+    finally { if (seq === reqSeq.current) { setLoading(false); setProgress(""); } }
+  }, []);
 
-  React.useEffect(() => { if (departments !== null) void load(false); }, [load, departments]);
+  // Açılış: oturumdaki son sorguyu geri yükle (yalnız önbellekten; kredi harcamaz) + kayıtlı aramaları getir.
+  React.useEffect(() => {
+    try {
+      const s = sessionStorage.getItem(QUERY_KEY);
+      if (s) {
+        const q = normalizeTrendQuery(JSON.parse(s), defaultMarket);
+        if (markets.some((m) => m.domain === q.marketplace)) { setQuery(q); setLastRun(q); setTrigger((t) => t + 1); }
+      }
+    } catch { /* yok say */ }
+    listAffiliateTrendSearchesAction().then((r) => { if (r.ok) setSaved((r.data ?? []) as Saved[]); }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const items = view?.snapshot.items ?? [];
-  const isRoot = !category;
-  const newSet = React.useMemo(() => new Set(view?.newAsins ?? []), [view]);
-  const shown = React.useMemo(() => {
-    if (!kw) return items;
-    const words = kw.toLocaleLowerCase("tr-TR").split(" ");
-    return items.filter((i) => { const t = (i.title ?? "").toLocaleLowerCase("tr-TR"); return words.every((w) => t.includes(w)); });
-  }, [items, kw]);
-  const addable = shown.filter((i) => !view?.existing[i.asin]);
-  const toggle = (asin: string) => setPicked((s) => { const n = new Set(s); if (n.has(asin)) n.delete(asin); else n.add(asin); return n; });
+  // Süzgeç uygulandı/temizlendi ya da sorgu geri yüklendi → aynı sorguyu önbellekten süz (fiyat Amazon'a gidiyorsa çekebilir).
+  const blockedFor = (q: TrendQuery) => !!markets.find((m) => m.domain === q.marketplace)?.needsScrapeDo && !hasScrapeDo;
 
-  const columns: SimpleColumn<AffiliateTrendItem>[] = [
-    {
-      id: "pick", header: "", hideable: false, className: "w-8",
-      cell: (r) => view?.existing[r.asin]
-        ? <CheckCircle2 className="size-4 text-emerald-600" aria-label="Eklendi" />
-        : <input type="checkbox" checked={picked.has(r.asin)} onChange={() => toggle(r.asin)} aria-label={`${r.title ?? r.asin} seç`} />,
-    },
-    { id: "rank", header: "Sıra", sortValue: (r) => r.rank, className: "tabular-nums w-14", cell: (r) => <span className="font-semibold">#{r.rank}</span> },
-    ...(isRoot ? [{ id: "section", header: "Kategori", sortValue: (r: AffiliateTrendItem) => r.section ?? "", cell: (r: AffiliateTrendItem) => <span className="text-xs text-muted-foreground">{(r.section ?? "—").replace(/ Kategorisinde.*$| - .*$/i, "")}</span> }] : []),
-    {
-      id: "title", header: "Ürün", sortValue: (r) => r.title ?? "",
-      cell: (r) => (
-        <div className="flex min-w-[260px] max-w-[520px] items-center gap-3">
-          {r.image
-            // eslint-disable-next-line @next/next/no-img-element -- Amazon görseli (yalnız panelde önizleme)
-            ? <img src={r.image} alt="" className="size-12 shrink-0 rounded border bg-white object-contain" loading="lazy" />
-            : <div className="size-12 shrink-0 rounded border bg-muted" />}
-          <div className="min-w-0">
-            <div className="line-clamp-2 text-sm">{r.title ?? <span className="text-muted-foreground">Ad listede yok — eklenince toplanır</span>}</div>
-            <a href={`https://www.${market}/dp/${r.asin}`} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-foreground">
-              {r.asin} <ExternalLink className="size-3" />
-            </a>
+  // Süzgeç uygulandı/temizlendi ya da sorgu geri yüklendi → aynı sorguyu önbellekten süz (fiyat Amazon'a gidiyorsa çekebilir).
+  // Henüz sonuç yokken (geri yükleme) önbellekte bulunamaması sessizce geçilir.
+  React.useEffect(() => {
+    if (!lastRun) return;
+    const fetchOk = allowFetchRef.current || (lastRun.mode === "search" && lastRun.priceToAmazon);
+    allowFetchRef.current = false;
+    void execute(lastRun, { cacheOnly: !fetchOk || blockedFor(lastRun), silent: !view });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.reloadKey, trigger]);
+
+  const start = (q: TrendQuery, opts: { refresh?: boolean } = {}) => {
+    if (q.mode === "search" && q.keyword.trim().length < 2) { toast.error("Aranacak kelimeyi yazın (en az 2 karakter)."); return; }
+    setLastRun(q); setKw(null);
+    try { sessionStorage.setItem(QUERY_KEY, JSON.stringify(q)); } catch { /* yok say */ }
+    if (blockedFor(q)) { reqSeq.current++; setView(null); setLoading(false); return; } // scrape.do anahtarı yok: istek atılmaz
+    void execute(q, opts);
+  };
+  const patch = (p: Partial<TrendQuery>, autoList = false) => {
+    const q = { ...query, ...p };
+    setQuery(q);
+    // Kategori listelerinde seçim değişince liste hemen gelir (önbellekteyse ücretsiz).
+    if (autoList && q.mode === "list") start(q);
+  };
+
+  // ── Kayıtlı aramalar ──
+  const openSaved = (id: string) => {
+    setSavedId(id);
+    const s = saved.find((x) => x.id === id);
+    if (!s) return;
+    const p = s.params as unknown as SavedTrendSearch;
+    const q = normalizeTrendQuery(p.query, defaultMarket);
+    if (!markets.some((m) => m.domain === q.marketplace)) q.marketplace = defaultMarket;
+    const d: TrendDraft = { ...EMPTY_TREND_DRAFT };
+    for (const [k, v] of Object.entries(p.filters ?? {})) {
+      if (!(k in d)) continue;
+      if (typeof d[k] === "boolean") d[k] = v === true; else d[k] = v == null ? "" : String(v);
+    }
+    setQuery(q); setLastRun(q); setKw(null);
+    try { sessionStorage.setItem(QUERY_KEY, JSON.stringify(q)); } catch { /* yok say */ }
+    allowFetchRef.current = true;
+    f.setDraft(d); f.apply(d);
+  };
+  const removeSaved = async () => {
+    const s = saved.find((x) => x.id === savedId);
+    if (!s || !(await confirmDialog({ text: `"${s.name}" kayıtlı araması silinsin mi?`, danger: true, confirmText: "Sil" }))) return;
+    const r = await deleteAffiliateTrendSearchAction(s.id);
+    if (!r.ok) { toast.error(r.error); return; }
+    setSaved((x) => x.filter((y) => y.id !== s.id)); setSavedId("");
+  };
+
+  // ── Grid (istemcide sıralama + sayfalama; sunucu süzdü) ──
+  const rowsAll = React.useMemo(() => view?.rows ?? [], [view]);
+  const kwWords = React.useMemo(() => (kw ? wordsOf(kw) : []), [kw]);
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    const words = [...kwWords, ...wordsOf(q.globalFilter)];
+    const rows = sortTrendItems(rowsAll.filter((r) => matches(r, words)), q.sorting);
+    return { rows: rows.slice(q.pageIndex * q.pageSize, (q.pageIndex + 1) * q.pageSize), total: rows.length };
+  }, [rowsAll, kwWords]);
+  React.useEffect(() => { setGridKey((k) => k + 1); }, [kwWords]);
+
+  const isSearch = view?.mode === "search";
+  const listId = lastRun?.list;
+  const columns = React.useMemo<ColumnDef<DiscoverRow, unknown>[]>(() => {
+    const cols: ColumnDef<DiscoverRow, unknown>[] = [
+      { id: "rank", header: "Sıra", enableSorting: true, cell: ({ row: { original: r } }) => <span className="font-semibold tabular-nums">#{r.rank}</span> },
+      {
+        id: "title", header: "Ürün", enableSorting: true, enableHiding: false,
+        cell: ({ row: { original: r } }) => (
+          <div className="flex min-w-[260px] max-w-[480px] items-center gap-3">
+            {r.image
+              // eslint-disable-next-line @next/next/no-img-element -- Amazon görseli (yalnız panelde önizleme)
+              ? <img src={r.image} alt="" className="size-12 shrink-0 rounded border bg-white object-contain" loading="lazy" />
+              : <div className="size-12 shrink-0 rounded border bg-muted" />}
+            <div className="min-w-0">
+              <div className="line-clamp-2 text-sm">{r.title ?? <span className="text-muted-foreground">Ad listede yok — eklenince toplanır</span>}</div>
+              <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+                {r.brand && <span>{r.brand}</span>}
+                <span className="font-mono">{r.asin}</span>
+                {r.section && <span className="truncate">· {r.section.replace(/ Kategorisinde.*$| - .*$/i, "")}</span>}
+              </div>
+            </div>
           </div>
-        </div>
-      ),
-    },
-    { id: "ratings", header: "Değerlendirme", sortValue: (r) => r.ratings ?? -1, className: "tabular-nums text-right", headClassName: "text-right", cell: (r) => fmtN(r.ratings) },
-    ...(list === "movers-and-shakers" ? [{ id: "pct", header: "Yükseliş", sortValue: (r: AffiliateTrendItem) => r.pctChange ?? -1, className: "tabular-nums text-right", headClassName: "text-right", cell: (r: AffiliateTrendItem) => r.pctChange == null ? "—" : <span className="font-medium text-emerald-700 dark:text-emerald-400">▲ %{r.pctChange.toLocaleString("tr-TR")}</span> }] : []),
-    {
-      id: "state", header: "Durum", sortValue: (r) => (view?.existing[r.asin] ? 2 : newSet.has(r.asin) ? 1 : 0),
-      cell: (r) => (
-        <div className="flex flex-wrap gap-1">
-          {view?.existing[r.asin] && <Link href={`/affiliate/products/${view.existing[r.asin]}`}><Badge variant="success">Eklendi</Badge></Link>}
-          {newSet.has(r.asin) && <Badge variant="outline" className="gap-1"><Sparkles className="size-3" /> Listeye yeni girdi</Badge>}
-        </div>
-      ),
-    },
-  ];
+        ),
+      },
+      {
+        id: "price", header: "Fiyat", enableSorting: true,
+        cell: ({ row: { original: r } }) => r.price == null ? <span className="text-muted-foreground">—</span> : (
+          <div className="whitespace-nowrap tabular-nums">
+            {money(r.price, r.currency)}
+            {r.listPrice != null && <div className="text-[11px] text-muted-foreground line-through">{money(r.listPrice, r.currency)}</div>}
+          </div>
+        ),
+      },
+      {
+        id: "discount", header: "İndirim", enableSorting: true,
+        cell: ({ row: { original: r } }) => r.listPrice != null && r.price != null && r.listPrice > r.price
+          ? <span className="tabular-nums text-emerald-700 dark:text-emerald-400">%{Math.round((1 - r.price / r.listPrice) * 100)}</span>
+          : <span className="text-muted-foreground">—</span>,
+      },
+      { id: "rating", header: "Puan", enableSorting: true, cell: ({ row: { original: r } }) => <Stars value={r.rating ?? null} /> },
+      { id: "reviews", header: "Yorum", enableSorting: true, cell: ({ row: { original: r } }) => <span className="tabular-nums">{fmtN(r.ratings)}</span> },
+    ];
+    if (isSearch) {
+      cols.push({ id: "bought", header: "Geçen ay", enableSorting: true, cell: ({ row: { original: r } }) => r.bought ? <span className="whitespace-nowrap tabular-nums" title="Amazon: geçen ay en az bu kadar satın alındı">{r.bought.toLocaleString("tr-TR")}+</span> : <span className="text-muted-foreground">—</span> });
+    }
+    if (!isSearch && listId === "movers-and-shakers") {
+      cols.push({ id: "pct", header: "Yükseliş", enableSorting: true, cell: ({ row: { original: r } }) => r.pctChange == null ? "—" : <span className="whitespace-nowrap font-medium text-emerald-700 dark:text-emerald-400">▲ %{r.pctChange.toLocaleString("tr-TR")}</span> });
+    }
+    cols.push(
+      {
+        id: "badges", header: "Rozetler", enableSorting: false,
+        cell: ({ row: { original: r } }) => (
+          <div className="flex max-w-[200px] flex-wrap gap-1">
+            {r.bestSeller && <Badge variant="secondary" className="bg-orange-500/15 text-orange-800 dark:text-orange-300">Çok Satan</Badge>}
+            {r.amazonsChoice && <Badge variant="secondary" className="bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900">Amazon&apos;un Seçimi</Badge>}
+            {r.prime && <Badge variant="outline" className="text-sky-700 dark:text-sky-300">Prime</Badge>}
+            {r.sponsored && <Badge variant="outline" className="text-muted-foreground">Sponsorlu</Badge>}
+            {r.isNew && <Badge variant="outline" className="gap-1"><Sparkles className="size-3" /> Listeye yeni</Badge>}
+          </div>
+        ),
+      },
+      {
+        id: "state", header: "Ürünlerimde", enableSorting: false,
+        cell: ({ row: { original: r } }) => r.existingId
+          ? <Link href={`/affiliate/products/${r.existingId}`}><Badge variant="success" className="gap-1"><CheckCircle2 className="size-3" /> Eklendi</Badge></Link>
+          : <span className="text-muted-foreground">—</span>,
+      },
+      {
+        id: "actions", header: "", enableSorting: false, enableHiding: false, meta: { label: "İşlemler" },
+        cell: ({ row: { original: r } }) => (
+          <a href={`https://www.${view?.marketplace ?? ""}/dp/${r.asin}`} target="_blank" rel="noopener noreferrer nofollow" title="Amazon'da aç"
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><ExternalLink className="size-4" /></a>
+        ),
+      },
+    );
+    return cols;
+  }, [isSearch, listId, view?.marketplace]);
 
-  const listMeta = TREND_LISTS.find((l) => l.id === list)!;
-  const fetchedAt = view ? new Date(view.snapshot.fetchedAt) : null;
+  const rowsById = React.useMemo(() => new Map(rowsAll.map((r) => [r.asin, r])), [rowsAll]);
+  const selectAllMatching = React.useCallback(async (search: string) => {
+    const words = [...kwWords, ...wordsOf(search)];
+    return rowsAll.filter((r) => matches(r, words)).map((r) => r.asin);
+  }, [rowsAll, kwWords]);
+
+  const listMeta = TREND_LISTS.find((l) => l.id === query.list)!;
+  const pagesHint = query.mode === "search" ? query.pages : 1;
+  const creditHint = viaScrape
+    ? `Bu ülkede istekler scrape.do ile: sayfa başına ${perCredit} kredi — bu ${query.mode === "search" ? "arama" : "liste"} en çok ${pagesHint * perCredit} kredi. 6 saat içindeki tekrarlar ve süzgeç değişiklikleri önbellekten (ücretsiz).`
+    : hasScrapeDo
+      ? `Önce ücretsiz doğrudan istek; Amazon engellerse scrape.do (sayfa başına ${perCredit} kredi, en çok ${pagesHint * perCredit}). Süzgeç değişiklikleri önbellekten.`
+      : "Doğrudan istek (ücretsiz). Süzgeç değişiklikleri önbellekten.";
 
   return (
     <div className="space-y-4">
       <Card>
-        <CardContent className="space-y-3 py-4">
-          <div className="grid gap-3 md:grid-cols-[minmax(0,200px)_auto_minmax(0,1fr)_minmax(0,1fr)]">
+        <CardContent className="space-y-4 py-4">
+          <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="trend-market">Ülke</Label>
-              <select id="trend-market" value={market} onChange={(e) => setMarket(e.target.value)} className={sel} disabled={loading}>
-                {markets.map((x) => <option key={x.domain} value={x.domain}>{x.name} ({x.domain})</option>)}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Liste</Label>
-              <div className="flex rounded-md border p-0.5" role="radiogroup" aria-label="Liste">
-                {TREND_LISTS.map((l) => (
-                  <button key={l.id} type="button" role="radio" aria-checked={list === l.id} title={l.hint} disabled={loading}
-                    onClick={() => setList(l.id)}
-                    className={`whitespace-nowrap rounded px-3 py-1.5 text-sm transition ${list === l.id ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
-                    {l.label}
+              <Label>Keşif yolu</Label>
+              <div className="flex rounded-md border p-0.5" role="radiogroup" aria-label="Keşif yolu">
+                {([["search", "Kelime ile ara"], ["list", "Kategori listeleri"]] as const).map(([id, label]) => (
+                  <button key={id} type="button" role="radio" aria-checked={query.mode === id} disabled={loading}
+                    onClick={() => patch({ mode: id })}
+                    className={`whitespace-nowrap rounded px-3 py-1.5 text-sm transition ${query.mode === id ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+                    {id === "search" ? <Search className="mr-1 inline size-3.5" /> : <TrendingUp className="mr-1 inline size-3.5" />}{label}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="trend-dept">Kategori</Label>
-              <select id="trend-dept" value={dept} onChange={(e) => { setDept(e.target.value); setSub(""); }} className={sel} disabled={loading || departments === null}>
-                <option value="">{departments === null ? "Kategoriler yükleniyor…" : "Tüm kategoriler"}</option>
-                {(departments ?? []).map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}
+            <div className="w-full space-y-1.5 sm:w-56">
+              <Label htmlFor="trend-market">Ülke</Label>
+              <select id="trend-market" value={query.marketplace} disabled={loading} className={selectCls}
+                onChange={(e) => patch({ marketplace: e.target.value, categoryPath: [] }, true)}>
+                {markets.map((x) => <option key={x.domain} value={x.domain}>{x.name} ({x.domain})</option>)}
               </select>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="trend-sub">Alt kategori</Label>
-              <select id="trend-sub" value={sub} onChange={(e) => setSub(e.target.value)} className={sel} disabled={loading || !dept || !(view?.subcategories.length || sub)}>
-                <option value="">{dept ? "Tümü" : "Önce kategori seçin"}</option>
-                {sub && !view?.subcategories.some((s) => s.slug === sub) && <option value={sub}>Seçili alt kategori</option>}
-                {(dept ? view?.subcategories ?? [] : []).map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}
-              </select>
+            <div className="ml-auto flex flex-wrap items-end gap-2">
+              <div className="w-full space-y-1.5 sm:w-56">
+                <Label htmlFor="trend-saved">Kayıtlı aramalar</Label>
+                <select id="trend-saved" value={savedId} onChange={(e) => openSaved(e.target.value)} className={selectCls} disabled={loading || !saved.length}>
+                  <option value="">{saved.length ? "Seçin…" : "Kayıtlı arama yok"}</option>
+                  {saved.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+              {savedId && <Button variant="ghost" size="sm" className="text-destructive" title="Kayıtlı aramayı sil" onClick={removeSaved}><Trash2 className="size-4" /></Button>}
+              <Button variant="outline" size="sm" onClick={() => setSaveOpen(true)} title="Sorgu + süzgeçleri adıyla kaydet"><Bookmark className="size-4" /> Aramayı kaydet</Button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span>{listMeta.hint}</span>
-            {fetchedAt && <span>Güncelleme: {fetchedAt.toLocaleString("tr-TR")}{view?.cached ? " (önbellekten — kredi harcanmadı)" : view?.snapshot.via === "scrapedo" ? " (scrape.do · 1 kredi)" : " (doğrudan · ücretsiz)"}</span>}
-            <Button size="sm" variant="outline" className="ml-auto" onClick={() => load(true)} disabled={loading || blocked}>
-              {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile
-            </Button>
+
+          {query.mode === "search" ? (
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="trend-kw">Arama kelimesi</Label>
+                  <div className="flex gap-2">
+                    <Input id="trend-kw" value={query.keyword} maxLength={120} placeholder="ör. espresso makinesi, wireless earbuds, yoga mat"
+                      onChange={(e) => setQuery({ ...query, keyword: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); start(query); } }} />
+                    <Button onClick={() => start(query)} disabled={loading || blocked}>
+                      {loading ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Ara
+                    </Button>
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="trend-sort">Amazon sıralaması</Label>
+                    <select id="trend-sort" value={query.sort} onChange={(e) => setQuery({ ...query, sort: e.target.value as TrendQuery["sort"] })} className={selectCls}>
+                      {SEARCH_SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="trend-pages">Getirilecek sayfa</Label>
+                    <select id="trend-pages" value={query.pages} onChange={(e) => setQuery({ ...query, pages: Number(e.target.value) })} className={selectCls}>
+                      {Array.from({ length: SEARCH_MAX_PAGES }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} sayfa{n > 1 ? " (daha çok aday)" : ""}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                  <input type="checkbox" className="mt-0.5" checked={query.priceToAmazon} onChange={(e) => setQuery({ ...query, priceToAmazon: e.target.checked })} />
+                  <span>Süzgeçlerdeki fiyat aralığını Amazon aramasına da gönder (o aralıkta daha çok aday gelir; fiyat değişince yeni arama sayılır).</span>
+                </label>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Kategori (isteğe bağlı)</Label>
+                <CategoryPicker market={query.marketplace} path={query.categoryPath} onChange={(p) => setQuery({ ...query, categoryPath: p })} disabled={loading} blocked={blocked} />
+                <p className="text-[11px] text-muted-foreground">Arama seçilen kategori düğümüyle sınırlanır. Önbellekte olmayan bir alt kategoriyi açmak 1 sayfa isteğidir.</p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-[auto_minmax(0,1fr)]">
+              <div className="space-y-1.5">
+                <Label>Liste</Label>
+                <div className="flex rounded-md border p-0.5" role="radiogroup" aria-label="Liste">
+                  {TREND_LISTS.map((l) => (
+                    <button key={l.id} type="button" role="radio" aria-checked={query.list === l.id} title={l.hint} disabled={loading}
+                      onClick={() => patch({ list: l.id as TrendList }, true)}
+                      className={`whitespace-nowrap rounded px-3 py-1.5 text-sm transition ${query.list === l.id ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="max-w-sm text-[11px] text-muted-foreground">{listMeta.hint}</p>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Kategori</Label>
+                  <Button size="sm" variant="outline" className="h-7" onClick={() => start(query)} disabled={loading || blocked}>
+                    {loading ? <Loader2 className="size-3.5 animate-spin" /> : <TrendingUp className="size-3.5" />} Listeyi getir
+                  </Button>
+                </div>
+                <CategoryPicker market={query.marketplace} path={query.categoryPath} onChange={(p) => patch({ categoryPath: p }, true)} disabled={loading} blocked={blocked} />
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
+            {progress && <span className="inline-flex items-center gap-1 font-medium text-foreground"><Loader2 className="size-3.5 animate-spin" /> {progress}</span>}
+            <span>{creditHint}</span>
+            {hasScrapeDo && <span>Bu ay scrape.do: ~{(usageCredits + spent).toLocaleString("tr-TR")} kredi (tahmini).</span>}
+            {view?.fetchedAt && (
+              <span>Sonuç: {fmtDateTime(view.fetchedAt)}{view.cached ? " (önbellekten — kredi harcanmadı)" : view.via === "scrapedo" ? ` (scrape.do · ~${view.credits} kredi)` : " (doğrudan · ücretsiz)"}</span>
+            )}
+            {lastRun && (
+              <Button size="sm" variant="outline" className="ml-auto h-7" onClick={() => start(lastRun, { refresh: true })} disabled={loading || blocked} title="Amazon'dan yeniden çek (en erken 15 dk sonra)">
+                {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Yenile
+              </Button>
+            )}
           </div>
-          {deptErr && <p className="text-xs text-destructive">{deptErr}</p>}
           {blocked && (
             <p className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-sm">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-              <span>{m?.name} sunucu isteklerine robot doğrulaması döndürüyor. Bu ülkenin listeleri için <Link href="/affiliate/platforms" className="underline">Platformlar</Link> sayfasından scrape.do anahtarı ekleyin.</span>
+              <span>{market?.name} sunucu isteklerine robot doğrulaması döndürüyor. Bu ülke için <Link href="/affiliate/platforms" className="underline">Platformlar</Link> sayfasından scrape.do anahtarı ekleyin.</span>
             </p>
           )}
         </CardContent>
       </Card>
 
       {error && <Card><CardContent className="py-6 text-sm text-destructive">{error}</CardContent></Card>}
+      {!!view?.warnings.length && (
+        <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-sm">
+          {view.warnings.map((w) => <p key={w} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" /> {w}</p>)}
+        </div>
+      )}
 
-      {view && !items.length && !loading && (
+      {view && view.total === 0 && !loading && (
         <Card><CardContent className="space-y-2 py-8 text-center text-sm text-muted-foreground">
           <TrendingUp className="mx-auto size-7" />
-          <p>Amazon bu kategoride şu an {list === "movers-and-shakers" ? "yükselen" : "listelenen"} ürün göstermiyor
-            {list === "movers-and-shakers" ? " (Türkiye gibi küçük pazaryerlerinde sık olur)" : ""}.</p>
-          {list !== "bestsellers" && <Button size="sm" variant="outline" onClick={() => setList("bestsellers")}>Çok Satanlar&apos;a bak</Button>}
+          {view.mode === "search"
+            ? <p>Amazon bu aramada sonuç döndürmedi. Kelimeyi genelleştirin ya da kategoriyi kaldırın.</p>
+            : <p>Amazon bu kategoride şu an {lastRun?.list === "movers-and-shakers" ? "yükselen" : "listelenen"} ürün göstermiyor
+              {lastRun?.list === "movers-and-shakers" ? " (Türkiye gibi küçük pazaryerlerinde sık olur)" : ""}.</p>}
+          {view.mode === "list" && lastRun?.list !== "bestsellers" && <Button size="sm" variant="outline" onClick={() => patch({ list: "bestsellers" }, true)}>Çok Satanlar&apos;a bak</Button>}
         </CardContent></Card>
       )}
 
-      {items.length > 0 && (
+      {view && view.total > 0 && (
         <>
-          {!!view?.keywords.length && (
+          {!!view.keywords.length && (
             <Card>
               <CardContent className="space-y-2 py-3">
-                <div className="flex items-center gap-2 text-sm font-semibold"><TrendingUp className="size-4" /> Bu listede öne çıkanlar</div>
+                <div className="flex items-center gap-2 text-sm font-semibold"><TrendingUp className="size-4" /> Bu sonuçlarda öne çıkanlar</div>
                 <div className="flex flex-wrap gap-1.5">
                   {view.keywords.map((k) => (
                     <button key={k.term} type="button" onClick={() => setKw(kw === k.term ? null : k.term)} aria-pressed={kw === k.term}
@@ -195,77 +430,146 @@ export function TrendsExplorer({ markets, defaultMarket, hasScrapeDo, hasTag }: 
                       {k.term} <span className="tabular-nums opacity-70">{k.count}</span>
                     </button>
                   ))}
-                  {kw && <button type="button" onClick={() => setKw(null)} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><X className="size-3" /> Süzgeci kaldır</button>}
+                  {kw && <button type="button" onClick={() => setKw(null)} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><X className="size-3" /> Kelime süzgecini kaldır</button>}
                 </div>
-                <p className="text-[11px] text-muted-foreground">Ürün adlarında en az iki üründe geçen kelimeler. Tıklayınca liste o kelimeye göre süzülür.</p>
+                <p className="text-[11px] text-muted-foreground">Ürün adlarında en az iki üründe geçen kelimeler. Tıklayınca tablo o kelimeye göre süzülür.</p>
               </CardContent>
             </Card>
           )}
 
-          <SimpleGrid columns={columns} rows={shown} getRowId={(r) => r.asin}
-            searchText={(r) => `${r.title ?? ""} ${r.asin} ${r.section ?? ""}`} searchPlaceholder="Listede ara…"
-            emptyText="Bu süzgece uyan ürün yok."
-            toolbar={
+          <p className="text-xs text-muted-foreground">
+            {view.total.toLocaleString("tr-TR")} üründen <strong className="text-foreground">{view.rows.length.toLocaleString("tr-TR")}</strong> tanesi süzgeçlere uyuyor
+            {f.activeCount ? ` (${f.activeCount} süzgeç etkin)` : ""}.
+            {view.mode === "search" && view.hasMore && lastRun && lastRun.pages < SEARCH_MAX_PAGES && " Amazon'da daha fazla sonuç var — daha çok aday için sayfa sayısını artırın."}
+          </p>
+
+          <SelectionBar count={selIds.length} onClear={() => setGridKey((k) => k + 1)}>
+            <Button size="sm" disabled={!hasTag} title={hasTag ? undefined : "Önce Platformlar'dan Amazon Ortaklık kimliğinizi kaydedin"}
+              onClick={() => setAdding(selIds.map((id) => rowsById.get(id)).filter((r): r is DiscoverRow => !!r))}>
+              <Plus className="size-4" /> Ürünlere ekle ({selIds.length})
+            </Button>
+          </SelectionBar>
+          <DataGrid<DiscoverRow>
+            columns={columns}
+            fetcher={fetcher}
+            getRowId={(r) => r.asin}
+            enableSelection
+            onSelectionChange={setSelIds}
+            onSelectAllMatching={selectAllMatching}
+            reloadKey={gridKey}
+            defaultSort={[{ id: "rank", desc: false }]}
+            defaultColumnVisibility={{ discount: false }}
+            searchPlaceholder="Sonuçlarda ara (ad, marka, ASIN)…"
+            filtersSlot={<TrendFilterFields draft={f.draft} set={f.set} mode={view.mode} list={lastRun?.list ?? ""} currency={view.currency} />}
+            onApplyFilters={() => f.apply()}
+            onClearFilters={f.clear}
+            activeFilterCount={f.activeCount}
+            toolbarExtra={({ resetPage }) => (
               <>
-                <Button size="sm" variant="outline" disabled={!addable.length} onClick={() => setPicked(picked.size === addable.length ? new Set() : new Set(addable.map((i) => i.asin)))}>
-                  {picked.size && picked.size === addable.length ? "Seçimi kaldır" : `Eklenmemişleri seç (${addable.length})`}
-                </Button>
-                <Button size="sm" disabled={!picked.size || !hasTag} onClick={() => setAdding(true)} title={hasTag ? undefined : "Önce Platformlar'dan Amazon Ortaklık kimliğinizi kaydedin"}>
-                  <Plus className="size-4" /> Ürünlere ekle ({picked.size})
-                </Button>
+                {view.mode === "search" && (
+                  <Button size="sm" variant={f.applied.excludeSponsored ? "default" : "outline"}
+                    onClick={() => { const d = { ...f.applied, excludeSponsored: !f.applied.excludeSponsored }; f.setDraft(d); f.apply(d); resetPage(); }}>Sponsorluları gizle</Button>
+                )}
+                <Button size="sm" variant={f.applied.existing === "hide" ? "default" : "outline"} title="Ürünler'de zaten olanları gizle"
+                  onClick={() => { const d = { ...f.applied, existing: f.applied.existing === "hide" ? "" : "hide" }; f.setDraft(d); f.apply(d); resetPage(); }}>Eklenmemişler</Button>
+                {view.mode === "search" && (
+                  <Button size="sm" variant={f.applied.anyBadge ? "default" : "outline"} title="Çok Satan ya da Amazon'un Seçimi rozeti olanlar"
+                    onClick={() => { const d = { ...f.applied, anyBadge: !f.applied.anyBadge }; f.setDraft(d); f.apply(d); resetPage(); }}>Rozetliler</Button>
+                )}
               </>
-            } />
+            )}
+          />
           {!hasTag && <p className="text-xs text-amber-700">Ürün eklemek için önce <Link href="/affiliate/platforms" className="underline">Platformlar</Link> sayfasından Amazon Ortaklık kimliğinizi kaydedin.</p>}
         </>
       )}
 
-      {adding && <AddDialog market={market} asins={[...picked]} items={items} onClose={() => setAdding(false)} onDone={() => { setAdding(false); void load(false); }} />}
+      {adding && view && (
+        <AddDialog market={view.marketplace} rows={adding} onClose={() => setAdding(null)}
+          onDone={() => { setAdding(null); if (lastRun) void execute(lastRun, { cacheOnly: true }); }} />
+      )}
+      {saveOpen && (
+        <SaveDialog defaultName={query.mode === "search" ? query.keyword : `${listMeta.label}${query.categoryPath.length ? ` · ${query.categoryPath[query.categoryPath.length - 1].name}` : ""}`}
+          onClose={() => setSaveOpen(false)}
+          onSave={async (name) => {
+            const params: SavedTrendSearch = { query, filters: f.applied };
+            const r = await saveAffiliateTrendSearchAction(name, params as unknown as Record<string, unknown>);
+            if (!r.ok) { toast.error(r.error); return false; }
+            const row = r.data as Saved;
+            setSaved((x) => [...x.filter((y) => y.id !== row.id), row].sort((a, b) => a.name.localeCompare(b.name, "tr")));
+            setSavedId(row.id);
+            toast.success("Arama kaydedildi.");
+            return true;
+          }} />
+      )}
     </div>
   );
 }
 
-function AddDialog({ market, asins, items, onClose, onDone }: { market: string; asins: string[]; items: AffiliateTrendItem[]; onClose: () => void; onDone: () => void }) {
+function SaveDialog({ defaultName, onClose, onSave }: { defaultName: string; onClose: () => void; onSave: (name: string) => Promise<boolean> }) {
+  const [name, setName] = React.useState(defaultName.slice(0, 80));
   const [busy, setBusy] = React.useState(false);
-  const [res, setRes] = React.useState<Record<string, { ok: boolean; msg: string }>>({});
+  const submit = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    try { if (await onSave(name.trim())) onClose(); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open onClose={busy ? () => {} : onClose} title="Aramayı kaydet">
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">Keşif yolu, ülke, kelime/kategori, sıralama, sayfa sayısı ve uygulanmış süzgeçler kaydedilir. Aynı ad varsa üzerine yazılır.</p>
+        <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(); } }} autoFocus />
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose} disabled={busy}>Vazgeç</Button>
+          <Button onClick={submit} disabled={busy || !name.trim()}>{busy && <Loader2 className="size-4 animate-spin" />} Kaydet</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function AddDialog({ market, rows, onClose, onDone }: { market: string; rows: DiscoverRow[]; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = React.useState(false);
+  const [res, setRes] = React.useState<Record<string, { ok: boolean; msg: string; id?: string }>>({});
   const stop = React.useRef(false);
-  const title = (a: string) => items.find((i) => i.asin === a)?.title ?? a;
   const run = async () => {
     setBusy(true); stop.current = false;
-    for (const a of asins) {
+    for (const r of rows) {
       if (stop.current) break;
-      if (res[a]?.ok) continue;
-      setRes((x) => ({ ...x, [a]: { ok: false, msg: "Toplanıyor…" } }));
+      if (res[r.asin]?.ok) continue;
+      setRes((x) => ({ ...x, [r.asin]: { ok: false, msg: "Toplanıyor…" } }));
       try {
-        const r = await importAffiliateLink(`https://www.${market}/dp/${a}`);
-        const d = r.ok ? r.data : undefined;
-        setRes((x) => ({ ...x, [a]: r.ok && d?.ok ? { ok: true, msg: d.created === false ? "Zaten vardı, güncellendi" : "Eklendi" } : { ok: false, msg: (r.ok ? d?.error : r.error) ?? "Eklenemedi" } }));
-      } catch { setRes((x) => ({ ...x, [a]: { ok: false, msg: "Bağlantı hatası" } })); }
+        const out = await importAffiliateLink(`https://www.${market}/dp/${r.asin}`);
+        const d = out.ok ? out.data : undefined;
+        setRes((x) => ({ ...x, [r.asin]: out.ok && d?.ok ? { ok: true, id: d.id, msg: d.created === false ? "Zaten vardı, güncellendi" : "Eklendi" } : { ok: false, msg: (out.ok ? d?.error : out.error) ?? "Eklenemedi" } }));
+      } catch { setRes((x) => ({ ...x, [r.asin]: { ok: false, msg: "Bağlantı hatası" } })); }
     }
     setBusy(false);
   };
   const done = Object.values(res).filter((r) => r.ok).length;
   return (
-    <Modal open onClose={busy ? () => {} : onClose} title="Trend ürünleri ekle" className="max-w-2xl">
+    <Modal open onClose={busy ? () => {} : (done ? onDone : onClose)} title="Ürünlere ekle" className="max-w-2xl">
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          {asins.length} ürün sırayla toplanacak (başlık, görseller, özellikler, “Müşteriler diyor ki” özeti). Her ürün ayrı bir sayfa isteğidir;
-          scrape.do kullanılan ülkelerde ürün başına 1 kredi harcanır.
+          {rows.length} ürün sırayla toplanacak (başlık, görseller, özellikler, “Müşteriler diyor ki” özeti). Her ürün ayrı bir sayfa isteğidir;
+          scrape.do kullanılan ülkelerde ürün başına kredi harcanır.
         </p>
         <ul className="max-h-[50vh] space-y-1 overflow-y-auto text-sm">
-          {asins.map((a) => (
-            <li key={a} className="flex items-center gap-2 rounded border px-2 py-1">
-              <span className="min-w-0 flex-1 truncate">{title(a)}</span>
-              {res[a] && <span className={`shrink-0 text-xs ${res[a].ok ? "text-emerald-700" : res[a].msg === "Toplanıyor…" ? "text-muted-foreground" : "text-destructive"}`}>{res[a].msg}</span>}
+          {rows.map((r) => (
+            <li key={r.asin} className="flex items-center gap-2 rounded border px-2 py-1">
+              <span className="min-w-0 flex-1 truncate">{r.title ?? r.asin}</span>
+              {res[r.asin] && (res[r.asin].ok && res[r.asin].id
+                ? <Link href={`/affiliate/products/${res[r.asin].id}`} className="shrink-0 text-xs text-emerald-700 underline">{res[r.asin].msg}</Link>
+                : <span className={`shrink-0 text-xs ${res[r.asin].ok ? "text-emerald-700" : res[r.asin].msg === "Toplanıyor…" ? "text-muted-foreground" : "text-destructive"}`}>{res[r.asin].msg}</span>)}
             </li>
           ))}
         </ul>
         <div className="flex items-center justify-between gap-2 border-t pt-3">
-          <span className="text-xs text-muted-foreground tabular-nums">{done} / {asins.length} eklendi</span>
+          <span className="text-xs tabular-nums text-muted-foreground">{done} / {rows.length} eklendi</span>
           <div className="flex gap-2">
             {busy
               ? <Button variant="outline" onClick={() => { stop.current = true; }}>Durdur</Button>
               : <Button variant="outline" onClick={done ? onDone : onClose}>{done ? "Kapat" : "Vazgeç"}</Button>}
-            {!busy && done < asins.length && <Button onClick={run}><Plus className="size-4" /> {Object.keys(res).length ? "Kalanları dene" : "Eklemeye başla"}</Button>}
+            {!busy && done < rows.length && <Button onClick={run}><Plus className="size-4" /> {Object.keys(res).length ? "Kalanları dene" : "Eklemeye başla"}</Button>}
           </div>
         </div>
       </div>

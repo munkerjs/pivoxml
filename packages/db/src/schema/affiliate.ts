@@ -230,10 +230,25 @@ export const affiliateTrendSnapshots = pgTable("affiliate_trend_snapshots", {
 }, (t) => ({
   byKey: index("affiliate_trend_snapshots_key_idx").on(t.tenantId, t.marketplace, t.list, t.category, t.fetchedAt),
 }));
+/** Liste kartı / arama sonucu. Fiyat ve sonrası opsiyonel: eski görüntülerde yok, liste sayfalarında kısmen var. */
 export interface AffiliateTrendItem {
   asin: string; rank: number; title: string | null; image: string | null;
   ratings: number | null; pctChange: number | null; section: string | null;
+  price?: number | null; currency?: string | null; listPrice?: number | null; rating?: number | null; bought?: number | null;
+  brand?: string | null; prime?: boolean; bestSeller?: boolean; amazonsChoice?: boolean; sponsored?: boolean;
 }
+
+/** Trend Ürün Keşfi kayıtlı araması (0195): ad + keşif ayarı/süzgeçleri (params şeması web lib/affiliate/trends.ts). */
+export const affiliateTrendSearches = pgTable("affiliate_trend_searches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  params: jsonb("params").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byName: uniqueIndex("affiliate_trend_searches_name_uniq").on(t.tenantId, t.name),
+}));
 
 /** Çok ürünlü affiliate içeriği (0193): karşılaştırma / "en iyi X" listesi / satın alma rehberi. data şeması
  *  apps/web/src/lib/affiliate/articles.ts (ArticleContent); tek ürünlü içerikler affiliate_contents'te. */

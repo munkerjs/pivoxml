@@ -267,6 +267,7 @@ export {
   listAffiliateContents, listAffiliateContentIndex, getAffiliateContent, saveAffiliateContent, deleteAffiliateContent,
   recordAffiliateClick, affiliateClickStats, listAffiliateRefreshTenants, listAffiliateProductsToRefresh, markAffiliateUnavailable,
   getAffiliateTrendSnapshot, saveAffiliateTrendSnapshot, affiliateAsinsFor,
+  listAffiliateTrendSearches, saveAffiliateTrendSearch, deleteAffiliateTrendSearch,
   getAffiliateApiConfig, listAffiliateOffers, linkAffiliateOffer, unlinkAffiliateOffer, setAffiliatePrimary, suggestAffiliateOffers,
   affiliatePlatformOfMarketplace,
 } from "./affiliate";
@@ -274,7 +275,7 @@ export type {
   AffiliatePlatformRow, AffiliateReviewRow, AffiliateProductStatus, AffiliateScrapeStatus, AffiliatePlatformInput, AffiliateCategoryRow,
   AffiliateCategoryInput, AffiliateBrandRow, AffiliateBrandInput, AffiliateProductListRow, AffiliateProductRow, AffiliateProductDetail,
   AffiliateScrapeData, AffiliateReviewInput, AffiliateScrapeMode, AffiliateSettingsView, AffiliateScraperConfig,
-  AffiliatePublicationStatus, AffiliatePublicationRow, AffiliatePublicationListRow, AffiliateContentKind, AffiliateContentRow, AffiliateClickStats, AffiliateTrendSnapshot,
+  AffiliatePublicationStatus, AffiliatePublicationRow, AffiliatePublicationListRow, AffiliateContentKind, AffiliateContentRow, AffiliateClickStats, AffiliateTrendSnapshot, AffiliateTrendSearchRow,
   AffiliateApiConfig, AffiliateSettingsInput, AffiliateOffer, AffiliateOfferSuggestion,
 } from "./affiliate";
 export type { AffiliateVideo, AffiliateOwnVideo, AffiliateSpec, AffiliateInsightAspect, AffiliateReviewInsights, AffiliateTrendItem } from "./schema/affiliate";
