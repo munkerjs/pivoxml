@@ -9,7 +9,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Activity, ArrowLeft, BadgeCheck, ExternalLink, FileText, FolderTree, GitMerge, ListRestart, Loader2, Newspaper,
+  Activity, ArrowLeft, BadgeCheck, Bell, ExternalLink, FileText, FolderTree, GitMerge, ListRestart, Loader2, Newspaper,
   Package, Palette, RefreshCw, Rss, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal, Unlink, type LucideIcon,
 } from "lucide-react";
 import type { ChannelRow } from "@velocity/db";
@@ -25,6 +25,7 @@ import { OrphanProductsTab } from "./OrphanProductsTab";
 import { FeedsTab } from "./FeedsTab";
 import { ProductsTab } from "./ProductsTab";
 import { OrdersTab } from "./OrdersTab";
+import { PushTab } from "./PushTab";
 import { SyncTab } from "./SyncTab";
 import { SettingsTab, PermissionsTab } from "./SettingsTabs";
 import { SiteNav } from "./SiteNav";
@@ -36,7 +37,7 @@ import { resolveSiteTab, siteTabDef, siteTabGroups, type SiteTabKey } from "./si
 const TAB_ICON: Record<SiteTabKey, LucideIcon> = {
   products: Package, orders: ShoppingCart, sync: ListRestart, categories: FolderTree, brands: BadgeCheck,
   attributes: SlidersHorizontal, pages: FileText, blog: Newspaper, reconcile: GitMerge, orphans: Unlink,
-  design: Palette, apiload: Activity, feeds: Rss, settings: Settings, permissions: ShieldCheck,
+  design: Palette, apiload: Activity, feeds: Rss, settings: Settings, permissions: ShieldCheck, push: Bell,
 };
 
 export function SiteDetail({ channel }: { channel: ChannelRow }) {
@@ -147,6 +148,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             </div>
             {panel("products", <ProductsTab channelId={channel.id} storeUrl={channel.storeUrl} freeShipThreshold={channel.settings?.freeShipping?.threshold ?? 0} isWoo={isWoo} />)}
             {panel("orders", <OrdersTab channelId={channel.id} isWoo={isWoo} />)}
+            {panel("push", <PushTab channelId={channel.id} />)}
             {panel("sync", <SyncTab channelId={channel.id} channelName={channel.name} isWoo={isWoo} active={tab === "sync"} syncingAll={syncingAll} />)}
             {panel("categories", <CategoryManager channelId={channel.id} />)}
             {panel("brands", <BrandManager channelId={channel.id} />)}

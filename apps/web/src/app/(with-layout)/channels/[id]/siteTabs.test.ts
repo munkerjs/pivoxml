@@ -9,7 +9,7 @@ describe("site detayı sol menü", () => {
   it("e-ticaret Woo sitesi eski yatay sekmelerin HEPSİNİ aynı anahtarlarla içerir", () => {
     expect(new Set(siteTabKeys(store))).toEqual(new Set([
       "products", "orders", "sync", "categories", "brands", "attributes", "pages", "blog",
-      "reconcile", "orphans", "design", "apiload", "feeds", "settings", "permissions",
+      "reconcile", "orphans", "design", "apiload", "feeds", "settings", "permissions", "push",
     ]));
   });
   it("affiliate site yalnız kendi 7 bölümünü görür", () => {

@@ -1,11 +1,11 @@
 // Site detayı sol menüsünün SAF tanımı: hangi kanal türünde hangi bölümler var, gruplar ve ?tab= çözümü.
 // URL sözleşmesi: ?tab=<anahtar> — anahtarlar ESKİ yatay sekmelerle birebir aynı (products, orders, sync, categories,
-// brands, attributes, pages, blog, reconcile, orphans, design, apiload, feeds, settings, permissions); panelin
+// brands, attributes, pages, blog, reconcile, orphans, design, apiload, feeds, settings, permissions; + push); panelin
 // başka yerlerindeki derin bağlantılar (ör. ?tab=settings, ?tab=blog, ?tab=orphans) bu yüzden çalışmaya devam eder.
 
 export type SiteTabKey =
   | "products" | "orders" | "sync" | "categories" | "brands" | "attributes" | "pages" | "blog"
-  | "reconcile" | "orphans" | "design" | "apiload" | "feeds" | "settings" | "permissions";
+  | "reconcile" | "orphans" | "design" | "apiload" | "feeds" | "settings" | "permissions" | "push";
 
 export interface SiteTabDef { key: SiteTabKey; label: string; description: string }
 export interface SiteTabGroupDef { label: string; items: SiteTabDef[] }
@@ -13,6 +13,7 @@ export interface SiteTabGroupDef { label: string; items: SiteTabDef[] }
 const T: Record<SiteTabKey, SiteTabDef> = {
   products: { key: "products", label: "Ürünler", description: "Sitedeki ürünler; bizden yayınlananlar ürün kartına, diğerleri WooCommerce düzenleme penceresine açılır." },
   orders: { key: "orders", label: "Siparişler", description: "Sitenin siparişleri; toplu durum değiştirme ve sipariş detayı." },
+  push: { key: "push", label: "Bildirimler", description: "Tarayıcı bildirimi aboneleri (gezdiği ürünler, sepeti), gruba / seçili abonelere bildirim ve otomatik sepet hatırlatma (Pivomart)." },
   sync: { key: "sync", label: "Güncelleme Sırası", description: "Senkron bekleyen ürünler, toplu yeniden gönderim ilerlemesi ve senkron geçmişi." },
   categories: { key: "categories", label: "Kategoriler", description: "Sitedeki ürün kategorileri; açıklama ve SEO meta AI ile doldurulabilir." },
   brands: { key: "brands", label: "Markalar", description: "Sitedeki ürün markaları; açıklama ve SEO meta AI ile doldurulabilir." },
@@ -43,7 +44,7 @@ export function siteTabGroups(ch: { type: string; purpose?: string | null }): Si
   }
   return [
     g("Katalog", ["products", "categories", "brands", "attributes"]),
-    g("Satış", ["orders"]),
+    g("Satış", ["orders", "push"]),
     g("Senkron", ["sync", "reconcile", "orphans", "feeds"]),
     g("İçerik", ["pages", "blog"]),
     g("Site", ["design", "apiload", "settings", "permissions"]),

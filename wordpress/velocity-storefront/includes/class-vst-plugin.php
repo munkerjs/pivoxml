@@ -147,6 +147,8 @@ final class VST_Plugin {
 		if ( $m( 'live_shopping' ) ) {
 			VST_Live_Shopping::hooks();
 		}
+		require_once VST_DIR . 'includes/class-vst-push.php';
+		VST_Push::hooks(); // Pivomart bildirimleri: panelden abone listesi + hedefli gönderim + sepet hatırlatma (≥0.72.0)
 		require_once VST_DIR . 'includes/class-vst-growth.php';
 		VST_Growth::hooks();
 		require_once VST_DIR . 'includes/class-vst-videos.php';

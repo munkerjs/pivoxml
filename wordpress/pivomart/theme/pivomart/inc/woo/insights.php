@@ -11,7 +11,7 @@ use Pivomart\Pricing;
 
 defined( 'ABSPATH' ) || exit;
 
-const PM_DB_VERSION = '4';
+const PM_DB_VERSION = '5';
 
 /** Tema tabloları (fiyat geçmişi + stok uyarıları). */
 function pm_install_tables(): void {
@@ -77,7 +77,8 @@ function pm_install_tables(): void {
 			KEY status (status)
 		) $c;"
 	);
-	// Tarayıcı bildirimi abonelikleri (uç nokta push servisinin adresidir; kişisel veri tutulmaz).
+	// Tarayıcı bildirimi abonelikleri (uç nokta push servisinin adresidir). session_id YALNIZ ziyaretçi alışveriş
+	// analizine de onay verdiyse dolar (eklentinin Canlı Alışveriş oturumu, `pm_push_session` filtresi); yoksa abonelik anonimdir.
 	dbDelta(
 		"CREATE TABLE {$wpdb->prefix}pm_push_subs (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -87,9 +88,12 @@ function pm_install_tables(): void {
 			auth varchar(40) NOT NULL,
 			device varchar(10) NOT NULL DEFAULT 'desktop',
 			created int(10) unsigned NOT NULL,
+			last_seen int(10) unsigned NOT NULL DEFAULT 0,
+			session_id varchar(64) NOT NULL DEFAULT '',
 			PRIMARY KEY  (id),
 			UNIQUE KEY ep_hash (ep_hash),
-			KEY device (device)
+			KEY device (device),
+			KEY session_id (session_id)
 		) $c;"
 	);
 	dbDelta(
@@ -100,6 +104,8 @@ function pm_install_tables(): void {
 			url varchar(500) NOT NULL DEFAULT '',
 			image varchar(500) NOT NULL DEFAULT '',
 			audience varchar(10) NOT NULL DEFAULT 'all',
+			targets longtext NULL,
+			source varchar(20) NOT NULL DEFAULT 'manual',
 			send_at int(10) unsigned NOT NULL,
 			status varchar(12) NOT NULL DEFAULT 'scheduled',
 			cursor_id bigint(20) unsigned NOT NULL DEFAULT 0,

@@ -515,6 +515,15 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `/videos/sideload` ucuyla sitenin medyasına iner; hazır değilse/eski eklentide `_pa_videos` kaydı uygulamanın https adresini gösterir
   (sonraki yayında siteye geçer). `_pa_videos` = own (önce) + platform videoları (`mergeAffiliateVideos`). YouTube'a yükleme YOK (ileride:
   `own_videos`'a `{kind:"youtube", id, jobId}`).
+- **Bildirimler** (Site > Satış > Bildirimler, `?tab=push`; eklenti ≥0.72.0 `VST_Push` + Pivomart ≥0.2.37): tarayıcı bildirimi
+  aboneleri SİTEDE (`pm_push_subs`, panel saklamaz; `pushActions.ts` → `/velocity/v1/push*`). Abone, ziyaretçi alışveriş analizine
+  (eklenti Canlı Alışveriş, modül `live_shopping` + `vst_live_settings.enabled`, onay sorulur) de onay verdiyse oturumuna bağlanır
+  (`pm_push_subs.session_id`, filtre `pm_push_session`: null = bilgi yok, '' = onay yok → bağ kopar) → gezdiği ürünler (`vst_live_events`
+  page), sepet, sipariş. Onaysız abone anonim. Gruplar (segment) sunucuda SQL: sepette bıraktı = sepet dolu + sipariş yok + 30 dk
+  hareketsiz (Canlı Alışveriş ekranıyla aynı). Gönderim temanın `pm_push_create(['targets'=>ids,'source'])` (audience 'list';
+  hedef listesi boşsa bildirim OLUŞMAZ — eski tema `targets`'ı bilmediği için `targets_ok()` = `pm_push_ids` + `pm_db_version`≥5
+  yoksa seçili/grup gönderimi reddedilir, yoksa HERKESE giderdi). Otomatik sepet hatırlatma (varsayılan KAPALI, `vst_push_settings`):
+  WP-Cron 15 dk, gecikme 15 dk–1 gün, oturum başına bir kez + abone başına 24 sa'te bir (`vst_push_reminded`), metin `{urun}/{adet}/{tutar}`.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

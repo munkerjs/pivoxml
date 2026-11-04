@@ -229,6 +229,18 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.37 (04.11.2026) — bildirim aboneleri panelde, hedefli bildirim
+
+- Bildirim aboneliği, ziyaretçi **alışveriş analizine de onay verdiyse** eklentinin Canlı Alışveriş oturumuna bağlanır
+  (`pm_push_subs.session_id`, `last_seen`; filtre `pm_push_session`: null = bilgi yok/eski bağ kalır, '' = onay yok → bağ kopar,
+  64 hex = oturum). Onaysız abonelik anonim kalır. Abone her ziyarette yeniden kaydolduğu için bağ ve son ziyaret tazelenir
+  (hız sınırı yalnız YENİ abonelikte sayılır). Tablo sürümü `pm_db_version` 5.
+- Hedefli gönderim: `pm_push_create( [ 'targets' => [abone id…], 'source' => 'panel'|'cart' ] )` → `audience = 'list'`,
+  `pm_push_msgs.targets` (virgüllü id) + `source`. Hedef listesi verilip boşsa bildirim OLUŞMAZ (herkese gitmesin). `pm_push_ids()`.
+- PivoXML panel: Site > Bildirimler (eklenti ≥0.72.0 `/push*`): abone listesi (gezilen ürünler, sepet, sipariş), gruba / seçili
+  abonelere gönderim, otomatik sepet hatırlatma (eklenti WP-Cron 15 dk; oturum başına bir kez, abone başına günde en çok bir).
+  WP yönetimindeki "Bildirim gönder" ekranı aynen çalışır (geçmişte "Seçili aboneler").
+
 ### 0.2.36 (04.11.2026) — ürün özetinde bileşen göster/gizle
 
 - "Ürün özeti sırası" listesinde her satıra **Göster** anahtarı (tema paneli ve PivoXML Site > Tasarım > Pivomart). Kapatılan

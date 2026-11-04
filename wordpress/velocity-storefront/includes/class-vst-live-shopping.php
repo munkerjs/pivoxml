@@ -26,6 +26,17 @@ class VST_Live_Shopping {
         add_action('wp_logout',[self::class,'clear_cookie']);
         add_filter('wp_privacy_personal_data_erasers',[self::class,'privacy_erasers']);
         add_filter('wp_privacy_personal_data_exporters',[self::class,'privacy_exporters']);
+        add_filter('pm_push_session',[self::class,'push_session']); // Pivomart bildirim aboneliği ↔ onaylı alışveriş oturumu (VST_Push)
+    }
+    /**
+     * Pivomart Web Push aboneliğinin bağlanacağı oturum: '' = takip kapalı / onay geri alındı (bağ kopar),
+     * 64 hex = onaylı oturum, null = henüz oturum yok (temanın eski bağı kalır). Yalnız onaylı ziyaretçide kimlik vardır
+     * (çerez yalnız onaylı heartbeat'te oluşur).
+     */
+    public static function push_session($current=null) {
+        if (!self::settings()['enabled'] || self::consent_denied()) { return ''; }
+        $id=self::identity();
+        return $id ?: null;
     }
     public static function settings() {
         $s=get_option('vst_live_settings',[]);

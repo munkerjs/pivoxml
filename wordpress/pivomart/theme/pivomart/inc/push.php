@@ -204,7 +204,6 @@ function pm_push_rest_subscribe( WP_REST_Request $r ) {
 	if ( $n >= 20 ) {
 		return new WP_Error( 'pm_rate', 'Çok fazla deneme.', array( 'status' => 429 ) );
 	}
-	set_transient( $key, $n + 1, HOUR_IN_SECONDS );
 	$ep   = (string) $r->get_param( 'endpoint' );
 	$keys = (array) $r->get_param( 'keys' );
 	$p256 = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) ( $keys['p256dh'] ?? '' ) );
@@ -213,17 +212,32 @@ function pm_push_rest_subscribe( WP_REST_Request $r ) {
 		return new WP_Error( 'pm_push', 'Geçersiz abonelik.', array( 'status' => 400 ) );
 	}
 	global $wpdb;
-	$wpdb->replace( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->prefix . 'pm_push_subs',
-		array(
-			'endpoint' => $ep,
-			'ep_hash'  => sha1( $ep ),
-			'p256dh'   => $p256,
-			'auth'     => $auth,
-			'device'   => 'mobile' === $r->get_param( 'device' ) ? 'mobile' : 'desktop',
-			'created'  => time(),
-		)
+	$st  = $wpdb->prefix . 'pm_push_subs';
+	$row = $wpdb->get_row( $wpdb->prepare( "SELECT id, session_id FROM {$st} WHERE ep_hash = %s", sha1( $ep ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// Alışveriş oturumu bağı (eklenti Canlı Alışveriş): null = bilgi yok (eski bağ kalır), '' = onay yok/geri alındı (bağ kopar),
+	// 64 hex = ziyaretçinin onaylı oturumu. Abone her ziyarette yeniden kaydolur (izin verilmişse) → bağ ve son ziyaret tazelenir.
+	$link = apply_filters( 'pm_push_session', null );
+	$sess = $row ? (string) $row->session_id : '';
+	if ( is_string( $link ) ) {
+		$sess = preg_match( '/^[a-f0-9]{64}$/', $link ) ? $link : '';
+	}
+	$data = array(
+		'endpoint'   => $ep,
+		'ep_hash'    => sha1( $ep ),
+		'p256dh'     => $p256,
+		'auth'       => $auth,
+		'device'     => 'mobile' === $r->get_param( 'device' ) ? 'mobile' : 'desktop',
+		'last_seen'  => time(),
+		'session_id' => $sess,
 	);
+	if ( $row ) {
+		$wpdb->update( $st, $data, array( 'id' => (int) $row->id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return rest_ensure_response( array( 'ok' => true ) );
+	}
+	// Hız sınırı yalnız YENİ abonelikte (mevcut abonenin her sayfadaki tazelemesi sayılmaz).
+	set_transient( $key, $n + 1, HOUR_IN_SECONDS );
+	$data['created'] = time();
+	$wpdb->insert( $st, $data ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	return rest_ensure_response( array( 'ok' => true ) );
 }
 
@@ -251,12 +265,26 @@ function pm_push_rest_click( WP_REST_Request $r ) {
 
 /* ───────────── Gönderim (arka planda, gruplar halinde) ───────────── */
 
-/** Bildirimi kuyruğa alır; send_at geldiğinde gönderim başlar. */
+/** Abone kimlik listesi: tamsayı, tekil, en çok 5000. */
+function pm_push_ids( $raw ): array {
+	$raw = is_string( $raw ) ? explode( ',', $raw ) : (array) $raw;
+	$ids = array_values( array_unique( array_filter( array_map( 'intval', $raw ), static fn( $i ) => $i > 0 ) ) );
+	return array_slice( $ids, 0, 5000 );
+}
+
+/**
+ * Bildirimi kuyruğa alır; send_at geldiğinde gönderim başlar. targets (abone kimlikleri) verilirse YALNIZ onlara gider
+ * (audience 'list'); source = manual | panel | cart (sepet hatırlatma) — geçmişte ayrım için.
+ */
 function pm_push_create( array $m ): int {
 	global $wpdb;
 	$url = esc_url_raw( (string) ( $m['url'] ?? '' ), array( 'http', 'https' ) );
 	$img = esc_url_raw( (string) ( $m['image'] ?? '' ), array( 'http', 'https' ) );
 	$at  = max( time(), (int) ( $m['send_at'] ?? 0 ) );
+	$ids = pm_push_ids( $m['targets'] ?? array() );
+	if ( isset( $m['targets'] ) && ! $ids ) {
+		return 0; // Hedef listesi verildi ama boş: herkese GİTMESİN.
+	}
 	$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->prefix . 'pm_push_msgs',
 		array(
@@ -264,7 +292,9 @@ function pm_push_create( array $m ): int {
 			'body'     => mb_substr( sanitize_text_field( (string) ( $m['body'] ?? '' ) ), 0, 255 ),
 			'url'      => $url ?: home_url( '/' ),
 			'image'    => $img,
-			'audience' => in_array( $m['audience'] ?? '', array( 'mobile', 'desktop' ), true ) ? $m['audience'] : 'all',
+			'audience' => $ids ? 'list' : ( in_array( $m['audience'] ?? '', array( 'mobile', 'desktop' ), true ) ? $m['audience'] : 'all' ),
+			'targets'  => $ids ? implode( ',', $ids ) : null,
+			'source'   => substr( sanitize_key( (string) ( $m['source'] ?? 'manual' ) ), 0, 20 ) ?: 'manual',
 			'send_at'  => $at,
 			'status'   => 'scheduled',
 			'created'  => time(),
@@ -288,7 +318,12 @@ function pm_push_send_batch( int $id ): void {
 	if ( ! $msg || in_array( $msg->status, array( 'done', 'cancelled' ), true ) || (int) $msg->send_at > time() + 5 ) {
 		return;
 	}
-	$aud  = 'all' === $msg->audience ? '' : $wpdb->prepare( ' AND device = %s', $msg->audience );
+	if ( 'list' === $msg->audience ) {
+		$ids = pm_push_ids( (string) $msg->targets );
+		$aud = $ids ? ' AND id IN (' . implode( ',', $ids ) . ')' : ' AND 1 = 0';
+	} else {
+		$aud = 'all' === $msg->audience ? '' : $wpdb->prepare( ' AND device = %s', $msg->audience );
+	}
 	$subs = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$st} WHERE id > %d{$aud} ORDER BY id LIMIT %d", (int) $msg->cursor_id, PM_PUSH_BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	if ( ! $subs ) {
 		$wpdb->update( $mt, array( 'status' => 'done' ), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -367,7 +402,7 @@ function pm_push_admin_page(): void {
 	$camps  = function_exists( 'pm_active_campaigns' ) ? pm_active_campaigns() : array();
 	$msg    = isset( $_GET['pm_msg'] ) ? sanitize_key( wp_unslash( $_GET['pm_msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 	$state  = array( 'scheduled' => 'Zamanlandı', 'sending' => 'Gönderiliyor', 'done' => 'Gönderildi', 'cancelled' => 'İptal' );
-	$aud    = array( 'all' => 'Herkes', 'mobile' => 'Mobil', 'desktop' => 'Masaüstü' );
+	$aud    = array( 'all' => 'Herkes', 'mobile' => 'Mobil', 'desktop' => 'Masaüstü', 'list' => 'Seçili aboneler' );
 	?>
 	<div class="wrap">
 		<h1>Bildirim gönder</h1>
