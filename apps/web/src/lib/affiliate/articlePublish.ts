@@ -1,12 +1,14 @@
-// Çok ürünlü affiliate içeriğini bir affiliate sitesinde WordPress YAZISI olarak yayınlar / günceller / kaldırır (wp/v2/posts).
+// Affiliate blog yazısını (tüm yazı türleri; ayarlar options.*, en altta isteğe bağlı AI video) bir affiliate sitesinde WordPress YAZISI olarak yayınlar / günceller / kaldırır (wp/v2/posts).
 // Ürün kutuları ve teknik karşılaştırma PivoAffiliate kısa kodlarıyla ([pa_product id] / [pa_compare ids]; id = sitedeki Woo ürünü)
 // → tıklama sayacı, platform düğmeleri ve güvenli mod temada. Sitede yayında olmayan ürün isteğe bağlı önce yayınlanır
 // (publishAffiliateProduct; teklif ürünü yeni sayfa açmaz). Kaldırma = yazı sitede ÇÖPE (geri alınabilir).
 // Worker'dan da çağrılabilsin diye göreli import.
 import {
   getAffiliateArticle, getChannel, getChannelCredentials, getAffiliateArticlePublication, saveAffiliateArticlePublication,
-  affiliateWooIdsFor, getAffiliateProductBriefs,
+  affiliateWooIdsFor, getAffiliateProductBriefs, getAffiliateProduct, listRelatedArticleLinks, patchAffiliateArticleOptions,
 } from "@velocity/db";
+import { normalizeArticleSettings } from "./articleSettings";
+import { articleVideoForSite } from "./articleVideo";
 import { wpV2Request, wooSideloadImages } from "../woo/client";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { wooSeoMeta } from "../msc/seoMeta";
@@ -61,9 +63,20 @@ export async function publishAffiliateArticle(tenantId: string, articleId: strin
     const kinds = new Set(briefs.map((b) => affiliateKindOf(b.marketplace)));
     disclosure = [kinds.has("amazon") ? disclosureFor(article.lang, "amazon") : "", (kinds.has("etsy") || kinds.has("ebay")) ? disclosureFor(article.lang, "etsy") : ""].filter(Boolean).join(" ");
   }
-  const html = renderArticleHtml(content, article.kind, { wooIds, names, disclosure });
+  // 3) Ayarlar: teknik özellik tablosu (tek ürünlü: toplanan veri), iç bağlantılar, en altta video (hazırsa).
+  const settings = normalizeArticleSettings(article.options, article.kind);
+  const specs: Record<string, { name: string; value: string }[]> = {};
+  const firstId = content.items[0]?.productId ?? article.productIds[0];
+  if (settings.include.specsTable && firstId) {
+    const d = await getAffiliateProduct(tenantId, firstId).catch(() => null);
+    if (d?.product.specs?.length) specs[firstId] = d.product.specs;
+  }
+  const related = settings.internalLinks ? await listRelatedArticleLinks(tenantId, channelId, articleId, article.productIds).catch(() => []) : [];
+  const vid = await articleVideoForSite(tenantId, cred, article.options).catch(() => ({ video: null, warnings: [] as string[] }));
+  notes.push(...vid.warnings);
+  const html = renderArticleHtml(content, article.kind, { wooIds, names, disclosure, settings, specs, related, video: vid.video });
 
-  // 3) WordPress yazısı (varsa güncelle; sitede silinmişse yeniden oluştur).
+  // 4) WordPress yazısı (varsa güncelle; sitede silinmişse yeniden oluştur).
   const body: Record<string, unknown> = {
     title: content.title, content: html, status: opts.status, excerpt: content.metaDescription || content.verdict.slice(0, 300),
   };
@@ -83,7 +96,7 @@ export async function publishAffiliateArticle(tenantId: string, articleId: strin
     }
     if (!res) {
       // Öne çıkan görsel: ilk ürünün görseli (yalnız yeni yazıda; her gönderimde medyaya kopya inmesin).
-      const firstImg = briefs.find((b) => b.id === article.productIds[0])?.image;
+      const firstImg = settings.featuredImage ? briefs.find((b) => b.id === article.productIds[0])?.image : null;
       if (firstImg) {
         const media = await wooSideloadImages(cred, [firstImg]).catch(() => [] as number[]);
         if (media[0]) body.featured_media = media[0];
@@ -98,6 +111,8 @@ export async function publishAffiliateArticle(tenantId: string, articleId: strin
     const link = typeof j.link === "string" ? j.link : null;
     const status = j.status === "publish" ? "published" : "draft";
     await saveAffiliateArticlePublication(tenantId, { articleId, channelId, status, wpPostId, link, error: notes.join(" ") || null });
+    // Son gönderimin bildirim tercihi hatırlanır (video bitince otomatik yeniden gönderim aynı tercihle yapılır).
+    if (settings.disclosure !== opts.disclosure) await patchAffiliateArticleOptions(tenantId, articleId, { disclosure: opts.disclosure }).catch(() => false);
     if (status === "published" && link) void pingIndexNow(cred.storeUrl, channel.settings?.indexnow?.key, [link]);
     return { ok: true, wpPostId, link: link ?? undefined, created, ...(notes.length ? { warning: notes.join(" ") } : {}) };
   } catch (e) {

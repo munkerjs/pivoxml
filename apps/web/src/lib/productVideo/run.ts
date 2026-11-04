@@ -13,6 +13,8 @@ import {
   finishProductVideoJob, failProductVideoJob, logAiUsage, productVideoJobOwner, type ProductVideoJobRow,
 } from "@velocity/db";
 import { loadVideoOwner } from "./source";
+import { onProductVideoDone } from "../affiliate/articleVideo";
+import { publishAffiliateArticle } from "../affiliate/articlePublish";
 import { loadImageBytes } from "../imageStudio/io";
 import { assetKey, buildAss, normalizeLook, videoSize, OWN_VIDEO_RE, PRICES, AI_CLIP_MODELS, AI_FRAME_MODEL, type SceneTiming } from "./plan";
 import { synthesize } from "./tts";
@@ -51,6 +53,12 @@ export async function runProductVideo(tenantId: string, jobId: string): Promise<
     await mkdir(ASSETS, { recursive: true });
     const out = await render(tenantId, job, work, { notes, cache, paid, progress, checkCancel, spent: () => cost });
     await finishProductVideoJob(tenantId, jobId, { output: out, costUsd: cost, notes });
+    // Blog yazısına bağlı affiliate videosu: yazı sitede yayında/taslaksa video en alta eklenerek yeniden gönderilir (tekrar-güvenli:
+    // aynı WordPress yazısı güncellenir). Hata videoyu bozmaz.
+    if (job.affiliateProductId) {
+      const r = await onProductVideoDone(tenantId, jobId, publishAffiliateArticle).catch((err) => ({ updated: 0, failed: [(err as Error).message] }));
+      if (r.updated || r.failed.length) console.log(`[video] ${jobId} yazı güncellendi: ${r.updated}${r.failed.length ? `, hata: ${r.failed.join(" · ").slice(0, 300)}` : ""}`);
+    }
   } catch (e) {
     const cancelled = e instanceof Cancelled;
     console.error(`[video] ${jobId} ${cancelled ? "iptal" : "hata"}:`, (e as Error).message);

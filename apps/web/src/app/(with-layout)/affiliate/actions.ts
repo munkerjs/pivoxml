@@ -14,12 +14,13 @@ import {
   listAffiliateCategoriesPage, listAffiliateCategoryIds, listAffiliateBrandsPage, listAffiliateBrandIds,
   listAffiliatePublicationsPage, listAffiliatePublicationPairs, listAffiliatePublicationIds,
   listAffiliateContentsPage, listAffiliateContentIds, getAffiliateContentKeys,
-  getAffiliateArticle, saveAffiliateArticle, deleteAffiliateArticle, listAffiliateArticlePublications,
+  getAffiliateArticle, saveAffiliateArticle, deleteAffiliateArticle, listAffiliateArticlePublications, patchAffiliateArticleOptions,
+  getTenantAiSettings, getActiveAiConfigForTenant,
   type AffiliateProductFilters, type AffiliateCategoryFilters, type AffiliateBrandFilters, type AffiliatePublicationFilters, type AffiliateContentFilters,
   type AffiliatePlatformInput, type AffiliateScrapeMode, type AffiliateCategoryInput, type AffiliateBrandInput, type AffiliateProductStatus,
 } from "@velocity/db";
 import { auth } from "@/auth";
-import { currentTenantId } from "@/lib/tenant";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { importAffiliateUrl, affiliateLinkKind, scrapeAffiliateProduct, applyAmazonHtml, expandAmazonListing, type ImportResult } from "@/lib/affiliate/importProduct";
 import { affiliateKindOf } from "@/lib/affiliate/links";
 import { EBAY_MARKETS } from "@/lib/affiliate/ebay";
@@ -30,7 +31,11 @@ import { generateAffiliateContent, type GenerateResult } from "@/lib/affiliate/g
 import { loadAffiliateTrend, loadAffiliateTrendDepartments } from "@/lib/affiliate/trendsRun";
 import { CONTENT_LANGS, normalizePageContent, normalizeYoutubeContent, normalizeStyle } from "@/lib/affiliate/content";
 import { normalizeArticleContent, isArticleKind, type ArticleKind } from "@/lib/affiliate/articles";
-import { generateAffiliateArticle, type GenerateArticleResult } from "@/lib/affiliate/generateArticle";
+import { normalizeArticleSettings } from "@/lib/affiliate/articleSettings";
+import { generateAffiliateArticle, generateArticleYoutube, type GenerateArticleResult } from "@/lib/affiliate/generateArticle";
+import { draftVideoJob, startVideoRender } from "@/lib/productVideo/draft";
+import { defaultVideoOptions, VIDEO_LANGS, VOICES, voiceFits } from "@/lib/productVideo/plan";
+import { localVoiceEngines } from "@/lib/productVideo/tts";
 import { publishAffiliateArticle, unpublishAffiliateArticle, type ArticlePublishResult } from "@/lib/affiliate/articlePublish";
 
 type Res<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
@@ -477,16 +482,74 @@ async function removeArticle(tid: string, id: string): Promise<string | null> {
 
 // ── Çok ürünlü içerikler (karşılaştırma / "en iyi X" / satın alma rehberi) ──────────────────────────
 
-/** Yeni Üret: yazıyı üretir (id verilirse o kaydı yeniden üretir; elle düzenlenmişse force ister). */
+/** Yeni Üret: yazıyı üretir (id verilirse o kaydı yeniden üretir; elle düzenlenmişse force ister). Ayarlar sunucuda normalize edilir. */
 export async function generateAffiliateArticleAction(input: { id?: string; kind: string; lang: string; productIds: string[]; options: Record<string, unknown>; force?: boolean }): Promise<{ ok: true; data?: GenerateArticleResult } | { ok: false; error: string }> {
   if (!isArticleKind(input.kind) || !LANG_CODES.has(input.lang)) return { ok: false, error: "Geçersiz içerik türü ya da dil." };
   return run(async (tid) => {
     let o: Record<string, unknown> = input.options ?? {};
-    // Yeniden üretimde ayar verilmediyse kayıtlı ayarlar (ton / uzunluk / konu / yönlendirme) kullanılır.
+    // Yeniden üretimde ayar verilmediyse kayıtlı ayarlar (kelime / ton / kitle / SEO / bölümler …) kullanılır.
     if (input.id && !Object.keys(o).length) o = (await getAffiliateArticle(tid, input.id))?.options ?? {};
-    const options = { ...normalizeStyle(o), topic: typeof o.topic === "string" ? o.topic.trim().slice(0, 120) : "" };
-    return generateAffiliateArticle(tid, { id: input.id, kind: input.kind as ArticleKind, lang: input.lang, productIds: (input.productIds ?? []).slice(0, 20), options, force: !!input.force });
+    const kind = input.kind as ArticleKind;
+    const options = normalizeArticleSettings(o, kind);
+    return generateAffiliateArticle(tid, { id: input.id, kind, lang: input.lang, productIds: (input.productIds ?? []).slice(0, 20), options, force: !!input.force });
   }, [`${P}/contents`]);
+}
+
+/** Yazının altına YouTube senaryosu (başlık, açıklama + ortaklık bildirimi, etiketler, bölümler, seslendirme). */
+export async function generateArticleYoutubeAction(articleId: string, length: "short" | "normal" | "long" = "normal") {
+  const len = length === "short" || length === "long" ? length : "normal";
+  return run((tid) => generateArticleYoutube(tid, articleId, len), [`${P}/contents`, `${P}/contents/articles/${articleId}`]);
+}
+
+/** Video ortamı (sihirbaz / düzenleyici): sunucudaki ücretsiz ses motorları + hesabın anahtarları + AI hazır mı. */
+export async function getVideoEnvAction() {
+  return run(async (tid) => {
+    const [s, ai] = await Promise.all([getTenantAiSettings(tid), getActiveAiConfigForTenant(tid)]);
+    return { engines: localVoiceEngines(), keys: { gemini: s.geminiKeySet, elevenlabs: s.elevenlabsKeySet, pexels: s.pexelsKeySet, pixabay: s.pixabayKeySet }, aiReady: !!ai };
+  });
+}
+
+export interface ArticleVideoRequest { length?: string; aspect?: string; voice?: { provider?: string; voiceId?: string }; template?: string; stock?: boolean }
+/**
+ * Yazı için AI ürün videosu: sahip = yazının ana (ilk) ürünü. Senaryo AI ile yazılır (yazının konusu yönlendirme olarak verilir),
+ * render kuyruğa alınır (worker `video-runs`); iş yazıya bağlanır (options.video). Bitince yazı sitede yayındaysa video en alta
+ * eklenerek otomatik yeniden gönderilir (run.ts → onProductVideoDone).
+ */
+export async function startArticleVideoAction(articleId: string, req: ArticleVideoRequest): Promise<{ ok: true; data?: { jobId: string; status: string } } | { ok: false; error: string }> {
+  return run(async (tid) => {
+    const a = await getAffiliateArticle(tid, articleId);
+    if (!a || !isArticleKind(a.kind)) throw new Error("İçerik bulunamadı.");
+    const productId = a.productIds[0];
+    if (!productId) throw new Error("Yazıda ürün yok.");
+    if (!VIDEO_LANGS.some((l) => l.code === a.lang)) throw new Error(`Bu dilde (${a.lang.toUpperCase()}) video üretilemiyor; desteklenen diller: ${VIDEO_LANGS.map((l) => l.label).join(", ")}.`);
+    const d = defaultVideoOptions(a.lang);
+    // Ses verilmediyse (sihirbazda "otomatik") bu dile uyan ve bu sunucuda/hesapta kullanılabilen ilk ses.
+    let voice = req.voice?.provider ? req.voice : null;
+    if (!voice) {
+      const [s, eng] = [await getTenantAiSettings(tid), localVoiceEngines()];
+      const v = VOICES.find((x) => voiceFits(x, a.lang) && (x.provider === "ema" ? eng.ema : x.provider === "piper" ? eng.piper.includes(x.id) : x.provider === "gemini" ? s.geminiKeySet : false));
+      if (!v) throw new Error(`${a.lang.toUpperCase()} için kullanılabilir ses yok: sunucuda ücretsiz ses yalnız Türkçe/İngilizce; Entegrasyonlar'dan Gemini anahtarı ekleyin.`);
+      voice = { provider: v.provider, voiceId: v.id };
+    }
+    const raw = {
+      ...d, lang: a.lang,
+      length: req.length, aspect: req.aspect, voice,
+      template: req.template ?? (a.kind === "howto" ? "usage" : d.template),
+      sources: { ...d.sources, stock: req.stock === true },
+      brief: `Bu video “${a.title}” başlıklı blog yazısının en altında yer alacak; yazının ana fikrini kısaca anlat.`,
+    };
+    const draft = await draftVideoJob(tid, { kind: "affiliate", id: productId }, raw, await currentUserId());
+    if (!draft.ok || !draft.job) throw new Error(draft.error ?? "Senaryo yazılamadı.");
+    await patchAffiliateArticleOptions(tid, articleId, { video: { jobId: draft.job.id, productId } });
+    const r = await startVideoRender(tid, draft.job);
+    if (!r.ok) throw new Error(`Senaryo yazıldı ama üretim başlatılamadı: ${r.error ?? "bilinmeyen hata"} (İçerikler > yazı > Video bölümünden tekrar deneyin).`);
+    return { jobId: draft.job.id, status: r.job?.status ?? "queued" };
+  }, [`${P}/contents`, `${P}/contents/articles/${articleId}`]);
+}
+
+/** Videoyu yazıdan ayırır (video işi ve dosyası silinmez; sitede güncellemek için yazıyı yeniden gönderin). */
+export async function detachArticleVideoAction(articleId: string) {
+  return run((tid) => patchAffiliateArticleOptions(tid, articleId, { video: null }), [`${P}/contents`, `${P}/contents/articles/${articleId}`]);
 }
 
 /** Elle düzenleme: aynı doğrulama + güvenli mod temizliğinden geçer, "düzenlendi" işaretlenir. */
@@ -496,6 +559,8 @@ export async function saveAffiliateArticleAction(id: string, data: unknown) {
     if (!cur || !isArticleKind(cur.kind)) throw new Error("İçerik bulunamadı.");
     const clean = normalizeArticleContent(data, cur.kind, cur.productIds, cur.lang);
     if (!clean.title) throw new Error("Başlık boş olamaz.");
+    // YouTube senaryosu düzenleyicide düzenlenmez (ayrı üretilir): kayıttaki korunur, eski sekmenin boş değeri onu silmesin.
+    clean.youtube = normalizeArticleContent(cur.data, cur.kind, cur.productIds, cur.lang).youtube ?? clean.youtube;
     await saveAffiliateArticle(tid, { id, kind: cur.kind, lang: cur.lang, title: clean.title, productIds: cur.productIds, options: cur.options, data: clean as unknown as Record<string, unknown>, edited: true });
     return clean;
   }, [`${P}/contents`, `${P}/contents/articles/${id}`]);

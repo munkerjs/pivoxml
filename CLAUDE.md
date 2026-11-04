@@ -407,21 +407,39 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   düzenlenenler ATLANIR) / sil. `AffiliateProductPicker` = süzgeçli ürün seçici (Yeni Üret + Yayınla penceresi; teklifler ve bilgisi
   toplanmamışlar hariç). Eski `listAffiliateProducts`/`listAffiliatePublications`/`listAffiliateContentIndex` KALDI (mağaza kurucu, tazeleme,
   ürün detayı kullanır).
-  **İçerikler > Yeni Üret** (`/affiliate/contents/new`, 0193 `affiliate_articles` + `affiliate_article_publications`, RLS): ürün süz+seç → tür →
-  dil / ton (`CONTENT_TONES`) / uzunluk / konu / ek yönlendirme (`normalizeStyle` + `styleBlock`: editör notu KURALLARI EZEMEZ) / hedef
-  siteler → üret. Türler (`lib/affiliate/articles.ts NEW_CONTENT_TYPES`): tekli inceleme (= mevcut `page`, ürün başına; sonra seçili
-  sitelerde `publishAffiliateProduct`), YouTube (= `youtube`, ürün başına), karşılaştırma (2–6), "en iyi X" listesi (3–10; başlıkta "en iyi"
-  olur, gövdede "en iyisi/bir numara" iddiası YOK), satın alma rehberi (1–10) → tek yazı `affiliate_articles` (kind compare|roundup|guide,
-  `product_ids uuid[]`, data = `ArticleContent`: başlık/SEO/slug/giriş/ürün bölümleri (ref P1..Pn → productId)/karşılaştırma matrisi/
-  gövde/karar/SSS/bölüm etiketleri). Saf istem + `normalizeArticleContent` (scrubText/sanitizeReviewHtml AYNEN) + `renderArticleHtml`
-  (vitest `articles.test.ts`); ağ `generateArticle.ts` (teklif ürünü kaynak olamaz; elle düzenlenmişi yeniden üretme force ister).
-  Düzenleyici `/affiliate/contents/articles/[id]` (önizleme site seçimli, kısa kodlar yer tutucu; kaydet = sunucuda yeniden temizlik,
-  `edited`). Yayın `articlePublish.ts`: affiliate sitesinde WordPress YAZISI (`wp/v2/posts`, taslak|yayında, SEO meta kanal eklentisine
-  göre, yeni yazıda öne çıkan görsel = ilk ürünün görseli sideload, IndexNow); ürün kutusu `[pa_product id=<Woo id>]`, tema tablosu
+  **TEK ÜRETİM YERİ = İçerikler** (2026-11-04): ürün detayında içerik/video ÜRETİMİ YOK — salt okunur özet `contents/ProductContentSummary.tsx`
+  (`lib/affiliate/contentSummary.ts`) + "Bu ürün için içerik üret" (sessionStorage `affiliate:newContent:ids` → Yeni Üret). Ürün başına
+  içerik (sayfa/YouTube) düzenleme + AI video stüdyosu ("Sitede yayınla" dahil) `/affiliate/contents/product/[id]` (`ContentEditor.tsx`,
+  `AffiliateVideoSection.tsx` buraya taşındı). Eski "İçerik (AI)/Video (AI) bir şey üretmiyor" kökü: istemci eylemleri istisnayı yakalamıyordu
+  (zaman aşımı / eski sekme → sessiz; video stüdyosu "yazılıyor…"da asılı), Gemini 2.5'te düşünme token'ı 8192 çıktı sınırını yiyip JSON'u
+  kesiyordu, Almanca vb. dilde ücretsiz ses yokken "Senaryo yaz" sessizce kapalıydı → artık try/catch + `thinkingBudget` 2048 + kelimeye
+  göre token/zaman (`generateText` `timeoutMs`) + ses uyarısı. Yeni sunucu eylemi çağrısı eklerken `catch` + `actionFailMsg` kullan.
+  **İçerikler > Yeni Üret** (`/affiliate/contents/new`, 0193 `affiliate_articles` + `affiliate_article_publications`, RLS): ürün süz+seç → tür
+  (varsayılan BLOG YAZISI) → ayrıntılı ayarlar (`ArticleSettingsForm.tsx`; saf `lib/affiliate/articleSettings.ts`: kelime hedefi 300–5000
+  çip+özel, ton, kitle, okuma düzeyi, bakış açısı biz/sen/siz/tarafsız, başlık/giriş stili, H2|H2+H3, bölüm sayısı, içerik bölümleri
+  özet/artı-eksi/karşılaştırma/teknik tablo/SSS(sayı)/kimler için/karar, CTA, ürün kutusu yeri, odak+ikincil anahtar kelime, meta aç/kapa,
+  iç bağlantı, öne çıkan görsel, bildirim, taslak|yayında, hedef siteler; `settingsPromptBlock` kapalı bölümü BOŞ ister, `styleBlock` editör
+  notu KURALLARI EZEMEZ) → üret (gerçek kelime sayısı + `wordFit`) → isteğe bağlı YouTube senaryosu + AI video + sitelere gönderim.
+  Ayarlar `affiliate_articles.options` (migration YOK; eski {length} → kelime). Yazı türleri (`ArticleKind`, `kind` text, CHECK yok):
+  review (ürün başına ayrı yazı) | compare (2–6) | versus (2) | roundup (3–10; başlıkta "en iyi" olur, gövdede "en iyisi/bir numara" YOK) |
+  alternatives (2–8, ilk ürün referans) | guide (1–10) | howto (1–5, `steps`) | faq (1–5) → `affiliate_articles` (`product_ids uuid[]`,
+  data = `ArticleContent`: başlık/SEO/slug/özet/giriş/ürün bölümleri (ref P1..Pn)/karşılaştırma/adımlar/gövde/kimler için/karar/CTA/SSS/
+  etiketler/`wordCount`/`youtube`). Ürün başına (affiliate_contents): `page` = "Ürün sayfası içeriği" (sitedeki inceleme SAYFASI; kelime
+  hedefi `ContentStyle.words`) ve `youtube`. Saf istem + `normalizeArticleContent` (scrubText/sanitizeReviewHtml AYNEN) + `renderArticleHtml`
+  (vitest `articles.test.ts`); ağ `generateArticle.ts` (+`generateArticleYoutube` → `data.youtube`; teklif ürünü kaynak olamaz; elle
+  düzenlenmişi yeniden üretme force ister). Yazıya video: `startArticleVideoAction` → `lib/productVideo/draft.ts` (`draftVideoJob` +
+  `startVideoRender`, MSC stüdyosu da kullanır; sahip = yazının ilk ürünü) → `options.video.jobId`; render bitince `run.ts` →
+  `articleVideo.ts onProductVideoDone` yazıyı sitede yeniden gönderir (aynı wp_post güncellenir, tekrar-güvenli); gövdenin EN ALTINA
+  `<figure class="wp-block-video"><video controls preload="none">` (dosya `/videos/sideload` ile site medyasına; hazır değilse uygulamanın https adresi).
+  Düzenleyici `/affiliate/contents/articles/[id]` (önizleme site seçimli, kısa kodlar yer tutucu; kelime/hedef, ayar özeti, Video paneli
+  `ArticleVideoPanel.tsx` + YouTube senaryosu; kaydet = sunucuda yeniden temizlik, `edited`). Yayın `articlePublish.ts`: affiliate sitesinde
+  WordPress YAZISI (`wp/v2/posts`, taslak|yayında, SEO meta kanal eklentisine göre, yeni yazıda öne çıkan görsel (ayar) = ilk ürünün
+  görseli sideload, tek ürünlü teknik tablo ürün verisinden, "İlgili yazılar" `listRelatedArticleLinks`, IndexNow); ürün kutusu `[pa_product id=<Woo id>]`, tema tablosu
   `[pa_compare ids=…]` (tema en çok 4) + kendi karşılaştırma tablomuz; sitede yayında olmayan ürün isteğe bağlı önce
   `publishAffiliateProduct` (yoksa kutu konmaz + uyarı); yazı başında ortaklık bildirimi (Amazon cümlesi / Etsy-eBay genel). Silme =
   önce sitedeki yazı ÇÖPE (kaldırılamazsa silinmez). İçerikler grid'i iki tabloyu birleştirir (`listAffiliateContentsPage`, satır id
-  `c:<affiliate_contents.id>` | `a:<affiliate_articles.id>`).
+  `c:<affiliate_contents.id>` | `a:<affiliate_articles.id>`; tür + çıktı, kelime sayısı, video durumu/YouTube sütunları; ürün satırı →
+  `/affiliate/contents/product/<id>?tur=&dil=`).
   İstatistikler (0186 `affiliate_clicks`, günlük ürün×site×cihaz; IP/UA SAKLANMAZ): yayın `_pa_click` metasına imzalı adres yazar
   (`clickToken.ts`, HMAC AUTH_SECRET; uygulama https adresi yoksa yazılmaz) → tema `sendBeacon` → oturumsuz `/api/affiliate/click`
   (middleware PUBLIC; bot süzgeci + 30 sn bellek-içi tekrar süzgeci) → `recordAffiliateClick` (withTenant). Satış/komisyon Amazon panelinde.
@@ -471,7 +489,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   fotoğrafları da buradan): affiliate = başlık (AI içerik adı önce) + marka + kategori yolu + özellikler/teknik bilgi + AI inceleme
   (karar/öne çıkanlar/artı-eksi); puan/fiyat/yorum VERİLMEZ, Amazon açıklaması yalnız AI içerik yoksa. İstem `ScriptSource.affiliate` →
   güvenli mod (satış dili/puan/yorum alıntısı/"test ettik" yok) + nötr kapanış `affiliateCallToAction` ("…Amazon üzerinde inceleyebilirsiniz").
-  Arayüz: Affiliate > Ürünler > detay > "Video (AI)" (`AffiliateVideoSection.tsx` → aynı `ProductVideoStudio`, `owner={kind,id}`;
+  Arayüz: Affiliate > İçerikler > ürün içerikleri `/affiliate/contents/product/[id]` > "Video (AI)" (2026-11-04'e kadar ürün detayındaydı;
+  `AffiliateVideoSection.tsx` → aynı `ProductVideoStudio`, `owner={kind,id}`; varsayılan ses dilde/hesapta yoksa kullanılabilir ilk sese geçer,
+  hiç yoksa uyarı; blog yazısına bağlı video `ArticleVideoPanel`;
   yardımcı ürün/kendi klip/"Birlikte kullanım" YOK, dil = ürünün içerik dili, teklif ürününde kapalı, platform görseli uyarısı —
   Amazon Associates görsellerin yalnız PA-API/SiteStripe ile DEĞİŞTİRİLMEDEN kullanımına izin verir; stok anahtarı varsa stok sahne
   varsayılan açık). "Sitede yayınla" → `affiliate_products.own_videos` (`AffiliateOwnVideo`; Amazon tazelemesi `videos`'a yazar, buna

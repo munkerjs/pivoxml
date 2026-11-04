@@ -21,12 +21,12 @@ async function httpError(provider: string, res: Response): Promise<AiHttpError> 
 }
 
 /** fetch'i zaman aşımı + anlaşılır hata mesajıyla sarar ("fetch failed" yerine gerçek sebep). */
-async function callApi(provider: string, url: string, init: RequestInit): Promise<Response> {
+async function callApi(provider: string, url: string, init: RequestInit, timeoutMs = 90_000): Promise<Response> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(90_000) });
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   } catch (e) {
     const err = e as Error & { cause?: { message?: string; code?: string } };
-    if (err.name === "TimeoutError") throw new Error(`${provider}: istek zaman aşımına uğradı (90sn).`);
+    if (err.name === "TimeoutError") throw new Error(`${provider}: istek zaman aşımına uğradı (${Math.round(timeoutMs / 1000)}sn).`);
     const detail = err.cause?.message || err.cause?.code || err.message || "bilinmeyen ağ hatası";
     throw new Error(`${provider} bağlantı hatası: ${detail} — API adresine erişim (ağ/DNS/firewall) veya model adı kontrol edilmeli.`);
   }
@@ -47,6 +47,8 @@ export interface GenerateOptions {
   onUsage?: (usage: AiUsage) => Promise<void>;
   /** Yalnız ücretsiz (0 fiyatlı) rota modelleri: hepsi kotadaysa ücretli modele GEÇMEZ, AiFreeExhaustedError atar. */
   freeOnly?: boolean;
+  /** Sağlayıcı isteği zaman aşımı (varsayılan 90 sn). Uzun yazılar tek istekte daha uzun sürebilir. */
+  timeoutMs?: number;
 }
 /** freeOnly çağrıda kullanılabilir ücretsiz model kalmadı (kota/hata beklemesi) — retryAfterMs sonra tekrar denenebilir. */
 export class AiFreeExhaustedError extends Error {
@@ -152,11 +154,11 @@ async function generateOnce(cfg: ActiveAiConfig, system: string, user: string, m
     const maxOut = opts?.strict ? maxTokens : Math.max(maxTokens, 8192);
     const body = (json: boolean) => JSON.stringify({ model: cfg.modelId, max_tokens: maxOut, temperature: 0.4, messages: [{ role: "system", content: system }, { role: "user", content }], ...(json ? { response_format: { type: "json_object" } } : {}) });
     const url = `${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-    let res = await callApi(name, url, { method: "POST", headers, body: body(opts?.json !== false) });
+    let res = await callApi(name, url, { method: "POST", headers, body: body(opts?.json !== false) }, opts?.timeoutMs);
     // Bazı modeller JSON modunu desteklemez → bir kez JSON modu olmadan dene (çıktıdan JSON yine ayıklanır).
     if (res.status === 400 && opts?.json !== false) {
       const txt = await res.clone().text().catch(() => "");
-      if (/response_format|json_object|json mode/i.test(txt)) res = await callApi(name, url, { method: "POST", headers, body: body(false) });
+      if (/response_format|json_object|json mode/i.test(txt)) res = await callApi(name, url, { method: "POST", headers, body: body(false) }, opts?.timeoutMs);
     }
     if (!res.ok) throw await httpError(name, res);
     const j = await res.json();
@@ -169,7 +171,7 @@ async function generateOnce(cfg: ActiveAiConfig, system: string, user: string, m
       method: "POST",
       headers: { "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, system, messages: [{ role: "user", content: opts?.images?.length ? [...opts.images.map(i => ({ type: "image", source: { type: "base64", media_type: i.mimeType, data: i.base64 } })), { type: "text", text: user }] : user }] }),
-    });
+    }, opts?.timeoutMs);
     if (!res.ok) throw await httpError("Anthropic", res);
     const j = await res.json();
     return await finish(j.content?.[0]?.text ?? "", j.usage?.input_tokens, j.usage?.output_tokens, j.stop_reason === "max_tokens");
@@ -179,7 +181,7 @@ async function generateOnce(cfg: ActiveAiConfig, system: string, user: string, m
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json" },
       body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: opts?.images?.length ? [...opts.images.map(i => ({ type: "image_url", image_url: { url: `data:${i.mimeType};base64,${i.base64}` } })), { type: "text", text: user }] : user }] }),
-    });
+    }, opts?.timeoutMs);
     if (!res.ok) throw await httpError("OpenAI", res);
     const j = await res.json();
     return await finish(j.choices?.[0]?.message?.content ?? "", j.usage?.prompt_tokens, j.usage?.completion_tokens, j.choices?.[0]?.finish_reason === "length");
@@ -199,7 +201,7 @@ async function generateOnce(cfg: ActiveAiConfig, system: string, user: string, m
         // (opts.json !== false); HTML/düz metin çıktılarda kapalı olmalı yoksa çıktı bozulur.
         generationConfig: { ...(boundedThinking ? { thinkingConfig: { thinkingBudget: thinking } } : {}), maxOutputTokens: opts?.strict ? maxTokens : Math.max(maxTokens, 8192), ...(opts?.json === false ? {} : { responseMimeType: "application/json" }) },
       }),
-    });
+    }, opts?.timeoutMs);
     if (!res.ok) throw await httpError("Gemini", res);
     const j = await res.json();
     const um = j.usageMetadata ?? {};

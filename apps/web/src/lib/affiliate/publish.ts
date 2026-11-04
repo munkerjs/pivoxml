@@ -22,7 +22,7 @@ import { signClickToken, clickSecret } from "./clickToken";
 import { pingIndexNow } from "./indexnow";
 
 /** Uygulamanın herkese açık https adresi (tıklama sayacı için); yoksa sayaç yazılmaz. */
-function appBase(): string | null {
+export function appBase(): string | null {
   const b = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || process.env.BASE_URL || "").trim().replace(/\/+$/, "");
   return /^https:\/\//i.test(b) ? b : null;
 }
