@@ -515,10 +515,15 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `/videos/sideload` ucuyla sitenin medyasına iner; hazır değilse/eski eklentide `_pa_videos` kaydı uygulamanın https adresini gösterir
   (sonraki yayında siteye geçer). `_pa_videos` = own (önce) + platform videoları (`mergeAffiliateVideos`). YouTube'a yükleme YOK (ileride:
   `own_videos`'a `{kind:"youtube", id, jobId}`).
-- **Renk seçenekleri** (Pivomart ≥0.2.38, ürün sayfası): aynı ürünün diğer renkleri ADDAN otomatik (tema `ColorVariants` saf kuralı:
-  tek renk ifadesi farkı + aynı marka + ortak kategori; tablo `pm_color_variants`, ürün değişince 3 dk sonra yeniden hesap). PivoXML
-  veri göndermez; görünüm `product.color_style` (foto/yuvarlak foto/foto+ad/renk noktası/ad) Site > Tasarım > Pivomart'tan. Alternatifler
-  kutusu stokta (`show_alternatives`) / tükendiğinde (`show_alternatives_oos`) ayrı kapatılır.
+- **Renk seçenekleri** (Pivomart ≥0.2.38, ürün sayfası): aynı ürünün diğer renkleri. Varsayılan ADDAN otomatik (tema `ColorVariants`
+  saf kuralı: tek renk ifadesi farkı + aynı marka + ortak kategori; tablo `pm_color_variants`, ürün değişince 3 dk sonra yeniden hesap).
+  **Elle grup PivoXML'de** (0196 `msc_color_variants`, kart başına bir kayıt: `group_key` ortak | `none` = katma; `packages/db/src/msc-color-variants.ts`):
+  Ürün detayı > Renk Varyantları (`msc/[id]/ColorVariantsTab.tsx`, kartın <form>'u içinde → düğmeler type="button") + Ürünler > Ürün
+  Varyantları > Renk (`/msc/variants`: site başına aç/kapa + görünüm = Pivomart ayarı `product.show_colors`/`color_style`, elle gruplar,
+  katılmayanlar). Öneri = temanın kuralının TS eşi `lib/colorVariants/match.ts` (sözlük değişirse PHP eşi de). Siteye Woo meta
+  `_pm_color_group/_pm_color/_pm_color_hex` — kaydedince `lib/colorVariants/push.ts` (/products/batch, yaz-doğrula; çıkarılan kartlara boş
+  değer), yayında `publishOne` (yalnız kaydı olan kart). Elle grup otomatiği ezer. Alternatifler kutusu stokta (`show_alternatives`) /
+  tükendiğinde (`show_alternatives_oos`) ayrı kapatılır.
 - **Bildirimler** (Site > Satış > Bildirimler, `?tab=push`; eklenti ≥0.72.0 `VST_Push` + Pivomart ≥0.2.37): tarayıcı bildirimi
   aboneleri SİTEDE (`pm_push_subs`, panel saklamaz; `pushActions.ts` → `/velocity/v1/push*`). Abone, ziyaretçi alışveriş analizine
   (eklenti Canlı Alışveriş, modül `live_shopping` + `vst_live_settings.enabled`, onay sorulur) de onay verdiyse oturumuna bağlanır

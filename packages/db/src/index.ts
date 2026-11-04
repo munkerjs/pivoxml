@@ -307,3 +307,4 @@ export {
   type ProductVideoJobRow, type ProductVideoOwner,
 } from "./product-videos";
 export type { ProductVideoOptions, VideoLook, VideoCompanion, ProductVideoScript, VideoScene, VideoVisual, ProductVideoOutput, ProductVideoProgress, ProductVideoStatus, VideoVoiceProvider, VideoAiClipMode } from "./schema/product-videos";
+export * from "./msc-color-variants";

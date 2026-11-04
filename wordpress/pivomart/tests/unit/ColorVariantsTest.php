@@ -70,3 +70,25 @@ function test_color_variants_swatch() {
 	t_true( ColorVariants::swatch( 'Açık Mavi' )[0] !== '#1f5fd1', 'açık ton farklı' );
 	t_eq( array(), ColorVariants::swatch( 'Mat' ), 'bilinmeyen' );
 }
+
+function test_color_variants_manual_overrides() {
+	$m = static fn( $g, $c = '', $h = '' ) => array( 'group' => $g, 'color' => $c, 'hex' => $h );
+	$p = static fn( $id, $name, $manual = null ) => cv_p( $id, $name ) + array( 'manual' => $manual );
+	$r = ColorVariants::resolve(
+		array(
+			$p( 1, 'Kraf Kalem 770 Mavi', $m( 'g1', 'Lacivert', '#1c2a5c' ) ),
+			$p( 2, 'Kraf Defter Spiralli', $m( 'g1', 'Kırmızı' ) ),          // adı farklı ama elle aynı grup
+			$p( 3, 'Kraf Kalem 770 Yeşil' ),                                 // otomatik: eşi 4
+			$p( 4, 'Kraf Kalem 770 Siyah' ),
+			$p( 5, 'Kraf Kalem 770 Sarı', $m( 'none' ) ),                    // katma
+			$p( 6, 'Kraf Kalem 770 Beyaz', $m( 'g9', 'Beyaz' ) ),            // eşi bu sitede yok → hiç
+		)
+	);
+	t_eq( array( 3, 4, 1, 2 ), array_keys( $r ), 'otomatik 3-4, elle 1-2; 5 ve 6 yok' );
+	t_eq( $r[1]['group'], $r[2]['group'] );
+	t_eq( 'Lacivert', $r[1]['color'] );
+	t_eq( '#1c2a5c', $r[1]['hex'] );
+	t_eq( '', $r[2]['hex'] );
+	t_true( $r[3]['group'] !== $r[1]['group'] );
+	t_eq( '', ColorVariants::hex( 'red' ) );
+}

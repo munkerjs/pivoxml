@@ -1,4 +1,5 @@
-import { getExcelOfferForPublication } from "@velocity/db";
+import { getExcelOfferForPublication, getMscColorRow } from "@velocity/db";
+import { colorMeta } from "../colorVariants/push";
 import { applyExcelOffer, excelOfferMeta, requireExcelOfferSupport } from "../excelManagement/runtime";
 // WooCommerce yayın-OLUŞTUR çekirdeği — WORKER-GÜVENLİ (relative import, "use server" YOK, currentTenantId YOK).
 // publishToChannel (request-scoped server action) yalnız SmartStore dalını tutar; Woo dalını buraya delege eder.
@@ -274,6 +275,12 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   if (contentPolicy.skipFlag !== null) metaData.push({ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag });
   // Üretici markası (_vst_brand): eklenti Merchant feed'i + JSON-LD'si bunu okur → muadil ürün OEM markasıyla gitmez.
   if (!s.transientUpdateFields) metaData.push({ key: "_vst_brand", value: makerBrand(msc.brand) }, { key: "_vst_gtin", value: cardGtin(msc.barcode) });
+  // Elle renk grubu (Ürün detayı > Renk varyantları): Pivomart _pm_color_* metaları. Kaydı olmayan kart yazılmaz (tema otomatik
+  // eşleştirir); gruptan çıkarma/silme ayrıca lib/colorVariants/push.ts ile boş değerle yazılır.
+  if (!s.transientUpdateFields) {
+    const colorRow = await getMscColorRow(tid, msc.id).catch(() => null);
+    if (colorRow) metaData.push(...colorMeta(colorRow));
+  }
   // Videolar (Fotoğraf & Video → Pivomart "Videoyu İzle"): yalnız liste siteye son gidenden farklıysa (videos_hash) ve
   // "Görseller" ya da "Videolar" güncellenecek alanlardaysa. Dosyalar sitede arka planda iner; hazır olmayan dosya
   // meta'ya yazılmaz, yayın "videos" alanıyla senkron sırasına bırakılır (drain ≤5 dk'da tamamlar).

@@ -167,7 +167,47 @@ final class ColorVariants {
 	}
 
 	/**
-	 * Ürünler → renk aileleri. Girdi: [[id, name, brand, cats[]], …]. Çıktı: id => [group (32 hex), color (görünen ad)].
+	 * Elle gruplar + otomatik aileler. Ürün 'manual' => [group, color, hex] taşıyorsa (PivoXML Woo metası _pm_color_group/…):
+	 *  - group "none" → renk eşleştirmesine KATILMAZ,
+	 *  - aynı group'taki ürünler (≥2) elle aile olur, renk/kutucuk rengi PivoXML'den; tek kalan (eşi bu sitede yok) de otomatiğe GİRMEZ,
+	 *  - manual'ı olmayanlar otomatik kurala (groups) girer.
+	 * Çıktı: id => [group (32 hex), color, hex ('' = renk adından)].
+	 */
+	public static function resolve( array $products ): array {
+		$manual = array();
+		$auto   = array();
+		foreach ( $products as $p ) {
+			$m = $p['manual'] ?? null;
+			$g = is_array( $m ) ? trim( (string) ( $m['group'] ?? '' ) ) : '';
+			if ( '' === $g ) {
+				$auto[] = $p;
+			} elseif ( 'none' !== $g ) {
+				$manual[ $g ][ (int) $p['id'] ] = array( trim( (string) ( $m['color'] ?? '' ) ), self::hex( (string) ( $m['hex'] ?? '' ) ) );
+			}
+		}
+		$out = array();
+		foreach ( self::groups( $auto ) as $id => $v ) {
+			$out[ $id ] = $v + array( 'hex' => '' );
+		}
+		foreach ( $manual as $g => $members ) {
+			$members = array_filter( $members, static fn( $v ) => '' !== $v[0] );
+			if ( count( $members ) < 2 ) {
+				continue;
+			}
+			foreach ( $members as $id => $v ) {
+				$out[ $id ] = array( 'group' => md5( 'm:' . $g ), 'color' => mb_substr( $v[0], 0, 60 ), 'hex' => $v[1] );
+			}
+		}
+		return $out;
+	}
+
+	/** "#RRGGBB" ya da ''. */
+	public static function hex( string $v ): string {
+		return preg_match( '/^#[0-9a-f]{6}$/i', trim( $v ) ) ? strtolower( trim( $v ) ) : '';
+	}
+
+	/**
+	 * Ürünler → renk aileleri (otomatik). Girdi: [[id, name, brand, cats[]], …]. Çıktı: id => [group (32 hex), color (görünen ad)].
 	 */
 	public static function groups( array $products ): array {
 		$fam = array();

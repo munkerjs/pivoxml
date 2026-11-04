@@ -11,7 +11,7 @@ use Pivomart\Pricing;
 
 defined( 'ABSPATH' ) || exit;
 
-const PM_DB_VERSION = '6';
+const PM_DB_VERSION = '7';
 
 /** Tema tabloları (fiyat geçmişi + stok uyarıları). */
 function pm_install_tables(): void {
@@ -117,12 +117,13 @@ function pm_install_tables(): void {
 			KEY status_send (status, send_at)
 		) $c;"
 	);
-	// Renk seçenekleri (ad tabanlı otomatik aileler; inc/woo/color-variants.php yeniden hesaplar, kaynak ürün adları).
+	// Renk seçenekleri (addan otomatik aileler + PivoXML elle grupları _pm_color_*; inc/woo/color-variants.php yeniden hesaplar).
 	dbDelta(
 		"CREATE TABLE {$wpdb->prefix}pm_color_variants (
 			product_id bigint(20) unsigned NOT NULL,
 			grp char(32) NOT NULL,
 			color varchar(60) NOT NULL,
+			hex varchar(7) NOT NULL DEFAULT '',
 			PRIMARY KEY  (product_id),
 			KEY grp (grp)
 		) $c;"

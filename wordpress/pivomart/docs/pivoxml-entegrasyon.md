@@ -237,8 +237,10 @@ bizimle konuşun (üst üste binme kuralları).
   (`_vst_brand` → `product_brand`), en az bir ortak kategori, renk dışında ≥2 kelime; aynı renkten iki ürün → o renk atılır; iki
   aileye düşen ürün hiçbirine girmez; "Beyaz Tahta", "Yeşil Çay", "Siyah Beyaz" renk sayılmaz. Tablo `pm_color_variants`
   (`pm_db_version` 6); ürün eklenince/değişince 3 dk sonra tek iş + günde bir yeniden hesap (`pm_color_variants_rebuild`, Lider
-  kataloğu 23 bin üründe ~0,25 sn, 636 aile), ailesi değişen ürünlerin LiteSpeed önbelleği temizlenir. PivoXML'in elle yapması gereken
-  bir şey YOK (adlandırma tutarlı olsun yeter).
+  kataloğu 23 bin üründe ~0,25 sn, 636 aile), ailesi değişen ürünlerin LiteSpeed önbelleği temizlenir.
+- **PivoXML elle grupları** (öncelikli; `ColorVariants::resolve`): ürün metaları `_pm_color_group` (grup kimliği | `none` = eşleştirmeye
+  katma), `_pm_color` (görünen renk adı), `_pm_color_hex` (isteğe bağlı kutucuk rengi #rrggbb). Aynı gruptaki ≥2 yayındaki ürün elle aile
+  olur; elle grubu olan (eşi bu sitede olmasa da) ürün otomatiğe GİRMEZ; boş değer = meta yok = otomatik. Tablo sütunu `hex` (db 7).
 - Ayarlar (Ürün sayfası; PivoXML Site > Tasarım > Pivomart formunda kendiliğinden): `product.show_colors` (açık), `product.color_style`
   photo | photo_round | photo_name | dot | name (renk noktası `ColorVariants::swatch`; bilinmeyen renk adıyla gösterilir). Özet sırası
   anahtarı `colors` (yuva 15; sıralanır/gizlenir). Tükenmiş renk soluk + çapraz çizgi, yine tıklanır.

@@ -33,6 +33,7 @@ import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
 import { HistoryTab } from "./HistoryTab";
 import { CompatTab } from "./CompatTab";
+import { ColorVariantsTab } from "./ColorVariantsTab";
 import { PriceStockHistory } from "./PriceStockHistory";
 import { ProductHeader } from "./ProductHeader";
 import { OrdersTab } from "./OrdersTab";
@@ -66,6 +67,11 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
   const [customValues, setCustomValues] = React.useState<Record<string, string>>(msc.customValues ?? {});
   const [saving, setSaving] = React.useState(false);
   const [tab, setTab] = React.useState("temel");
+  // Derin bağlantı: /msc/<id>?tab=renk (Ürün Varyantları sayfasından) / ?tab=uyumlu.
+  React.useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "renk" || t === "uyumlu") setTab(t);
+  }, []);
   const marginRef = React.useRef<HTMLInputElement>(null);
   const onTabChange = (v: string) => { setTab(v); if (v === "fiyat") setTimeout(() => { marginRef.current?.focus(); marginRef.current?.select(); }, 60); };
   // md+ ekranda dikey (sol) sekme: tam genişlik, sola hizalı, doğal yükseklik.
@@ -384,6 +390,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="iskonto">Kademeli İskonto</TabsTrigger>
             <TabsTrigger className={vTab} value="paket">Adet Paketi</TabsTrigger>
             <TabsTrigger className={vTab} value="uyumlu">Uyumlu Ürünler</TabsTrigger>
+            <TabsTrigger className={vTab} value="renk">Renk Varyantları</TabsTrigger>
             <TabsTrigger className={vTab} value="stok">Stok &amp; Sipariş</TabsTrigger>
             <TabsTrigger className={vTab} value="nakliye">Nakliye</TabsTrigger>
             <TabsTrigger className={vTab} value="seo">SEO <CountBadge tone={seo.score >= 75 ? "success" : seo.score >= 50 ? "warning" : "critical"}>%{seo.score}</CountBadge></TabsTrigger>
@@ -606,6 +613,9 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           <TabsContent value="uyumlu" className="pt-4">
             {tab === "uyumlu" && <CompatTab mscId={msc.id} productName={msc.name} />}
           </TabsContent>
+          <TabsContent value="renk" className="pt-4">
+            {tab === "renk" && <ColorVariantsTab mscId={msc.id} name={msc.name} sku={msc.sku ?? null} image={(msc.images ?? []).find(Boolean) ?? null} />}
+          </TabsContent>
 
           <TabsContent value="siparis" className="pt-4">
             {tab === "siparis" && <OrdersTab mscId={msc.id} />}
@@ -621,7 +631,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           </div>
         </Tabs>
 
-        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && tab !== "gecmis" && tab !== "uyumlu" && !(tab === "iskonto" && !discountsEnabled) && (
+        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && tab !== "gecmis" && tab !== "uyumlu" && tab !== "renk" && !(tab === "iskonto" && !discountsEnabled) && (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
             <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
           </div>
