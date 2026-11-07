@@ -229,6 +229,11 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.40 (07.11.2026) — filtre adresleri robots.txt ile taramaya kapalı
+
+- `robots.txt`: marka, öznitelik, fiyat, stok, sıralama ve görünüm parametreli adresler taranmaz (`Seo::ROBOTS_DISALLOW`). Ürün, kategori ve sayfalama adresleri açık; ziyaretçi filtreleri aynı çalışır.
+- Neden: botlar sınırsız filtre kombinasyonu geziyordu (Lider'de isteklerin %92'si); önbellek diski doldurdu, veritabanı ve güncellemeler hata verdi.
+
 ### 0.2.39 (07.11.2026) — kalabalık ayar sekmelerinde alt bölümler
 
 - Panelde **Ürün sayfası** (Galeri ve video / Ürün özeti / Satın alma / Teslimat ve güven / İlgili ürünler) ve **Ürün kartı ve liste**

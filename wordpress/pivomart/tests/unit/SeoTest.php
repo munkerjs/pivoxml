@@ -20,3 +20,24 @@ function test_seo_organizasyon() {
 	$o = Seo::organization( array(), array( 'name' => 'Site', 'url' => 'https://s.test/' ) );
 	t_eq( 'Site', $o['name'], 'ünvan yoksa site adı' );
 }
+
+function test_seo_robots_inserts_into_star_group() {
+	$src = "User-agent: Bingbot\nDisallow: /x/\n\nUser-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n\nSitemap: https://a.test/s.xml";
+	$out = \Pivomart\Seo::robots_txt( $src );
+	t_true( false !== strpos( $out, "User-agent: *\nDisallow: /*?*pm_brand=\n" ), 'kural yıldız grubunun başında' );
+	t_true( false !== strpos( $out, "User-agent: Bingbot\nDisallow: /x/\n" ), 'diğer grup aynen kalır' );
+	t_true( false !== strpos( $out, "Disallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n\nSitemap: https://a.test/s.xml" ), 'mevcut satırlar ve site haritası kalır' );
+	t_eq( 1, substr_count( $out, 'pm_brand' ), 'kural bir kez eklenir' );
+}
+
+function test_seo_robots_opens_group_when_missing() {
+	$out = \Pivomart\Seo::robots_txt( 'Sitemap: https://a.test/s.xml' );
+	t_eq( 0, strpos( $out, "User-agent: *\nDisallow: " ), 'grup yoksa başa açılır' );
+	t_true( false !== strpos( $out, 'Sitemap: https://a.test/s.xml' ), 'mevcut içerik kalır' );
+}
+
+function test_seo_robots_keeps_product_and_category_open() {
+	foreach ( \Pivomart\Seo::ROBOTS_DISALLOW as $p ) {
+		t_true( 0 === strpos( $p, '/*?*' ), "yalnız parametreli adres: {$p}" );
+	}
+}

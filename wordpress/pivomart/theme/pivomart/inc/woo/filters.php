@@ -381,3 +381,11 @@ add_filter(
 
 // Sonuçsuz ürün araması: öneri vitrinlerinin varlıkları başlıktan önce bilinsin.
 add_filter( 'pm_request_components', static fn( array $ids ) => ( is_search() || is_product_taxonomy() ) && ! have_posts() ? array_merge( $ids, array( 'product-showcase', 'product-card' ) ) : $ids );
+
+// Filtre adresleri taranmasın (site "arama motorlarından gizli" ise WordPress'in kendi çıktısına dokunulmaz).
+add_filter(
+	'robots_txt',
+	static fn( $txt, $public ) => $public ? \Pivomart\Seo::robots_txt( (string) $txt ) : $txt,
+	99,
+	2
+);
