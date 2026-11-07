@@ -389,3 +389,23 @@ add_filter(
 	99,
 	2
 );
+
+// LiteSpeed robots.txt'yi 7 gün önbellekliyor; kural değişikliği botlara gecikmeden ulaşsın.
+add_action(
+	'do_robotstxt',
+	static function () {
+		do_action( 'litespeed_control_set_nocache', 'pivomart robots.txt' );
+	}
+);
+
+// Güncellemeden önce önbelleğe alınmış eski robots.txt bir kez atılır. CLI'da başlık gitmez, sonraki web isteğine kalır.
+add_action(
+	'wp_loaded',
+	static function () {
+		if ( get_option( 'pm_robots_nocache' ) || ( defined( 'WP_CLI' ) && WP_CLI ) || ! has_action( 'litespeed_purge_url' ) ) {
+			return;
+		}
+		update_option( 'pm_robots_nocache', 1, true );
+		do_action( 'litespeed_purge_url', '/robots.txt' );
+	}
+);

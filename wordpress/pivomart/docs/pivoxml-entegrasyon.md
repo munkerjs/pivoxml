@@ -229,6 +229,10 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.41 (07.11.2026) — robots.txt önbelleğe alınmaz
+
+- LiteSpeed `robots.txt`'yi artık önbelleklemez; güncellemeden önce kalmış eski kayıt ilk web isteğinde bir kez temizlenir (`pm_robots_nocache`). Kural değişiklikleri botlara gecikmeden ulaşır.
+
 ### 0.2.40 (07.11.2026) — filtre adresleri robots.txt ile taramaya kapalı
 
 - `robots.txt`: marka, öznitelik, fiyat, stok, sıralama ve görünüm parametreli adresler taranmaz (`Seo::ROBOTS_DISALLOW`). Ürün, kategori ve sayfalama adresleri açık; ziyaretçi filtreleri aynı çalışır.
