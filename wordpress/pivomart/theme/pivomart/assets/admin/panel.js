@@ -245,7 +245,7 @@
 	});
 
 	/* ═════════ Ayar bölümleri (yalnız ayar ekranında) ═════════ */
-	var secEls = {}, rowEls = {}, mounts = [];
+	var secEls = {}, rowEls = {}, subEls = {}, subView = {}, mounts = [];
 	if (!secs || !D.values) return;
 
 	var base = clone(D.values), cur = clone(D.values), view = D.view, saving = false, justSaved = false;
@@ -271,6 +271,11 @@
 		d.forEach(function (p) { tabs[F[p].tab] = true; });
 		Object.keys(rowEls).forEach(function (p) { rowEls[p].classList.toggle('is-dirty', d.some(function (q) { return q === p || F[q].fd.in === p; })); });
 		if (nav) nav.querySelectorAll('a[data-pm-tab]').forEach(function (a) { a.querySelector('.pm-p-nav__dot').hidden = !tabs[a.getAttribute('data-pm-tab')]; });
+		Object.keys(subEls).forEach(function (t) {
+			var on = {};
+			d.forEach(function (p) { if (F[p].tab === t) on[F[p].fd.group || 'Diğer'] = true; });
+			Object.keys(subEls[t].btns).forEach(function (g) { subEls[t].btns[g].querySelector('.pm-p-sub__dot').hidden = !on[g]; });
+		});
 		if (n) justSaved = false;
 		stEl.className = 'pm-p-bar__st' + (n ? ' is-dirty' : (justSaved ? ' is-ok' : ''));
 		stEl.textContent = n ? n + ' kaydedilmemiş değişiklik' : (justSaved ? 'Tüm değişiklikler kaydedildi' : '');
@@ -750,34 +755,67 @@
 		old.parentNode.replaceChild(n, old);
 		rowEls[p] = n;
 	}
-	function buildSection(t) {
-		var T = D.tabs[t], card = el('div', { 'class': 'pm-p-card pm-p-fields' });
+		function groupOf(fd) { return fd.group || 'Diğer'; }
+		function showSub(t, g) {
+			var s = subEls[t];
+			if (!s || !s.cards[g]) return;
+			subView[t] = g;
+			Object.keys(s.cards).forEach(function (k) {
+				s.cards[k].hidden = k !== g;
+				s.btns[k].classList.toggle('is-active', k === g);
+				s.btns[k].setAttribute('aria-pressed', String(k === g));
+			});
+		}
+		function buildSection(t) {
+		var T = D.tabs[t], card = el('div', { 'class': 'pm-p-card pm-p-fields' }), body = [card];
+		// Alt bölümlü sekme (alanlarda "group"): bölüm başına bir kart, üstte bölüm düğmeleri; kalabalık sekme parçalanır.
+		var grouped = T.fields.some(function (fd) { return fd.group; }), cards = {}, btns = {}, bar = null;
+		if (grouped) {
+			bar = el('div', { 'class': 'pm-p-sub', role: 'group', 'aria-label': T.title + ' bölümleri' });
+			body = [bar];
+		}
 		T.fields.forEach(function (fd) {
 			if (fd.in && F[fd.in]) return; // Başka alanın içinde düzenlenir (ör. Ürün özeti sırasındaki Göster anahtarları).
-			rowEls[fd.path] = buildRow(fd); card.appendChild(rowEls[fd.path]);
+			var box = card;
+			if (grouped) {
+				var g = groupOf(fd);
+				if (!cards[g]) {
+					cards[g] = el('div', { 'class': 'pm-p-card pm-p-fields' });
+					body.push(cards[g]);
+					btns[g] = el('button', { type: 'button', 'class': 'pm-p-sub__b' }, [el('span', { text: g }), el('span', { 'class': 'pm-p-sub__dot', hidden: true })]);
+					btns[g].addEventListener('click', showSub.bind(null, t, g));
+					bar.appendChild(btns[g]);
+				}
+				box = cards[g];
+			}
+			rowEls[fd.path] = buildRow(fd); box.appendChild(rowEls[fd.path]);
 		});
+		if (grouped) {
+			subEls[t] = { cards: cards, btns: btns };
+			showSub(t, cards[subView[t]] ? subView[t] : Object.keys(cards)[0]);
+		}
 		var reset = btn('', 'Bu bölümdeki ayarları varsayılan değerlerine döndürür (Kaydet\'e basana kadar kaydedilmez)', function () { resetTab(t); });
 		reset.appendChild(icon('dashicons-image-rotate'));
 		reset.appendChild(document.createTextNode(' Varsayılana dön'));
 		return el('section', { 'class': 'pm-p-sec', 'data-tab': t, hidden: t !== view, 'aria-label': T.title }, [
-			el('div', { 'class': 'pm-p-sec__head' }, [T.intro ? el('p', { 'class': 'pm-p-sec__intro', text: T.intro }) : el('span'), reset]),
-			card
-		]);
+			el('div', { 'class': 'pm-p-sec__head' }, [T.intro ? el('p', { 'class': 'pm-p-sec__intro', text: T.intro }) : el('span'), reset])
+		].concat(body));
 	}
 	function buildAll() {
 		secs.textContent = '';
-		secEls = {}; rowEls = {};
+		secEls = {}; rowEls = {}; subEls = {};
 		Object.keys(D.tabs).forEach(function (t) { secEls[t] = buildSection(t); secs.appendChild(secEls[t]); });
 		flush();
 		refresh();
 	}
 	function resetTab(t) {
-		var n = 0;
+		var n = 0, g = subEls[t] ? subView[t] : ''; // Alt bölümlü sekmede yalnız açık bölüm döner.
 		D.tabs[t].fields.forEach(function (fd) {
+			if (g && groupOf(fd) !== g) return;
 			if (!same(fd.path, cur[fd.path], D.defaults[fd.path])) { cur[fd.path] = clone(D.defaults[fd.path]); rerender(fd.path); n++; }
 		});
 		flush(); refresh();
-		toast(n ? '"' + D.tabs[t].title + '" varsayılan değerlere döndü. Kalıcı olması için Kaydet\'e basın.' : 'Bu bölüm zaten varsayılan değerlerinde.');
+		toast(n ? '"' + (g || D.tabs[t].title) + '" varsayılan değerlere döndü. Kalıcı olması için Kaydet\'e basın.' : 'Bu bölüm zaten varsayılan değerlerinde.');
 	}
 	function show(t, push) {
 		if (!secEls[t]) return;
@@ -788,6 +826,7 @@
 		if (push && new URLSearchParams(location.search).get('tab') !== t) history.pushState({ pmTab: t }, '', tabUrl(t));
 	}
 	function highlight(p) {
+		if (F[p] && subEls[F[p].tab]) showSub(F[p].tab, groupOf(F[p].fd)); // Aranan alan kapalı alt bölümde olabilir.
 		var r = rowEls[p];
 		if (!r) return;
 		r.scrollIntoView({ block: 'center', behavior: 'smooth' });

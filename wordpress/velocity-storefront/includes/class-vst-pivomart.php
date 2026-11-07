@@ -133,7 +133,7 @@ class VST_Pivomart {
 			$fields = array();
 			foreach ( (array) ( $def['fields'] ?? array() ) as $fd ) {
 				$row = array( 'path' => (string) $fd['path'], 'type' => (string) $fd['type'], 'label' => (string) ( $fd['label'] ?? $fd['path'] ) );
-				foreach ( array( 'min', 'max', 'step', 'help', 'placeholder' ) as $k ) {
+				foreach ( array( 'min', 'max', 'step', 'help', 'placeholder', 'group' ) as $k ) {
 					if ( isset( $fd[ $k ] ) ) {
 						$row[ $k ] = $fd[ $k ];
 					}

@@ -11,6 +11,8 @@ import { publicZipSha256 } from "@/lib/storefront/zipHash";
 export interface PivomartField {
   path: string; type: string; label: string;
   min?: number; max?: number; step?: number; help?: string; placeholder?: string;
+  /** Alt bölüm (Pivomart ≥0.2.39 + eklenti ≥0.73.0); yoksa sekme düz listelenir. */
+  group?: string;
   options?: { value: string; label: string }[];
 }
 export interface PivomartTab { tab: string; title: string; intro: string; fields: PivomartField[] }

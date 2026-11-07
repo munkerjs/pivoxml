@@ -278,6 +278,7 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (`/pivomart/restore`) / "Yedeği sil". Geçiş akışında eklenti SİLME yok (yalnız pasifle) — silinen eklenti geri getirilemez.
   Tema `VST_Plugin::instance()->delivery` / `->authorized_seller` (36→15) özelliklerine güvenir; adlarını değiştirme. ZIP'i tema
   repo'su ilerledikçe YENİDEN üret (sürüm aynı kalsa bile içerik değişir).
+- Pivomart ayar alt bölümleri (≥0.2.39, eklenti ≥0.73.0): `SettingGroups` alana `group` yazar; tema paneli ve `PivomartCard` aynı bölümleri çizer, `group` yoksa düz liste.
 - Pivomart 0.2.32 ürün sayfası: **Teslimat kutusu** (`product.delivery_box`, varsayılan KAPALI; açıkken eklentinin `VST_Delivery`
   satırı + kesim sayacı o üründe gizlenir) — hesap PHP `inc/core/Delivery.php` + JS `components/product-body/delivery.js` AYNI algoritma,
   ortak vakalar `tests/unit/fixtures/delivery-cases.json` (`npm test` ikisini de koşar); bayram tablosu 2026-2030 (Diyanet), 2031+ eklenmeli.

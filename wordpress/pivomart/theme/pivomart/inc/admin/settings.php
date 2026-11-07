@@ -12,6 +12,7 @@ use Pivomart\Icons;
 use Pivomart\Provinces;
 use Pivomart\Registry;
 use Pivomart\Schema;
+use Pivomart\SettingGroups;
 use Pivomart\Settings;
 use Pivomart\Slots;
 use Pivomart\SummaryOrder;
@@ -98,7 +99,7 @@ function pm_admin_schema(): array {
 		),
 		'catalog' => array(
 			'title'  => 'Ürün kartı ve liste',
-			'fields' => array(
+			'fields' => SettingGroups::assign( array(
 				$f( 'card.variant', 'select', 'Kart stili', array( 'options' => $variants( 'product-card' ), 'cards' => 'product-card' ) ),
 				$f( 'card.second_image', 'toggle', 'Üzerine gelince ikinci görsel' ),
 				$f( 'card.show_brand', 'toggle', 'Marka göster' ),
@@ -138,11 +139,11 @@ function pm_admin_schema(): array {
 				$f( 'archive.lowstock_max', 'number', '"Son fırsatlar" listesi ve vitrini: stoğu bu sayının altında olan ürünler', array( 'min' => 2, 'max' => 100 ) ),
 				$f( 'archive.pagination', 'select', 'Sayfalama', array( 'options' => array( array( 'value' => 'load_more', 'label' => 'Daha fazla yükle' ), array( 'value' => 'numbers', 'label' => 'Numaralı' ) ) ) ),
 				$f( 'archive.desc_pos', 'select', 'Kategori açıklaması', array( 'options' => array( array( 'value' => 'after', 'label' => 'Listenin altında' ), array( 'value' => 'before', 'label' => 'Başlığın altında' ) ) ) ),
-			),
+			), SettingGroups::CATALOG ),
 		),
 		'product' => array(
 			'title'  => 'Ürün sayfası',
-			'fields' => array(
+			'fields' => SettingGroups::assign( array(
 				$f( 'product.variant', 'select', 'Galeri', array( 'options' => $variants( 'product-body' ), 'cards' => 'product-body' ) ),
 				$f( 'product.gallery_max', 'number', 'Galeri en fazla genişlik (px, masaüstü; 0 = sütunu doldurur)', array( 'min' => 0, 'max' => 1200 ) ),
 				$f( 'product.gallery_pad', 'number', 'Görselin etrafındaki boşluk (%)', array( 'min' => 0, 'max' => 15 ) ),
@@ -209,7 +210,7 @@ function pm_admin_schema(): array {
 				$f( 'product.compat_attr', 'text', 'Uyumlu modeller özniteliği (ör. pa_uyumlu-model; boş = ürün kutusu)' ),
 				$f( 'product.delivery_tab', 'richtext', '"Teslimat ve iade" sekmesi — biçimli metin (kalın, liste, bağlantı). {kargo_firmasi}, {ucretsiz_kargo_esigi}, {hazirlik_gunu}, {iade_suresi} gibi yer tutucular mağaza bilgilerinden dolar; bilgisi eksik paragraf/madde gizlenir' ),
 				$f( 'product.trust', 'repeater', 'Güven kutuları (ürün sayfası, sepet ve ödeme). Bağlantı verilirse kutu o sayfaya gider (ör. iade koşulları). {ucretsiz_kargo_esigi}, {kargo_firmasi}, {iade_suresi} gibi yer tutucular mağaza bilgilerinden dolar', array( 'max' => 6, 'fields' => array( array( 'key' => 'icon', 'type' => 'icon', 'default' => 'check' ), array( 'key' => 'title', 'type' => 'text' ), array( 'key' => 'text', 'type' => 'text' ), array( 'key' => 'url', 'type' => 'link' ) ) ) ),
-			),
+			), SettingGroups::PRODUCT ),
 		),
 		'cart'    => array(
 			'title'  => 'Sepet ve ödeme',

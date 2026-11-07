@@ -35,7 +35,7 @@ dev/bin/wp.sh <komut>            # yerel WP-CLI (ör. pivomart cache flush)
    - Görsel parça = `components/<id>/` (component.json + render.php + variants/ + style.css + script.js).
    - Saf mantık `inc/core/` (birim testli), WooCommerce işleri `inc/woo/`, panel `inc/admin/`.
 2. **Ayar / metin / düzen:**
-   - Yeni ayar: `inc/core/defaults.php` + `inc/admin/settings.php` şeması.
+   - Yeni ayar: `inc/core/defaults.php` + `inc/admin/settings.php` şeması. Ürün sayfası / Ürün kartı sekmesindeyse `inc/core/SettingGroups.php` listesine de (test denetler).
    - Kullanıcıya görünen her metin: `inc/texts/*.php` (`pm_txt()`, JS'de `PM.t()`).
    - Rakamlar (kargo eşiği vb.) Facts'ten, `{yer_tutucu}` ile; metne gömülmez.
 3. **Güvenlik:**

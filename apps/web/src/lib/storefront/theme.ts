@@ -14,12 +14,12 @@ export const VELOCITY_THEME_NAME = "Velocity Storefront";
 
 /** Velocity companion EKLENTİSİ — kendini SaaS zip'inden güncelleyebilir (bkz. VST_Provision /self-update). */
 export const VELOCITY_PLUGIN_SLUG = "velocity-storefront";
-export const VELOCITY_PLUGIN_VERSION = "0.72.0";
+export const VELOCITY_PLUGIN_VERSION = "0.73.0";
 
 /** Pivomart teması (Woodmart + Elementor yerine hafif tema; kaynak wordpress/pivomart). ZIP: `bash scripts/build-pivomart.sh`
  *  → apps/web/public/wp/pivomart-<sürüm>.zip. Sürüm theme/pivomart/style.css ile AYNI olmalı (betik denetler). */
 export const PIVOMART_THEME_SLUG = "pivomart";
-export const PIVOMART_THEME_VERSION = "0.2.38";
+export const PIVOMART_THEME_VERSION = "0.2.39";
 
 /** PivoAffiliate: affiliate inceleme (blog) teması — ≥1.0.0 KENDİ BAŞINA çalışan ana tema (Pivomart gerekmez; kaynak
  *  wordpress/pivoaffiliate). ZIP: `bash scripts/build-pivoaffiliate.sh` → apps/web/public/wp/pivoaffiliate-<sürüm>.zip.

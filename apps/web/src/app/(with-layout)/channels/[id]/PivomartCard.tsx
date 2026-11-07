@@ -225,6 +225,7 @@ export function PivomartCard({ channelId, appPassword, affiliate = false }: { ch
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<string>("");
+  const [subByTab, setSubByTab] = React.useState<Record<string, string>>({}); // Kalabalık sekmelerde açık alt bölüm.
   const [dirty, setDirty] = React.useState<Record<string, unknown>>({});
   // İç sayfa taşıma sihirbazı: "after" = etkinleştirmenin hemen ardından kendiliğinden açılır (taşınmayan sayfa bozuk görünür).
   const [migrate, setMigrate] = React.useState<null | "manual" | "after">(null);
@@ -326,6 +327,11 @@ export function PivomartCard({ channelId, appPassword, affiliate = false }: { ch
   const fields = current?.fields ?? [];
   const hideOf = (f: PivomartField) => (f.type === "order" ? fields.find((x) => x.type === "checks" && x.path === hiddenPathFor(f.path)) : undefined);
   const embedded = new Set(fields.map(hideOf).filter((x): x is PivomartField => !!x).map((x) => x.path));
+  // Alt bölümler temanın şemasından gelir; eski tema/eklentide "group" yoksa sekme eskisi gibi düz listelenir.
+  const groupOf = (f: PivomartField) => f.group || "Diğer";
+  const groups = fields.some((f) => f.group) ? [...new Set(fields.map(groupOf))] : [];
+  const picked = current ? subByTab[current.tab] : undefined;
+  const activeGroup = picked && groups.includes(picked) ? picked : groups[0];
 
   return (
     <Card>
@@ -400,8 +406,18 @@ export function PivomartCard({ channelId, appPassword, affiliate = false }: { ch
               ))}
             </div>
             {current.intro && <p className="text-xs text-muted-foreground">{current.intro}</p>}
+            {groups.length > 0 && (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${current.title} bölümleri`}>
+                {groups.map((g) => (
+                  <button key={g} type="button" aria-pressed={g === activeGroup} onClick={() => setSubByTab((m) => ({ ...m, [current.tab]: g }))}
+                    className={`rounded-full border px-3 py-1 text-xs ${g === activeGroup ? "border-primary bg-primary/10 font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+                    {g}{fields.some((f) => groupOf(f) === g && f.path in dirty) ? " •" : ""}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
-              {current.fields.filter((f) => !embedded.has(f.path)).map((f) => {
+              {current.fields.filter((f) => !embedded.has(f.path) && (!activeGroup || groupOf(f) === activeGroup)).map((f) => {
                 const h = hideOf(f);
                 return (
                   <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "order" || f.type === "checks" || f.type === "textarea" || f.type === "richtext" || f.type === "link" ? "md:col-span-2" : ""}`}>

@@ -229,6 +229,13 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.39 (07.11.2026) — kalabalık ayar sekmelerinde alt bölümler
+
+- Panelde **Ürün sayfası** (Galeri ve video / Ürün özeti / Satın alma / Teslimat ve güven / İlgili ürünler) ve **Ürün kartı ve liste**
+  (Kart görünümü / Kart bilgileri / Rozetler / Kategori sayfası) alt bölümlere ayrıldı. Yalnız görünüm: ayar adları ve değerleri değişmedi.
+- Bölümler `Pivomart\SettingGroups`; alan şemada `group` taşır. "Varsayılana dön" alt bölümlü sekmede yalnız açık bölümü döndürür.
+- PivoXML Site > Tasarım aynı bölümleri çizer: eklenti ≥0.73.0 gerekir (`group`'u geçirir); eski tema/eklentide sekme düz listelenir.
+
 ### 0.2.38 (04.11.2026) — renk seçenekleri (otomatik), alternatifler stok/tükendi ayrı ayar
 
 - **Renk seçenekleri**: aynı ürünün diğer renkleri ürün özetinde kutucuk olarak (Trendyol/Hepsiburada gibi; her renk kendi ürün
