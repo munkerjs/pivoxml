@@ -288,6 +288,8 @@ tarayıcıda ölçün.
 - `uploads/elementor/css` ya da `/usr/local/lsws/cachedata` içini elle silmeyin.
 - DB'den option silmek Redis yüzünden yetmeyebilir.
 - Önbellek temizliği yalnız `litespeed-purge all` ile yapılır.
+  `purge` yalnız geçersiz kılar, dosyaları silmez. Disk dolduğunda (Lider, 2026-11-07, 101 GB) kullanıcı onayıyla 24 saatten eski
+  önbellek dosyaları silindi, site bozulmadı; Lider'de bunu her gece `/etc/cron.d/lider-cache-cleanup` yapar. `.cacheman*` ve `priv` silinmez.
 - Woodmart'ın ayarlarına dokunulmaz. Tema yedekte pasif duruyor ve dönüş yolu.
 
 Diğer siteler (faksfotokopi.com): paylaşımlı hosting, SSH yok. Kurulum panelden zip yükleme
