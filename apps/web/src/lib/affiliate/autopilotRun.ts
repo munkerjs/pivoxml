@@ -18,13 +18,13 @@ import { isContentLang, isArticleKind, normalizeArticleContent } from "./article
 import { attachStockImages } from "./stockImages";
 import { attachIdeogramImages, ideogramImagesNeeded } from "./ideogramImages";
 import { generateKeywordIdeas } from "../googleAds/keywordIdeas";
-import { pinArticle } from "../social/pinterest";
+import { pinArticle, listPinterestBoards, createPinterestBoard } from "../social/pinterest";
 import { publishAffiliateProduct, appBase } from "./publish";
 import { publishAffiliateArticle } from "./articlePublish";
 import {
   normalizeAutopilotSettings, dailyProductCap, runProductQuota, nextRunAt, discoveryDue, articleDue, rotate, candidateScore, excludeHit, bestTrendChild, parsePlan, planPrompt,
   categoryPath, screenPrompt, parseScreen, itemFailure, isQuotaError, isAiBusyError, runWasBad, AUTO_PAUSE_STREAK, FAILURE_BREAKER, pickBlogTarget, istanbulDayStart,
-  istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, keywordScreenPrompt, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, ideogramImagesLeft, KEYWORD_REFRESH_DAYS, type AutopilotPlan, type AutopilotSettings, type AutopilotState,
+  istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, keywordScreenPrompt, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, ideogramImagesLeft, pinBoardDecision, KEYWORD_REFRESH_DAYS, type AutopilotPlan, type AutopilotSettings, type AutopilotState,
 } from "./autopilot";
 import { marketplaceLang } from "./content";
 import type { AutopilotJob } from "./autopilotQueue";
@@ -384,7 +384,7 @@ async function publishPending(c: Ctx) {
     c.state.articleCount = (c.state.articleCount ?? 0) + 1;
     c.stats.articles++; succeed(c);
     await log(c, `Blog yazısı yayınlandı${r.link ? `: ${r.link}` : "."}`);
-    if (r.link && c.s.pinterestAccountId && c.s.pinterestBoardId) c.state.pendingPins = [...(c.state.pendingPins ?? []), { articleId: pending.id, link: r.link, tries: 0 }];
+    if (r.link && c.s.pinterestAccountId) c.state.pendingPins = [...(c.state.pendingPins ?? []), { articleId: pending.id, link: r.link, tries: 0, board: pending.category }];
     if (r.warning) await log(c, r.warning, "warn");
   } else {
     c.stats.failures++;
@@ -419,7 +419,7 @@ async function blogStage(c: Ctx) {
     return;
   }
   // Yazı kaydı önce state'e: yayın yarıda kesilirse ikinci yazı üretilmez.
-  c.state.pendingArticle = { id: r.id, itemIds: pick.items.map((i) => i.id), tries: 0 };
+  c.state.pendingArticle = { id: r.id, itemIds: pick.items.map((i) => i.id), tries: 0, category: pick.category };
   if (keyword) c.state.usedKeywords = [...(c.state.usedKeywords ?? []), keyword.text].slice(-500);
   await saveState(c);
   const aiHero = pick.kind === "project" && c.s.imageSource === "ideogram" ? await ideogramStage(c, r.id) : false;
@@ -448,8 +448,9 @@ async function ideogramStage(c: Ctx, articleId: string): Promise<boolean> {
 /** Yayınlanan yazıları Pinterest'e gönderir. Yalnız stok kapak görseli olan yazı pinlenir (Amazon görseli pinlenmez). */
 async function pinStage(c: Ctx) {
   const queue = c.state.pendingPins ?? [];
-  if (!queue.length || !c.s.pinterestAccountId || !c.s.pinterestBoardId) return;
+  if (!queue.length || !c.s.pinterestAccountId) return;
   const left: typeof queue = [];
+  let boards: { id: string; name: string }[] | null = null;
   for (const p of queue) {
     await checkStop(c);
     const a = await getAffiliateArticle(c.tid, p.articleId);
@@ -457,8 +458,27 @@ async function pinStage(c: Ctx) {
     if (!content?.hero) { await log(c, "Yazının kapak görseli olmadığı için Pinterest'e gönderilmedi.", "warn"); continue; }
     const imageUrl = content.hero.url.startsWith("/") ? (appBase() ? appBase() + content.hero.url : "") : content.hero.url;
     if (!imageUrl) { await log(c, "Kapak görselinin https adresi yok; Pinterest'e gönderilmedi.", "warn"); continue; }
+    let boardId = c.s.pinterestBoardId;
+    if (!boardId) {
+      try {
+        boards ??= await listPinterestBoards(c.tid, c.s.pinterestAccountId);
+        const d = pinBoardDecision(p.board ?? c.ap.topic, c.ap.topic, boards, Object.keys(c.state.pinBoards ?? {}).length);
+        let chosen: { id: string; name: string };
+        if ("create" in d) {
+          chosen = await createPinterestBoard(c.tid, c.s.pinterestAccountId, { name: d.create, description: c.ap.topic });
+          boards.push(chosen);
+          await log(c, `Pinterest'te yeni pano açıldı: ${chosen.name}`);
+        } else chosen = { id: d.boardId, name: d.name };
+        c.state.pinBoards = { ...(c.state.pinBoards ?? {}), [d.key]: chosen };
+        boardId = chosen.id;
+      } catch (e) {
+        await log(c, `Pinterest panosu hazırlanamadı (izin için hesabı Sosyal Medya'dan yeniden bağlayın): ${(e as Error).message}`, "warn");
+        if (p.tries < 2) left.push({ ...p, tries: p.tries + 1 });
+        continue;
+      }
+    }
     const r = await pinArticle(c.tid, {
-      accountId: c.s.pinterestAccountId, boardId: c.s.pinterestBoardId, articleId: p.articleId, title: content.title, description: content.metaDescription || content.title,
+      accountId: c.s.pinterestAccountId, boardId, articleId: p.articleId, title: content.title, description: content.metaDescription || content.title,
       link: p.link, imageUrl, alt: content.title,
     });
     if (r.ok) { if (!r.skipped) await log(c, `Pinterest'e gönderildi: ${content.title}`); continue; }

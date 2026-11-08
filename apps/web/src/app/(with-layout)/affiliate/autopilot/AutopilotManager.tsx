@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { PinterestPicker } from "./PinterestPicker";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -28,7 +29,7 @@ export function StatusBadge({ status }: { status: string }) {
 type Option = { id: string; name: string };
 const inPipeline = (c: Record<string, number>) => (c.candidate ?? 0) + (c.approved ?? 0) + (c.imported ?? 0) + (c.verified ?? 0) + (c.content ?? 0);
 
-export function AutopilotManager({ rows, sites, markets, worker }: { rows: AutopilotListRow[]; sites: Option[]; markets: Option[]; worker: WorkerView }) {
+export function AutopilotManager({ rows, sites, markets, worker, accounts }: { rows: AutopilotListRow[]; sites: Option[]; markets: Option[]; worker: WorkerView; accounts: Option[] }) {
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -81,7 +82,7 @@ export function AutopilotManager({ rows, sites, markets, worker }: { rows: Autop
         </CardContent>
       </Card>
       <Modal open={adding} onClose={() => setAdding(false)} title="Yeni otomasyon" className="max-w-lg">
-        {adding && <NewForm sites={free} markets={markets} onDone={(id) => { setAdding(false); router.push(`/affiliate/autopilot/${id}`); }} />}
+        {adding && <NewForm sites={free} markets={markets} accounts={accounts} onDone={(id) => { setAdding(false); router.push(`/affiliate/autopilot/${id}`); }} />}
       </Modal>
     </div>
   );
@@ -99,18 +100,19 @@ function Metric({ icon, label, value, hint, tone }: { icon: React.ReactNode; lab
 
 const selectClass = "h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm";
 
-function NewForm({ sites, markets, onDone }: { sites: Option[]; markets: Option[]; onDone: (id: string) => void }) {
+function NewForm({ sites, markets, accounts, onDone }: { sites: Option[]; markets: Option[]; accounts: Option[]; onDone: (id: string) => void }) {
   const [channelId, setChannelId] = React.useState(sites[0]?.id ?? "");
   const [topic, setTopic] = React.useState("");
   const [marketplace, setMarketplace] = React.useState("");
   const [blogStyle, setBlogStyle] = React.useState<"mixed" | "diy">("mixed");
   const [imageSource, setImageSource] = React.useState<"pexels" | "ideogram">("pexels");
+  const [pin, setPin] = React.useState({ accountId: "", boardId: "" });
   const [saving, setSaving] = React.useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const r = await createAutopilotAction({ channelId, topic, marketplace: marketplace || undefined, blogStyle, imageSource: blogStyle === "diy" ? imageSource : "pexels" });
+      const r = await createAutopilotAction({ channelId, topic, marketplace: marketplace || undefined, blogStyle, imageSource: blogStyle === "diy" ? imageSource : "pexels", pinterestAccountId: pin.accountId, pinterestBoardId: pin.boardId });
       if (r.ok && r.data) { toast.success("Otomasyon başladı."); onDone(r.data.id); } else if (!r.ok) toast.error(r.error);
     } catch { toast.error("İşlem tamamlanamadı; sayfayı yenileyip tekrar deneyin."); } finally { setSaving(false); }
   };
@@ -142,6 +144,7 @@ function NewForm({ sites, markets, onDone }: { sites: Option[]; markets: Option[
           </select>
         </div>
       )}
+      <PinterestPicker accounts={accounts} accountId={pin.accountId} boardId={pin.boardId} onChange={(accountId, boardId) => setPin({ accountId, boardId })} />
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Gelişmiş</summary>
         <div className="mt-3 space-y-1.5">

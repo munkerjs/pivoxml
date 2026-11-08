@@ -1,5 +1,5 @@
 import PageHeader from "@/components/layout/PageHeader";
-import { listAutopilots, listChannelsPage } from "@velocity/db";
+import { listAutopilots, listChannelsPage, listSocialAccounts } from "@velocity/db";
 import { requireModule } from "@/lib/moduleGate";
 import { currentTenantId } from "@/lib/tenant";
 import { AMAZON_MARKETS } from "@/lib/affiliate/amazon";
@@ -13,10 +13,11 @@ export default async function AutopilotPage() {
   const gate = await requireModule("affiliate"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) return null;
-  const [rows, channels, worker] = await Promise.all([
+  const [rows, channels, worker, socials] = await Promise.all([
     listAutopilots(tid),
     listChannelsPage(tid, { pageIndex: 0, pageSize: 500, kind: "site", purpose: "affiliate", sort: { id: "name", desc: false } }),
     loadWorkerView(tid),
+    listSocialAccounts(tid),
   ]);
   const sites = channels.rows.filter((c) => c.type === "woocommerce").map((c) => ({ id: c.id, name: c.name }));
   const markets = Object.entries(AMAZON_MARKETS).map(([id, m]) => ({ id, name: m.name }));
@@ -27,7 +28,7 @@ export default async function AutopilotPage() {
         Site ve konuyu seçin, gerisini sistem yapsın: Amazon&apos;daki trendleri izler, konuya uygun ürünleri seçer, kategorileri kurar,
         içerikleri yazar ve sitede yavaş yavaş yayınlar.
       </p>
-      <AutopilotManager rows={rows} sites={sites} markets={markets} worker={worker} />
+      <AutopilotManager rows={rows} sites={sites} markets={markets} worker={worker} accounts={socials.filter((a) => a.platform === "pinterest").map((a) => ({ id: a.id, name: a.name }))} />
     </div>
   );
 }

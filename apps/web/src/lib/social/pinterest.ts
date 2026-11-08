@@ -5,7 +5,7 @@ import {
 
 const API = "https://api.pinterest.com/v5";
 export const PINTEREST_AUTH = "https://www.pinterest.com/oauth/";
-export const PINTEREST_SCOPES = "boards:read,pins:read,pins:write,user_accounts:read";
+export const PINTEREST_SCOPES = "boards:read,boards:write,pins:read,pins:write,user_accounts:read";
 export interface PinterestTokens { accessToken: string; refreshToken: string | null; expiresAt: Date | null }
 
 const basic = (c: { clientId: string; clientSecret: string }) => `Basic ${Buffer.from(`${c.clientId}:${c.clientSecret}`).toString("base64")}`;
@@ -45,8 +45,24 @@ async function validToken(tenantId: string, accountId: string): Promise<string> 
 }
 
 export async function listPinterestBoards(tenantId: string, accountId: string): Promise<{ id: string; name: string }[]> {
-  const j = await call<{ items?: { id: string; name: string }[] }>(await validToken(tenantId, accountId), "/boards?page_size=100");
-  return (j.items ?? []).map((b) => ({ id: b.id, name: b.name }));
+  const token = await validToken(tenantId, accountId);
+  const out: { id: string; name: string }[] = [];
+  let bookmark = "";
+  for (let page = 0; page < 5; page++) {
+    const j = await call<{ items?: { id: string; name: string }[]; bookmark?: string | null }>(token, `/boards?page_size=100${bookmark ? `&bookmark=${encodeURIComponent(bookmark)}` : ""}`);
+    out.push(...(j.items ?? []).map((b) => ({ id: b.id, name: b.name })));
+    if (!j.bookmark) break;
+    bookmark = j.bookmark;
+  }
+  return out;
+}
+
+/** Herkese açık yeni pano. Yalnız açar; mevcut pano ve pinler değiştirilmez, silinmez. */
+export async function createPinterestBoard(tenantId: string, accountId: string, input: { name: string; description: string }): Promise<{ id: string; name: string }> {
+  const b = await call<{ id: string; name: string }>(await validToken(tenantId, accountId), "/boards", {
+    method: "POST", body: JSON.stringify({ name: input.name.slice(0, 50), description: input.description.slice(0, 500), privacy: "PUBLIC" }),
+  });
+  return { id: b.id, name: b.name };
 }
 
 /** Aynı yazı aynı hesaba ikinci kez pinlenmez. */

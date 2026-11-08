@@ -75,11 +75,13 @@ export interface AutopilotState {
   lastArticleAt?: string;
   articleRetryAt?: string;
   articleCount?: number;
-  pendingArticle?: { id: string; itemIds: string[]; tries: number };
+  pendingArticle?: { id: string; itemIds: string[]; tries: number; category?: string };
   usedKeywords?: string[];
   /** Bu ay üretilen Ideogram görseli. */
   imageUsage?: { month: string; count: number };
-  pendingPins?: { articleId: string; link: string; tries: number }[];
+  pendingPins?: { articleId: string; link: string; tries: number; board?: string }[];
+  /** Otopilotun kullandığı panolar (anahtar: sadeleştirilmiş ad). */
+  pinBoards?: Record<string, { id: string; name: string }>;
 }
 
 export type AutopilotBudgetKind = "credits" | "ai";
@@ -396,4 +398,19 @@ export const AUTOPILOT_STAGES = ["candidate", "approved", "imported", "verified"
 export function ideogramImagesLeft(s: Pick<AutopilotSettings, "monthlyImages">, st: Pick<AutopilotState, "imageUsage">, now: Date): number {
   const used = st.imageUsage?.month === now.toISOString().slice(0, 7) ? st.imageUsage.count : 0;
   return Math.max(0, s.monthlyImages - used);
+}
+
+// ── Pinterest panoları (hesap atanmış, pano seçilmemişse Otopilot yönetir) ──
+export const MAX_AUTO_BOARDS = 15;
+const boardKey = (name: string) => name.toLocaleLowerCase("en").replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").map((w) => (w.length > 3 ? w.replace(/s$/, "") : w)).join(" ");
+
+/** Pano kararı: aynı adlı pano varsa o; yoksa aç. Üst sınır dolunca konunun genel panosu kullanılır. Benzer ama farklı konulu panoya pinlemez. */
+export function pinBoardDecision(category: string, topic: string, boards: { id: string; name: string }[], autoCount: number): { boardId: string; key: string; name: string } | { create: string; key: string } {
+  const find = (name: string) => boards.find((b) => boardKey(b.name) === boardKey(name));
+  const name = (category || topic).trim().slice(0, 50);
+  const hit = find(name);
+  if (hit) return { boardId: hit.id, key: boardKey(hit.name), name: hit.name };
+  if (autoCount < MAX_AUTO_BOARDS) return { create: name, key: boardKey(name) };
+  const general = find(topic);
+  return general ? { boardId: general.id, key: boardKey(general.name), name: general.name } : { create: topic.trim().slice(0, 50), key: boardKey(topic) };
 }

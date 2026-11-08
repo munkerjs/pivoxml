@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   DEFAULT_AUTOPILOT_SETTINGS as D, normalizeAutopilotSettings, dailyProductCap, runProductQuota, nextRunAt, discoveryDue, articleDue, rotate, candidateScore,
-  excludeHit, bestTrendChild, defaultAutopilotMarket, parsePlan, categoryPath, parseScreen, itemFailure, isQuotaError, runWasBad, pickBlogTarget,
+  excludeHit, bestTrendChild, defaultAutopilotMarket, parsePlan, categoryPath, parseScreen, itemFailure, isQuotaError, runWasBad, pickBlogTarget, pinBoardDecision, MAX_AUTO_BOARDS,
   istanbulDayStart, istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, type AutopilotPlan,
 } from "./autopilot";
 
@@ -182,5 +182,18 @@ describe("anahtar kelimeler", () => {
   });
   it("DIY türünde blog proje olur", () => {
     expect(pickBlogTarget(Array.from({ length: 5 }, () => ({ niche: ["Mats"], articleCount: 0 })), 0, "diy")).toMatchObject({ kind: "project" });
+  });
+});
+
+describe("Pinterest pano kararı", () => {
+  const boards = [{ id: "1", name: "Wall Shelves" }, { id: "2", name: "baby nursery" }, { id: "3", name: "Home DIY" }];
+  it("aynı adlı panoyu kullanır (büyük harf ve çoğul farkı önemsiz)", () => {
+    expect(pinBoardDecision("WALL SHELVE", "home diy", boards, 0)).toMatchObject({ boardId: "1" });
+  });
+  it("benzemeyen konuda ilgisiz panoya pinlemez, yenisini açar", () => {
+    expect(pinBoardDecision("Baby Toys", "home diy", boards, 0)).toMatchObject({ create: "Baby Toys" });
+  });
+  it("üst sınırda yeni pano açmaz, konunun panosuna düşer", () => {
+    expect(pinBoardDecision("Rugs", "home diy", boards, MAX_AUTO_BOARDS)).toMatchObject({ boardId: "3" });
   });
 });

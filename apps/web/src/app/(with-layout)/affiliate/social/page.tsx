@@ -18,7 +18,7 @@ export default async function SocialPage({ searchParams }: { searchParams: Promi
     <div>
       <PageHeader title="Sosyal Medya" parent="Affiliate Marketing" parentHref="/affiliate/products" />
       <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
-        Hesaplarınızı bağlayın; Otopilot yayınladığı blog yazılarını seçtiğiniz panoya kendisi göndersin. Otomasyon başına hesap ve pano, Otopilot &gt; Ayarlar&apos;dan seçilir.
+        Hesaplarınızı bağlayın; Otopilot yayınladığı blog yazılarını seçtiğiniz panoya kendisi göndersin. Hesap otomasyonu kurarken atanır; pano seçmezseniz Otopilot konuya göre kendi panolarını açar. Mevcut pano ve pinleri değiştirmez, silmez.
       </p>
       <SocialManager app={app} accounts={accounts} posts={posts} redirectUri={base ? `${base}/api/oauth/pinterest/callback` : null} result={sonuc ?? null} />
     </div>
