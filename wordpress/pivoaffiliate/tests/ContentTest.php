@@ -55,3 +55,17 @@ function test_jsonld() {
 	$b = pa_jsonld_breadcrumbs( array( array( 'Ana sayfa', 'https://s/' ), array( 'Ürün', '' ) ) );
 	t_eq( array( '@type' => 'ListItem', 'position' => 2, 'name' => 'Ürün' ), $b['itemListElement'][1] );
 }
+
+function test_prose_procon() {
+	$src = "<h2 id=\"pros-cons\">Pros / Cons</h2>\n<p><strong>Pros</strong></p>\n<ul><li>a</li></ul>\n<p><strong>Cons</strong></p>\n<ul><li>b</li></ul>\n<p>son</p>";
+	$out = pa_prose_procon( $src );
+	t_eq( true, str_contains( $out, '<div class="pa-procon__c pa-procon__c--pro"><p class="pa-procon__t">Pros</p><ul><li>a</li></ul></div>' ), 'artılar kutusu' );
+	t_eq( true, str_contains( $out, '<p class="pa-procon__t">Cons</p><ul><li>b</li></ul></div></div>' ), 'eksiler kutusu' );
+	t_eq( true, str_contains( $out, '<h2 id="pros-cons">Pros / Cons</h2>' ), 'başlık ve içindekiler kimliği kalır' );
+	t_eq( true, str_contains( $out, '<p>son</p>' ), 'sonraki metin kalır' );
+	t_eq( true, str_contains( pa_prose_procon( '<h2>Artılar / Eksiler</h2><p><strong>Artılar</strong></p><ul><li>x</li></ul><p><strong>Eksiler</strong></p><ul><li>y</li></ul>' ), 'pa-procon' ), 'dil bağımsız' );
+	$other = '<h2>A / B</h2><p><strong>C</strong></p><ul><li>x</li></ul><p><strong>B</strong></p><ul><li>y</li></ul>';
+	t_eq( $other, pa_prose_procon( $other ), 'etiket başlıkla uyuşmazsa dokunulmaz' );
+	$plain = '<h2>Giriş</h2><p>a / b</p>';
+	t_eq( $plain, pa_prose_procon( $plain ), 'düz metin aynen' );
+}

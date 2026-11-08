@@ -75,6 +75,7 @@ Amazon / Etsy / eBay … ürünleri PivoXML'den WooCommerce **harici (external) 
   Yedekle/Taşı. **Hız**: katlanmış köşe artık CSS mask DEĞİL (kutuda taşan ::before sekme, görselde sayfa zemini renginde tek ::before),
   mix-blend-mode / container query / `:has()` YOK; vitrin otomatik kaydırması yalnız görünürken, kaydırma olayı rAF ile. Tüm ürün görsel
   kutuları 1:1, görsel `object-fit: contain` ile kutuya sığar. Header aramasında kategori seçimi KALDIRILDI.
+- **1.5.0 — blog yazısı yeni tasarım** (`single.php`, `pa.css` sonu): gri sayfa zemini, başlık bandı `.pa-posthero` (kategori hapı, H1, özet, tarih, sağda SIĞDIRILAN kapak; varsayılan kategori gizli), beyaz kart `.pa-postcard`. PivoXML yazı sınıfları (`pa-summary`, `pa-specs`, `pa-ctable`, `pa-cta`) burada biçimlenir; "A / B" başlıklı artı-eksi listeleri `pa_prose_procon` ile yan yana kutu olur. Yorumlar ayrı kart.
 - **Blog kısa kodları**: `[pa_product id="…"]` (ürün kutusu), `[pa_compare ids="…,…"]` (karşılaştırma tablosu).
 - **Satışsız**: `woocommerce_is_purchasable` false, fiyat HTML boş, sepet/ödeme/hesap → ana sayfa, Woo stil/betikleri kaldırılır.
 

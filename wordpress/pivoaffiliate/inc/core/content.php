@@ -26,6 +26,21 @@ function pa_text_of( string $html ): string {
 }
 
 /**
+ * "Artılar / Eksiler" başlığının altındaki iki etiketli listeyi yan yana kutulara çevirir. Etiketler başlığın iki yarısından okunur
+ * (içerik diline bağlı değil); kalıp tutmazsa metin aynen kalır.
+ */
+function pa_prose_procon( string $html ): string {
+	$out = preg_replace_callback(
+		'#(<h2[^>]*>\s*([^<]+?)\s*/\s*([^<]+?)\s*</h2>)\s*<p>\s*<strong>\s*\2\s*</strong>\s*</p>\s*(<ul>.*?</ul>)\s*<p>\s*<strong>\s*\3\s*</strong>\s*</p>\s*(<ul>.*?</ul>)#is',
+		static fn( array $m ): string => $m[1]
+			. '<div class="pa-procon"><div class="pa-procon__c pa-procon__c--pro"><p class="pa-procon__t">' . $m[2] . '</p>' . $m[4] . '</div>'
+			. '<div class="pa-procon__c pa-procon__c--con"><p class="pa-procon__t">' . $m[3] . '</p>' . $m[5] . '</div></div>',
+		$html
+	);
+	return null === $out ? $html : $out;
+}
+
+/**
  * İnceleme metnindeki H2'lere kimlik verir ve içindekiler listesi çıkarır.
  * En az $min başlık yoksa toc boş döner (kısa metinde içindekiler gereksiz). Var olan id korunur.
  *
