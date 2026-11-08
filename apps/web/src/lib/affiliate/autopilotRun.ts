@@ -422,18 +422,18 @@ async function blogStage(c: Ctx) {
   c.state.pendingArticle = { id: r.id, itemIds: pick.items.map((i) => i.id), tries: 0 };
   if (keyword) c.state.usedKeywords = [...(c.state.usedKeywords ?? []), keyword.text].slice(-500);
   await saveState(c);
-  if (pick.kind === "project" && c.s.imageSource === "ideogram") await ideogramStage(c, r.id);
-  if (!(await attachStockImages(c.tid, r.id, c.plan!.keywords[0]).catch(() => false))) await log(c, "Yazı için stok görsel bulunamadı (Entegrasyonlar'da Pexels anahtarı var mı?).", "warn");
+  const aiHero = pick.kind === "project" && c.s.imageSource === "ideogram" ? await ideogramStage(c, r.id) : false;
+  if (!(await attachStockImages(c.tid, r.id, c.plan!.keywords[0]).catch(() => false)) && !aiHero) await log(c, "Yazı için stok görsel bulunamadı (Entegrasyonlar'da Pexels anahtarı var mı?).", "warn");
   await saveState(c);
   await publishPending(c);
 }
 
 /** DIY yazısına sıralı Ideogram görselleri. Sınır/anahtar sorununda yazı durmaz; eksikler stok görselle tamamlanır. */
-async function ideogramStage(c: Ctx, articleId: string) {
+async function ideogramStage(c: Ctx, articleId: string): Promise<boolean> {
   const a = await getAffiliateArticle(c.tid, articleId);
-  if (!a || !isArticleKind(a.kind)) return;
+  if (!a || !isArticleKind(a.kind)) return false;
   const need = ideogramImagesNeeded(normalizeArticleContent(a.data, a.kind, a.productIds, a.lang));
-  if (need > ideogramImagesLeft(c.s, c.state, c.now)) { await log(c, `Bu ayın Ideogram görsel sınırı doldu (${c.s.monthlyImages}); stok görsel kullanıldı.`, "warn"); return; }
+  if (need > ideogramImagesLeft(c.s, c.state, c.now)) { await log(c, `Bu ayın Ideogram görsel sınırı doldu (${c.s.monthlyImages}); stok görsel kullanıldı.`, "warn"); return false; }
   const r = await attachIdeogramImages(c.tid, articleId);
   if (r.made) {
     const month = c.now.toISOString().slice(0, 7);
@@ -442,6 +442,7 @@ async function ideogramStage(c: Ctx, articleId: string) {
     await log(c, `Ideogram ile ${r.made} görsel üretildi.`);
   }
   if (r.error) await log(c, `Ideogram görsellerinde sorun: ${r.error}`, "warn");
+  return !!r.content?.hero?.ai;
 }
 
 /** Yayınlanan yazıları Pinterest'e gönderir. Yalnız stok kapak görseli olan yazı pinlenir (Amazon görseli pinlenmez). */

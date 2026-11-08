@@ -26,7 +26,8 @@ async function generate(key: string, prompt: string, ratio: "4x3" | "2x3", seed:
   fd.append("negative_prompt", NEGATIVE);
   fd.append("aspect_ratio", ratio);
   fd.append("rendering_speed", "DEFAULT");
-  fd.append("style_type", "REALISTIC");
+  // Ideogram stil referansıyla yalnız AUTO/GENERAL kabul eder (REALISTIC → 400).
+  fd.append("style_type", ref ? "GENERAL" : "REALISTIC");
   fd.append("magic_prompt", "OFF");
   fd.append("num_images", "1");
   fd.append("seed", String(seed));

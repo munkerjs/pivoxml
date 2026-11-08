@@ -30,6 +30,8 @@ describe("attachIdeogramImages", () => {
     const r = await attachIdeogramImages("t", "a1");
     expect(r).toMatchObject({ made: 4, failed: 0 });
     expect(forms[0].get("style_reference_images")).toBeNull();
+    expect(forms[0].get("style_type")).toBe("REALISTIC");
+    expect(forms.slice(1).every((f) => f.get("style_type") === "GENERAL")).toBe(true);
     expect(forms.slice(1).every((f) => f.get("style_reference_images") instanceof Blob)).toBe(true);
     expect(new Set(forms.map((f) => f.get("seed"))).size).toBe(1);
     expect(forms.at(-1)!.get("aspect_ratio")).toBe("2x3");
