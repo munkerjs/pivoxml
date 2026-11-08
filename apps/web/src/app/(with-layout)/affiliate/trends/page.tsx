@@ -20,8 +20,8 @@ export default async function AffiliateTrendsPage() {
     <div>
       <PageHeader title="Trend Ürün Keşfi" parent="Affiliate Marketing" parentHref="/affiliate/products" />
       <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
-        Bir <strong>arama kelimesiyle</strong> (isteğe bağlı kategori ve Amazon sıralamasıyla, 1–3 sayfa) ya da bir <strong>Amazon kategorisinin</strong>{" "}
-        Çok Satanlar / Yükselenler / Yeni Çıkanlar listesiyle popüler ürünleri keşfedin. Sonuçları yorum sayısı, fiyat, puan, “geçen ay satın
+        Popüler ürünleri iki yolla keşfedin: bir <strong>arama kelimesi</strong> girerek ya da bir <strong>Amazon kategorisinin</strong> Çok Satanlar,
+        Yükselenler veya Yeni Çıkanlar listesini açarak. Sonuçları yorum sayısı, fiyat, puan, “geçen ay satın
         alındı”, rozet, sponsorlu, Prime, marka ve başlık kelimeleriyle süzün; beğendiklerinizi seçip Ürünler&apos;e ekleyin (her ürün ayrı toplanır).
       </p>
       <TrendsExplorer
