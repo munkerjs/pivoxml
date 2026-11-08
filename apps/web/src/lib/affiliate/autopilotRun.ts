@@ -16,14 +16,15 @@ import { generateAffiliateContent, CONTENT_THINKING_BUDGET } from "./generateCon
 import { generateAffiliateArticle } from "./generateArticle";
 import { isContentLang, isArticleKind, normalizeArticleContent } from "./articles";
 import { attachStockImages } from "./stockImages";
+import { attachIdeogramImages, ideogramImagesNeeded } from "./ideogramImages";
 import { generateKeywordIdeas } from "../googleAds/keywordIdeas";
 import { pinArticle } from "../social/pinterest";
-import { publishAffiliateProduct } from "./publish";
+import { publishAffiliateProduct, appBase } from "./publish";
 import { publishAffiliateArticle } from "./articlePublish";
 import {
   normalizeAutopilotSettings, dailyProductCap, runProductQuota, nextRunAt, discoveryDue, articleDue, rotate, candidateScore, excludeHit, bestTrendChild, parsePlan, planPrompt,
   categoryPath, screenPrompt, parseScreen, itemFailure, isQuotaError, isAiBusyError, runWasBad, AUTO_PAUSE_STREAK, FAILURE_BREAKER, pickBlogTarget, istanbulDayStart,
-  istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, keywordScreenPrompt, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, KEYWORD_REFRESH_DAYS, type AutopilotPlan, type AutopilotSettings, type AutopilotState,
+  istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, keywordScreenPrompt, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, ideogramImagesLeft, KEYWORD_REFRESH_DAYS, type AutopilotPlan, type AutopilotSettings, type AutopilotState,
 } from "./autopilot";
 import { marketplaceLang } from "./content";
 import type { AutopilotJob } from "./autopilotQueue";
@@ -420,9 +421,27 @@ async function blogStage(c: Ctx) {
   // Yazı kaydı önce state'e: yayın yarıda kesilirse ikinci yazı üretilmez.
   c.state.pendingArticle = { id: r.id, itemIds: pick.items.map((i) => i.id), tries: 0 };
   if (keyword) c.state.usedKeywords = [...(c.state.usedKeywords ?? []), keyword.text].slice(-500);
+  await saveState(c);
+  if (pick.kind === "project" && c.s.imageSource === "ideogram") await ideogramStage(c, r.id);
   if (!(await attachStockImages(c.tid, r.id, c.plan!.keywords[0]).catch(() => false))) await log(c, "Yazı için stok görsel bulunamadı (Entegrasyonlar'da Pexels anahtarı var mı?).", "warn");
   await saveState(c);
   await publishPending(c);
+}
+
+/** DIY yazısına sıralı Ideogram görselleri. Sınır/anahtar sorununda yazı durmaz; eksikler stok görselle tamamlanır. */
+async function ideogramStage(c: Ctx, articleId: string) {
+  const a = await getAffiliateArticle(c.tid, articleId);
+  if (!a || !isArticleKind(a.kind)) return;
+  const need = ideogramImagesNeeded(normalizeArticleContent(a.data, a.kind, a.productIds, a.lang));
+  if (need > ideogramImagesLeft(c.s, c.state, c.now)) { await log(c, `Bu ayın Ideogram görsel sınırı doldu (${c.s.monthlyImages}); stok görsel kullanıldı.`, "warn"); return; }
+  const r = await attachIdeogramImages(c.tid, articleId);
+  if (r.made) {
+    const month = c.now.toISOString().slice(0, 7);
+    c.state.imageUsage = { month, count: (c.state.imageUsage?.month === month ? c.state.imageUsage.count : 0) + r.made };
+    await saveState(c);
+    await log(c, `Ideogram ile ${r.made} görsel üretildi.`);
+  }
+  if (r.error) await log(c, `Ideogram görsellerinde sorun: ${r.error}`, "warn");
 }
 
 /** Yayınlanan yazıları Pinterest'e gönderir. Yalnız stok kapak görseli olan yazı pinlenir (Amazon görseli pinlenmez). */
@@ -435,9 +454,11 @@ async function pinStage(c: Ctx) {
     const a = await getAffiliateArticle(c.tid, p.articleId);
     const content = a && isArticleKind(a.kind) ? normalizeArticleContent(a.data, a.kind, a.productIds, a.lang) : null;
     if (!content?.hero) { await log(c, "Yazının kapak görseli olmadığı için Pinterest'e gönderilmedi.", "warn"); continue; }
+    const imageUrl = content.hero.url.startsWith("/") ? (appBase() ? appBase() + content.hero.url : "") : content.hero.url;
+    if (!imageUrl) { await log(c, "Kapak görselinin https adresi yok; Pinterest'e gönderilmedi.", "warn"); continue; }
     const r = await pinArticle(c.tid, {
       accountId: c.s.pinterestAccountId, boardId: c.s.pinterestBoardId, articleId: p.articleId, title: content.title, description: content.metaDescription || content.title,
-      link: p.link, imageUrl: content.hero.url, alt: content.title,
+      link: p.link, imageUrl, alt: content.title,
     });
     if (r.ok) { if (!r.skipped) await log(c, `Pinterest'e gönderildi: ${content.title}`); continue; }
     await log(c, `Pinterest'e gönderilemedi: ${r.error}`, "warn");

@@ -12,9 +12,9 @@ import { articleVideoForSite } from "./articleVideo";
 import { wpV2Request, wooSideloadImages } from "../woo/client";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { wooSeoMeta } from "../msc/seoMeta";
-import { publishAffiliateProduct } from "./publish";
+import { publishAffiliateProduct, appBase } from "./publish";
 import { disclosureFor } from "./content";
-import { normalizeArticleContent, renderArticleHtml, isArticleKind } from "./articles";
+import { normalizeArticleContent, renderArticleHtml, isArticleKind, type ArticleContent } from "./articles";
 import { affiliateKindOf } from "./platformKind";
 import { pingIndexNow } from "./indexnow";
 
@@ -24,6 +24,32 @@ export interface ArticlePublishOptions { status: "draft" | "publish"; publishMis
 async function errMsg(res: Response): Promise<string> {
   try { const j = (await res.json()) as { message?: string }; if (j?.message) return String(j.message); } catch { /* json değil */ }
   return `HTTP ${res.status}`;
+}
+
+/** Panelde üretilen adım görsellerini sitenin medyasına taşır (site başına bir kez; eşleme options.siteImages). Taşınamazsa panel adresi kullanılır. */
+async function siteStepImages(tenantId: string, articleId: string, channelId: string, cred: NonNullable<Awaited<ReturnType<typeof getChannelCredentials>>>, options: unknown, content: ArticleContent, notes: string[]): Promise<ArticleContent> {
+  if (!content.steps.some((s) => s.image?.url.startsWith("/uploads/"))) return content;
+  const base = appBase();
+  const all = ((options as { siteImages?: Record<string, Record<string, string>> })?.siteImages ?? {});
+  const map = { ...(all[channelId] ?? {}) };
+  let changed = false, fallback = false;
+  const steps: ArticleContent["steps"] = [];
+  for (const st of content.steps) {
+    const local = st.image?.url;
+    if (!st.image || !local?.startsWith("/uploads/")) { steps.push(st); continue; }
+    let url = map[local];
+    if (!url && base) {
+      const [id] = await wooSideloadImages(cred, [base + local]).catch(() => [] as number[]);
+      const res = id ? await wpV2Request(cred, `/media/${id}`).catch(() => null) : null;
+      const src = res?.ok ? ((await res.json()) as { source_url?: string }).source_url : undefined;
+      if (src && /^https?:\/\//.test(src)) { url = src; map[local] = src; changed = true; }
+      else { url = base + local; fallback = true; }
+    }
+    steps.push(url ? { ...st, image: { ...st.image, url } } : { ...st, image: null });
+  }
+  if (changed) await patchAffiliateArticleOptions(tenantId, articleId, { siteImages: { ...all, [channelId]: map } }).catch(() => false);
+  if (fallback) notes.push("Bazı adım görselleri sitenin medyasına alınamadı; panel adresinden gösteriliyor.");
+  return { ...content, steps };
 }
 
 export async function publishAffiliateArticle(tenantId: string, articleId: string, channelId: string, opts: ArticlePublishOptions): Promise<ArticlePublishResult> {
@@ -74,7 +100,8 @@ export async function publishAffiliateArticle(tenantId: string, articleId: strin
   const related = settings.internalLinks ? await listRelatedArticleLinks(tenantId, channelId, articleId, article.productIds).catch(() => []) : [];
   const vid = await articleVideoForSite(tenantId, cred, article.options).catch(() => ({ video: null, warnings: [] as string[] }));
   notes.push(...vid.warnings);
-  const html = renderArticleHtml(content, article.kind, { wooIds, names, disclosure, settings, specs, related, video: vid.video });
+  const forSite = await siteStepImages(tenantId, articleId, channelId, cred, article.options, content, notes);
+  const html = renderArticleHtml(forSite, article.kind, { wooIds, names, disclosure, settings, specs, related, video: vid.video });
 
   // 4) WordPress yazısı (varsa güncelle; sitede silinmişse yeniden oluştur).
   const body: Record<string, unknown> = {
@@ -96,7 +123,8 @@ export async function publishAffiliateArticle(tenantId: string, articleId: strin
     }
     if (!res) {
       // Öne çıkan görsel: ilk ürünün görseli (yalnız yeni yazıda; her gönderimde medyaya kopya inmesin).
-      const firstImg = settings.featuredImage ? content.hero?.url ?? briefs.find((b) => b.id === article.productIds[0])?.image : null;
+      const heroUrl = content.hero?.url.startsWith("/") ? (appBase() ? appBase() + content.hero.url : null) : content.hero?.url;
+      const firstImg = settings.featuredImage ? heroUrl ?? briefs.find((b) => b.id === article.productIds[0])?.image : null;
       if (firstImg) {
         const media = await wooSideloadImages(cred, [firstImg]).catch(() => [] as number[]);
         if (media[0]) body.featured_media = media[0];

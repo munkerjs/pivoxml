@@ -16,6 +16,9 @@ export interface AutopilotSettings {
   monthlyCredits: number;
   /** Bu otomasyonun ayda yapabileceği AI çağrısı. */
   monthlyAi: number;
+  /** DIY adım görselleri: ücretsiz stok ya da Ideogram (ücretli, aylık sınırlı). */
+  imageSource: "pexels" | "ideogram";
+  monthlyImages: number;
   minReviews: number;
   minRating: number;
   /** Blog türü: liste + satın alma rehberi ya da DIY proje anlatımı. */
@@ -27,7 +30,7 @@ export interface AutopilotSettings {
 
 export const DEFAULT_AUTOPILOT_SETTINGS: AutopilotSettings = {
   dailyMax: 10, rampStart: 2, rampStep: 2, articleEveryDays: 4, runEveryHours: 6, discoverEveryHours: 48,
-  monthlyCredits: 400, monthlyAi: 500, minReviews: 20, minRating: 3.8, blogStyle: "mixed", pinterestAccountId: "", pinterestBoardId: "",
+  monthlyCredits: 400, monthlyAi: 500, imageSource: "pexels", monthlyImages: 60, minReviews: 20, minRating: 3.8, blogStyle: "mixed", pinterestAccountId: "", pinterestBoardId: "",
 };
 
 const clamp = (v: unknown, min: number, max: number, def: number): number => {
@@ -42,7 +45,7 @@ export function normalizeAutopilotSettings(raw: unknown): AutopilotSettings {
     dailyMax: clamp(r.dailyMax, 1, 30, d.dailyMax), rampStart: clamp(r.rampStart, 1, 30, d.rampStart), rampStep: clamp(r.rampStep, 0, 30, d.rampStep),
     articleEveryDays: clamp(r.articleEveryDays, 1, 60, d.articleEveryDays), runEveryHours: clamp(r.runEveryHours, 1, 24, d.runEveryHours),
     discoverEveryHours: clamp(r.discoverEveryHours, 6, 720, d.discoverEveryHours), monthlyCredits: clamp(r.monthlyCredits, 0, 100000, d.monthlyCredits),
-    monthlyAi: clamp(r.monthlyAi, 0, 100000, d.monthlyAi), minReviews: clamp(r.minReviews, 0, 100000, d.minReviews), minRating: clamp(r.minRating, 0, 5, d.minRating),
+    monthlyAi: clamp(r.monthlyAi, 0, 100000, d.monthlyAi), imageSource: r.imageSource === "ideogram" ? "ideogram" : "pexels", monthlyImages: clamp(r.monthlyImages, 0, 10000, d.monthlyImages), minReviews: clamp(r.minReviews, 0, 100000, d.minReviews), minRating: clamp(r.minRating, 0, 5, d.minRating),
     blogStyle: r.blogStyle === "diy" ? "diy" : "mixed", pinterestAccountId: String(r.pinterestAccountId ?? "").slice(0, 64), pinterestBoardId: String(r.pinterestBoardId ?? "").slice(0, 64),
   };
 }
@@ -74,6 +77,8 @@ export interface AutopilotState {
   articleCount?: number;
   pendingArticle?: { id: string; itemIds: string[]; tries: number };
   usedKeywords?: string[];
+  /** Bu ay üretilen Ideogram görseli. */
+  imageUsage?: { month: string; count: number };
   pendingPins?: { articleId: string; link: string; tries: number }[];
 }
 
@@ -386,3 +391,9 @@ export const AUTOPILOT_ITEM_LABELS: Record<string, string> = {
   candidate: "Aday", approved: "Uygun", imported: "Aktarıldı", verified: "Kategorilendi", content: "İçerik hazır", published: "Yayında", rejected: "Elendi", error: "Hata",
 };
 export const AUTOPILOT_STAGES = ["candidate", "approved", "imported", "verified", "content", "published", "rejected", "error"] as const;
+
+/** Bu ay kalan Ideogram görsel hakkı. */
+export function ideogramImagesLeft(s: Pick<AutopilotSettings, "monthlyImages">, st: Pick<AutopilotState, "imageUsage">, now: Date): number {
+  const used = st.imageUsage?.month === now.toISOString().slice(0, 7) ? st.imageUsage.count : 0;
+  return Math.max(0, s.monthlyImages - used);
+}

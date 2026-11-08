@@ -104,12 +104,13 @@ function NewForm({ sites, markets, onDone }: { sites: Option[]; markets: Option[
   const [topic, setTopic] = React.useState("");
   const [marketplace, setMarketplace] = React.useState("");
   const [blogStyle, setBlogStyle] = React.useState<"mixed" | "diy">("mixed");
+  const [imageSource, setImageSource] = React.useState<"pexels" | "ideogram">("pexels");
   const [saving, setSaving] = React.useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const r = await createAutopilotAction({ channelId, topic, marketplace: marketplace || undefined, blogStyle });
+      const r = await createAutopilotAction({ channelId, topic, marketplace: marketplace || undefined, blogStyle, imageSource: blogStyle === "diy" ? imageSource : "pexels" });
       if (r.ok && r.data) { toast.success("Otomasyon başladı."); onDone(r.data.id); } else if (!r.ok) toast.error(r.error);
     } catch { toast.error("İşlem tamamlanamadı; sayfayı yenileyip tekrar deneyin."); } finally { setSaving(false); }
   };
@@ -132,6 +133,15 @@ function NewForm({ sites, markets, onDone }: { sites: Option[]; markets: Option[
           <option value="diy">DIY proje anlatımı (malzemeler + görselli adımlar)</option>
         </select>
       </div>
+      {blogStyle === "diy" && (
+        <div className="space-y-1.5">
+          <Label htmlFor="ap-images">Adım görselleri</Label>
+          <select id="ap-images" value={imageSource} onChange={(e) => setImageSource(e.target.value as "pexels" | "ideogram")} className={selectClass}>
+            <option value="pexels">Ücretsiz stok fotoğraf (Pexels)</option>
+            <option value="ideogram">Ideogram ile sıralı görsel (ücretli)</option>
+          </select>
+        </div>
+      )}
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Gelişmiş</summary>
         <div className="mt-3 space-y-1.5">

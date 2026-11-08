@@ -137,6 +137,7 @@ const FIELDS: { key: NumberKey; label: string; step?: string }[] = [
   { key: "articleEveryDays", label: "Blog yazısı aralığı (gün)" },
   { key: "monthlyCredits", label: "Aylık scrape.do kredi sınırı" },
   { key: "monthlyAi", label: "Aylık yapay zeka çağrı sınırı" },
+  { key: "monthlyImages", label: "Aylık Ideogram görsel sınırı" },
   { key: "minReviews", label: "En az yorum sayısı" },
   { key: "minRating", label: "En düşük puan", step: "0.1" },
 ];
@@ -145,6 +146,7 @@ const selectClass = "h-9 w-full rounded-md border border-input bg-transparent px
 function SettingsForm({ settings, accounts, onSave, busy }: { settings: AutopilotSettings; accounts: { id: string; name: string }[]; onSave: (v: Partial<AutopilotSettings>) => void; busy: boolean }) {
   const [v, setV] = React.useState<Record<string, string>>(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(settings[f.key])])));
   const [blogStyle, setBlogStyle] = React.useState(settings.blogStyle);
+  const [imageSource, setImageSource] = React.useState(settings.imageSource);
   const [accountId, setAccountId] = React.useState(settings.pinterestAccountId);
   const [boardId, setBoardId] = React.useState(settings.pinterestBoardId);
   const [boards, setBoards] = React.useState<{ id: string; name: string }[] | null>(null);
@@ -160,7 +162,7 @@ function SettingsForm({ settings, accounts, onSave, busy }: { settings: Autopilo
   return (
     <form className="space-y-3" onSubmit={(e) => {
       e.preventDefault();
-      onSave({ ...(Object.fromEntries(FIELDS.map((f) => [f.key, Number(v[f.key])])) as Partial<AutopilotSettings>), blogStyle, pinterestAccountId: accountId, pinterestBoardId: accountId ? boardId : "" });
+      onSave({ ...(Object.fromEntries(FIELDS.map((f) => [f.key, Number(v[f.key])])) as Partial<AutopilotSettings>), blogStyle, imageSource, pinterestAccountId: accountId, pinterestBoardId: accountId ? boardId : "" });
     }}>
       <div className="space-y-1">
         <Label htmlFor="ap-style">Blog türü</Label>
@@ -169,6 +171,16 @@ function SettingsForm({ settings, accounts, onSave, busy }: { settings: Autopilo
           <option value="diy">DIY proje anlatımı (malzemeler + görselli adımlar)</option>
         </select>
       </div>
+      {blogStyle === "diy" && (
+        <div className="space-y-1">
+          <Label htmlFor="ap-images">Adım görselleri</Label>
+          <select id="ap-images" className={selectClass} value={imageSource} onChange={(e) => setImageSource(e.target.value as AutopilotSettings["imageSource"])}>
+            <option value="pexels">Ücretsiz stok fotoğraf (Pexels)</option>
+            <option value="ideogram">Ideogram ile sıralı görsel (ücretli)</option>
+          </select>
+          <p className="text-xs text-muted-foreground">Yazı başına kapak + adım sayısı kadar görsel, görsel başı yaklaşık 0,06 $. Anahtar: Entegrasyonlar &gt; AI Ürün Görselleri.</p>
+        </div>
+      )}
       <div className="space-y-1">
         <Label htmlFor="ap-pin-account">Pinterest hesabı</Label>
         <select id="ap-pin-account" className={selectClass} value={accountId} onChange={(e) => { setAccountId(e.target.value); setBoardId(""); }}>

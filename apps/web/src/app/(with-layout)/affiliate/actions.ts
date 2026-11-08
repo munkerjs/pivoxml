@@ -33,6 +33,7 @@ import { discoverAffiliateTrends, loadAffiliateTrendNode, type DiscoverRequest }
 import { CONTENT_LANGS, normalizePageContent, normalizeYoutubeContent, normalizeStyle } from "@/lib/affiliate/content";
 import { normalizeArticleContent, isArticleKind, type ArticleKind } from "@/lib/affiliate/articles";
 import { normalizeArticleSettings } from "@/lib/affiliate/articleSettings";
+import { attachIdeogramImages } from "@/lib/affiliate/ideogramImages";
 import { generateAffiliateArticle, generateArticleYoutube, type GenerateArticleResult } from "@/lib/affiliate/generateArticle";
 import { draftVideoJob, startVideoRender } from "@/lib/productVideo/draft";
 import { defaultVideoOptions, VIDEO_LANGS, VOICES, voiceFits } from "@/lib/productVideo/plan";
@@ -584,6 +585,15 @@ export async function saveAffiliateArticleAction(id: string, data: unknown) {
     await saveAffiliateArticle(tid, { id, kind: cur.kind, lang: cur.lang, title: clean.title, productIds: cur.productIds, options: cur.options, data: clean as unknown as Record<string, unknown>, edited: true });
     return clean;
   }, [`${P}/contents`, `${P}/contents/articles/${id}`]);
+}
+
+/** DIY proje yazısına Ideogram ile sıralı adım görselleri üretir (eksik olanları; ücret Ideogram hesabından). */
+export async function generateArticleImagesAction(id: string) {
+  return run(async (tid) => {
+    const r = await attachIdeogramImages(tid, id);
+    if (!r.content || !r.made) throw new Error(r.error || "Görsel üretilemedi.");
+    return { content: r.content, made: r.made, failed: r.failed };
+  }, [`${P}/contents/articles/${id}`]);
 }
 
 export async function deleteAffiliateArticleAction(id: string) {

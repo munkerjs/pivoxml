@@ -21,7 +21,7 @@ import {
 } from "@/lib/affiliate/articles";
 import { settingsSummary, wordFit, type ArticleSettings } from "@/lib/affiliate/articleSettings";
 import {
-  saveAffiliateArticleAction, publishAffiliateArticleAction, unpublishAffiliateArticleAction, deleteAffiliateArticleAction, generateAffiliateArticleAction,
+  saveAffiliateArticleAction, publishAffiliateArticleAction, unpublishAffiliateArticleAction, deleteAffiliateArticleAction, generateAffiliateArticleAction, generateArticleImagesAction,
 } from "../../../actions";
 import { textareaCls } from "../../../shared";
 import { actionFailMsg } from "../../product/[id]/ContentEditor";
@@ -42,7 +42,7 @@ const PUB_LABEL: Record<string, { label: string; cls: string }> = {
 const LABEL_NAMES: Record<keyof ArticleLabels, string> = {
   table: "Karşılaştırma tablosu başlığı", specs: "Teknik özellikler başlığı", picks: "Ürün listesi başlığı", pros: "Artılar", cons: "Eksiler",
   verdict: "Sonuç başlığı", faq: "SSS başlığı", criterion: "Tablo ilk sütunu", summary: "Özet kutusu başlığı", whoFor: "Kimler için başlığı",
-  notFor: "Kimler almamalı başlığı", steps: "Adımlar başlığı", materials: "Malzemeler başlığı", video: "Video başlığı", related: "İlgili yazılar başlığı",
+  notFor: "Kimler almamalı başlığı", steps: "Adımlar başlığı", materials: "Malzemeler başlığı", aiImages: "Yapay zekâ görsel notu", video: "Video başlığı", related: "İlgili yazılar başlığı",
 };
 
 export function ArticleEditor({ article, initial, products, sites, publications, wooBySite, preselectSites, settings, specs, previewVideo, videoPanel }: {
@@ -132,6 +132,19 @@ export function ArticleEditor({ article, initial, products, sites, publications,
       router.refresh();
     } catch (e) { toast.error(actionFailMsg(e)); } finally { setBusy(null); }
   };
+  const makeImages = async () => {
+    if (dirty) { toast.error("Önce değişiklikleri kaydedin."); return; }
+    if (!(await confirmDialog({ text: "Eksik adım görselleri ve kapak Ideogram ile üretilsin mi? Görsel başı yaklaşık 0,06 $ Ideogram hesabınızdan düşer." }))) return;
+    setBusy("images");
+    try {
+      const r = await generateArticleImagesAction(article.id);
+      if (r.ok && r.data) {
+        setD(r.data.content); setSaved(JSON.stringify(r.data.content));
+        toast.success(`${r.data.made} görsel üretildi${r.data.failed ? `, ${r.data.failed} görsel üretilemedi` : ""}.`);
+      } else if (!r.ok) toast.error(r.error);
+    } catch { toast.error("Görseller üretilemedi; sayfayı yenileyip tekrar deneyin."); }
+    finally { setBusy(null); }
+  };
   const regenerate = async () => {
     const force = article.edited || dirty;
     if (!(await confirmDialog({ text: `İçerik aynı ürünler ve ayarlarla yeniden üretilsin mi? 1 AI isteği harcar.${force ? " Elle yaptığınız düzenlemeler SİLİNİR." : ""}`, danger: force, confirmText: "Yeniden üret" }))) return;
@@ -212,7 +225,7 @@ export function ArticleEditor({ article, initial, products, sites, publications,
                 <div className="space-y-1.5">
                   <Label>Adımlar (her satır: başlık | açıklama)</Label>
                   <textarea rows={6} className={textareaCls} value={d.steps.map((s) => `${s.title} | ${s.text}`).join("\n")}
-                    onChange={(e) => set("steps", lines(e.target.value).map((l) => { const [t, ...rest] = l.split("|"); return { title: t.trim(), text: rest.join("|").trim() }; }))} />
+                    onChange={(e) => set("steps", lines(e.target.value).map((l, i) => { const [t, ...rest] = l.split("|"); return { ...d.steps[i], title: t.trim(), text: rest.join("|").trim() }; }))} />
                 </div>
               )}
             </CardContent></Card>
@@ -301,6 +314,7 @@ export function ArticleEditor({ article, initial, products, sites, publications,
         <Card><CardContent className="space-y-2 py-4">
           <Button className="w-full" onClick={save} disabled={!!busy || !dirty}>{busy === "save" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} {dirty ? "Kaydet" : "Kaydedildi"}</Button>
           <div className="flex gap-2">
+            {article.kind === "project" && <Button variant="outline" size="sm" className="flex-1" onClick={makeImages} disabled={!!busy} title="Eksik adım görsellerini ve kapağı üretir; ücret Ideogram hesabınızdan düşer (görsel başı yaklaşık 0,06 $).">{busy === "images" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Ideogram görselleri</Button>}
             <Button variant="outline" size="sm" className="flex-1" onClick={regenerate} disabled={!!busy}>{busy === "regen" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yeniden üret</Button>
             <Button variant="outline" size="sm" className="text-destructive" onClick={remove} disabled={!!busy}><Trash2 className="size-4" /></Button>
           </div>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   articlePrompt, normalizeArticleContent, articleContentUsable, renderArticleHtml, articleSlug, missingOnSite, multiSourceLimits,
-  NEW_CONTENT_TYPES, defaultLabels, isArticleKind, articleWordCount, articleYoutubePrompt, ARTICLE_KIND_LABEL, stockImageOf,
+  NEW_CONTENT_TYPES, defaultLabels, isArticleKind, articleWordCount, articleYoutubePrompt, ARTICLE_KIND_LABEL, stockImageOf, ideogramPrompts,
 } from "./articles";
 import { normalizeStyle, styleBlock, pagePrompt, youtubePrompt, sourceBlock, type ContentSource } from "./content";
 import {
@@ -397,5 +397,21 @@ describe("DIY proje yazısı", () => {
     expect(html).toContain("1. Cut");
     expect(html).toContain("images.pexels.com/p/1.jpg");
     expect(html).toContain("/ Pexels");
+  });
+  it("panelin ürettiği görsel kabul edilir, kaynak satırı yerine AI notu çıkar", () => {
+    const url = "/uploads/studio/11111111-1111-1111-1111-111111111111/abcdefabcdefabcdefabcdef.jpg";
+    expect(stockImageOf({ url })?.ai).toBe(true);
+    expect(stockImageOf({ url: "/uploads/videos/x.jpg" })).toBeNull();
+    const c = normalizeArticleContent({ ...raw, steps: [{ title: "Cut", text: "Cut it.", image: { url } }, ...raw.steps.slice(1)] }, "project", ["a"], "en");
+    const html = renderArticleHtml(c, "project", { wooIds: {}, names: {}, disclosure: "", settings: normalizeArticleSettings({}, "project"), specs: {}, related: [], video: null });
+    expect(html).toContain("AI-generated");
+    expect(html.split("/ Pexels").length).toBe(1);
+  });
+  it("Ideogram istemleri aynı sahneyi ve adım sırasını taşır", () => {
+    const p = ideogramPrompts({ title: "Shelf", scene: "oak shelf in white room", heroQuery: "shelf", steps: [{ title: "A", text: "a", imagePrompt: "cutting oak" }, { title: "B", text: "b" }] });
+    expect(p.steps[0]).toContain("Step 1 of 2");
+    expect(p.steps[0]).toContain("cutting oak");
+    expect(p.steps[1]).toContain("oak shelf in white room");
+    expect(p.hero).toContain("finished project");
   });
 });

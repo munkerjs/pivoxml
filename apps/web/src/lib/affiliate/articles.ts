@@ -63,10 +63,10 @@ export interface ArticleComparison { criteria: string[]; rows: { productId: stri
 /** Yazıdaki bölüm başlıkları (hedef dilde; AI üretir, yoksa varsayılan). */
 export interface ArticleLabels {
   table: string; specs: string; picks: string; pros: string; cons: string; verdict: string; faq: string; criterion: string;
-  summary: string; whoFor: string; notFor: string; steps: string; video: string; related: string; materials: string;
+  summary: string; whoFor: string; notFor: string; steps: string; video: string; related: string; materials: string; aiImages: string;
 }
 /** Pexels stok görseli (bağlantı + zorunlu kaynak gösterimi). Amazon görseli DEĞİL: Pinterest'e bununla gidilir. */
-export interface StockImage { url: string; credit: string; creditUrl: string }
+export interface StockImage { url: string; credit: string; creditUrl: string; ai?: boolean }
 
 export interface ArticleContent {
   title: string; seoTitle: string; metaDescription: string; slug: string;
@@ -77,7 +77,9 @@ export interface ArticleContent {
   items: ArticleItem[];
   comparison: ArticleComparison | null;
   /** Nasıl yapılır adımları. */
-  steps: { title: string; text: string; imageQuery?: string; image?: StockImage | null }[];
+  steps: { title: string; text: string; imageQuery?: string; imagePrompt?: string; image?: StockImage | null }[];
+  /** DIY proje: tüm görsellerde ortak sahne (Ideogram sıralı görselleri tutarlı olsun). */
+  scene: string;
   /** DIY proje: malzeme ve araçlar. */
   materials: string[];
   /** Öne çıkan stok görsel (dikey; yazı kapağı + Pinterest). */
@@ -101,17 +103,17 @@ const DEFAULT_LABELS: Record<string, ArticleLabels> = {
   tr: {
     table: "Karşılaştırma tablosu", specs: "Teknik özellikler", picks: "Öne çıkan ürünler", pros: "Artılar", cons: "Eksiler", verdict: "Sonuç: hangisini seçmeli?",
     faq: "Sık sorulan sorular", criterion: "Özellik", summary: "Kısaca", whoFor: "Kimler için uygun?", notFor: "Kimler başka bir seçeneğe bakmalı?",
-    steps: "Adım adım", materials: "Malzemeler ve araçlar", video: "Video", related: "İlgili yazılar",
+    steps: "Adım adım", materials: "Malzemeler ve araçlar", aiImages: "Görseller yapay zekâ ile oluşturulmuştur; adımları temsil eder.", video: "Video", related: "İlgili yazılar",
   },
   en: {
     table: "Comparison table", specs: "Specifications", picks: "Our picks", pros: "Pros", cons: "Cons", verdict: "Verdict: which one should you choose?",
     faq: "Frequently asked questions", criterion: "Feature", summary: "At a glance", whoFor: "Who is it for?", notFor: "Who should look elsewhere?",
-    steps: "Step by step", materials: "Tools and materials", video: "Video", related: "Related articles",
+    steps: "Step by step", materials: "Tools and materials", aiImages: "Images are AI-generated and illustrate the steps.", video: "Video", related: "Related articles",
   },
   de: {
     table: "Vergleichstabelle", specs: "Technische Daten", picks: "Unsere Auswahl", pros: "Vorteile", cons: "Nachteile", verdict: "Fazit: Welches passt zu Ihnen?",
     faq: "Häufige Fragen", criterion: "Merkmal", summary: "Auf einen Blick", whoFor: "Für wen eignet es sich?", notFor: "Wer sollte sich anderweitig umsehen?",
-    steps: "Schritt für Schritt", materials: "Material und Werkzeug", video: "Video", related: "Weitere Artikel",
+    steps: "Schritt für Schritt", materials: "Material und Werkzeug", aiImages: "Die Bilder sind KI-generiert und veranschaulichen die Schritte.", video: "Video", related: "Weitere Artikel",
   },
 };
 export const defaultLabels = (lang: string): ArticleLabels => DEFAULT_LABELS[lang] ?? DEFAULT_LABELS.en;
@@ -141,11 +143,12 @@ const KIND_BRIEF: Record<ArticleKind, (n: number, topic: string, year: number) =
   faq: (n, topic) => `Write a FREQUENTLY ASKED QUESTIONS article${topic ? ` about ${topic}` : ""}. The questions in "faq" are the main body: real pre-purchase questions with clear answers from the data and general category knowledge. Keep the intro short; bodyHtml may hold one short overview section. Mention the ${n} product(s) below where relevant (one short item each).`,
 };
 
-/** Yalnız Pexels adresi kabul edilir (AI ya da düzenleyici başka adres yazamaz). */
+/** Yalnız Pexels adresi ya da panelin ürettiği görsel kabul edilir (AI ya da düzenleyici başka adres yazamaz). */
 export function stockImageOf(raw: unknown): StockImage | null {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const url = String(o.url ?? "");
   const creditUrl = String(o.creditUrl ?? "");
+  if (/^\/uploads\/studio\/[0-9a-f-]{36}\/[0-9a-f]{24}\.(?:jpg|png|webp)$/i.test(url)) return { url, credit: "", creditUrl: "", ai: true };
   if (!/^https:\/\/images\.pexels\.com\/[^\s"'<>]+$/.test(url)) return null;
   return { url, credit: String(o.credit ?? "").replace(/[<>"]/g, "").slice(0, 80), creditUrl: /^https:\/\/www\.pexels\.com\/[^\s"'<>]*$/.test(creditUrl) ? creditUrl : "https://www.pexels.com/" };
 }
@@ -181,9 +184,10 @@ Return JSON with exactly these keys:
   "intro": "2-3 short paragraphs in HTML (<p>, <strong>, <em> only)",
   "items": [{"ref": "P1", "heading": "section heading (clean product name, optionally with its use case)", "label": "best-for label, max 5 words", "summary": "original evaluation, 2-6 sentences", "pros": ["2-4 pros"], "cons": ["1-3 real cons"]}],
   "comparison": ${withCmp ? `{"criteria": ["criteria names"], "rows": [{"ref": "P1", "values": ["one short value per criterion"]}]}` : "null"},
-  "steps": ${kind === "howto" ? `[{"title": "step title", "text": "1-3 sentences"}]` : kind === "project" ? `[{"title": "step title", "text": "2-4 sentences", "imageQuery": "english stock photo words"}]` : "[]"},
+  "steps": ${kind === "howto" ? `[{"title": "step title", "text": "1-3 sentences"}]` : kind === "project" ? `[{"title": "step title", "text": "2-4 sentences", "imageQuery": "english stock photo words", "imagePrompt": "english, one sentence: exactly what is visible at this stage of the same project, hands at work, no text"}]` : "[]"},
   "materials": ${kind === "project" ? `["item name"]` : "[]"},
   "heroQuery": ${kind === "project" ? `"english stock photo words"` : `""`},
+  "scene": ${kind === "project" ? `"english, one sentence: the same materials, colors, room and light used in every image of this project"` : `""`},
   "bodyHtml": "main sections in HTML (<h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>)",
   "whoFor": {"for": ["kinds of buyers it suits"], "notFor": ["kinds of buyers who should look elsewhere"]},
   "verdict": "3-5 sentence conclusion: which product suits whom",
@@ -314,12 +318,13 @@ export function normalizeArticleContent(raw: unknown, kind: ArticleKind, product
     comparison,
     steps: (Array.isArray(o.steps) ? o.steps : []).map((st) => {
       const x = (st ?? {}) as Record<string, unknown>;
-      const imageQuery = str(x.imageQuery, 80); const image = stockImageOf(x.image);
-      return { title: scrubText(str(x.title, 140)), text: scrubText(str(x.text, 800)), ...(imageQuery ? { imageQuery } : {}), ...(image ? { image } : {}) };
+      const imageQuery = str(x.imageQuery, 80); const imagePrompt = str(x.imagePrompt, 400); const image = stockImageOf(x.image);
+      return { title: scrubText(str(x.title, 140)), text: scrubText(str(x.text, 800)), ...(imageQuery ? { imageQuery } : {}), ...(imagePrompt ? { imagePrompt } : {}), ...(image ? { image } : {}) };
     }).filter((st) => st.title && st.text).slice(0, 15),
     materials: list(o.materials, 15, 120),
     hero: stockImageOf(o.hero),
     heroQuery: str(o.heroQuery, 80),
+    scene: str(o.scene, 400),
     bodyHtml: sanitizeReviewHtml(typeof o.bodyHtml === "string" ? o.bodyHtml : ""),
     whoFor: { for: list(wf.for, 6, 160), notFor: list(wf.notFor, 5, 160) },
     verdict: scrubText(str(o.verdict, 1500)),
@@ -406,6 +411,16 @@ const productBox = (productId: string, ctx: RenderContext): string => {
 const ulList = (xs: string[]) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
 
 /** Kısa kodlu WordPress yazısı gövdesi (Gutenberg'siz klasik HTML; tema kısa kodları işler). */
+/** Ideogram istemleri: her görselde aynı sahne, adım adım ilerleyen aynı proje. Saf. */
+export function ideogramPrompts(c: Pick<ArticleContent, "title" | "scene" | "heroQuery" | "steps">): { hero: string; steps: string[] } {
+  const scene = c.scene || c.title;
+  const look = "Realistic home DIY photograph, natural daylight, generic unbranded items, no text.";
+  return {
+    hero: `${look} The finished project: ${c.heroQuery || c.title}. Same project throughout: ${scene}. Styled vertical composition.`,
+    steps: c.steps.map((st, i) => `${look} Step ${i + 1} of ${c.steps.length} of the same project: ${st.imagePrompt || `${st.title}. ${st.text}`.slice(0, 400)}. Same project throughout: ${scene}.`),
+  };
+}
+
 export function renderArticleHtml(c: ArticleContent, kind: ArticleKind, ctx: RenderContext): string {
   const s: ArticleSettings = ctx.settings ?? { ...defaultArticleSettings(kind), include: { summary: true, prosCons: true, comparisonTable: true, specsTable: true, faq: true, whoFor: true, verdict: true } };
   const inc = s.include;
@@ -477,9 +492,10 @@ export function renderArticleHtml(c: ArticleContent, kind: ArticleKind, ctx: Ren
       if (boxes !== "none") out.push(...c.items.map((it) => productBox(it.productId, ctx)).filter(Boolean));
       c.steps.forEach((st, i) => {
         out.push(`<h2>${i + 1}. ${esc(st.title)}</h2>`, `<p>${esc(st.text)}</p>`);
-        if (st.image) out.push(`<figure class="wp-block-image"><img src="${esc(st.image.url)}" alt="${esc(st.title)}" loading="lazy"/><figcaption>Photo: <a href="${esc(st.image.creditUrl)}" rel="nofollow noopener">${esc(st.image.credit || "Pexels")}</a> / Pexels</figcaption></figure>`);
+        if (st.image) out.push(`<figure class="wp-block-image"><img src="${esc(st.image.url)}" alt="${esc(st.title)}" loading="lazy"/>${st.image.ai ? "" : `<figcaption>Photo: <a href="${esc(st.image.creditUrl)}" rel="nofollow noopener">${esc(st.image.credit || "Pexels")}</a> / Pexels</figcaption>`}</figure>`);
       });
       if (body) out.push(body);
+      if (c.steps.some((st) => st.image?.ai)) out.push(`<p><small>${esc(c.labels.aiImages)}</small></p>`);
     }
     if ((kind === "guide" || kind === "howto") && body) out.push(body);
     if (kind === "faq") {
