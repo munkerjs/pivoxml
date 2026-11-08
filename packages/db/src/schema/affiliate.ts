@@ -287,3 +287,71 @@ export const affiliateArticlePublications = pgTable("affiliate_article_publicati
   uniq: uniqueIndex("affiliate_article_publications_uniq").on(t.articleId, t.channelId),
   byChannel: index("affiliate_article_publications_channel_idx").on(t.tenantId, t.channelId),
 }));
+
+/** Otopilot (0197): site başına tek otomasyon. settings/plan/state şeması apps/web/src/lib/affiliate/autopilot.ts. */
+export const affiliateAutopilots = pgTable("affiliate_autopilots", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  topic: text("topic").notNull(),
+  marketplace: text("marketplace").notNull(),
+  lang: text("lang").notNull(),
+  status: text("status").notNull().default("active"), // active | paused | waiting | auto_paused
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+  plan: jsonb("plan").$type<Record<string, unknown>>(),
+  state: jsonb("state").$type<Record<string, unknown>>().notNull().default({}),
+  pauseReason: text("pause_reason"),
+  lastError: text("last_error"),
+  failStreak: integer("fail_streak").notNull().default(0),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  channelUniq: uniqueIndex("affiliate_autopilots_channel_uniq").on(t.tenantId, t.channelId),
+}));
+
+export const affiliateAutopilotRuns = pgTable("affiliate_autopilot_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  autopilotId: uuid("autopilot_id").notNull().references(() => affiliateAutopilots.id, { onDelete: "cascade" }),
+  trigger: text("trigger").notNull().default("scheduled"),
+  status: text("status").notNull().default("running"), // running | done | stopped | error | interrupted
+  stats: jsonb("stats").$type<Record<string, number>>().notNull().default({}),
+  credits: integer("credits").notNull().default(0),
+  aiCalls: integer("ai_calls").notNull().default(0),
+  events: jsonb("events").$type<{ at: string; level: "info" | "warn" | "error"; msg: string }[]>().notNull().default([]),
+  stopReason: text("stop_reason"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, (t) => ({
+  byAutopilot: index("affiliate_autopilot_runs_idx").on(t.autopilotId, t.startedAt),
+}));
+
+export const affiliateAutopilotItems = pgTable("affiliate_autopilot_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  autopilotId: uuid("autopilot_id").notNull().references(() => affiliateAutopilots.id, { onDelete: "cascade" }),
+  asin: text("asin").notNull(),
+  title: text("title").notNull().default(""),
+  image: text("image"),
+  source: text("source").notNull().default(""),
+  score: numeric("score", { precision: 12, scale: 2 }).notNull().default("0"),
+  status: text("status").notNull().default("candidate"), // candidate | approved | imported | verified | content | published | rejected | error
+  errorFrom: text("error_from"),
+  productId: uuid("product_id").references(() => affiliateProducts.id, { onDelete: "set null" }),
+  niche: jsonb("niche").$type<string[]>().notNull().default([]),
+  preexisting: boolean("preexisting").notNull().default(false),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+  rejectReason: text("reject_reason"),
+  lastError: text("last_error"),
+  articleCount: integer("article_count").notNull().default(0),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniq: uniqueIndex("affiliate_autopilot_items_uniq").on(t.autopilotId, t.asin),
+  byStatus: index("affiliate_autopilot_items_status_idx").on(t.autopilotId, t.status, t.score),
+}));

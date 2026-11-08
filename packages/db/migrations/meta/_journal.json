@@ -1380,6 +1380,13 @@
 			"when": 1791724800000,
 			"tag": "0196_msc_color_variants",
 			"breakpoints": true
+		},
+		{
+			"idx": 197,
+			"version": "7",
+			"when": 1791811200000,
+			"tag": "0197_affiliate_autopilot",
+			"breakpoints": true
 		}
 	]
 }

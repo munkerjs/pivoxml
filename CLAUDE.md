@@ -135,7 +135,7 @@ for q in feed-runs manual-sync-runs bulk-publish-runs seo-content-runs growth-as
   printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "bull:$q:active"; done
 ```
 Yeni kuyruk eklersen bu listeye de ekle (`grep -rn "QUEUE.*=" apps/web/src/lib/*/queue.ts`).
-İstisna: `site-feed-runs` (XML feed senkron/üretim), `competition-runs` (Rekabet Analizi; yalnız analiz tablolarına yazar) ve `compat-ai-runs` (Uyumlu Ürünler AI; yalnız öneri tablolarına, kart kart kaydeder) tekrar-güvenlidir (maxStalledCount 1, idempotent) → deploy'u bekletmez.
+İstisna: `site-feed-runs` (XML feed senkron/üretim), `competition-runs` (Rekabet Analizi; yalnız analiz tablolarına yazar) `compat-ai-runs` (Uyumlu Ürünler AI; yalnız öneri tablolarına, kart kart kaydeder) ve `affiliate-autopilot-runs` (Otopilot; her ürün kaldığı aşamadan sürer, yayın SKU ile eşleşir) tekrar-güvenlidir (maxStalledCount 1, idempotent) → deploy'u bekletmez.
 
 Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarırken de push etme.
 
@@ -353,6 +353,10 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (bölüm başlığı linki; eskiden 6 "See More" departmanı çıkıyordu — önbellekte böyle kayıt varsa `cleanTrendDepartments` süzer + yeniden çeker).
   Düzen: sorgu alanları SOLDA (sticky), sonuçlar sağda. scrape.do liste/arama isteğine `timeout=45000` gider; 502/503/504 ("amazon session
   client timeout") ve zaman aşımında bir kez daha denenir (`fetchViaScrapeDo`, ürün sayfası da).
+- **Affiliate Otopilot** (Affiliate > `/affiliate/autopilot`, 0197 `affiliate_autopilots` site başına TEK + `_runs` (olay günlüğü, kredi/AI harcaması) + `_items` (otomasyon+ASIN benzersiz)): kullanıcı site + konu girer. Saf kurallar `lib/affiliate/autopilot.ts`
+  (yavaş başlangıç 2→10 ürün/gün, bütçe, "şüphede reddet" eleme, blog seçimi; istemci de import eder), akış `autopilotRun.ts`: ön kontrol → AI plan (kelime/niş kategori/hariç/departman + Çok Satanlar ağacında konuya inen düğümler) → keşif (`discoverAffiliateTrends`, 48 sa'te bir, 2 kelime + 1 düğümün Çok Satanlar/Yükselenler'i, en az yorum/puan süzgeci) →
+  eleme (hariç kelime + AI; güven <0,7 ya da yanıtta yoksa KABUL YOK) → `importAmazonLink` → son kontrol (tam veriyle AI, görsel/satışta/teklif denetimi) + niş kategori (`source='autopilot'`; önceden var olan ürünün kategorisi değişmez) → `generateAffiliateContent` → `publishAffiliateProduct` → aralıkla roundup/rehber (`generateAffiliateArticle` + `publishAffiliateArticle`; yazı id'si önce `state.pendingArticle`, yeniden üretim olmaz).
+  Ürün aşamaları candidate/approved/imported/verified/content/published/rejected/error; 3 denemede `error` (`error_from` ile "Hatalıları dene"). Kuyruk `affiliate-autopilot-runs` (`autopilotQueue.ts`, otomasyon başına tek iş, worker cron 5 dk `listDueAutopilots`). Duruş türleri: bütçe/AI kotası → `waiting` (ay başı sürer), yapılandırma/kredi bitti → `auto_paused`, üst üste 3 kötü çalışma → `auto_paused`, ücretsiz model yoğun → yalnız bu çalışma biter. Üst üste 3 ürün hatası aşamayı keser, Amazon engelinde durur (bot korumasını aşma YOK).
 - **Etsy / eBay + çok platform** (0192, 2026-11-03): Etsy ve eBay sayfaları KAZINMAZ, bot korumasını aşmaya ÇALIŞMA — YALNIZ resmi API.
   Etsy Open API v3 (`lib/affiliate/etsyApi.ts`: `/listings/{id}?includes=Images,Shop,Videos` + `/reviews` + `/seller-taxonomy/nodes`
   süreç içi 24 sa önbellek; `x-api-key: <keystring>:<shared secret>`, 401/403'te eski biçim yalnız keystring, çalışan biçim hatırlanır).

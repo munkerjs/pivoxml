@@ -308,3 +308,12 @@ export {
 } from "./product-videos";
 export type { ProductVideoOptions, VideoLook, VideoCompanion, ProductVideoScript, VideoScene, VideoVisual, ProductVideoOutput, ProductVideoProgress, ProductVideoStatus, VideoVoiceProvider, VideoAiClipMode } from "./schema/product-videos";
 export * from "./msc-color-variants";
+
+export {
+  listAutopilots, getAutopilot, createAutopilot, updateAutopilot, deleteAutopilot, setAllAutopilotsStatus, startAutopilotRun, bumpAutopilotRun, logAutopilotEvent,
+  finishAutopilotRun, autopilotMonthUsage, upsertAutopilotCandidates, listAutopilotItems, updateAutopilotItem, countAutopilotItems, countAutopilotPublishedSince,
+  listAutopilotBlogItems, markAutopilotItemsInArticle, retryAutopilotErrors, listRecentAutopilotRuns, listAutopilotItemsForView, listDueAutopilots,
+} from "./affiliate-autopilot";
+export type {
+  AutopilotRow, AutopilotRunRow, AutopilotItemRow, AutopilotListRow, AutopilotEvent, AutopilotItemStatus, AutopilotStatus, AutopilotCandidateInput,
+} from "./affiliate-autopilot";

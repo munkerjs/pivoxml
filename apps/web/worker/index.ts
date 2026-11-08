@@ -35,8 +35,10 @@ import { runCompetition } from "../src/lib/competition/run";
 import { COMPAT_AI_QUEUE, enqueueCompatAi, type CompatAiJob } from "../src/lib/compat/aiQueue";
 import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
-import { listAffiliateRefreshTenants } from "@velocity/db";
+import { listAffiliateRefreshTenants, listDueAutopilots } from "@velocity/db";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
+import { AUTOPILOT_QUEUE, enqueueAutopilot, type AutopilotJob } from "../src/lib/affiliate/autopilotQueue";
+import { runAutopilot } from "../src/lib/affiliate/autopilotRun";
 import { getCompetitionSettings, listCompetitionTenantSettings, listProductWatchEvents, createNotification } from "@velocity/db";
 import { buildWatchDigests } from "../src/lib/productWatch/digest";
 
@@ -325,6 +327,16 @@ setInterval(async () => {
   } catch (e) { console.error("[affiliate-refresh]", (e as Error).message); }
   finally { affRefreshRunning = false; }
 }, 10 * 60_000);
+
+// Affiliate Otopilot: vadesi gelen otomasyonlar kuyruğa alınır. Her ürün kaldığı aşamadan sürer → tekrar-güvenli (maxStalledCount 1, deploy'u bekletmez).
+const autopilotWorker = new Worker<AutopilotJob>(AUTOPILOT_QUEUE, async (job) => { await runAutopilot(job.data); },
+  { connection: connection as unknown as ConnectionOptions, concurrency: 2, lockDuration: 30 * 60_000, maxStalledCount: 1 });
+autopilotWorker.on("error", (e) => console.error("[autopilot-worker] error", e.message));
+autopilotWorker.on("failed", (job, e) => console.error("[autopilot-worker] failed", job?.data.autopilotId, e.message));
+setInterval(async () => {
+  try { for (const d of await listDueAutopilots()) await enqueueAutopilot({ tenantId: d.tenantId, autopilotId: d.id, trigger: "scheduled" }); }
+  catch (e) { console.error("[autopilot-schedule]", (e as Error).message); }
+}, 5 * 60_000);
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 
