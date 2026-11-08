@@ -35,14 +35,15 @@ export const NEW_CONTENT_TYPES: NewContentTypeMeta[] = [
   { key: "alternatives", label: "Alternatifleri", desc: "İlk seçilen ürün referans; diğerleri onun alternatifleri olarak anlatılır (“X'e alternatif 4 ürün”).", min: 2, max: 8, multi: true, output: "post" },
   { key: "guide", label: "Satın alma rehberi", desc: "Neye dikkat edilmeli? Ölçütleri anlatan rehber + seçili ürünlerden öneriler.", min: 1, max: 10, multi: true, output: "post" },
   { key: "howto", label: "Nasıl yapılır / kullanım rehberi", desc: "Adım adım anlatım, ipuçları ve sık yapılan hatalar; seçili ürünler uygun yerde önerilir.", min: 1, max: 5, multi: true, output: "post" },
+  { key: "project", label: "DIY proje anlatımı", desc: "Pinterest'te iyi çalışan biçim: kısa giriş, malzeme listesi, görselli numaralı adımlar. Seçili ürünler malzeme olarak önerilir.", min: 1, max: 5, multi: true, output: "post" },
   { key: "faq", label: "Sık sorulan sorular yazısı", desc: "Alışveriş öncesi en çok sorulan soruların cevaplarından oluşan yazı (FAQPage uyumlu).", min: 1, max: 5, multi: true, output: "post" },
   { key: "page", label: "Ürün sayfası içeriği", desc: "Sitedeki ürün inceleme SAYFASININ içeriği (karar, kimler için, artı/eksi, detaylı inceleme, SSS). Blog yazısı değil; ürün siteye gönderilince sayfa bununla dolar.", min: 1, max: 200, multi: false, output: "page" },
   { key: "youtube", label: "YouTube senaryosu (ürün başına)", desc: "Her ürün için başlık, açıklama (ortaklık bildirimi + link), etiketler, bölümler ve seslendirme senaryosu.", min: 1, max: 200, multi: false, output: "youtube" },
 ];
-export const ARTICLE_KINDS: ArticleKind[] = ["review", "compare", "versus", "roundup", "alternatives", "guide", "howto", "faq"];
+export const ARTICLE_KINDS: ArticleKind[] = ["review", "compare", "versus", "roundup", "alternatives", "guide", "howto", "faq", "project"];
 export const ARTICLE_KIND_LABEL: Record<string, string> = {
   page: "Ürün sayfası içeriği", youtube: "YouTube senaryosu", review: "İnceleme yazısı", compare: "Karşılaştırma", versus: "X vs Y",
-  roundup: "“En iyi X” listesi", alternatives: "Alternatifleri", guide: "Satın alma rehberi", howto: "Nasıl yapılır", faq: "SSS yazısı",
+  roundup: "“En iyi X” listesi", alternatives: "Alternatifleri", guide: "Satın alma rehberi", howto: "Nasıl yapılır", faq: "SSS yazısı", project: "DIY proje",
 };
 export const isArticleKind = (k: unknown): k is ArticleKind => typeof k === "string" && (ARTICLE_KINDS as string[]).includes(k);
 
@@ -62,8 +63,11 @@ export interface ArticleComparison { criteria: string[]; rows: { productId: stri
 /** Yazıdaki bölüm başlıkları (hedef dilde; AI üretir, yoksa varsayılan). */
 export interface ArticleLabels {
   table: string; specs: string; picks: string; pros: string; cons: string; verdict: string; faq: string; criterion: string;
-  summary: string; whoFor: string; notFor: string; steps: string; video: string; related: string;
+  summary: string; whoFor: string; notFor: string; steps: string; video: string; related: string; materials: string;
 }
+/** Pexels stok görseli (bağlantı + zorunlu kaynak gösterimi). Amazon görseli DEĞİL: Pinterest'e bununla gidilir. */
+export interface StockImage { url: string; credit: string; creditUrl: string }
+
 export interface ArticleContent {
   title: string; seoTitle: string; metaDescription: string; slug: string;
   /** Özet kutusu maddeleri (TL;DR). */
@@ -73,7 +77,12 @@ export interface ArticleContent {
   items: ArticleItem[];
   comparison: ArticleComparison | null;
   /** Nasıl yapılır adımları. */
-  steps: { title: string; text: string }[];
+  steps: { title: string; text: string; imageQuery?: string; image?: StockImage | null }[];
+  /** DIY proje: malzeme ve araçlar. */
+  materials: string[];
+  /** Öne çıkan stok görsel (dikey; yazı kapağı + Pinterest). */
+  hero: StockImage | null;
+  heroQuery: string;
   /** Gövde / rehber / inceleme bölümleri (izinli HTML: h2/h3/p/ul/ol/li/strong/em). */
   bodyHtml: string;
   whoFor: { for: string[]; notFor: string[] };
@@ -92,17 +101,17 @@ const DEFAULT_LABELS: Record<string, ArticleLabels> = {
   tr: {
     table: "Karşılaştırma tablosu", specs: "Teknik özellikler", picks: "Öne çıkan ürünler", pros: "Artılar", cons: "Eksiler", verdict: "Sonuç: hangisini seçmeli?",
     faq: "Sık sorulan sorular", criterion: "Özellik", summary: "Kısaca", whoFor: "Kimler için uygun?", notFor: "Kimler başka bir seçeneğe bakmalı?",
-    steps: "Adım adım", video: "Video", related: "İlgili yazılar",
+    steps: "Adım adım", materials: "Malzemeler ve araçlar", video: "Video", related: "İlgili yazılar",
   },
   en: {
     table: "Comparison table", specs: "Specifications", picks: "Our picks", pros: "Pros", cons: "Cons", verdict: "Verdict: which one should you choose?",
     faq: "Frequently asked questions", criterion: "Feature", summary: "At a glance", whoFor: "Who is it for?", notFor: "Who should look elsewhere?",
-    steps: "Step by step", video: "Video", related: "Related articles",
+    steps: "Step by step", materials: "Tools and materials", video: "Video", related: "Related articles",
   },
   de: {
     table: "Vergleichstabelle", specs: "Technische Daten", picks: "Unsere Auswahl", pros: "Vorteile", cons: "Nachteile", verdict: "Fazit: Welches passt zu Ihnen?",
     faq: "Häufige Fragen", criterion: "Merkmal", summary: "Auf einen Blick", whoFor: "Für wen eignet es sich?", notFor: "Wer sollte sich anderweitig umsehen?",
-    steps: "Schritt für Schritt", video: "Video", related: "Weitere Artikel",
+    steps: "Schritt für Schritt", materials: "Material und Werkzeug", video: "Video", related: "Weitere Artikel",
   },
 };
 export const defaultLabels = (lang: string): ArticleLabels => DEFAULT_LABELS[lang] ?? DEFAULT_LABELS.en;
@@ -128,8 +137,18 @@ const KIND_BRIEF: Record<ArticleKind, (n: number, topic: string, year: number) =
   alternatives: (n, topic) => `Write an "ALTERNATIVES TO P1" article${topic ? ` (${topic})` : ""}. P1 is the reference product: describe it briefly in the intro and why a shopper might look for alternatives (only reasons supported by the data, e.g. size, features, use case). Then one section per alternative (P2..P${n}) explaining how it differs from P1 and who it suits better. "items" must contain P2..P${n}; P1 may be included as the first item labelled as the reference.`,
   guide: (n, topic) => `Write a BUYING GUIDE${topic ? ` for ${topic}` : ""}: explain the criteria a shopper should consider (in bodyHtml: key features to look for, common mistakes, maintenance/consumables, how to match the product to the use case), then recommend the ${n} product(s) below as examples, each with a short "best for" label. Generic advice must stay true for the category; product facts only from the data.`,
   howto: (n, topic) => `Write a HOW-TO / USAGE GUIDE${topic ? ` about: ${topic}` : ""}. Put 5-10 practical steps in "steps" (each a short title + 1-3 sentence explanation) and tips, safety notes and common mistakes in bodyHtml. Recommend the ${n} product(s) below only where they genuinely fit, using facts from the data; when unsure keep steps general for the category — never invent product-specific instructions.`,
+  project: (n, topic) => `Write a DIY PROJECT TUTORIAL${topic ? ` about: ${topic}` : ""}. Choose one concrete, realistic home project a beginner can finish with common tools. Keep the intro to 2-3 sentences saying what the reader will make and why it is useful. Put 5-10 tools and materials in "materials", 4-7 numbered actions in "steps" (short title + 2-4 sentences of clear instructions + "imageQuery": 2-4 English words for a stock photo of that action or result, no brand names) and one short closing paragraph plus safety notes in bodyHtml. Set "heroQuery" to 2-4 English words for a vertical stock photo of the finished result. Address the reader as "you". NEVER write as if the author personally built, tested or photographed anything, and never invent results, durations or costs. Do not choose projects that involve mains electricity, gas, structural changes, hazardous chemicals or health benefits. Recommend the ${n} product(s) below only where they genuinely fit as a material or tool, using one short "items" entry per product.`,
   faq: (n, topic) => `Write a FREQUENTLY ASKED QUESTIONS article${topic ? ` about ${topic}` : ""}. The questions in "faq" are the main body: real pre-purchase questions with clear answers from the data and general category knowledge. Keep the intro short; bodyHtml may hold one short overview section. Mention the ${n} product(s) below where relevant (one short item each).`,
 };
+
+/** Yalnız Pexels adresi kabul edilir (AI ya da düzenleyici başka adres yazamaz). */
+export function stockImageOf(raw: unknown): StockImage | null {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const url = String(o.url ?? "");
+  const creditUrl = String(o.creditUrl ?? "");
+  if (!/^https:\/\/images\.pexels\.com\/[^\s"'<>]+$/.test(url)) return null;
+  return { url, credit: String(o.credit ?? "").replace(/[<>"]/g, "").slice(0, 80), creditUrl: /^https:\/\/www\.pexels\.com\/[^\s"'<>]*$/.test(creditUrl) ? creditUrl : "https://www.pexels.com/" };
+}
 
 export function articlePrompt(kind: ArticleKind, sources: ContentSource[], lang: string, opts: ArticleOptions = {}): { system: string; user: string } {
   const n = sources.length;
@@ -162,7 +181,9 @@ Return JSON with exactly these keys:
   "intro": "2-3 short paragraphs in HTML (<p>, <strong>, <em> only)",
   "items": [{"ref": "P1", "heading": "section heading (clean product name, optionally with its use case)", "label": "best-for label, max 5 words", "summary": "original evaluation, 2-6 sentences", "pros": ["2-4 pros"], "cons": ["1-3 real cons"]}],
   "comparison": ${withCmp ? `{"criteria": ["criteria names"], "rows": [{"ref": "P1", "values": ["one short value per criterion"]}]}` : "null"},
-  "steps": ${kind === "howto" ? `[{"title": "step title", "text": "1-3 sentences"}]` : "[]"},
+  "steps": ${kind === "howto" ? `[{"title": "step title", "text": "1-3 sentences"}]` : kind === "project" ? `[{"title": "step title", "text": "2-4 sentences", "imageQuery": "english stock photo words"}]` : "[]"},
+  "materials": ${kind === "project" ? `["item name"]` : "[]"},
+  "heroQuery": ${kind === "project" ? `"english stock photo words"` : `""`},
   "bodyHtml": "main sections in HTML (<h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>)",
   "whoFor": {"for": ["kinds of buyers it suits"], "notFor": ["kinds of buyers who should look elsewhere"]},
   "verdict": "3-5 sentence conclusion: which product suits whom",
@@ -293,8 +314,12 @@ export function normalizeArticleContent(raw: unknown, kind: ArticleKind, product
     comparison,
     steps: (Array.isArray(o.steps) ? o.steps : []).map((st) => {
       const x = (st ?? {}) as Record<string, unknown>;
-      return { title: scrubText(str(x.title, 140)), text: scrubText(str(x.text, 800)) };
+      const imageQuery = str(x.imageQuery, 80); const image = stockImageOf(x.image);
+      return { title: scrubText(str(x.title, 140)), text: scrubText(str(x.text, 800)), ...(imageQuery ? { imageQuery } : {}), ...(image ? { image } : {}) };
     }).filter((st) => st.title && st.text).slice(0, 15),
+    materials: list(o.materials, 15, 120),
+    hero: stockImageOf(o.hero),
+    heroQuery: str(o.heroQuery, 80),
     bodyHtml: sanitizeReviewHtml(typeof o.bodyHtml === "string" ? o.bodyHtml : ""),
     whoFor: { for: list(wf.for, 6, 160), notFor: list(wf.notFor, 5, 160) },
     verdict: scrubText(str(o.verdict, 1500)),
@@ -332,6 +357,8 @@ export function articleContentUsable(c: ArticleContent, kind: ArticleKind, produ
       return text(c.bodyHtml) < 300 ? "Rehber bölümü çok kısa." : null;
     case "howto":
       return c.steps.length < 3 ? "Adımlar eksik." : null;
+    case "project":
+      return c.steps.length < 3 ? "Adımlar eksik." : c.materials.length < 2 ? "Malzeme listesi eksik." : null;
     case "faq":
       return c.faq.length < 3 ? "Sorular eksik." : null;
   }
@@ -445,12 +472,21 @@ export function renderArticleHtml(c: ArticleContent, kind: ArticleKind, ctx: Ren
   } else {
     if (kind === "compare" || kind === "versus") out.push(...table());
     if (kind === "howto" && c.steps.length) out.push(`<h2>${esc(c.labels.steps)}</h2>`, `<ol>${c.steps.map((st) => `<li><strong>${esc(st.title)}</strong> — ${esc(st.text)}</li>`).join("")}</ol>`);
+    if (kind === "project") {
+      if (c.materials.length) out.push(`<h2>${esc(c.labels.materials)}</h2>`, ulList(c.materials));
+      if (boxes !== "none") out.push(...c.items.map((it) => productBox(it.productId, ctx)).filter(Boolean));
+      c.steps.forEach((st, i) => {
+        out.push(`<h2>${i + 1}. ${esc(st.title)}</h2>`, `<p>${esc(st.text)}</p>`);
+        if (st.image) out.push(`<figure class="wp-block-image"><img src="${esc(st.image.url)}" alt="${esc(st.title)}" loading="lazy"/><figcaption>Photo: <a href="${esc(st.image.creditUrl)}" rel="nofollow noopener">${esc(st.image.credit || "Pexels")}</a> / Pexels</figcaption></figure>`);
+      });
+      if (body) out.push(body);
+    }
     if ((kind === "guide" || kind === "howto") && body) out.push(body);
     if (kind === "faq") {
       if (body) out.push(body);
       if (inc.faq && c.faq.length) out.push(`<h2>${esc(c.labels.faq)}</h2>`, ...c.faq.map((f) => (flat ? `<p><strong>${esc(f.q)}</strong></p><p>${esc(f.a)}</p>` : `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`)));
     }
-    out.push(...itemSections());
+    if (kind !== "project") out.push(...itemSections());
     if (kind === "roundup" || kind === "alternatives" || kind === "guide" || kind === "howto" || kind === "faq") out.push(...table());
     if ((kind === "compare" || kind === "versus" || kind === "roundup" || kind === "alternatives") && body) out.push(body);
   }

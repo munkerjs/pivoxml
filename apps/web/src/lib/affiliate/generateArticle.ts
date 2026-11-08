@@ -13,6 +13,7 @@ import {
 import { normalizeArticleSettings, maxTokensForWords, timeoutForWords, wordFit } from "./articleSettings";
 import { affiliateKindOf, affiliateLinkFor } from "./links";
 import { CONTENT_THINKING_BUDGET } from "./generateContent";
+import { attachStockImages } from "./stockImages";
 
 export interface GenerateArticleResult {
   ok: boolean; id?: string; error?: string; needsForce?: boolean;
@@ -71,6 +72,7 @@ export async function generateAffiliateArticle(tenantId: string, input: {
     id: input.id, kind: input.kind, lang: input.lang, title: data.title, productIds: ids,
     options, data: data as unknown as Record<string, unknown>, model: cfg.modelId, edited: false,
   });
+  if (input.kind === "project") await attachStockImages(tenantId, saved.id).catch(() => {});
   return { ok: true, id: saved.id, words: data.wordCount, targetWords: settings.words, fit: wordFit(data.wordCount, settings.words) };
 }
 

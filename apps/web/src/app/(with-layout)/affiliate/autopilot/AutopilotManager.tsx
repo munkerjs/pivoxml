@@ -103,12 +103,13 @@ function NewForm({ sites, markets, onDone }: { sites: Option[]; markets: Option[
   const [channelId, setChannelId] = React.useState(sites[0]?.id ?? "");
   const [topic, setTopic] = React.useState("");
   const [marketplace, setMarketplace] = React.useState("");
+  const [blogStyle, setBlogStyle] = React.useState<"mixed" | "diy">("mixed");
   const [saving, setSaving] = React.useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const r = await createAutopilotAction({ channelId, topic, marketplace: marketplace || undefined });
+      const r = await createAutopilotAction({ channelId, topic, marketplace: marketplace || undefined, blogStyle });
       if (r.ok && r.data) { toast.success("Otomasyon başladı."); onDone(r.data.id); } else if (!r.ok) toast.error(r.error);
     } catch { toast.error("İşlem tamamlanamadı; sayfayı yenileyip tekrar deneyin."); } finally { setSaving(false); }
   };
@@ -123,6 +124,13 @@ function NewForm({ sites, markets, onDone }: { sites: Option[]; markets: Option[
       <div className="space-y-1.5">
         <Label htmlFor="ap-topic">Konu</Label>
         <Input id="ap-topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Örn. yoga" maxLength={80} required autoFocus />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="ap-style">Blog türü</Label>
+        <select id="ap-style" value={blogStyle} onChange={(e) => setBlogStyle(e.target.value as "mixed" | "diy")} className={selectClass}>
+          <option value="mixed">Liste ve satın alma rehberi</option>
+          <option value="diy">DIY proje anlatımı (malzemeler + görselli adımlar)</option>
+        </select>
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Gelişmiş</summary>

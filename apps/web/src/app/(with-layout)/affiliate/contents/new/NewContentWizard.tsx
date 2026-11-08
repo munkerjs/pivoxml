@@ -10,7 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowLeft, ArrowRight, Check, Loader2, Sparkles, X, CheckCircle2, AlertTriangle, Send, Pencil, Package, Scale, ListOrdered, BookOpen, Video,
-  Swords, Shuffle, Wrench, HelpCircle, FileText, Info,
+  Swords, Shuffle, Wrench, Hammer, HelpCircle, FileText, Info,
 } from "lucide-react";
 import type { AffiliateListFacets, AffiliateProductBrief } from "@velocity/db";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,7 @@ const STEPS = [
 ];
 const TYPE_ICON: Record<NewContentType, React.ReactNode> = {
   review: <Package className="size-5" />, compare: <Scale className="size-5" />, versus: <Swords className="size-5" />, roundup: <ListOrdered className="size-5" />,
-  alternatives: <Shuffle className="size-5" />, guide: <BookOpen className="size-5" />, howto: <Wrench className="size-5" />, faq: <HelpCircle className="size-5" />,
+  alternatives: <Shuffle className="size-5" />, guide: <BookOpen className="size-5" />, howto: <Wrench className="size-5" />, faq: <HelpCircle className="size-5" />, project: <Hammer className="size-5" />,
   page: <FileText className="size-5" />, youtube: <Video className="size-5" />,
 };
 const PICKER_BASE = { role: "main" as const, hasTitle: true };

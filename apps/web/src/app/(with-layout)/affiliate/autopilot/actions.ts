@@ -8,6 +8,7 @@ import { currentTenantId } from "@/lib/tenant";
 import { AMAZON_MARKETS } from "@/lib/affiliate/amazon";
 import { DEFAULT_AUTOPILOT_SETTINGS, defaultAutopilotMarket, normalizeAutopilotSettings, type AutopilotSettings } from "@/lib/affiliate/autopilot";
 import { enqueueAutopilot } from "@/lib/affiliate/autopilotQueue";
+import { listPinterestBoards } from "@/lib/social/pinterest";
 
 const P = "/affiliate/autopilot";
 type Res<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
@@ -35,7 +36,7 @@ async function run<T>(fn: (tid: string) => Promise<T>, id?: string): Promise<Res
 
 const kick = (tenantId: string, autopilotId: string) => enqueueAutopilot({ tenantId, autopilotId, trigger: "manual" }).catch(() => ({ queued: false }));
 
-export async function createAutopilotAction(input: { channelId: string; topic: string; marketplace?: string; dailyMax?: number }) {
+export async function createAutopilotAction(input: { channelId: string; topic: string; marketplace?: string; dailyMax?: number; blogStyle?: "mixed" | "diy" }) {
   return run(async (tid) => {
     const topic = input.topic.replace(/\s+/g, " ").trim();
     if (topic.length < 2 || topic.length > 80) throw new Error("Konuyu 2–80 karakter arasında yazın.");
@@ -43,7 +44,7 @@ export async function createAutopilotAction(input: { channelId: string; topic: s
     if (!ch || ch.type !== "woocommerce" || ch.purpose !== "affiliate") throw new Error("Affiliate sitesi bulunamadı.");
     const def = defaultAutopilotMarket(ch.settings);
     const marketplace = input.marketplace && AMAZON_MARKETS[input.marketplace] ? input.marketplace : def.marketplace;
-    const settings = normalizeAutopilotSettings({ ...DEFAULT_AUTOPILOT_SETTINGS, ...(input.dailyMax ? { dailyMax: input.dailyMax } : {}) });
+    const settings = normalizeAutopilotSettings({ ...DEFAULT_AUTOPILOT_SETTINGS, ...(input.dailyMax ? { dailyMax: input.dailyMax } : {}), blogStyle: input.blogStyle });
     const { id } = await createAutopilot(tid, { channelId: ch.id, topic, marketplace, lang: def.lang, settings: settings as unknown as Record<string, unknown> });
     await kick(tid, id);
     return { id };
@@ -93,4 +94,8 @@ export async function setAllAutopilotsAction(action: "pause" | "resume") {
     await setAllAutopilotsStatus(tid, action);
     if (action === "resume") for (const a of await listAutopilots(tid)) if (a.status === "active") await kick(tid, a.id);
   });
+}
+
+export async function listPinterestBoardsAction(accountId: string) {
+  return run((tid) => listPinterestBoards(tid, accountId));
 }

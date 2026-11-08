@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   DEFAULT_AUTOPILOT_SETTINGS as D, normalizeAutopilotSettings, dailyProductCap, runProductQuota, nextRunAt, discoveryDue, articleDue, rotate, candidateScore,
   excludeHit, bestTrendChild, defaultAutopilotMarket, parsePlan, categoryPath, parseScreen, itemFailure, isQuotaError, runWasBad, pickBlogTarget,
-  istanbulDayStart, istanbulMonthStart, nextIstanbulMonthStart,
+  istanbulDayStart, istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, type AutopilotPlan,
 } from "./autopilot";
 
 const day = 86400_000;
@@ -149,5 +149,38 @@ describe("blog seçimi", () => {
   });
   it("3 ürün yoksa yazı yok", () => {
     expect(pickBlogTarget(it3("Mats", 2), 0)).toBeNull();
+  });
+});
+
+describe("anahtar kelimeler", () => {
+  const idea = (text: string, v: number | null, c: string | null = "LOW") => ({ text, avgMonthlySearches: v, competition: c });
+  const plan: AutopilotPlan = { keywords: ["yoga mat"], categories: [], exclude: [], departments: [], trendNodes: [], seoKeywords: [
+    { text: "best yoga mat", volume: 900, competition: "LOW", type: "product" }, { text: "diy yoga mat holder", volume: 200, competition: "LOW", type: "info" }, { text: "yoga corner ideas", volume: 300, competition: "LOW", type: "info" },
+  ] };
+  it("hacimsiz, tek kelimelik, tekrar eden ve hariç tutulanı atar", () => {
+    const r = preselectKeywordIdeas([idea("yoga", 9000), idea("yoga mat bag", 500), idea("Yoga Mat Bag", 400), idea("yoga book deals", 900), idea("yoga wall art", 10), idea("yoga mat strap", null)], ["book"]);
+    expect(r.map((x) => x.text)).toEqual(["yoga mat bag"]);
+  });
+  it("AI yanıtında olmayan ve türü geçersiz kelime alınmaz", () => {
+    const ideas = [idea("a b", 100), idea("c d", 100), idea("e f", 100)];
+    const r = parseKeywordScreen({ items: [{ n: 1, type: "info" }, { n: 2, type: "x" }, { n: 9, type: "product" }] }, ideas);
+    expect(r.map((k) => k.text)).toEqual(["a b"]);
+    expect(parseKeywordScreen(null, ideas)).toEqual([]);
+  });
+  it("keşif ürün kelimelerini kullanır, Planlayıcı yoksa plana döner", () => {
+    expect(discoveryKeywords(plan)).toEqual(["best yoga mat"]);
+    expect(discoveryKeywords({ ...plan, seoKeywords: undefined })).toEqual(["yoga mat"]);
+  });
+  it("ürünün hedef kelimesini kaynağından bulur", () => {
+    expect(keywordForSource("Arama: best yoga mat", plan)).toBe("best yoga mat");
+    expect(keywordForSource("Çok Satanlar: x", plan)).toBeNull();
+  });
+  it("blog kelimesi bilgi amaçlıyı öne alır, kullanılanı tekrar etmez", () => {
+    expect(nextBlogKeyword(plan, [])).toEqual({ text: "diy yoga mat holder", related: ["best yoga mat", "yoga corner ideas"] });
+    expect(nextBlogKeyword(plan, ["diy yoga mat holder"])?.text).toBe("yoga corner ideas");
+    expect(nextBlogKeyword(plan, ["best yoga mat", "diy yoga mat holder", "yoga corner ideas"])).toBeNull();
+  });
+  it("DIY türünde blog proje olur", () => {
+    expect(pickBlogTarget(Array.from({ length: 5 }, () => ({ niche: ["Mats"], articleCount: 0 })), 0, "diy")).toMatchObject({ kind: "project" });
   });
 });

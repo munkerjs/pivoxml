@@ -269,6 +269,7 @@ function pa_settings_schema(): array {
 				array( 'path' => 'blog.toc', 'type' => 'toggle', 'label' => 'İçindekiler (3+ ara başlıkta)' ),
 				array( 'path' => 'blog.reading_time', 'type' => 'toggle', 'label' => 'Okuma süresi' ),
 				array( 'path' => 'blog.frame', 'type' => 'toggle', 'label' => 'Öne çıkan görsel çerçeveli (sekmeli köşe)' ),
+				array( 'path' => 'blog.pin_button', 'type' => 'toggle', 'label' => 'Yazı sonunda “Pinterest\'e kaydet” düğmesi' ),
 				array( 'path' => 'blog.related', 'type' => 'number', 'label' => '"İlginizi çekebilir" yazı sayısı (0 = gizli)', 'min' => 0, 'max' => 9 ),
 			),
 		),
@@ -503,6 +504,7 @@ function pa_settings_defaults(): array {
 			'toc'          => true,
 			'reading_time' => true,
 			'frame'        => true,
+			'pin_button'   => true,
 			'related'      => 3,
 		),
 		'ads'         => array_merge(

@@ -5,7 +5,7 @@
 // odak anahtar kelime doğal kullanılır (doldurma yok). Editör notu yine styleBlock'tan ("HARD RULES always win").
 import { CONTENT_TONES, styleBlock, type ContentLength } from "./content";
 
-export type ArticleKind = "review" | "compare" | "versus" | "roundup" | "alternatives" | "guide" | "howto" | "faq";
+export type ArticleKind = "review" | "compare" | "versus" | "roundup" | "alternatives" | "guide" | "howto" | "faq" | "project";
 
 export type Audience = "general" | "beginner" | "enthusiast" | "professional" | "business" | "parents" | "students";
 export type ReadingLevel = "simple" | "standard" | "advanced";
@@ -131,7 +131,7 @@ export const INCLUDE_LABELS: Record<keyof ArticleIncludes, string> = {
 
 const ALL_ON: ArticleIncludes = { summary: true, prosCons: true, comparisonTable: true, specsTable: true, faq: true, whoFor: true, verdict: true };
 const KIND_WORDS: Record<ArticleKind, number> = {
-  review: 1500, compare: 1800, versus: 1500, roundup: 2000, alternatives: 1600, guide: 2000, howto: 1200, faq: 1000,
+  review: 1500, compare: 1800, versus: 1500, roundup: 2000, alternatives: 1600, guide: 2000, howto: 1200, faq: 1000, project: 900,
 };
 const LENGTH_WORDS: Record<ContentLength, number> = { short: 850, normal: 1450, long: 2200 };
 

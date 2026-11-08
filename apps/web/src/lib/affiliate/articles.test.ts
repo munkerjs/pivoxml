@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   articlePrompt, normalizeArticleContent, articleContentUsable, renderArticleHtml, articleSlug, missingOnSite, multiSourceLimits,
-  NEW_CONTENT_TYPES, defaultLabels, isArticleKind, articleWordCount, articleYoutubePrompt, ARTICLE_KIND_LABEL,
+  NEW_CONTENT_TYPES, defaultLabels, isArticleKind, articleWordCount, articleYoutubePrompt, ARTICLE_KIND_LABEL, stockImageOf,
 } from "./articles";
 import { normalizeStyle, styleBlock, pagePrompt, youtubePrompt, sourceBlock, type ContentSource } from "./content";
 import {
@@ -368,5 +368,34 @@ describe("renderArticleHtml: ayarlar, özellik tablosu, iç bağlantı, video", 
     expect((h.match(/Sık sorulan sorular/g) ?? []).length).toBe(1);
     const t = normalizeArticleContent({ title: "Nasıl", steps: [{ title: "Aç", text: "Düğmeye basın." }] }, "howto", [ids[0]], "tr");
     expect(renderArticleHtml(t, "howto", base)).toContain("<h2>Adım adım</h2>\n<ol><li><strong>Aç</strong> — Düğmeye basın.</li></ol>");
+  });
+});
+
+describe("DIY proje yazısı", () => {
+  const raw = {
+    title: "Basket shelf", intro: "<p>Make it.</p>", bodyHtml: "<p>Wear gloves.</p>", verdict: "Done.", materials: ["Basket", "Drill"], heroQuery: "basket shelf",
+    steps: [
+      { title: "Cut", text: "Cut the board.", imageQuery: "cut wood", image: { url: "https://images.pexels.com/p/1.jpg", credit: "Ann", creditUrl: "https://www.pexels.com/@ann" } },
+      { title: "Drill", text: "Drill two holes.", image: { url: "https://evil.example/x.jpg" } },
+      { title: "Hang", text: "Hang it up." },
+    ],
+  };
+  it("yalnız Pexels görselini kabul eder", () => {
+    const c = normalizeArticleContent(raw, "project", ["a"], "en");
+    expect(c.steps[0].image?.credit).toBe("Ann");
+    expect(c.steps[1].image).toBeUndefined();
+    expect(stockImageOf({ url: "javascript:alert(1)" })).toBeNull();
+  });
+  it("adım ve malzeme eksikse kullanılamaz", () => {
+    const c = normalizeArticleContent({ ...raw, materials: [] }, "project", ["a"], "en");
+    expect(articleContentUsable(c, "project", 1, normalizeArticleSettings({}, "project"))).toMatch(/Malzeme/);
+  });
+  it("malzeme listesi, numaralı adımlar ve görsel kaynağı yazıda çıkar", () => {
+    const c = normalizeArticleContent(raw, "project", ["a"], "en");
+    const html = renderArticleHtml(c, "project", { wooIds: {}, names: {}, disclosure: "", settings: normalizeArticleSettings({ productBoxes: "none" }, "project"), specs: {}, related: [], video: null });
+    expect(html).toContain("Tools and materials");
+    expect(html).toContain("1. Cut");
+    expect(html).toContain("images.pexels.com/p/1.jpg");
+    expect(html).toContain("/ Pexels");
   });
 });

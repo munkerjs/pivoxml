@@ -10,7 +10,7 @@ const rowsOf = <T = Record<string, unknown>>(r: unknown): T[] =>
   ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as T[];
 const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type AffiliateArticleKind = "review" | "compare" | "versus" | "roundup" | "alternatives" | "guide" | "howto" | "faq";
+export type AffiliateArticleKind = "review" | "compare" | "versus" | "roundup" | "alternatives" | "guide" | "howto" | "faq" | "project";
 export type AffiliateArticleRow = typeof schema.affiliateArticles.$inferSelect;
 export type AffiliateArticlePublicationRow = typeof schema.affiliateArticlePublications.$inferSelect;
 export type AffiliateArticlePublicationStatus = "published" | "draft" | "error" | "removed";

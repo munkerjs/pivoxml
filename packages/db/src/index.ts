@@ -317,3 +317,10 @@ export {
 export type {
   AutopilotRow, AutopilotRunRow, AutopilotItemRow, AutopilotListRow, AutopilotEvent, AutopilotItemStatus, AutopilotStatus, AutopilotCandidateInput,
 } from "./affiliate-autopilot";
+
+export {
+  getGoogleAdsView, getGoogleAdsConfig, getGoogleAdsClient, saveGoogleAdsSettings, saveGoogleAdsRefreshToken, setGoogleAdsError, disconnectGoogleAds,
+  getSocialAppView, getSocialAppCredentials, saveSocialApp, upsertSocialAccount, listSocialAccounts, getSocialAccountTokens, updateSocialAccountTokens, setSocialAccountError, deleteSocialAccount,
+  findSocialPost, saveSocialPost, listSocialPosts,
+} from "./integrations-social";
+export type { GoogleAdsView, GoogleAdsConfig, SocialPlatform, SocialAppView, SocialAccountView, SocialPostRow } from "./integrations-social";

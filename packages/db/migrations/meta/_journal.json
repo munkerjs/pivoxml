@@ -1387,6 +1387,13 @@
 			"when": 1791811200000,
 			"tag": "0197_affiliate_autopilot",
 			"breakpoints": true
+		},
+		{
+			"idx": 198,
+			"version": "7",
+			"when": 1791897600000,
+			"tag": "0198_google_ads_social",
+			"breakpoints": true
 		}
 	]
 }

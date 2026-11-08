@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { saveAiSettings, testAiConnection, testFalKey, type AiModelOption } from "./actions";
 import { VideoKeysCard } from "./VideoKeysCard";
+import { GoogleAdsCard } from "./GoogleAdsCard";
 
 const PROVIDER_LABEL: Record<string, string> = { anthropic: "Anthropic (Claude)", openai: "OpenAI (GPT)", gemini: "Google (Gemini)" };
 const KEY_HELP: Record<string, string> = {
@@ -211,6 +212,8 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
     </div>
 
     <VideoKeysCard elevenlabsSet={!!settings?.elevenlabsKeySet} pixabaySet={!!settings?.pixabayKeySet} />
+
+    <GoogleAdsCard />
 
     <div className="space-y-5 rounded-xl border p-5">
       <div className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4 text-primary" /> AI Görünürlük (Perplexity)</div>

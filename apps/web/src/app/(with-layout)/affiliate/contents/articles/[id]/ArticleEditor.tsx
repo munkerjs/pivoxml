@@ -42,7 +42,7 @@ const PUB_LABEL: Record<string, { label: string; cls: string }> = {
 const LABEL_NAMES: Record<keyof ArticleLabels, string> = {
   table: "Karşılaştırma tablosu başlığı", specs: "Teknik özellikler başlığı", picks: "Ürün listesi başlığı", pros: "Artılar", cons: "Eksiler",
   verdict: "Sonuç başlığı", faq: "SSS başlığı", criterion: "Tablo ilk sütunu", summary: "Özet kutusu başlığı", whoFor: "Kimler için başlığı",
-  notFor: "Kimler almamalı başlığı", steps: "Adımlar başlığı", video: "Video başlığı", related: "İlgili yazılar başlığı",
+  notFor: "Kimler almamalı başlığı", steps: "Adımlar başlığı", materials: "Malzemeler başlığı", video: "Video başlığı", related: "İlgili yazılar başlığı",
 };
 
 export function ArticleEditor({ article, initial, products, sites, publications, wooBySite, preselectSites, settings, specs, previewVideo, videoPanel }: {

@@ -38,6 +38,7 @@ return array(
 	'reviews_count'      => '{sayi} inceleme',
 	'read_review'        => 'İncelemeyi oku',
 	'read_more'          => 'Devamını oku',
+	'pin_it'             => 'Pinterest\'e kaydet',
 	'subcategories'      => 'Alt kategoriler',
 	'blog_title'         => 'Blog',
 	'type_review'        => 'İnceleme',

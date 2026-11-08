@@ -5,7 +5,7 @@ import {
   getAutopilot, updateAutopilot, startAutopilotRun, bumpAutopilotRun, logAutopilotEvent, finishAutopilotRun, autopilotMonthUsage, upsertAutopilotCandidates,
   listAutopilotItems, updateAutopilotItem, countAutopilotItems, countAutopilotPublishedSince, listAutopilotBlogItems, markAutopilotItemsInArticle,
   getChannel, getActiveAiConfigForTenant, getAffiliateSettings, getAffiliateScraperConfig, listAffiliatePlatforms, getAffiliateProduct, getAffiliateContent, updateAffiliateProduct,
-  ensureAffiliateCategoryPath, affiliateAsinsFor,
+  ensureAffiliateCategoryPath, affiliateAsinsFor, getAffiliateArticle, getGoogleAdsConfig,
   type AutopilotRow, type AutopilotItemRow, type AutopilotCandidateInput,
 } from "@velocity/db";
 import { generateText, extractJson } from "../ai/generate";
@@ -14,13 +14,16 @@ import { discoverAffiliateTrends, loadAffiliateTrendDepartments, loadAffiliateTr
 import { childNodes, type TrendDepartment, type TrendItem } from "./trends";
 import { generateAffiliateContent, CONTENT_THINKING_BUDGET } from "./generateContent";
 import { generateAffiliateArticle } from "./generateArticle";
-import { isContentLang } from "./articles";
+import { isContentLang, isArticleKind, normalizeArticleContent } from "./articles";
+import { attachStockImages } from "./stockImages";
+import { generateKeywordIdeas } from "../googleAds/keywordIdeas";
+import { pinArticle } from "../social/pinterest";
 import { publishAffiliateProduct } from "./publish";
 import { publishAffiliateArticle } from "./articlePublish";
 import {
   normalizeAutopilotSettings, dailyProductCap, runProductQuota, nextRunAt, discoveryDue, articleDue, rotate, candidateScore, excludeHit, bestTrendChild, parsePlan, planPrompt,
   categoryPath, screenPrompt, parseScreen, itemFailure, isQuotaError, isAiBusyError, runWasBad, AUTO_PAUSE_STREAK, FAILURE_BREAKER, pickBlogTarget, istanbulDayStart,
-  istanbulMonthStart, nextIstanbulMonthStart, type AutopilotPlan, type AutopilotSettings, type AutopilotState,
+  istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, keywordScreenPrompt, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, KEYWORD_REFRESH_DAYS, type AutopilotPlan, type AutopilotSettings, type AutopilotState,
 } from "./autopilot";
 import { marketplaceLang } from "./content";
 import type { AutopilotJob } from "./autopilotQueue";
@@ -153,12 +156,34 @@ async function ensurePlan(c: Ctx) {
   await log(c, `Plan hazır: ${plan.keywords.length} arama kelimesi, ${plan.categories.length} kategori, ${plan.trendNodes.length} trend listesi.`);
 }
 
+/** Google Ads bağlıysa aylık kelime araştırması. Bağlı değilse ya da hata alırsa otomasyon AI planıyla sürer. */
+async function ensureKeywords(c: Ctx) {
+  const plan = c.plan!;
+  if (plan.seoKeywordsAt && c.now.getTime() - new Date(plan.seoKeywordsAt).getTime() < KEYWORD_REFRESH_DAYS * 86400_000) return;
+  const cfg = await getGoogleAdsConfig(c.tid);
+  if (!cfg) return;
+  let ideas;
+  try {
+    ideas = preselectKeywordIdeas(await generateKeywordIdeas(cfg, plan.keywords, c.ap.marketplace), plan.exclude);
+  } catch (e) {
+    await log(c, `Anahtar Kelime Planlayıcı'dan veri alınamadı: ${(e as Error).message}`, "warn");
+    return;
+  }
+  if (ideas.length) {
+    const raw = await aiJson(c, keywordScreenPrompt(c.ap.topic, ideas.map((i) => i.text)), 4000);
+    plan.seoKeywords = parseKeywordScreen(raw, ideas);
+  }
+  plan.seoKeywordsAt = c.now.toISOString();
+  await updateAutopilot(c.tid, c.ap.id, { plan: plan as unknown as Record<string, unknown> });
+  await log(c, `Anahtar Kelime Planlayıcı: ${plan.seoKeywords?.length ?? 0} kelime seçildi.`);
+}
+
 async function discover(c: Ctx, counts: Record<string, number>) {
   const plan = c.plan!;
   if (!discoveryDue(c.s, c.state, (counts.candidate ?? 0) + (counts.approved ?? 0), c.now)) return;
   const filters = { reviewsMin: c.s.minReviews, ratingMin: c.s.minRating, excludeSponsored: true, titleExclude: plan.exclude.join(",") };
   const reqs: { source: string; req: DiscoverRequest }[] = [];
-  const kw = rotate(plan.keywords, c.state.keywordCursor ?? 0, 2);
+  const kw = rotate(discoveryKeywords(plan), c.state.keywordCursor ?? 0, 2);
   for (const keyword of kw.picked) reqs.push({ source: `Arama: ${keyword}`, req: { mode: "search", marketplace: c.ap.marketplace, keyword, sort: "exact-aware-popularity-rank", pages: 1, filters } });
   const node = rotate(plan.trendNodes, c.state.nodeCursor ?? 0, 1);
   for (const category of node.picked) {
@@ -312,7 +337,9 @@ async function contentStage(c: Ctx, limit: number) {
     if (!has) {
       needAi(c);
       await spend(c, 0, 1);
-      const r = await generateAffiliateContent(c.tid, it.productId, c.ap.lang, "page").catch((e) => ({ ok: false as const, error: (e as Error).message, needsForce: false }));
+      const keyword = keywordForSource(it.source, c.plan!);
+      const style = keyword ? { guidance: `Primary SEO keyword for this page: "${keyword}". Use it naturally in the SEO title, the meta description and the first paragraph of the review. Do not stuff it.` } : undefined;
+      const r = await generateAffiliateContent(c.tid, it.productId, c.ap.lang, "page", { style }).catch((e) => ({ ok: false as const, error: (e as Error).message, needsForce: false }));
       if (!r.ok && !r.needsForce) {
         aiHalt(r.error);
         await failItem(c, it, r.error ?? "İçerik üretilemedi.");
@@ -356,6 +383,7 @@ async function publishPending(c: Ctx) {
     c.state.articleCount = (c.state.articleCount ?? 0) + 1;
     c.stats.articles++; succeed(c);
     await log(c, `Blog yazısı yayınlandı${r.link ? `: ${r.link}` : "."}`);
+    if (r.link && c.s.pinterestAccountId && c.s.pinterestBoardId) c.state.pendingPins = [...(c.state.pendingPins ?? []), { articleId: pending.id, link: r.link, tries: 0 }];
     if (r.warning) await log(c, r.warning, "warn");
   } else {
     c.stats.failures++;
@@ -371,14 +399,15 @@ async function blogStage(c: Ctx) {
   if (c.state.articleRetryAt && new Date(c.state.articleRetryAt) > c.now) return;
   if (c.state.pendingArticle) return publishPending(c);
   if (!articleDue(c.s, c.state, new Date(c.ap.startedAt), c.now) || !isContentLang(c.ap.lang)) return;
-  const pick = pickBlogTarget(await listAutopilotBlogItems(c.tid, c.ap.id), c.state.articleCount ?? 0);
+  const pick = pickBlogTarget(await listAutopilotBlogItems(c.tid, c.ap.id), c.state.articleCount ?? 0, c.s.blogStyle);
   if (!pick) return;
   await checkStop(c);
   needAi(c);
   await spend(c, 0, 1);
+  const keyword = nextBlogKeyword(c.plan!, c.state.usedKeywords ?? []);
   const r = await generateAffiliateArticle(c.tid, {
     kind: pick.kind, lang: c.ap.lang, productIds: pick.items.map((i) => i.productId),
-    options: { topic: `${pick.category} (${c.ap.topic})`, focusKeyword: pick.category, words: 1400, publishStatus: "publish", sites: [c.ap.channelId], featuredImage: true, internalLinks: true, disclosure: true },
+    options: { topic: keyword?.text ?? `${pick.category} (${c.ap.topic})`, focusKeyword: keyword?.text ?? pick.category, keywords: keyword?.related ?? [], words: pick.kind === "project" ? 900 : 1400, publishStatus: "publish", sites: [c.ap.channelId], featuredImage: true, internalLinks: true, disclosure: true },
   });
   if (!r.ok || !r.id) {
     aiHalt(r.error);
@@ -390,8 +419,32 @@ async function blogStage(c: Ctx) {
   }
   // Yazı kaydı önce state'e: yayın yarıda kesilirse ikinci yazı üretilmez.
   c.state.pendingArticle = { id: r.id, itemIds: pick.items.map((i) => i.id), tries: 0 };
+  if (keyword) c.state.usedKeywords = [...(c.state.usedKeywords ?? []), keyword.text].slice(-500);
+  if (!(await attachStockImages(c.tid, r.id, c.plan!.keywords[0]).catch(() => false))) await log(c, "Yazı için stok görsel bulunamadı (Entegrasyonlar'da Pexels anahtarı var mı?).", "warn");
   await saveState(c);
   await publishPending(c);
+}
+
+/** Yayınlanan yazıları Pinterest'e gönderir. Yalnız stok kapak görseli olan yazı pinlenir (Amazon görseli pinlenmez). */
+async function pinStage(c: Ctx) {
+  const queue = c.state.pendingPins ?? [];
+  if (!queue.length || !c.s.pinterestAccountId || !c.s.pinterestBoardId) return;
+  const left: typeof queue = [];
+  for (const p of queue) {
+    await checkStop(c);
+    const a = await getAffiliateArticle(c.tid, p.articleId);
+    const content = a && isArticleKind(a.kind) ? normalizeArticleContent(a.data, a.kind, a.productIds, a.lang) : null;
+    if (!content?.hero) { await log(c, "Yazının kapak görseli olmadığı için Pinterest'e gönderilmedi.", "warn"); continue; }
+    const r = await pinArticle(c.tid, {
+      accountId: c.s.pinterestAccountId, boardId: c.s.pinterestBoardId, articleId: p.articleId, title: content.title, description: content.metaDescription || content.title,
+      link: p.link, imageUrl: content.hero.url, alt: content.title,
+    });
+    if (r.ok) { if (!r.skipped) await log(c, `Pinterest'e gönderildi: ${content.title}`); continue; }
+    await log(c, `Pinterest'e gönderilemedi: ${r.error}`, "warn");
+    if (p.tries < 2) left.push({ ...p, tries: p.tries + 1 });
+  }
+  c.state.pendingPins = left;
+  await saveState(c);
 }
 
 // ── Sürücü ──────────────────────────────────────────────────────────────────
@@ -415,6 +468,7 @@ export async function runAutopilot(job: AutopilotJob): Promise<void> {
   try {
     await preflight(c);
     await ensurePlan(c);
+    await ensureKeywords(c);
     await discover(c, await countAutopilotItems(tid, ap.id));
     await screen(c);
     const cap = dailyProductCap(s, new Date(ap.startedAt), now);
@@ -430,6 +484,7 @@ export async function runAutopilot(job: AutopilotJob): Promise<void> {
       await log(c, `Bugünkü yayın hakkı doldu (${publishedToday}/${cap}); site yavaş yavaş büyütülüyor.`);
     }
     await blogStage(c);
+    await pinStage(c);
   } catch (e) {
     if (e instanceof Halt) halt = e; else crash = (e as Error).message || "Beklenmeyen hata.";
   }

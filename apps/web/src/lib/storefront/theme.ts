@@ -25,7 +25,7 @@ export const PIVOMART_THEME_VERSION = "0.2.41";
  *  wordpress/pivoaffiliate). ZIP: `bash scripts/build-pivoaffiliate.sh` → apps/web/public/wp/pivoaffiliate-<sürüm>.zip.
  *  Sürüm style.css + functions.php PA_VERSION ile AYNI olmalı (betik denetler). Uzaktan yönetim eklenti ≥0.71.0 `/pivoaffiliate/*`. */
 export const PIVOAFFILIATE_THEME_SLUG = "pivoaffiliate";
-export const PIVOAFFILIATE_THEME_VERSION = "1.5.0";
+export const PIVOAFFILIATE_THEME_VERSION = "1.6.0";
 
 /** Sihirbazdaki tema seçimi. */
 export type StoreThemeChoice = "velocity" | "astra";

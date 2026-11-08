@@ -355,3 +355,53 @@ export const affiliateAutopilotItems = pgTable("affiliate_autopilot_items", {
   uniq: uniqueIndex("affiliate_autopilot_items_uniq").on(t.autopilotId, t.asin),
   byStatus: index("affiliate_autopilot_items_status_idx").on(t.autopilotId, t.status, t.score),
 }));
+
+/** Entegrasyonlar > Google Ads (0198): Anahtar Kelime Planlayıcı. Sırlar şifreli. */
+export const tenantGoogleAds = pgTable("tenant_google_ads", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  clientId: text("client_id").notNull().default(""),
+  clientSecretEnc: text("client_secret_enc"),
+  developerTokenEnc: text("developer_token_enc"),
+  refreshTokenEnc: text("refresh_token_enc"),
+  customerId: text("customer_id").notNull().default(""),
+  loginCustomerId: text("login_customer_id").notNull().default(""),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Affiliate > Sosyal Medya (0198): platform uygulama bilgileri ve bağlı hesaplar. */
+export const affiliateSocialApps = pgTable("affiliate_social_apps", {
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  platform: text("platform").notNull(),
+  clientId: text("client_id").notNull().default(""),
+  clientSecretEnc: text("client_secret_enc"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ pk: primaryKey({ columns: [t.tenantId, t.platform] }) }));
+
+export const affiliateSocialAccounts = pgTable("affiliate_social_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  platform: text("platform").notNull(),
+  externalId: text("external_id").notNull(),
+  name: text("name").notNull().default(""),
+  accessTokenEnc: text("access_token_enc").notNull(),
+  refreshTokenEnc: text("refresh_token_enc"),
+  tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ uniq: uniqueIndex("affiliate_social_accounts_uniq").on(t.tenantId, t.platform, t.externalId) }));
+
+export const affiliateSocialPosts = pgTable("affiliate_social_posts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull().references(() => affiliateSocialAccounts.id, { onDelete: "cascade" }),
+  sourceId: uuid("source_id").notNull(),
+  externalId: text("external_id"),
+  title: text("title").notNull().default(""),
+  link: text("link").notNull().default(""),
+  status: text("status").notNull().default("published"), // published | error
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ uniq: uniqueIndex("affiliate_social_posts_uniq").on(t.accountId, t.sourceId) }));

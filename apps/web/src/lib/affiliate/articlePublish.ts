@@ -96,7 +96,7 @@ export async function publishAffiliateArticle(tenantId: string, articleId: strin
     }
     if (!res) {
       // Öne çıkan görsel: ilk ürünün görseli (yalnız yeni yazıda; her gönderimde medyaya kopya inmesin).
-      const firstImg = settings.featuredImage ? briefs.find((b) => b.id === article.productIds[0])?.image : null;
+      const firstImg = settings.featuredImage ? content.hero?.url ?? briefs.find((b) => b.id === article.productIds[0])?.image : null;
       if (firstImg) {
         const media = await wooSideloadImages(cred, [firstImg]).catch(() => [] as number[]);
         if (media[0]) body.featured_media = media[0];

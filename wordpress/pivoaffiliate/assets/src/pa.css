@@ -1276,3 +1276,8 @@ body.single-post { background: var(--pa-soft); }
 .pa-prose .pa-cta strong { color: inherit; }
 .pa-prose .pa-video { margin: 1.6em 0; }
 .pa-prose .pa-video video { display: block; width: 100%; height: auto; border-radius: 14px; background: #000; }
+
+/* 1.6.0 — yazı sonu Pinterest düğmesi */
+.pa-pinit { margin-top: 24px; }
+.pa-pinit a { display: inline-block; padding: 8px 16px; border-radius: 999px; background: #e60023; color: #fff; font-weight: 600; font-size: 14px; text-decoration: none; }
+.pa-pinit a:hover { background: #ad081b; color: #fff; }

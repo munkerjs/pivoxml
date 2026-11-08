@@ -101,6 +101,20 @@ while ( have_posts() ) :
 			<?php endif; ?>
 			<div class="pa-prose"><?php echo $pa_toc['html']; // phpcs:ignore WordPress.Security.EscapeOutput -- the_content çıktısı. ?></div>
 		</div>
+		<?php
+		$pa_pin_img = get_the_post_thumbnail_url( null, 'large' );
+		if ( $pa_pin_img && pa_opt( 'blog.pin_button', true ) ) :
+			$pa_pin = add_query_arg(
+				array(
+					'url'         => rawurlencode( get_permalink() ),
+					'media'       => rawurlencode( $pa_pin_img ),
+					'description' => rawurlencode( get_the_title() ),
+				),
+				'https://www.pinterest.com/pin/create/button/'
+			);
+			?>
+			<p class="pa-pinit"><a href="<?php echo esc_url( $pa_pin ); ?>" target="_blank" rel="noopener nofollow"><?php echo esc_html( pa_t( 'pin_it' ) ); ?></a></p>
+		<?php endif; ?>
 		<?php pa_ad( 'post_bottom' ); ?>
 		<?php
 		wp_link_pages();

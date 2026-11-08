@@ -14,13 +14,13 @@ import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
 import { confirmDialog } from "@/lib/confirm";
 import { AUTOPILOT_ITEM_LABELS, AUTOPILOT_STAGES, type AutopilotPlan, type AutopilotSettings } from "@/lib/affiliate/autopilot";
 import { StatusBadge, fmtDate } from "../AutopilotManager";
-import { deleteAutopilotAction, resetAutopilotPlanAction, retryAutopilotErrorsAction, runAutopilotNowAction, saveAutopilotSettingsAction, setAutopilotRunningAction } from "../actions";
+import { listPinterestBoardsAction, deleteAutopilotAction, resetAutopilotPlanAction, retryAutopilotErrorsAction, runAutopilotNowAction, saveAutopilotSettingsAction, setAutopilotRunningAction } from "../actions";
 
 type ActionResult = { ok: true } | { ok: false; error: string };
 
-export function AutopilotDetail({ ap, settings, plan, items, events, counts, usage, publishedToday, cap, running }: {
+export function AutopilotDetail({ ap, settings, plan, items, events, counts, usage, publishedToday, cap, running, accounts }: {
   ap: AutopilotRow; settings: AutopilotSettings; plan: AutopilotPlan | null; items: AutopilotItemRow[]; events: AutopilotEvent[];
-  counts: Record<string, number>; usage: { credits: number; aiCalls: number }; publishedToday: number; cap: number; running: boolean;
+  counts: Record<string, number>; usage: { credits: number; aiCalls: number }; publishedToday: number; cap: number; running: boolean; accounts: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
@@ -58,7 +58,7 @@ export function AutopilotDetail({ ap, settings, plan, items, events, counts, usa
             : <Button variant="outline" disabled={busy} onClick={() => act(() => setAutopilotRunningAction(ap.id, false), "Durduruldu.")}><Pause className="size-4" /> Durdur</Button>}
           <Button variant="outline" disabled={busy || stopped || running} onClick={() => act(() => runAutopilotNowAction(ap.id), "Sıraya alındı.")}><RefreshCw className="size-4" /> Şimdi çalıştır</Button>
           <Button variant="outline" disabled={busy || !counts.error} onClick={() => act(() => retryAutopilotErrorsAction(ap.id), "Hatalı ürünler yeniden denenecek.")}><RotateCcw className="size-4" /> Hatalıları dene</Button>
-          <Button variant="outline" onClick={() => setEditing(true)}><Settings2 className="size-4" /> Sınırlar</Button>
+          <Button variant="outline" onClick={() => setEditing(true)}><Settings2 className="size-4" /> Ayarlar</Button>
           <Button variant="outline" disabled={busy} onClick={async () => {
             if (await confirmDialog({ title: "Otomasyon silinsin mi?", text: "Sitedeki ürünler ve yazılar yerinde kalır; yalnız bu otomasyon ve geçmişi silinir.", confirmText: "Sil" }))
               act(() => deleteAutopilotAction(ap.id), "Silindi.", () => router.push("/affiliate/autopilot"));
@@ -94,6 +94,7 @@ export function AutopilotDetail({ ap, settings, plan, items, events, counts, usa
           <Chips label="Aranacak kelimeler" values={plan.keywords} />
           <Chips label="Kategoriler" values={plan.categories.map((c) => (c.parent ? `${c.parent} > ${c.name}` : c.name))} />
           <Chips label="Hariç tutulanlar" values={plan.exclude} />
+          {!!plan.seoKeywords?.length && <Chips label="Anahtar Kelime Planlayıcı" values={plan.seoKeywords.slice(0, 40).map((k) => `${k.text} (${k.volume})`)} />}
         </CardContent></Card>
       )}
 
@@ -115,8 +116,8 @@ export function AutopilotDetail({ ap, settings, plan, items, events, counts, usa
         ) : <p className="text-sm text-muted-foreground">Henüz kayıt yok.</p>}
       </CardContent></Card>
 
-      <Modal open={editing} onClose={() => setEditing(false)} title="Sınırlar" className="max-w-lg">
-        {editing && <SettingsForm settings={settings} onSave={(v) => act(() => saveAutopilotSettingsAction(ap.id, v), "Kaydedildi.", () => { setEditing(false); router.refresh(); })} busy={busy} />}
+      <Modal open={editing} onClose={() => setEditing(false)} title="Ayarlar" className="max-w-lg">
+        {editing && <SettingsForm settings={settings} accounts={accounts} onSave={(v) => act(() => saveAutopilotSettingsAction(ap.id, v), "Kaydedildi.", () => { setEditing(false); router.refresh(); })} busy={busy} />}
       </Modal>
     </div>
   );
@@ -130,7 +131,8 @@ function Chips({ label, values }: { label: string; values: string[] }) {
   return <div><div className="mb-1 text-xs text-muted-foreground">{label}</div><div className="flex flex-wrap gap-1">{values.map((v) => <Badge key={v} variant="secondary">{v}</Badge>)}</div></div>;
 }
 
-const FIELDS: { key: keyof AutopilotSettings; label: string; step?: string }[] = [
+type NumberKey = { [K in keyof AutopilotSettings]: AutopilotSettings[K] extends number ? K : never }[keyof AutopilotSettings];
+const FIELDS: { key: NumberKey; label: string; step?: string }[] = [
   { key: "dailyMax", label: "Günlük en çok ürün" },
   { key: "articleEveryDays", label: "Blog yazısı aralığı (gün)" },
   { key: "monthlyCredits", label: "Aylık scrape.do kredi sınırı" },
@@ -138,11 +140,52 @@ const FIELDS: { key: keyof AutopilotSettings; label: string; step?: string }[] =
   { key: "minReviews", label: "En az yorum sayısı" },
   { key: "minRating", label: "En düşük puan", step: "0.1" },
 ];
+const selectClass = "h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm";
 
-function SettingsForm({ settings, onSave, busy }: { settings: AutopilotSettings; onSave: (v: Partial<AutopilotSettings>) => void; busy: boolean }) {
+function SettingsForm({ settings, accounts, onSave, busy }: { settings: AutopilotSettings; accounts: { id: string; name: string }[]; onSave: (v: Partial<AutopilotSettings>) => void; busy: boolean }) {
   const [v, setV] = React.useState<Record<string, string>>(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(settings[f.key])])));
+  const [blogStyle, setBlogStyle] = React.useState(settings.blogStyle);
+  const [accountId, setAccountId] = React.useState(settings.pinterestAccountId);
+  const [boardId, setBoardId] = React.useState(settings.pinterestBoardId);
+  const [boards, setBoards] = React.useState<{ id: string; name: string }[] | null>(null);
+  React.useEffect(() => {
+    if (!accountId) { setBoards([]); return; }
+    let live = true;
+    setBoards(null);
+    listPinterestBoardsAction(accountId)
+      .then((r) => { if (!live) return; if (r.ok) setBoards(r.data ?? []); else { setBoards([]); toast.error(r.error); } })
+      .catch(() => { if (live) { setBoards([]); toast.error("Panolar alınamadı; sayfayı yenileyip tekrar deneyin."); } });
+    return () => { live = false; };
+  }, [accountId]);
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSave(Object.fromEntries(FIELDS.map((f) => [f.key, Number(v[f.key])])) as Partial<AutopilotSettings>); }}>
+    <form className="space-y-3" onSubmit={(e) => {
+      e.preventDefault();
+      onSave({ ...(Object.fromEntries(FIELDS.map((f) => [f.key, Number(v[f.key])])) as Partial<AutopilotSettings>), blogStyle, pinterestAccountId: accountId, pinterestBoardId: accountId ? boardId : "" });
+    }}>
+      <div className="space-y-1">
+        <Label htmlFor="ap-style">Blog türü</Label>
+        <select id="ap-style" className={selectClass} value={blogStyle} onChange={(e) => setBlogStyle(e.target.value as AutopilotSettings["blogStyle"])}>
+          <option value="mixed">Liste ve satın alma rehberi</option>
+          <option value="diy">DIY proje anlatımı (malzemeler + görselli adımlar)</option>
+        </select>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="ap-pin-account">Pinterest hesabı</Label>
+        <select id="ap-pin-account" className={selectClass} value={accountId} onChange={(e) => { setAccountId(e.target.value); setBoardId(""); }}>
+          <option value="">Otomatik paylaşma</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        {!accounts.length && <p className="text-xs text-muted-foreground">Hesabı Affiliate Marketing &gt; Sosyal Medya&apos;dan bağlayın.</p>}
+      </div>
+      {accountId && (
+        <div className="space-y-1">
+          <Label htmlFor="ap-pin-board">Pinterest panosu</Label>
+          <select id="ap-pin-board" className={selectClass} value={boardId} onChange={(e) => setBoardId(e.target.value)} required disabled={!boards}>
+            <option value="">{boards ? "Pano seçin" : "Yükleniyor…"}</option>
+            {(boards ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </div>
+      )}
       {FIELDS.map((f) => (
         <div key={f.key} className="space-y-1">
           <Label htmlFor={`ap-${f.key}`}>{f.label}</Label>
