@@ -319,7 +319,7 @@ export function normalizeArticleContent(raw: unknown, kind: ArticleKind, product
     steps: (Array.isArray(o.steps) ? o.steps : []).map((st) => {
       const x = (st ?? {}) as Record<string, unknown>;
       const imageQuery = str(x.imageQuery, 80); const imagePrompt = str(x.imagePrompt, 400); const image = stockImageOf(x.image);
-      return { title: scrubText(str(x.title, 140)), text: scrubText(str(x.text, 800)), ...(imageQuery ? { imageQuery } : {}), ...(imagePrompt ? { imagePrompt } : {}), ...(image ? { image } : {}) };
+      return { title: scrubText(str(x.title, 140)).replace(/^\s*(?:step\s*)?\d+\s*[.):\-–]\s*/i, ""), text: scrubText(str(x.text, 800)), ...(imageQuery ? { imageQuery } : {}), ...(imagePrompt ? { imagePrompt } : {}), ...(image ? { image } : {}) };
     }).filter((st) => st.title && st.text).slice(0, 15),
     materials: list(o.materials, 15, 120),
     hero: stockImageOf(o.hero),

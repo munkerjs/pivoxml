@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import { PinterestPicker } from "../PinterestPicker";
+import { KeywordProfileFields } from "../KeywordProfileFields";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Pause, Play, RefreshCw, RotateCcw, Settings2, Trash2 } from "lucide-react";
@@ -13,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
 import { confirmDialog } from "@/lib/confirm";
-import { AUTOPILOT_ITEM_LABELS, AUTOPILOT_STAGES, type AutopilotPlan, type AutopilotSettings } from "@/lib/affiliate/autopilot";
+import { AUTOPILOT_ITEM_LABELS, AUTOPILOT_STAGES, type AutopilotPlan, type AutopilotSettings, type SeoKeyword } from "@/lib/affiliate/autopilot";
 import { StatusBadge, fmtDate } from "../AutopilotManager";
 import { deleteAutopilotAction, resetAutopilotPlanAction, retryAutopilotErrorsAction, runAutopilotNowAction, saveAutopilotSettingsAction, setAutopilotRunningAction } from "../actions";
 
@@ -95,7 +96,7 @@ export function AutopilotDetail({ ap, settings, plan, items, events, counts, usa
           <Chips label="Aranacak kelimeler" values={plan.keywords} />
           <Chips label="Kategoriler" values={plan.categories.map((c) => (c.parent ? `${c.parent} > ${c.name}` : c.name))} />
           <Chips label="Hariç tutulanlar" values={plan.exclude} />
-          {!!plan.seoKeywords?.length && <Chips label="Anahtar Kelime Planlayıcı" values={plan.seoKeywords.slice(0, 40).map((k) => `${k.text} (${k.volume})`)} />}
+          {!!plan.seoKeywords?.length && <KeywordTable rows={plan.seoKeywords} />}
         </CardContent></Card>
       )}
 
@@ -148,12 +149,13 @@ function SettingsForm({ settings, accounts, onSave, busy }: { settings: Autopilo
   const [v, setV] = React.useState<Record<string, string>>(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(settings[f.key])])));
   const [blogStyle, setBlogStyle] = React.useState(settings.blogStyle);
   const [imageSource, setImageSource] = React.useState(settings.imageSource);
+  const [keywordProfile, setKeywordProfile] = React.useState(settings.keywordProfile);
   const [accountId, setAccountId] = React.useState(settings.pinterestAccountId);
   const [boardId, setBoardId] = React.useState(settings.pinterestBoardId);
   return (
     <form className="space-y-3" onSubmit={(e) => {
       e.preventDefault();
-      onSave({ ...(Object.fromEntries(FIELDS.map((f) => [f.key, Number(v[f.key])])) as Partial<AutopilotSettings>), blogStyle, imageSource, pinterestAccountId: accountId, pinterestBoardId: accountId ? boardId : "" });
+      onSave({ ...(Object.fromEntries(FIELDS.map((f) => [f.key, Number(v[f.key])])) as Partial<AutopilotSettings>), blogStyle, imageSource, keywordProfile, pinterestAccountId: accountId, pinterestBoardId: accountId ? boardId : "" });
     }}>
       <div className="space-y-1">
         <Label htmlFor="ap-style">Blog türü</Label>
@@ -173,6 +175,7 @@ function SettingsForm({ settings, accounts, onSave, busy }: { settings: Autopilo
         </div>
       )}
       <PinterestPicker accounts={accounts} accountId={accountId} boardId={boardId} onChange={(a, b) => { setAccountId(a); setBoardId(b); }} />
+      <KeywordProfileFields value={keywordProfile} onChange={setKeywordProfile} />
       {FIELDS.map((f) => (
         <div key={f.key} className="space-y-1">
           <Label htmlFor={`ap-${f.key}`}>{f.label}</Label>
@@ -181,5 +184,29 @@ function SettingsForm({ settings, accounts, onSave, busy }: { settings: Autopilo
       ))}
       <div className="flex justify-end"><Button type="submit" disabled={busy}>Kaydet</Button></div>
     </form>
+  );
+}
+
+const COMPETITION_LABEL: Record<string, string> = { LOW: "Düşük", MEDIUM: "Orta", HIGH: "Yüksek" };
+const n = (v: number | null | undefined, suffix = "") => (v == null ? "—" : `${v.toLocaleString("tr-TR")}${suffix}`);
+const KEYWORD_COLUMNS: SimpleColumn<SeoKeyword>[] = [
+  { id: "text", header: "Kelime", sortValue: (r) => r.text, cell: (r) => r.text },
+  { id: "type", header: "Kullanım", sortValue: (r) => r.type, cell: (r) => (r.type === "info" ? "Blog" : "Ürün") },
+  { id: "volume", header: "Aylık arama", sortValue: (r) => r.volume, cell: (r) => n(r.volume) },
+  { id: "competition", header: "Rekabet", sortValue: (r) => r.competition ?? "", cell: (r) => COMPETITION_LABEL[r.competition ?? ""] ?? "—" },
+  { id: "index", header: "Endeks", sortValue: (r) => r.competitionIndex ?? -1, cell: (r) => n(r.competitionIndex) },
+  { id: "c3", header: "3 ay", sortValue: (r) => r.change3m ?? -9999, cell: (r) => n(r.change3m, "%") },
+  { id: "cy", header: "Yıllık", sortValue: (r) => r.changeYoy ?? -9999, cell: (r) => n(r.changeYoy, "%") },
+  { id: "low", header: "Teklif (düşük)", sortValue: (r) => r.lowBid ?? -1, cell: (r) => n(r.lowBid) },
+  { id: "high", header: "Teklif (yüksek)", sortValue: (r) => r.highBid ?? -1, cell: (r) => n(r.highBid) },
+  { id: "cpc", header: "Ort. TBM", sortValue: (r) => r.avgCpc ?? -1, cell: (r) => n(r.avgCpc) },
+];
+
+function KeywordTable({ rows }: { rows: SeoKeyword[] }) {
+  return (
+    <div className="space-y-1 md:col-span-2">
+      <p className="text-xs text-muted-foreground">Anahtar Kelime Planlayıcı</p>
+      <SimpleGrid columns={KEYWORD_COLUMNS} rows={rows} getRowId={(r) => r.text} searchText={(r) => r.text} searchPlaceholder="Kelime ara…" emptyText="Kelime yok." />
+    </div>
   );
 }

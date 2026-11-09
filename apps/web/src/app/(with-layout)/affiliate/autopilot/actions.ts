@@ -9,6 +9,7 @@ import { AMAZON_MARKETS } from "@/lib/affiliate/amazon";
 import { DEFAULT_AUTOPILOT_SETTINGS, defaultAutopilotMarket, normalizeAutopilotSettings, type AutopilotSettings } from "@/lib/affiliate/autopilot";
 import { enqueueAutopilot } from "@/lib/affiliate/autopilotQueue";
 import { listPinterestBoards } from "@/lib/social/pinterest";
+import type { KeywordProfile } from "@/lib/affiliate/keywordProfile";
 
 const P = "/affiliate/autopilot";
 type Res<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
@@ -36,7 +37,7 @@ async function run<T>(fn: (tid: string) => Promise<T>, id?: string): Promise<Res
 
 const kick = (tenantId: string, autopilotId: string) => enqueueAutopilot({ tenantId, autopilotId, trigger: "manual" }).catch(() => ({ queued: false }));
 
-export async function createAutopilotAction(input: { channelId: string; topic: string; marketplace?: string; blogStyle?: "mixed" | "diy"; imageSource?: "pexels" | "ideogram"; pinterestAccountId?: string; pinterestBoardId?: string }) {
+export async function createAutopilotAction(input: { channelId: string; topic: string; marketplace?: string; blogStyle?: "mixed" | "diy"; imageSource?: "pexels" | "ideogram"; pinterestAccountId?: string; pinterestBoardId?: string; keywordProfile?: KeywordProfile }) {
   return run(async (tid) => {
     const topic = input.topic.replace(/\s+/g, " ").trim();
     if (topic.length < 2 || topic.length > 80) throw new Error("Konuyu 2–80 karakter arasında yazın.");
@@ -44,7 +45,7 @@ export async function createAutopilotAction(input: { channelId: string; topic: s
     if (!ch || ch.type !== "woocommerce" || ch.purpose !== "affiliate") throw new Error("Affiliate sitesi bulunamadı.");
     const def = defaultAutopilotMarket(ch.settings);
     const marketplace = input.marketplace && AMAZON_MARKETS[input.marketplace] ? input.marketplace : def.marketplace;
-    const settings = normalizeAutopilotSettings({ ...DEFAULT_AUTOPILOT_SETTINGS, blogStyle: input.blogStyle, imageSource: input.imageSource, pinterestAccountId: input.pinterestAccountId, pinterestBoardId: input.pinterestBoardId });
+    const settings = normalizeAutopilotSettings({ ...DEFAULT_AUTOPILOT_SETTINGS, blogStyle: input.blogStyle, imageSource: input.imageSource, pinterestAccountId: input.pinterestAccountId, pinterestBoardId: input.pinterestBoardId, keywordProfile: input.keywordProfile });
     const { id } = await createAutopilot(tid, { channelId: ch.id, topic, marketplace, lang: def.lang, settings: settings as unknown as Record<string, unknown> });
     await kick(tid, id);
     return { id };

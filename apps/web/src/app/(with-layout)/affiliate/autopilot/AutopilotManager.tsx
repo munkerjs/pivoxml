@@ -1,6 +1,8 @@
 "use client";
 import React from "react";
 import { PinterestPicker } from "./PinterestPicker";
+import { KeywordProfileFields } from "./KeywordProfileFields";
+import { normalizeKeywordProfile } from "@/lib/affiliate/keywordProfile";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -107,12 +109,13 @@ function NewForm({ sites, markets, accounts, onDone }: { sites: Option[]; market
   const [blogStyle, setBlogStyle] = React.useState<"mixed" | "diy">("mixed");
   const [imageSource, setImageSource] = React.useState<"pexels" | "ideogram">("pexels");
   const [pin, setPin] = React.useState({ accountId: "", boardId: "" });
+  const [keywordProfile, setKeywordProfile] = React.useState(() => normalizeKeywordProfile(null));
   const [saving, setSaving] = React.useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const r = await createAutopilotAction({ channelId, topic, marketplace: marketplace || undefined, blogStyle, imageSource: blogStyle === "diy" ? imageSource : "pexels", pinterestAccountId: pin.accountId, pinterestBoardId: pin.boardId });
+      const r = await createAutopilotAction({ channelId, topic, marketplace: marketplace || undefined, blogStyle, imageSource: blogStyle === "diy" ? imageSource : "pexels", pinterestAccountId: pin.accountId, pinterestBoardId: pin.boardId, keywordProfile });
       if (r.ok && r.data) { toast.success("Otomasyon başladı."); onDone(r.data.id); } else if (!r.ok) toast.error(r.error);
     } catch { toast.error("İşlem tamamlanamadı; sayfayı yenileyip tekrar deneyin."); } finally { setSaving(false); }
   };
@@ -145,6 +148,7 @@ function NewForm({ sites, markets, accounts, onDone }: { sites: Option[]; market
         </div>
       )}
       <PinterestPicker accounts={accounts} accountId={pin.accountId} boardId={pin.boardId} onChange={(accountId, boardId) => setPin({ accountId, boardId })} />
+      <KeywordProfileFields value={keywordProfile} onChange={setKeywordProfile} />
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Gelişmiş</summary>
         <div className="mt-3 space-y-1.5">

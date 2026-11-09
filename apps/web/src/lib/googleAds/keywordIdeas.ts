@@ -1,13 +1,22 @@
 // Google Ads Anahtar Kelime Planlayıcı (yalnız okuma): GenerateKeywordIdeas, REST v26. Göreli import (worker).
 // Geliştirici anahtarı doluysa başlıkta gönderilir; Planlayıcı erişimi hesabın API erişim düzeyine bağlıdır (deneme düzeyi kapalı).
 import type { GoogleAdsConfig } from "@velocity/db";
+import { historicalRange, volumeChanges, type KeywordMetrics } from "../affiliate/keywordProfile";
+
+type IdeaMetrics = {
+  avgMonthlySearches?: string; competition?: string; competitionIndex?: string; lowTopOfPageBidMicros?: string; highTopOfPageBidMicros?: string; averageCpcMicros?: string;
+  monthlySearchVolumes?: { year: string; month: string; monthlySearches?: string }[];
+};
+const numOf = (v: string | undefined) => (v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+const money = (v: string | undefined) => { const n = numOf(v); return n == null ? null : Math.round(n / 10_000) / 100; };
 
 const API = "https://googleads.googleapis.com/v26";
 export const GOOGLE_ADS_SCOPE = "https://www.googleapis.com/auth/adwords";
 export const GOOGLE_OAUTH_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_OAUTH_TOKEN = "https://oauth2.googleapis.com/token";
 
-export interface KeywordIdea { text: string; avgMonthlySearches: number | null; competition: string | null }
+export type KeywordIdea = { text: string } & KeywordMetrics;
+const MAX_PAGES = 3;
 
 /** Amazon pazarı → Google hedef ülke + dil kimliği. */
 const TARGETS: Record<string, { geo: number; language: number }> = {
@@ -40,22 +49,35 @@ export async function generateKeywordIdeas(cfg: GoogleAdsConfig, seeds: string[]
   const t = marketTargets(marketplace);
   const customer = cfg.customerId.replace(/\D/g, "");
   const login = cfg.loginCustomerId?.replace(/\D/g, "");
-  const res = await fetch(`${API}/customers/${customer}:generateKeywordIdeas`, {
-    method: "POST", signal: AbortSignal.timeout(60_000),
-    headers: {
-      Authorization: `Bearer ${await accessToken(cfg)}`, "Content-Type": "application/json",
-      ...(cfg.developerToken ? { "developer-token": cfg.developerToken } : {}), ...(login ? { "login-customer-id": login } : {}),
-    },
-    body: JSON.stringify({
-      language: `languageConstants/${t.language}`, geoTargetConstants: [`geoTargetConstants/${t.geo}`], keywordPlanNetwork: "GOOGLE_SEARCH",
-      keywordSeed: { keywords: seeds.slice(0, 20) }, pageSize: 1000,
-    }),
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(googleError(res.status, text));
-  const results = (JSON.parse(text) as { results?: { text?: string; keywordIdeaMetrics?: { avgMonthlySearches?: string; competition?: string } }[] }).results ?? [];
-  return results.filter((r) => r.text).map((r) => {
-    const v = Number(r.keywordIdeaMetrics?.avgMonthlySearches);
-    return { text: r.text!, avgMonthlySearches: Number.isFinite(v) ? v : null, competition: r.keywordIdeaMetrics?.competition ?? null };
-  });
+  const token = await accessToken(cfg);
+  const out: KeywordIdea[] = [];
+  let pageToken = "";
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await fetch(`${API}/customers/${customer}:generateKeywordIdeas`, {
+      method: "POST", signal: AbortSignal.timeout(60_000),
+      headers: {
+        Authorization: `Bearer ${token}`, "Content-Type": "application/json",
+        ...(cfg.developerToken ? { "developer-token": cfg.developerToken } : {}), ...(login ? { "login-customer-id": login } : {}),
+      },
+      body: JSON.stringify({
+        language: `languageConstants/${t.language}`, geoTargetConstants: [`geoTargetConstants/${t.geo}`], keywordPlanNetwork: "GOOGLE_SEARCH",
+        keywordSeed: { keywords: seeds.slice(0, 20) }, pageSize: 1000, ...(pageToken ? { pageToken } : {}),
+        historicalMetricsOptions: { yearMonthRange: historicalRange(new Date()), includeAverageCpc: true },
+      }),
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(googleError(res.status, text));
+    const j = JSON.parse(text) as { results?: { text?: string; keywordIdeaMetrics?: IdeaMetrics }[]; nextPageToken?: string };
+    for (const r of j.results ?? []) {
+      if (!r.text) continue;
+      const m = r.keywordIdeaMetrics ?? {};
+      out.push({
+        text: r.text, avgMonthlySearches: numOf(m.avgMonthlySearches), competition: m.competition ?? null, competitionIndex: numOf(m.competitionIndex),
+        ...volumeChanges(m.monthlySearchVolumes), lowBid: money(m.lowTopOfPageBidMicros), highBid: money(m.highTopOfPageBidMicros), avgCpc: money(m.averageCpcMicros),
+      });
+    }
+    if (!j.nextPageToken) break;
+    pageToken = j.nextPageToken;
+  }
+  return out;
 }

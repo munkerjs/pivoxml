@@ -1,11 +1,14 @@
 // Affiliate Otopilot — SAF kurallar (istemci de import eder): varsayılanlar, yavaş başlangıç, bütçe, uygunluk elemesi, blog seçimi.
 // Ağ/DB yok; akış autopilotRun.ts'te. Uygunluk elemesi "şüphede reddet" ilkesiyle çalışır: yanlış konuda ürün yayınlanmasın.
 import { marketplaceLang } from "./content";
+import { normalizeKeywordProfile, type KeywordMetrics, type KeywordProfile } from "./keywordProfile";
 
 export interface AutopilotSettings {
   /** Her saat yayınlanacak en çok ürün ve blog yazısı (blog önce çalışır). */
   productsPerHour: number;
   articlesPerHour: number;
+  /** Planlayıcı kelimelerinin uyması gereken ölçütler. */
+  keywordProfile: KeywordProfile;
   discoverEveryHours: number;
   /** Bu otomasyonun ayda harcayabileceği tahmini scrape.do kredisi. */
   monthlyCredits: number;
@@ -24,7 +27,7 @@ export interface AutopilotSettings {
 }
 
 export const DEFAULT_AUTOPILOT_SETTINGS: AutopilotSettings = {
-  productsPerHour: 1, articlesPerHour: 1, discoverEveryHours: 48,
+  productsPerHour: 1, articlesPerHour: 1, keywordProfile: normalizeKeywordProfile(null), discoverEveryHours: 48,
   monthlyCredits: 400, monthlyAi: 500, imageSource: "pexels", monthlyImages: 60, minReviews: 20, minRating: 3.8, blogStyle: "mixed", pinterestAccountId: "", pinterestBoardId: "",
 };
 
@@ -37,7 +40,7 @@ export function normalizeAutopilotSettings(raw: unknown): AutopilotSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const d = DEFAULT_AUTOPILOT_SETTINGS;
   return {
-    productsPerHour: clamp(r.productsPerHour, 0, 20, d.productsPerHour), articlesPerHour: clamp(r.articlesPerHour, 0, 10, d.articlesPerHour),
+    productsPerHour: clamp(r.productsPerHour, 0, 20, d.productsPerHour), articlesPerHour: clamp(r.articlesPerHour, 0, 10, d.articlesPerHour), keywordProfile: normalizeKeywordProfile(r.keywordProfile),
     discoverEveryHours: clamp(r.discoverEveryHours, 6, 720, d.discoverEveryHours), monthlyCredits: clamp(r.monthlyCredits, 0, 100000, d.monthlyCredits),
     monthlyAi: clamp(r.monthlyAi, 0, 100000, d.monthlyAi), imageSource: r.imageSource === "ideogram" ? "ideogram" : "pexels", monthlyImages: clamp(r.monthlyImages, 0, 10000, d.monthlyImages), minReviews: clamp(r.minReviews, 0, 100000, d.minReviews), minRating: clamp(r.minRating, 0, 5, d.minRating),
     blogStyle: r.blogStyle === "diy" ? "diy" : "mixed", pinterestAccountId: String(r.pinterestAccountId ?? "").slice(0, 64), pinterestBoardId: String(r.pinterestBoardId ?? "").slice(0, 64),
@@ -59,9 +62,11 @@ export interface AutopilotPlan {
   seoKeywords?: SeoKeyword[];
   seoKeywordsAt?: string;
   seoKeywordsVersion?: number;
+  /** Kelimelerin çekildiği profilin imzası. */
+  seoKeywordsProfile?: string;
 }
 
-export interface SeoKeyword { text: string; volume: number; competition: string | null; type: "product" | "info" }
+export interface SeoKeyword extends Partial<Pick<KeywordMetrics, "competitionIndex" | "change3m" | "changeYoy" | "lowBid" | "highBid" | "avgCpc">> { text: string; volume: number; competition: string | null; type: "product" | "info" }
 
 export interface AutopilotState {
   lastDiscoverAt?: string;
@@ -259,12 +264,12 @@ export const KEYWORD_REFRESH_DAYS = 30;
 const COMPETITION_BONUS: Record<string, number> = { LOW: 1.5, MEDIUM: 1, HIGH: 0.6 };
 
 /** AI'a gidecek adaylar: hacmi olan, hariç kelime içermeyen 2–8 kelimelik ifadeler; uzun kuyruk öne alınır. */
-export function preselectKeywordIdeas<T extends { text: string; avgMonthlySearches: number | null; competition: string | null }>(ideas: T[], exclude: string[], limit = 80): T[] {
+export function preselectKeywordIdeas<T extends { text: string; avgMonthlySearches: number | null; competition: string | null }>(ideas: T[], exclude: string[], limit = 80, minVolume = 50): T[] {
   const seen = new Set<string>();
   const scored = ideas.filter((i) => {
     const words = i.text.trim().split(/\s+/).length;
     const key = norm(i.text);
-    if (seen.has(key) || words < 2 || words > 8 || (i.avgMonthlySearches ?? 0) < 50 || excludeHit(i.text, exclude)) return false;
+    if (seen.has(key) || words < 2 || words > 8 || (i.avgMonthlySearches ?? 0) < minVolume || excludeHit(i.text, exclude)) return false;
     seen.add(key);
     return true;
   }).map((i) => ({ i, score: Math.log10((i.avgMonthlySearches ?? 0) + 1) * (COMPETITION_BONUS[i.competition ?? ""] ?? 1) * Math.min(1.6, 0.7 + i.text.trim().split(/\s+/).length * 0.15) }))
@@ -298,7 +303,7 @@ type "product" = the searcher wants to find a specific kind of product; type "in
   };
 }
 
-export function parseKeywordScreen<T extends { text: string; avgMonthlySearches: number | null; competition: string | null }>(raw: unknown, ideas: T[]): SeoKeyword[] {
+export function parseKeywordScreen<T extends { text: string; avgMonthlySearches: number | null; competition: string | null } & Partial<KeywordMetrics>>(raw: unknown, ideas: T[]): SeoKeyword[] {
   const items = (raw as { items?: unknown } | null)?.items;
   if (!Array.isArray(items)) return [];
   const out = new Map<number, SeoKeyword>();
@@ -307,7 +312,10 @@ export function parseKeywordScreen<T extends { text: string; avgMonthlySearches:
     const n = Number(o.n);
     if (!Number.isInteger(n) || n < 1 || n > ideas.length || (o.type !== "product" && o.type !== "info")) continue;
     const idea = ideas[n - 1];
-    out.set(n, { text: idea.text, volume: idea.avgMonthlySearches ?? 0, competition: idea.competition, type: o.type });
+    out.set(n, {
+      text: idea.text, volume: idea.avgMonthlySearches ?? 0, competition: idea.competition, type: o.type,
+      ...(idea.competitionIndex !== undefined ? { competitionIndex: idea.competitionIndex, change3m: idea.change3m, changeYoy: idea.changeYoy, lowBid: idea.lowBid, highBid: idea.highBid, avgCpc: idea.avgCpc } : {}),
+    });
   }
   return [...out.values()];
 }

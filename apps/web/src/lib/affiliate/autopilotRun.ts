@@ -16,6 +16,7 @@ import { generateAffiliateContent, CONTENT_THINKING_BUDGET } from "./generateCon
 import { generateAffiliateArticle } from "./generateArticle";
 import { isContentLang, isArticleKind, normalizeArticleContent } from "./articles";
 import { attachStockImages } from "./stockImages";
+import { matchesKeywordProfile, profileSignature } from "./keywordProfile";
 import { attachIdeogramImages, ideogramImagesNeeded } from "./ideogramImages";
 import { generateKeywordIdeas } from "../googleAds/keywordIdeas";
 import { pinArticle, listPinterestBoards, createPinterestBoard } from "../social/pinterest";
@@ -163,12 +164,17 @@ async function ensurePlan(c: Ctx) {
 /** Google Ads bağlıysa aylık kelime araştırması. Bağlı değilse ya da hata alırsa otomasyon AI planıyla sürer. */
 async function ensureKeywords(c: Ctx) {
   const plan = c.plan!;
-  if (plan.seoKeywordsVersion === KEYWORD_RULES_VERSION && plan.seoKeywordsAt && c.now.getTime() - new Date(plan.seoKeywordsAt).getTime() < KEYWORD_REFRESH_DAYS * 86400_000) return;
+  const profile = c.s.keywordProfile;
+  const signature = profileSignature(profile);
+  if (plan.seoKeywordsVersion === KEYWORD_RULES_VERSION && (plan.seoKeywordsProfile ?? "") === signature && plan.seoKeywordsAt && c.now.getTime() - new Date(plan.seoKeywordsAt).getTime() < KEYWORD_REFRESH_DAYS * 86400_000) return;
   const cfg = await getGoogleAdsConfig(c.tid);
   if (!cfg) return;
   let ideas;
   try {
-    ideas = preselectKeywordIdeas(await generateKeywordIdeas(cfg, keywordSeeds(plan.keywords, c.ap.topic, c.s.blogStyle), c.ap.marketplace), plan.exclude);
+    const all = await generateKeywordIdeas(cfg, keywordSeeds(plan.keywords, c.ap.topic, c.s.blogStyle), c.ap.marketplace);
+    const matched = all.filter((k) => matchesKeywordProfile(k, profile));
+    ideas = preselectKeywordIdeas(matched, plan.exclude, 80, profile.volume.min ?? (profile.volume.max != null ? 0 : 50));
+    if (signature) await log(c, `Kelime profili: ${all.length} kelimeden ${matched.length} tanesi ölçütlere uydu.`, matched.length ? "info" : "warn");
   } catch (e) {
     await log(c, `Anahtar Kelime Planlayıcı'dan veri alınamadı: ${(e as Error).message}`, "warn");
     return;
@@ -176,9 +182,10 @@ async function ensureKeywords(c: Ctx) {
   if (ideas.length) {
     const raw = await aiJson(c, keywordScreenPrompt(c.ap.topic, ideas.map((i) => i.text)), 4000);
     plan.seoKeywords = parseKeywordScreen(raw, ideas);
-  }
+  } else plan.seoKeywords = [];
   plan.seoKeywordsAt = c.now.toISOString();
   plan.seoKeywordsVersion = KEYWORD_RULES_VERSION;
+  plan.seoKeywordsProfile = signature;
   await updateAutopilot(c.tid, c.ap.id, { plan: plan as unknown as Record<string, unknown> });
   await log(c, `Anahtar Kelime Planlayıcı: ${plan.seoKeywords?.length ?? 0} kelime seçildi.`);
 }
@@ -489,7 +496,9 @@ async function pinStage(c: Ctx) {
         boardId = chosen.id;
       } catch (e) {
         await log(c, `Pinterest panosu hazırlanamadı (izin için hesabı Sosyal Medya'dan yeniden bağlayın): ${(e as Error).message}`, "warn");
-        if (p.tries < 2) left.push({ ...p, tries: p.tries + 1 });
+        // İzin eksikse yazı kaybolmasın: hesap yeniden bağlanana kadar sırada bekler.
+        if (/permission|scope/i.test((e as Error).message)) left.push(p);
+        else if (p.tries < 2) left.push({ ...p, tries: p.tries + 1 });
         continue;
       }
     }

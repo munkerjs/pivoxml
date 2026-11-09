@@ -414,4 +414,8 @@ describe("DIY proje yazısı", () => {
     expect(p.steps[1]).toContain("oak shelf in white room");
     expect(p.hero).toContain("finished project");
   });
+  it("adım başlığındaki hazır numara atılır (yazıda 1. 1. çıkmasın)", () => {
+    const c = normalizeArticleContent({ ...raw, steps: [{ title: "1. Cut", text: "x" }, { title: "Step 2: Drill", text: "y" }, { title: "3) Hang", text: "z" }] }, "project", ["a"], "en");
+    expect(c.steps.map((st) => st.title)).toEqual(["Cut", "Drill", "Hang"]);
+  });
 });
