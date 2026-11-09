@@ -474,7 +474,9 @@ async function pinStage(c: Ctx) {
   if (!queue.length || !c.s.pinterestAccountId) return;
   const left: typeof queue = [];
   let boards: { id: string; name: string }[] | null = null;
+  let trialAccess = false;
   for (const p of queue) {
+    if (trialAccess) { left.push(p); continue; }
     await checkStop(c);
     const a = await getAffiliateArticle(c.tid, p.articleId);
     const content = a && isArticleKind(a.kind) ? normalizeArticleContent(a.data, a.kind, a.productIds, a.lang) : null;
@@ -485,7 +487,8 @@ async function pinStage(c: Ctx) {
     if (!boardId) {
       try {
         boards ??= await listPinterestBoards(c.tid, c.s.pinterestAccountId);
-        const d = pinBoardDecision(p.board ?? c.ap.topic, c.ap.topic, boards, Object.keys(c.state.pinBoards ?? {}).length);
+        // DIY yazısı ürün kategorisini değil projeyi anlatır → konu panosuna gider.
+        const d = pinBoardDecision(c.s.blogStyle === "diy" ? "" : (p.board ?? c.ap.topic), c.ap.topic, boards, Object.keys(c.state.pinBoards ?? {}).length);
         let chosen: { id: string; name: string };
         if ("create" in d) {
           chosen = await createPinterestBoard(c.tid, c.s.pinterestAccountId, { name: d.create, description: c.ap.topic });
@@ -507,6 +510,13 @@ async function pinStage(c: Ctx) {
       link: p.link, imageUrl, alt: content.title,
     });
     if (r.ok) { if (!r.skipped) await log(c, `Pinterest'e gönderildi: ${content.title}`); continue; }
+    // Pinterest uygulaması onay bekliyorsa pin kaybolmaz; onay gelince sıradakiler gönderilir.
+    if (/trial access/i.test(r.error ?? "")) {
+      trialAccess = true;
+      left.push(p);
+      await log(c, "Pinterest uygulaması henüz deneme erişiminde (Trial); Standard erişim onayı gelene kadar pinler sırada bekliyor.", "warn");
+      continue;
+    }
     await log(c, `Pinterest'e gönderilemedi: ${r.error}`, "warn");
     if (p.tries < 2) left.push({ ...p, tries: p.tries + 1 });
   }
