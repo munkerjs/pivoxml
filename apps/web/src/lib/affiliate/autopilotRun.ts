@@ -1,7 +1,7 @@
 // Affiliate Otopilot akışı (worker): plan → keşif → uygunluk elemesi → aktarım → doğrulama + niş kategori → AI içerik → sitede yayın → blog.
 // Her ürün affiliate_autopilot_items'ta kendi aşamasını taşır; iş kesilirse sonraki çalışma kaldığı yerden sürer. Amazon bot korumasını
 // aşma girişimi YOK: engel gelirse aşama kesilir. İçerik güvenli modu generateContent/generateArticle içinde. Göreli import (worker).
-import {
+import { getImageProviderKeysForTenant,
   getAutopilot, updateAutopilot, startAutopilotRun, bumpAutopilotRun, logAutopilotEvent, finishAutopilotRun, autopilotMonthUsage, upsertAutopilotCandidates,
   listAutopilotItems, updateAutopilotItem, countAutopilotItems, countAutopilotPublishedSince, listAutopilotBlogItems, markAutopilotItemsInArticle,
   getChannel, getActiveAiConfigForTenant, getAffiliateSettings, getAffiliateScraperConfig, listAffiliatePlatforms, getAffiliateProduct, getAffiliateContent, updateAffiliateProduct,
@@ -22,17 +22,20 @@ import { pinArticle, listPinterestBoards, createPinterestBoard } from "../social
 import { publishAffiliateProduct, appBase } from "./publish";
 import { publishAffiliateArticle } from "./articlePublish";
 import {
-  normalizeAutopilotSettings, dailyProductCap, runProductQuota, nextRunAt, discoveryDue, articleDue, rotate, candidateScore, excludeHit, bestTrendChild, parsePlan, planPrompt,
+  normalizeAutopilotSettings, nextRunAt, discoveryDue, rotate, candidateScore, excludeHit, bestTrendChild, parsePlan, planPrompt,
   categoryPath, screenPrompt, parseScreen, itemFailure, isQuotaError, isAiBusyError, runWasBad, AUTO_PAUSE_STREAK, FAILURE_BREAKER, pickBlogTarget, istanbulDayStart,
-  istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, keywordScreenPrompt, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, ideogramImagesLeft, pinBoardDecision, KEYWORD_REFRESH_DAYS, type AutopilotPlan, type AutopilotSettings, type AutopilotState,
+  istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, keywordScreenPrompt, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, keywordSeeds, KEYWORD_RULES_VERSION, ideogramImagesLeft, pinBoardDecision, KEYWORD_REFRESH_DAYS, type AutopilotPlan, type AutopilotSettings, type AutopilotState,
 } from "./autopilot";
 import { marketplaceLang } from "./content";
 import type { AutopilotJob } from "./autopilotQueue";
 
 /** Sunucu isteğine robot doğrulaması dönen pazaryerleri: scrape.do olmadan ürün alınamaz. */
 const SCRAPE_ONLY = new Set(["amazon.com", "amazon.ca", "amazon.com.mx", "amazon.com.br"]);
-const SCREEN_BATCH = 40;
+// 40 üründe yanıt sınırına takılıp karar dönmüyordu.
+const SCREEN_BATCH = 20;
 const SCREEN_BATCHES_PER_RUN = 2;
+/** Bu kadar uygun ürün bekliyorsa saatlik çalışmalarda yeniden eleme yapılmaz (AI kotası bloga kalsın). */
+const APPROVED_POOL_ENOUGH = 30;
 const VERIFY_BATCH = 20;
 const PAUSE_MS = 1500;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -160,12 +163,12 @@ async function ensurePlan(c: Ctx) {
 /** Google Ads bağlıysa aylık kelime araştırması. Bağlı değilse ya da hata alırsa otomasyon AI planıyla sürer. */
 async function ensureKeywords(c: Ctx) {
   const plan = c.plan!;
-  if (plan.seoKeywordsAt && c.now.getTime() - new Date(plan.seoKeywordsAt).getTime() < KEYWORD_REFRESH_DAYS * 86400_000) return;
+  if (plan.seoKeywordsVersion === KEYWORD_RULES_VERSION && plan.seoKeywordsAt && c.now.getTime() - new Date(plan.seoKeywordsAt).getTime() < KEYWORD_REFRESH_DAYS * 86400_000) return;
   const cfg = await getGoogleAdsConfig(c.tid);
   if (!cfg) return;
   let ideas;
   try {
-    ideas = preselectKeywordIdeas(await generateKeywordIdeas(cfg, plan.keywords, c.ap.marketplace), plan.exclude);
+    ideas = preselectKeywordIdeas(await generateKeywordIdeas(cfg, keywordSeeds(plan.keywords, c.ap.topic, c.s.blogStyle), c.ap.marketplace), plan.exclude);
   } catch (e) {
     await log(c, `Anahtar Kelime Planlayıcı'dan veri alınamadı: ${(e as Error).message}`, "warn");
     return;
@@ -175,6 +178,7 @@ async function ensureKeywords(c: Ctx) {
     plan.seoKeywords = parseKeywordScreen(raw, ideas);
   }
   plan.seoKeywordsAt = c.now.toISOString();
+  plan.seoKeywordsVersion = KEYWORD_RULES_VERSION;
   await updateAutopilot(c.tid, c.ap.id, { plan: plan as unknown as Record<string, unknown> });
   await log(c, `Anahtar Kelime Planlayıcı: ${plan.seoKeywords?.length ?? 0} kelime seçildi.`);
 }
@@ -397,15 +401,26 @@ async function publishPending(c: Ctx) {
 }
 
 async function blogStage(c: Ctx) {
-  if (c.state.articleRetryAt && new Date(c.state.articleRetryAt) > c.now) return;
-  if (c.state.pendingArticle) return publishPending(c);
-  if (!articleDue(c.s, c.state, new Date(c.ap.startedAt), c.now) || !isContentLang(c.ap.lang)) return;
-  const pick = pickBlogTarget(await listAutopilotBlogItems(c.tid, c.ap.id), c.state.articleCount ?? 0, c.s.blogStyle);
-  if (!pick) return;
-  await checkStop(c);
+  for (let i = 0; i < c.s.articlesPerHour; i++) {
+    await checkStop(c);
+    if (!(await writeArticle(c))) return;
+  }
+}
+
+/** Bir blog yazısı üretir ve yayınlar. Dönen false: bu saat başka yazı denenmesin. */
+async function writeArticle(c: Ctx): Promise<boolean> {
+  if (c.state.articleRetryAt && new Date(c.state.articleRetryAt) > c.now) return false;
+  if (c.state.pendingArticle) { await publishPending(c); return !c.state.pendingArticle; }
+  if (!isContentLang(c.ap.lang)) return false;
+  if (c.s.blogStyle === "diy" && c.s.imageSource === "ideogram" && ideogramImagesLeft(c.s, c.state, c.now) < 10 && !(await getImageProviderKeysForTenant(c.tid)).pexels) {
+    await log(c, `Bu ayın Ideogram görsel sınırı doldu (${c.s.monthlyImages}); görselsiz yazı çıkmasın diye blog bekliyor. Otopilot > Ayarlar'dan artırabilirsiniz.`, "warn");
+    return false;
+  }
+  const keyword = nextBlogKeyword(c.plan!, c.state.usedKeywords ?? [], c.s.blogStyle === "diy");
+  const pick = pickBlogTarget(await listAutopilotBlogItems(c.tid, c.ap.id), c.state.articleCount ?? 0, c.s.blogStyle, !!keyword);
+  if (!pick) { await log(c, "Blog yazısı için kategorisi belli yayında ürün yok; ürün gelince yazılacak."); return false; }
   needAi(c);
   await spend(c, 0, 1);
-  const keyword = nextBlogKeyword(c.plan!, c.state.usedKeywords ?? []);
   const r = await generateAffiliateArticle(c.tid, {
     kind: pick.kind, lang: c.ap.lang, productIds: pick.items.map((i) => i.productId),
     options: { topic: keyword?.text ?? `${pick.category} (${c.ap.topic})`, focusKeyword: keyword?.text ?? pick.category, keywords: keyword?.related ?? [], words: pick.kind === "project" ? 900 : 1400, publishStatus: "publish", sites: [c.ap.channelId], featuredImage: true, internalLinks: true, disclosure: true },
@@ -413,10 +428,10 @@ async function blogStage(c: Ctx) {
   if (!r.ok || !r.id) {
     aiHalt(r.error);
     c.stats.failures++;
-    c.state.articleRetryAt = new Date(c.now.getTime() + 12 * 3600_000).toISOString();
+    c.state.articleRetryAt = new Date(c.now.getTime() + 50 * 60_000).toISOString();
     await saveState(c);
     await log(c, `Blog yazısı üretilemedi: ${r.error}`, "warn");
-    return;
+    return false;
   }
   // Yazı kaydı önce state'e: yayın yarıda kesilirse ikinci yazı üretilmez.
   c.state.pendingArticle = { id: r.id, itemIds: pick.items.map((i) => i.id), tries: 0, category: pick.category };
@@ -426,6 +441,7 @@ async function blogStage(c: Ctx) {
   if (!(await attachStockImages(c.tid, r.id, c.plan!.keywords[0]).catch(() => false)) && !aiHero) await log(c, "Yazı için stok görsel bulunamadı (Entegrasyonlar'da Pexels anahtarı var mı?).", "warn");
   await saveState(c);
   await publishPending(c);
+  return !c.state.pendingArticle;
 }
 
 /** DIY yazısına sıralı Ideogram görselleri. Sınır/anahtar sorununda yazı durmaz; eksikler stok görselle tamamlanır. */
@@ -499,7 +515,7 @@ export async function runAutopilot(job: AutopilotJob): Promise<void> {
   const s = normalizeAutopilotSettings(ap.settings);
   const runId = await startAutopilotRun(tid, ap.id, job.trigger);
   // Sonraki çalışma BAŞTA yazılır: iş ölürse cron aynı otomasyonu sürekli yeniden başlatmasın.
-  await updateAutopilot(tid, ap.id, { status: "active", pauseReason: null, lastRunAt: now, nextRunAt: nextRunAt(s, now, Math.random()) });
+  await updateAutopilot(tid, ap.id, { status: "active", pauseReason: null, lastRunAt: now, nextRunAt: nextRunAt(now, Math.random()) });
   const used = await autopilotMonthUsage(tid, ap.id, istanbulMonthStart(now));
   const c: Ctx = {
     tid, ap, runId, s, state: { ...(ap.state as AutopilotState) }, streak: 0, perCredit: 0, used, plan: null, now,
@@ -512,21 +528,21 @@ export async function runAutopilot(job: AutopilotJob): Promise<void> {
     await ensurePlan(c);
     await ensureKeywords(c);
     await discover(c, await countAutopilotItems(tid, ap.id));
-    await screen(c);
-    const cap = dailyProductCap(s, new Date(ap.startedAt), now);
-    const publishedToday = await countAutopilotPublishedSince(tid, ap.id, istanbulDayStart(now));
-    const quota = runProductQuota(s, cap, publishedToday);
-    if (quota > 0) {
+    // Önce blog: ürün tarafındaki bir sorun ya da kota yazıları durdurmasın.
+    await blogStage(c);
+    await pinStage(c);
+    const pool = await countAutopilotItems(tid, ap.id);
+    if ((pool.approved ?? 0) < APPROVED_POOL_ENOUGH) await screen(c);
+    const quota = s.productsPerHour;
+    if (quota > 0 && c.used.aiCalls < s.monthlyAi * 0.7) {
       const counts = await countAutopilotItems(tid, ap.id);
       await importStage(c, Math.max(0, quota - (counts.imported ?? 0) - (counts.verified ?? 0) - (counts.content ?? 0)));
       await verifyStage(c);
       await contentStage(c, quota);
       await publishStage(c, quota);
-    } else {
-      await log(c, `Bugünkü yayın hakkı doldu (${publishedToday}/${cap}); site yavaş yavaş büyütülüyor.`);
+    } else if (quota > 0) {
+      await log(c, "Aylık yapay zeka sınırının çoğu kullanıldı; kalan hak blog yazılarına ayrıldı, ürün eklenmedi.");
     }
-    await blogStage(c);
-    await pinStage(c);
   } catch (e) {
     if (e instanceof Halt) halt = e; else crash = (e as Error).message || "Beklenmeyen hata.";
   }

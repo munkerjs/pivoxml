@@ -3,7 +3,7 @@ import PageHeader from "@/components/layout/PageHeader";
 import { getAutopilot, getChannel, listAutopilotItemsForView, listRecentAutopilotRuns, countAutopilotItems, autopilotMonthUsage, countAutopilotPublishedSince, listSocialAccounts } from "@velocity/db";
 import { requireModule } from "@/lib/moduleGate";
 import { currentTenantId } from "@/lib/tenant";
-import { dailyProductCap, istanbulDayStart, istanbulMonthStart, normalizeAutopilotSettings, type AutopilotPlan } from "@/lib/affiliate/autopilot";
+import { istanbulDayStart, istanbulMonthStart, normalizeAutopilotSettings, type AutopilotPlan } from "@/lib/affiliate/autopilot";
 import { AutopilotDetail } from "./AutopilotDetail";
 import { loadWorkerView } from "../shared";
 
@@ -30,7 +30,7 @@ export default async function AutopilotDetailPage({ params }: { params: Promise<
       <PageHeader title={`${channel?.name ?? "Site"} — ${ap.topic}`} parent="Otopilot" parentHref="/affiliate/autopilot" />
       <AutopilotDetail
         ap={ap} settings={settings} plan={ap.plan as unknown as AutopilotPlan | null} items={items} events={events} counts={counts} usage={usage}
-        accounts={accounts.filter((a) => a.platform === "pinterest").map((a) => ({ id: a.id, name: a.name }))} publishedToday={publishedToday} cap={dailyProductCap(settings, new Date(ap.startedAt), now)} running={running}
+        accounts={accounts.filter((a) => a.platform === "pinterest").map((a) => ({ id: a.id, name: a.name }))} publishedToday={publishedToday} running={running}
       />
     </div>
   );

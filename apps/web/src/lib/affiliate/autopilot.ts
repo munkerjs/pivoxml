@@ -3,14 +3,9 @@
 import { marketplaceLang } from "./content";
 
 export interface AutopilotSettings {
-  /** Tam hıza ulaşınca günde en çok yayınlanacak ürün. */
-  dailyMax: number;
-  /** İlk hafta günlük ürün; her hafta `rampStep` artar. */
-  rampStart: number;
-  rampStep: number;
-  /** Blog yazısı aralığı (gün). İlk iki hafta iki katı. */
-  articleEveryDays: number;
-  runEveryHours: number;
+  /** Her saat yayınlanacak en çok ürün ve blog yazısı (blog önce çalışır). */
+  productsPerHour: number;
+  articlesPerHour: number;
   discoverEveryHours: number;
   /** Bu otomasyonun ayda harcayabileceği tahmini scrape.do kredisi. */
   monthlyCredits: number;
@@ -29,7 +24,7 @@ export interface AutopilotSettings {
 }
 
 export const DEFAULT_AUTOPILOT_SETTINGS: AutopilotSettings = {
-  dailyMax: 10, rampStart: 2, rampStep: 2, articleEveryDays: 4, runEveryHours: 6, discoverEveryHours: 48,
+  productsPerHour: 1, articlesPerHour: 1, discoverEveryHours: 48,
   monthlyCredits: 400, monthlyAi: 500, imageSource: "pexels", monthlyImages: 60, minReviews: 20, minRating: 3.8, blogStyle: "mixed", pinterestAccountId: "", pinterestBoardId: "",
 };
 
@@ -42,8 +37,7 @@ export function normalizeAutopilotSettings(raw: unknown): AutopilotSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const d = DEFAULT_AUTOPILOT_SETTINGS;
   return {
-    dailyMax: clamp(r.dailyMax, 1, 30, d.dailyMax), rampStart: clamp(r.rampStart, 1, 30, d.rampStart), rampStep: clamp(r.rampStep, 0, 30, d.rampStep),
-    articleEveryDays: clamp(r.articleEveryDays, 1, 60, d.articleEveryDays), runEveryHours: clamp(r.runEveryHours, 1, 24, d.runEveryHours),
+    productsPerHour: clamp(r.productsPerHour, 0, 20, d.productsPerHour), articlesPerHour: clamp(r.articlesPerHour, 0, 10, d.articlesPerHour),
     discoverEveryHours: clamp(r.discoverEveryHours, 6, 720, d.discoverEveryHours), monthlyCredits: clamp(r.monthlyCredits, 0, 100000, d.monthlyCredits),
     monthlyAi: clamp(r.monthlyAi, 0, 100000, d.monthlyAi), imageSource: r.imageSource === "ideogram" ? "ideogram" : "pexels", monthlyImages: clamp(r.monthlyImages, 0, 10000, d.monthlyImages), minReviews: clamp(r.minReviews, 0, 100000, d.minReviews), minRating: clamp(r.minRating, 0, 5, d.minRating),
     blogStyle: r.blogStyle === "diy" ? "diy" : "mixed", pinterestAccountId: String(r.pinterestAccountId ?? "").slice(0, 64), pinterestBoardId: String(r.pinterestBoardId ?? "").slice(0, 64),
@@ -64,6 +58,7 @@ export interface AutopilotPlan {
   /** Anahtar Kelime Planlayıcı'dan seçilenler; "product" Amazon'da aranır, "info" blog konusu olur. */
   seoKeywords?: SeoKeyword[];
   seoKeywordsAt?: string;
+  seoKeywordsVersion?: number;
 }
 
 export interface SeoKeyword { text: string; volume: number; competition: string | null; type: "product" | "info" }
@@ -105,23 +100,10 @@ export function nextIstanbulMonthStart(now: Date): Date {
   return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth() + 1, 1) - ISTANBUL_OFFSET);
 }
 
-/** Yavaş başlangıç: ilk hafta `rampStart`, her hafta `rampStep` artar, `dailyMax`'ı geçmez. */
-export function dailyProductCap(s: AutopilotSettings, startedAt: Date, now: Date): number {
-  const weeks = Math.max(0, Math.floor((now.getTime() - startedAt.getTime()) / (7 * DAY)));
-  return Math.min(s.dailyMax, s.rampStart + weeks * s.rampStep);
-}
-
-/** Tek çalışmada yayınlanacak en çok ürün: günlük hak güne yayılır, hepsi aynı anda çıkmaz. */
-export function runProductQuota(s: AutopilotSettings, cap: number, publishedToday: number): number {
-  const left = Math.max(0, cap - publishedToday);
-  const runsPerDay = Math.max(1, Math.floor(24 / s.runEveryHours));
-  return Math.min(left, Math.ceil(cap / runsPerDay));
-}
-
-/** Sonraki çalışma: aralığın ±%20'si kadar kayar (site her gün aynı dakikada içerik almasın). */
-export function nextRunAt(s: AutopilotSettings, now: Date, random: number): Date {
-  const jitter = 0.8 + Math.max(0, Math.min(1, random)) * 0.4;
-  return new Date(now.getTime() + s.runEveryHours * HOUR * jitter);
+/** Sonraki çalışma: yaklaşık bir saat sonra (±%5; site her saat aynı dakikada içerik almasın). */
+export function nextRunAt(now: Date, random: number): Date {
+  const jitter = 0.95 + Math.max(0, Math.min(1, random)) * 0.1;
+  return new Date(now.getTime() + HOUR * jitter);
 }
 
 export function discoveryDue(s: AutopilotSettings, state: AutopilotState, pool: number, now: Date, poolMax = 150): boolean {
@@ -129,14 +111,6 @@ export function discoveryDue(s: AutopilotSettings, state: AutopilotState, pool: 
   if (!state.lastDiscoverAt) return true;
   const age = now.getTime() - new Date(state.lastDiscoverAt).getTime();
   return age >= s.discoverEveryHours * HOUR || (pool < 10 && age >= 6 * HOUR);
-}
-
-export function articleDue(s: AutopilotSettings, state: AutopilotState, startedAt: Date, now: Date): boolean {
-  if (state.articleRetryAt && new Date(state.articleRetryAt) > now) return false;
-  const ageDays = (now.getTime() - startedAt.getTime()) / DAY;
-  const every = s.articleEveryDays * (ageDays < 14 ? 2 : 1);
-  if (!state.lastArticleAt) return ageDays >= Math.min(every, 3);
-  return now.getTime() - new Date(state.lastArticleAt).getTime() >= every * DAY;
 }
 
 /** Kaydırmalı seçim: her keşif sıradaki kelimeleri kullanır. */
@@ -287,14 +261,29 @@ const COMPETITION_BONUS: Record<string, number> = { LOW: 1.5, MEDIUM: 1, HIGH: 0
 /** AI'a gidecek adaylar: hacmi olan, hariç kelime içermeyen 2–8 kelimelik ifadeler; uzun kuyruk öne alınır. */
 export function preselectKeywordIdeas<T extends { text: string; avgMonthlySearches: number | null; competition: string | null }>(ideas: T[], exclude: string[], limit = 80): T[] {
   const seen = new Set<string>();
-  return ideas.filter((i) => {
+  const scored = ideas.filter((i) => {
     const words = i.text.trim().split(/\s+/).length;
     const key = norm(i.text);
     if (seen.has(key) || words < 2 || words > 8 || (i.avgMonthlySearches ?? 0) < 50 || excludeHit(i.text, exclude)) return false;
     seen.add(key);
     return true;
   }).map((i) => ({ i, score: Math.log10((i.avgMonthlySearches ?? 0) + 1) * (COMPETITION_BONUS[i.competition ?? ""] ?? 1) * Math.min(1.6, 0.7 + i.text.trim().split(/\s+/).length * 0.15) }))
-    .sort((a, b) => b.score - a.score).slice(0, limit).map((x) => x.i);
+    .sort((a, b) => b.score - a.score).map((x) => x.i);
+  // Blog kelimeleri ürün kelimeleri arasında kaybolmasın: listenin yarısı proje/fikir aramalarına ayrılır.
+  const info = new Set(scored.filter((i) => INFO_KEYWORD.test(i.text)).slice(0, Math.floor(limit / 2)));
+  let room = limit - info.size;
+  return scored.filter((i) => info.has(i) || room-- > 0);
+}
+
+/** Planlayıcı kelime seçimi sürümü: kural değişince mevcut plan kelimeleri bir kez yenilenir. */
+export const KEYWORD_RULES_VERSION = 2;
+const INFO_KEYWORD = /\b(diy|how to|ideas?|homemade|projects?|crafts?|tutorial|make|build|easy)\b/i;
+
+/** DIY sitede Planlayıcı'ya proje aramalarını da sordurur. */
+export function keywordSeeds(keywords: string[], topic: string, style: AutopilotSettings["blogStyle"]): string[] {
+  if (style !== "diy") return keywords;
+  const base = topic.replace(/\bdiy\b/gi, "").replace(/\s+/g, " ").trim() || topic;
+  return [...new Set([`diy ${base}`, `${base} ideas`, `easy ${base} projects`, `how to make ${base}`, ...keywords])].slice(0, 15);
 }
 
 export function keywordScreenPrompt(topic: string, keywords: string[]): { system: string; user: string } {
@@ -305,7 +294,7 @@ Keywords:
 ${keywords.map((k, i) => `${i + 1}. ${k}`).join("\n")}
 
 Return {"items":[{"n":1,"type":"product"}]} with ONLY the keywords clearly about this niche.
-type "product" = the searcher wants to find a specific kind of product; type "info" = the searcher wants ideas, instructions or a project. Skip brand-only, competitor site, job, free-download, medical and unrelated keywords.`,
+type "product" = the searcher wants to find a specific kind of product; type "info" = the searcher wants ideas, instructions or a project (anything with diy, how to, ideas, make, build, project is info). Skip brand-only, competitor site, job, free-download, medical and unrelated keywords.`,
   };
 }
 
@@ -336,10 +325,10 @@ export function keywordForSource(source: string, plan: AutopilotPlan): string | 
 }
 
 /** Sıradaki blog kelimesi + ilgili üç ikincil kelime. "info" önce; kullanılan tekrar edilmez. */
-export function nextBlogKeyword(plan: AutopilotPlan, used: string[]): { text: string; related: string[] } | null {
+export function nextBlogKeyword(plan: AutopilotPlan, used: string[], infoOnly = false): { text: string; related: string[] } | null {
   const done = new Set(used);
   const all = (plan.seoKeywords ?? []).filter((k) => !done.has(k.text));
-  const main = all.find((k) => k.type === "info") ?? all[0];
+  const main = all.find((k) => k.type === "info") ?? (infoOnly ? undefined : all[0]);
   if (!main) return null;
   const tokens = new Set(norm(main.text).split(/\s+/).filter((t) => t.length >= 3));
   const related = all.filter((k) => k.text !== main.text && norm(k.text).split(/\s+/).some((t) => tokens.has(t))).slice(0, 3).map((k) => k.text);
@@ -372,18 +361,21 @@ export const FAILURE_BREAKER = 3;
 export interface BlogPick<T> { kind: "roundup" | "guide" | "project"; category: string; items: T[] }
 
 /** Henüz yazıya girmemiş en az 3 ürünü olan en kalabalık niş. Karma sırayla liste ve satın alma rehberi. */
-export function pickBlogTarget<T extends { niche: string[]; articleCount: number }>(items: T[], articleCount: number, style: AutopilotSettings["blogStyle"] = "mixed"): BlogPick<T> | null {
+export function pickBlogTarget<T extends { niche: string[]; articleCount: number }>(items: T[], articleCount: number, style: AutopilotSettings["blogStyle"] = "mixed", allowReuse = false): BlogPick<T> | null {
   const groups = new Map<string, T[]>();
   for (const it of items) {
     const name = it.niche[it.niche.length - 1];
-    if (!name || it.articleCount > 0) continue;
+    if (!name || (!allowReuse && it.articleCount > 0)) continue;
     groups.set(name, [...(groups.get(name) ?? []), it]);
   }
-  const top = [...groups.entries()].filter(([, g]) => g.length >= 3).sort((a, b) => b[1].length - a[1].length)[0];
+  const fresh = (g: T[]) => g.filter((x) => x.articleCount === 0).length;
+  const sorted = [...groups.entries()].sort((a, b) => fresh(b[1]) - fresh(a[1]) || b[1].length - a[1].length);
+  const top = sorted[0];
   if (!top) return null;
-  if (style === "diy") return { kind: "project", category: top[0], items: top[1].slice(0, 4) };
-  const kind = articleCount % 2 === 0 ? "roundup" : "guide";
-  return { kind, category: top[0], items: top[1].slice(0, kind === "roundup" ? 7 : 5) };
+  const least = [...top[1]].sort((a, b) => a.articleCount - b.articleCount);
+  if (style === "diy") return { kind: "project", category: top[0], items: least.slice(0, 4) };
+  const kind = articleCount % 2 === 0 && least.length >= 3 ? "roundup" : "guide";
+  return { kind, category: top[0], items: least.slice(0, kind === "roundup" ? 7 : 5) };
 }
 
 // ── Arayüz etiketleri ───────────────────────────────────────────────────────

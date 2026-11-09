@@ -19,9 +19,9 @@ import { deleteAutopilotAction, resetAutopilotPlanAction, retryAutopilotErrorsAc
 
 type ActionResult = { ok: true } | { ok: false; error: string };
 
-export function AutopilotDetail({ ap, settings, plan, items, events, counts, usage, publishedToday, cap, running, accounts }: {
+export function AutopilotDetail({ ap, settings, plan, items, events, counts, usage, publishedToday, running, accounts }: {
   ap: AutopilotRow; settings: AutopilotSettings; plan: AutopilotPlan | null; items: AutopilotItemRow[]; events: AutopilotEvent[];
-  counts: Record<string, number>; usage: { credits: number; aiCalls: number }; publishedToday: number; cap: number; running: boolean; accounts: { id: string; name: string }[];
+  counts: Record<string, number>; usage: { credits: number; aiCalls: number }; publishedToday: number; running: boolean; accounts: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
@@ -79,7 +79,7 @@ export function AutopilotDetail({ ap, settings, plan, items, events, counts, usa
       </div>
 
       <div className="grid gap-3 md:grid-cols-3">
-        <Info label="Bugünkü yayın" value={`${publishedToday} / ${cap}`} hint={`Tam hız: günde ${settings.dailyMax} ürün`} />
+        <Info label="Bugünkü ürün" value={String(publishedToday)} hint={`Saatte ${settings.articlesPerHour} blog, ${settings.productsPerHour} ürün`} />
         <Info label="Bu ay scrape.do kredisi (tahmini)" value={`${usage.credits} / ${settings.monthlyCredits}`} hint="Sınıra ulaşınca ay başına kadar bekler" />
         <Info label="Bu ay yapay zeka çağrısı" value={`${usage.aiCalls} / ${settings.monthlyAi}`} hint="Sınıra ulaşınca ay başına kadar bekler" />
       </div>
@@ -134,8 +134,8 @@ function Chips({ label, values }: { label: string; values: string[] }) {
 
 type NumberKey = { [K in keyof AutopilotSettings]: AutopilotSettings[K] extends number ? K : never }[keyof AutopilotSettings];
 const FIELDS: { key: NumberKey; label: string; step?: string }[] = [
-  { key: "dailyMax", label: "Günlük en çok ürün" },
-  { key: "articleEveryDays", label: "Blog yazısı aralığı (gün)" },
+  { key: "articlesPerHour", label: "Saatte en çok blog yazısı" },
+  { key: "productsPerHour", label: "Saatte en çok ürün" },
   { key: "monthlyCredits", label: "Aylık scrape.do kredi sınırı" },
   { key: "monthlyAi", label: "Aylık yapay zeka çağrı sınırı" },
   { key: "monthlyImages", label: "Aylık Ideogram görsel sınırı" },

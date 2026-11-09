@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
-  DEFAULT_AUTOPILOT_SETTINGS as D, normalizeAutopilotSettings, dailyProductCap, runProductQuota, nextRunAt, discoveryDue, articleDue, rotate, candidateScore,
+  DEFAULT_AUTOPILOT_SETTINGS as D, normalizeAutopilotSettings, nextRunAt, discoveryDue, rotate, candidateScore,
   excludeHit, bestTrendChild, defaultAutopilotMarket, parsePlan, categoryPath, parseScreen, itemFailure, isQuotaError, runWasBad, pickBlogTarget, pinBoardDecision, MAX_AUTO_BOARDS,
-  istanbulDayStart, istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, type AutopilotPlan,
+  istanbulDayStart, istanbulMonthStart, nextIstanbulMonthStart, preselectKeywordIdeas, keywordSeeds, parseKeywordScreen, discoveryKeywords, keywordForSource, nextBlogKeyword, type AutopilotPlan,
 } from "./autopilot";
 
 const day = 86400_000;
@@ -12,23 +12,15 @@ const after = (d: number) => new Date(t0.getTime() + d * day);
 describe("ayarlar", () => {
   it("eksik ya da geçersiz değerde varsayılana döner, aralığı aşmaz", () => {
     expect(normalizeAutopilotSettings(null)).toEqual(D);
-    const s = normalizeAutopilotSettings({ dailyMax: 999, minRating: "x", runEveryHours: 0 });
-    expect(s.dailyMax).toBe(30); expect(s.minRating).toBe(D.minRating); expect(s.runEveryHours).toBe(1);
+    const s = normalizeAutopilotSettings({ articlesPerHour: 999, minRating: "x", productsPerHour: -1 });
+    expect(s.articlesPerHour).toBe(10); expect(s.minRating).toBe(D.minRating); expect(s.productsPerHour).toBe(0);
   });
 });
 
 describe("yavaş başlangıç", () => {
-  it("haftalık artar, tavanı geçmez", () => {
-    expect([0, 6, 7, 14, 21, 28, 90].map((d) => dailyProductCap(D, t0, after(d)))).toEqual([2, 2, 4, 6, 8, 10, 10]);
-  });
-  it("günlük hak bitince çalışma kotası sıfırdır, hak güne yayılır", () => {
-    expect(runProductQuota(D, 10, 10)).toBe(0);
-    expect(runProductQuota(D, 10, 0)).toBe(3);
-    expect(runProductQuota(D, 2, 1)).toBe(1);
-  });
-  it("sonraki çalışma aralığın ±%20'sinde", () => {
-    expect(nextRunAt(D, t0, 0).getTime() - t0.getTime()).toBeCloseTo(4.8 * 3600_000);
-    expect(nextRunAt(D, t0, 1).getTime() - t0.getTime()).toBeCloseTo(7.2 * 3600_000);
+  it("sonraki çalışma yaklaşık bir saat sonra", () => {
+    expect(nextRunAt(t0, 0).getTime() - t0.getTime()).toBeCloseTo(0.95 * 3600_000);
+    expect(nextRunAt(t0, 1).getTime() - t0.getTime()).toBeCloseTo(1.05 * 3600_000);
   });
 });
 
@@ -49,14 +41,6 @@ describe("zamanlama", () => {
     expect(discoveryDue(D, state, 50, after(2))).toBe(true);
     expect(discoveryDue(D, state, 5, after(0.3))).toBe(true);
     expect(discoveryDue(D, state, 200, after(30))).toBe(false);
-  });
-  it("blog: ilk iki hafta seyrek, hata sonrası bekler", () => {
-    expect(articleDue(D, {}, t0, after(2))).toBe(false);
-    expect(articleDue(D, {}, t0, after(3))).toBe(true);
-    expect(articleDue(D, { lastArticleAt: after(3).toISOString() }, t0, after(9))).toBe(false);
-    expect(articleDue(D, { lastArticleAt: after(3).toISOString() }, t0, after(11))).toBe(true);
-    expect(articleDue(D, { lastArticleAt: after(14).toISOString() }, t0, after(18))).toBe(true);
-    expect(articleDue(D, { articleRetryAt: after(5).toISOString() }, t0, after(4))).toBe(false);
   });
   it("kelimeler sırayla döner", () => {
     expect(rotate(["a", "b", "c"], 2, 2)).toEqual({ picked: ["c", "a"], cursor: 1 });
@@ -147,8 +131,15 @@ describe("blog seçimi", () => {
     expect(pickBlogTarget(items, 1)!.items).toHaveLength(5);
     expect(pickBlogTarget(items, 1)!.kind).toBe("guide");
   });
-  it("3 ürün yoksa yazı yok", () => {
-    expect(pickBlogTarget(it3("Mats", 2), 0)).toBeNull();
+  it("az ürünle de yazar: 3'ten azsa rehber, DIY tek ürünle olur", () => {
+    expect(pickBlogTarget(it3("Mats", 2), 0)).toMatchObject({ kind: "guide" });
+    expect(pickBlogTarget(it3("Mats", 1), 0, "diy")).toMatchObject({ kind: "project" });
+  });
+  it("kullanılmış ürünler yalnız yeni kelime varsa yeniden kullanılır, kullanılmamış önce gelir", () => {
+    const used = it3("Mats", 2, 1);
+    expect(pickBlogTarget(used, 0, "diy")).toBeNull();
+    expect(pickBlogTarget(used, 0, "diy", true)).toMatchObject({ kind: "project" });
+    expect(pickBlogTarget([...it3("Mats", 3, 2), ...it3("Blocks", 1)], 0, "diy", true)).toMatchObject({ category: "Blocks" });
   });
 });
 
@@ -195,5 +186,25 @@ describe("Pinterest pano kararı", () => {
   });
   it("üst sınırda yeni pano açmaz, konunun panosuna düşer", () => {
     expect(pinBoardDecision("Rugs", "home diy", boards, MAX_AUTO_BOARDS)).toMatchObject({ boardId: "3" });
+  });
+});
+
+describe("DIY anahtar kelimeleri", () => {
+  const idea = (text: string, v: number) => ({ text, avgMonthlySearches: v, competition: "LOW" });
+  it("listenin yarısı proje aramalarına ayrılır", () => {
+    const ideas = [...Array.from({ length: 10 }, (_, i) => idea(`tool box model ${i}`, 90000)), idea("diy shelf ideas", 100), idea("how to build a bench", 90)];
+    const r = preselectKeywordIdeas(ideas, [], 4).map((i) => i.text);
+    expect(r).toContain("diy shelf ideas");
+    expect(r).toContain("how to build a bench");
+    expect(r).toHaveLength(4);
+  });
+  it("DIY sitede proje tohumları eklenir, diğerinde değişmez", () => {
+    expect(keywordSeeds(["a"], "home diy", "diy")).toEqual(["diy home", "home ideas", "easy home projects", "how to make home", "a"]);
+    expect(keywordSeeds(["a"], "yoga", "mixed")).toEqual(["a"]);
+  });
+  it("DIY blog ürün kelimesine düşmez", () => {
+    const plan = { seoKeywords: [{ text: "snap on tool box", volume: 1, competition: null, type: "product" as const }] } as AutopilotPlan;
+    expect(nextBlogKeyword(plan, [], true)).toBeNull();
+    expect(nextBlogKeyword(plan, [])?.text).toBe("snap on tool box");
   });
 });
