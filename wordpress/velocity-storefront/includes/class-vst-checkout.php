@@ -647,6 +647,14 @@ class VST_Checkout {
 				$order->set_shipping_city( $shipping_ilce );
 			}
 		}
+		// "Farklı adrese gönder" seçilmediyse WooCommerce teslimatı faturadan kopyalar; ama gizli city alanında İL vardır ve
+		// teslimat ilçesi formdan boş gelir → teslimatta ilçe kayboluyordu (Pivomart ödeme sayfası, 2026-10-30'dan beri).
+		// Fatura ilçesi teslimata da yazılır.
+		if ( empty( $_POST['ship_to_different_address'] ) && isset( $billing_ilce ) && '' !== $billing_ilce // phpcs:ignore WordPress.Security.NonceVerification
+			&& ( '' !== (string) $order->get_shipping_address_1() || '' !== (string) $order->get_shipping_state() ) ) {
+			$order->set_shipping_city( $billing_ilce );
+			$order->update_meta_data( '_shipping_ilce', $billing_ilce );
+		}
 		$order->update_meta_data( '_vst_sozlesme_onay', current_time( 'mysql' ) );
 	}
 
