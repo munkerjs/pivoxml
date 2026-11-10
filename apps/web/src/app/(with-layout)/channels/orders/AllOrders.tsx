@@ -70,7 +70,7 @@ const METRICS: { key: MetricKey; label: string; money?: boolean; color: string; 
   { key: "cancelled", label: "İptal", color: "#ef4444", val: (d) => d.cancelled },
   { key: "returned", label: "İade", color: "#f59e0b", val: (d) => d.returned },
 ];
-const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
+const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Istanbul" }) : "—");
 const fmtMoney = (v: number | string | null, cur = "TRY") => `${cur === "TRY" ? "₺" : cur + " "}${(typeof v === "string" ? parseFloat(v || "0") : v ?? 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 type Preset = "today" | "yesterday" | "7" | "30" | "month";

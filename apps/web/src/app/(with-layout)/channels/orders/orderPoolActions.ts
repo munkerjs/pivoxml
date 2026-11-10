@@ -25,8 +25,9 @@ export interface OrderGridFilters {
 function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
   return {
     source: f.source, normalizedStatus: f.normalizedStatus, channelId: f.channelId,
-    from: f.from ? new Date(f.from) : undefined,
-    to: f.to ? new Date(f.to + "T23:59:59") : undefined,
+    // Gün sınırları İstanbul saatine göre (sunucu UTC; Türkiye yıl boyu +03:00).
+    from: f.from ? new Date(f.from + "T00:00:00+03:00") : undefined,
+    to: f.to ? new Date(f.to + "T23:59:59.999+03:00") : undefined,
     minAmount: f.minAmount ? parseFloat(f.minAmount) : undefined,
     maxAmount: f.maxAmount ? parseFloat(f.maxAmount) : undefined,
     customerName: f.customerName, customerEmail: f.customerEmail, customerPhone: f.customerPhone, customerTaxId: f.customerTaxId,

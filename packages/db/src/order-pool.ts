@@ -513,14 +513,14 @@ export async function orderDailySeries(tenantId: string, filters: OrderPoolFilte
     const profitLive = filters.excludePoolProfit ? sql`${live} and ${o.profitSource} <> 'pool'` : live;
     const cnt = (s: string) => sql<number>`count(*) filter (where ${o.normalizedStatus} = ${s})::int`;
     const rows = await tx.select({
-      day: sql<string>`to_char(${o.orderDate}, 'YYYY-MM-DD')`,
+      day: sql<string>`to_char(${o.orderDate} AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD')`,
       revenue: sql<number>`coalesce(sum(${o.totalAmount}) filter (where ${live}), 0)::float8`,
       profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${profitLive}), 0)::float8`,
       orders: sql<number>`count(*)::int`,
       delivered: cnt("delivered"), cancelled: cnt("cancelled"), shipped: cnt("shipped"),
       returned: sql<number>`count(*) filter (where ${o.normalizedStatus} in ('returned','refunded'))::int`,
       processing: cnt("processing"), pending: cnt("pending"),
-    }).from(o).where(and(...conds)).groupBy(sql`to_char(${o.orderDate}, 'YYYY-MM-DD')`).orderBy(sql`1`);
+    }).from(o).where(and(...conds)).groupBy(sql`to_char(${o.orderDate} AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD')`).orderBy(sql`1`);
     return rows as OrderDailyPoint[];
   });
 }
