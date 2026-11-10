@@ -154,6 +154,8 @@ return array(
 
 	'ad_label'           => 'Advertisements',
 	'in_this_post'       => 'Products in this article',
+	'shop_title'         => 'Where to buy',
+	'shop_intro'         => 'You can check out and buy the products mentioned in this article below.',
 	'contact'            => 'Contact',
 	'follow_us'          => 'Follow us',
 

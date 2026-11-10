@@ -414,6 +414,14 @@ describe("DIY proje yazısı", () => {
     expect(p.steps[1]).toContain("oak shelf in white room");
     expect(p.hero).toContain("finished project");
   });
+  it("Ideogram istemi yazıdaki ürünün görünüşünü taşır, 'markasız eşya' demez", () => {
+    const look = "a compact orange cordless drill with a black grip and battery";
+    const p = ideogramPrompts({ title: "Shelf", scene: "s", heroQuery: "h", productLook: look, steps: [{ title: "A", text: "a" }] });
+    expect(p.hero).toContain(look);
+    expect(p.steps[0]).toContain(look);
+    expect(p.steps[0]).not.toContain("unbranded");
+    expect(normalizeArticleContent({ ...raw, productLook: look }, "project", ["a"], "en").productLook).toBe(look);
+  });
   it("adım başlığındaki hazır numara atılır (yazıda 1. 1. çıkmasın)", () => {
     const c = normalizeArticleContent({ ...raw, steps: [{ title: "1. Cut", text: "x" }, { title: "Step 2: Drill", text: "y" }, { title: "3) Hang", text: "z" }] }, "project", ["a"], "en");
     expect(c.steps.map((st) => st.title)).toEqual(["Cut", "Drill", "Hang"]);

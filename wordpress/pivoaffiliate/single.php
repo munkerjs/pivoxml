@@ -75,7 +75,7 @@ while ( have_posts() ) :
 							<?php continue; ?>
 						<?php endif; ?>
 						<li class="pa-inpost__item">
-							<a class="pa-inpost__img" href="<?php echo esc_url( $pa_pd['permalink'] ); ?>" tabindex="-1" aria-hidden="true"><?php echo $pa_pd['image_id'] ? wp_get_attachment_image( $pa_pd['image_id'], 'woocommerce_thumbnail', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '72px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></a>
+							<a class="pa-inpost__img" href="<?php echo esc_url( $pa_pd['permalink'] ); ?>" tabindex="-1" aria-hidden="true"><?php echo $pa_pd['image_id'] ? wp_get_attachment_image( $pa_pd['image_id'], 'woocommerce_single', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '72px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></a>
 							<span class="pa-inpost__txt">
 								<a class="pa-inpost__name" href="<?php echo esc_url( $pa_pd['permalink'] ); ?>"><?php echo esc_html( $pa_pd['name'] ); ?></a>
 								<span class="pa-inpost__acts">
@@ -100,6 +100,16 @@ while ( have_posts() ) :
 				</nav>
 			<?php endif; ?>
 			<div class="pa-prose"><?php echo $pa_toc['html']; // phpcs:ignore WordPress.Security.EscapeOutput -- the_content çıktısı. ?></div>
+			<?php if ( $pa_prods ) : ?>
+				<?php // Yazı sonu: yazıdaki ürünler yeniden, satın alma bağlantılarıyla (ürün kutusu = [pa_product]). ?>
+				<section class="pa-prose pa-shop" aria-labelledby="pa-h-shop">
+					<h2 id="pa-h-shop"><?php echo esc_html( pa_t( 'shop_title' ) ); ?></h2>
+					<p><?php echo esc_html( pa_t( 'shop_intro' ) ); ?></p>
+					<?php foreach ( array_slice( $pa_prods, 0, 8 ) as $pa_pid ) : ?>
+						<?php echo do_shortcode( '[pa_product id="' . (int) $pa_pid . '"]' ); // phpcs:ignore WordPress.Security.EscapeOutput -- kısa kod çıktısı kaçışlı. ?>
+					<?php endforeach; ?>
+				</section>
+			<?php endif; ?>
 		</div>
 		<?php
 		$pa_pin_img = get_the_post_thumbnail_url( null, 'large' );

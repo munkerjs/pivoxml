@@ -107,7 +107,7 @@ function pa_home_hero(): void {
 					<?php elseif ( $collage ) : ?>
 						<div class="pa-hcard__img pa-hcard__img--collage">
 							<?php foreach ( $collage as $k => $iid ) : ?>
-								<?php echo wp_get_attachment_image( (int) $iid, 'woocommerce_thumbnail', false, array( 'alt' => '', 'class' => 'pa-col pa-col--' . ( $k + 1 ), 'loading' => 'eager', 'decoding' => 'async', 'sizes' => '220px' ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+								<?php echo wp_get_attachment_image( (int) $iid, 'woocommerce_single', false, array( 'alt' => '', 'class' => 'pa-col pa-col--' . ( $k + 1 ), 'loading' => 'eager', 'decoding' => 'async', 'sizes' => '220px' ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 							<?php endforeach; ?>
 						</div>
 					<?php endif; ?>
@@ -183,7 +183,7 @@ function pa_home_cats(): void {
 								<p class="pa-ccard__n"><?php echo esc_html( pa_t( 'reviews_count', array( 'sayi' => number_format_i18n( $c['count'] ) ) ) ); ?></p>
 							<?php endif; ?>
 						</div>
-						<span class="pa-ccard__img"><?php echo $c['thumb'] ? wp_get_attachment_image( $c['thumb'], 'woocommerce_thumbnail', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '80px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
+						<span class="pa-ccard__img"><?php echo $c['thumb'] ? wp_get_attachment_image( $c['thumb'], 'woocommerce_single', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '80px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
 						<a class="pa-ccard__go" href="<?php echo esc_url( $c['url'] ); ?>"><?php echo pa_icon( 'arrow-up-right' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span class="pa-sr"><?php echo esc_html( pa_t( 'go_category', array( 'kategori' => $c['name'] ) ) ); ?></span></a>
 					</li>
 				<?php endforeach; ?>

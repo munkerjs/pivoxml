@@ -20,7 +20,7 @@ add_shortcode(
 		ob_start();
 		?>
 		<aside class="pa-pbox">
-			<a class="pa-pbox__img" href="<?php echo esc_url( $d['permalink'] ); ?>"><?php echo $d['image_id'] ? wp_get_attachment_image( $d['image_id'], 'woocommerce_thumbnail', false, array( 'alt' => '', 'loading' => 'lazy' ) ) : ''; ?></a>
+			<a class="pa-pbox__img" href="<?php echo esc_url( $d['permalink'] ); ?>"><?php echo $d['image_id'] ? wp_get_attachment_image( $d['image_id'], 'woocommerce_single', false, array( 'alt' => '', 'loading' => 'lazy' ) ) : ''; ?></a>
 			<div class="pa-pbox__body">
 				<p class="pa-pbox__t"><a href="<?php echo esc_url( $d['permalink'] ); ?>"><?php echo esc_html( $d['name'] ); ?></a></p>
 				<?php if ( '' !== $d['verdict'] ) : ?>

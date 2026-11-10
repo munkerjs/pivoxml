@@ -148,6 +148,8 @@ return array(
 
 	'ad_label'           => 'Reklamlar',
 	'in_this_post'       => 'Bu yazıdaki ürünler',
+	'shop_title'         => 'Nereden alınır',
+	'shop_intro'         => 'Bu yazıda geçen ürünleri aşağıdan inceleyip satın alabilirsiniz.',
 	'contact'            => 'İletişim',
 	'follow_us'          => 'Bizi takip edin',
 

@@ -238,7 +238,7 @@ function pa_cat_circles( ?WP_Term $term ): void {
 	echo '<nav class="pa-circles" aria-label="' . esc_attr( $term ? pa_t( 'subcategories' ) : pa_t( 'categories' ) ) . '"><ul>';
 	foreach ( array_slice( $items, 0, 12 ) as $c ) {
 		echo '<li><a href="' . esc_url( $c['url'] ) . '"><span class="pa-circles__img">';
-		echo ! empty( $c['thumb'] ) ? wp_get_attachment_image( (int) $c['thumb'], 'woocommerce_thumbnail', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '120px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput
+		echo ! empty( $c['thumb'] ) ? wp_get_attachment_image( (int) $c['thumb'], 'woocommerce_single', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '120px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '</span><span class="pa-circles__n">' . esc_html( $c['name'] ) . '</span></a></li>';
 	}
 	echo '</ul></nav>';
@@ -253,7 +253,7 @@ function pa_category_directory( string $heading_tag = 'h2', int $max_children = 
 	echo '<ul class="pa-dir">';
 	foreach ( $tree as $c ) {
 		echo '<li class="pa-dir__item"><a class="pa-dir__media" href="' . esc_url( $c['url'] ) . '" tabindex="-1" aria-hidden="true">';
-		echo $c['thumb'] ? wp_get_attachment_image( $c['thumb'], 'woocommerce_thumbnail', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput
+		echo $c['thumb'] ? wp_get_attachment_image( $c['thumb'], 'woocommerce_single', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '</a><div class="pa-dir__body"><' . tag_escape( $heading_tag ) . ' class="pa-dir__t"><a href="' . esc_url( $c['url'] ) . '">' . esc_html( $c['name'] ) . '</a></' . tag_escape( $heading_tag ) . '>';
 		echo '<p class="pa-dir__n">' . esc_html( pa_t( 'reviews_count', array( 'sayi' => number_format_i18n( $c['count'] ) ) ) ) . '</p>';
 		if ( $c['children'] ) {

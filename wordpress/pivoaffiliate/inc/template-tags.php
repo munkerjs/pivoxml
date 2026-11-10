@@ -77,7 +77,8 @@ function pa_product_card( int $id, string $variant = 'card', bool $eager = false
 		return;
 	}
 	$cat  = pa_product_leaf_cat( $id );
-	$size = 'wide' === $variant ? 'woocommerce_single' : 'woocommerce_thumbnail';
+	// Kırpılmamış boyut: kare küçük görsel (woocommerce_thumbnail) ürünü keser.
+	$size = 'woocommerce_single';
 	$hl   = 'h2' === $hl ? 'h2' : 'h3';
 	$plat = pa_opt( 'cards.platform', true ) ? (string) ( $d['offer']['platform']['name'] ?? $d['platform']['name'] ?? '' ) : '';
 	$pkey = sanitize_html_class( (string) ( $d['offer']['platform']['key'] ?? $d['platform']['key'] ?? '' ) );
@@ -139,7 +140,7 @@ function pa_mini_card( int $id, string $hl = 'h3' ): void {
 			<?php endif; ?>
 		</div>
 		<a class="pa-mini__img" href="<?php echo esc_url( $d['permalink'] ); ?>" tabindex="-1" aria-hidden="true">
-			<?php echo $d['image_id'] ? wp_get_attachment_image( $d['image_id'], 'woocommerce_thumbnail', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '96px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+			<?php echo $d['image_id'] ? wp_get_attachment_image( $d['image_id'], 'woocommerce_single', false, array( 'alt' => '', 'loading' => 'lazy', 'decoding' => 'async', 'sizes' => '96px' ) ) : pa_icon( 'category' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 		</a>
 	</div>
 	<?php

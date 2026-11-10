@@ -80,6 +80,8 @@ export interface ArticleContent {
   steps: { title: string; text: string; imageQuery?: string; imagePrompt?: string; image?: StockImage | null }[];
   /** DIY proje: tüm görsellerde ortak sahne (Ideogram sıralı görselleri tutarlı olsun). */
   scene: string;
+  /** DIY proje: yazıdaki ürün(ler)in görünüşü (tür/renk/biçim; marka adı yok) → Ideogram görsellerinde O ürün kullanılır. */
+  productLook?: string;
   /** DIY proje: malzeme ve araçlar. */
   materials: string[];
   /** Öne çıkan stok görsel (dikey; yazı kapağı + Pinterest). */
@@ -184,10 +186,11 @@ Return JSON with exactly these keys:
   "intro": "2-3 short paragraphs in HTML (<p>, <strong>, <em> only)",
   "items": [{"ref": "P1", "heading": "section heading (clean product name, optionally with its use case)", "label": "best-for label, max 5 words", "summary": "original evaluation, 2-6 sentences", "pros": ["2-4 pros"], "cons": ["1-3 real cons"]}],
   "comparison": ${withCmp ? `{"criteria": ["criteria names"], "rows": [{"ref": "P1", "values": ["one short value per criterion"]}]}` : "null"},
-  "steps": ${kind === "howto" ? `[{"title": "step title", "text": "1-3 sentences"}]` : kind === "project" ? `[{"title": "step title", "text": "2-4 sentences", "imageQuery": "english stock photo words", "imagePrompt": "english, one sentence: exactly what is visible at this stage of the same project, hands at work, no text"}]` : "[]"},
+  "steps": ${kind === "howto" ? `[{"title": "step title", "text": "1-3 sentences"}]` : kind === "project" ? `[{"title": "step title", "text": "2-4 sentences", "imageQuery": "english stock photo words", "imagePrompt": "english, one sentence: exactly what is visible at this stage of the same project, hands at work, no text; when a featured product (P1..) is used in this step, show THAT product as described in productLook, never a different tool"}]` : "[]"},
   "materials": ${kind === "project" ? `["item name"]` : "[]"},
   "heroQuery": ${kind === "project" ? `"english stock photo words"` : `""`},
   "scene": ${kind === "project" ? `"english, one sentence: the same materials, colors, room and light used in every image of this project"` : `""`},
+  "productLook": ${kind === "project" ? `"english, 1-2 sentences: what each featured product (P1..) physically looks like — product type, main colors, shape, size, distinctive parts — based on its data; no brand, model or logo text"` : `""`},
   "bodyHtml": "main sections in HTML (<h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>)",
   "whoFor": {"for": ["kinds of buyers it suits"], "notFor": ["kinds of buyers who should look elsewhere"]},
   "verdict": "3-5 sentence conclusion: which product suits whom",
@@ -325,6 +328,7 @@ export function normalizeArticleContent(raw: unknown, kind: ArticleKind, product
     hero: stockImageOf(o.hero),
     heroQuery: str(o.heroQuery, 80),
     scene: str(o.scene, 400),
+    productLook: str(o.productLook, 500),
     bodyHtml: sanitizeReviewHtml(typeof o.bodyHtml === "string" ? o.bodyHtml : ""),
     whoFor: { for: list(wf.for, 6, 160), notFor: list(wf.notFor, 5, 160) },
     verdict: scrubText(str(o.verdict, 1500)),
@@ -412,9 +416,11 @@ const ulList = (xs: string[]) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join
 
 /** Kısa kodlu WordPress yazısı gövdesi (Gutenberg'siz klasik HTML; tema kısa kodları işler). */
 /** Ideogram istemleri: her görselde aynı sahne, adım adım ilerleyen aynı proje. Saf. */
-export function ideogramPrompts(c: Pick<ArticleContent, "title" | "scene" | "heroQuery" | "steps">): { hero: string; steps: string[] } {
+export function ideogramPrompts(c: Pick<ArticleContent, "title" | "scene" | "heroQuery" | "steps" | "productLook">): { hero: string; steps: string[] } {
   const scene = c.scene || c.title;
-  const look = "Realistic home DIY photograph, natural daylight, generic unbranded items, no text.";
+  // Yazıdaki ürün görünüşüyle tarif edilir; "rastgele eşya" denirse Ideogram başka araç çizer. Logo/yazı yine yok.
+  const product = c.productLook ? ` The featured product must appear exactly as described, not a different item: ${c.productLook}` : "";
+  const look = `Realistic home DIY photograph, natural daylight, no readable text or logos.${product}`;
   return {
     hero: `${look} The finished project: ${c.heroQuery || c.title}. Same project throughout: ${scene}. Styled vertical composition.`,
     steps: c.steps.map((st, i) => `${look} Step ${i + 1} of ${c.steps.length} of the same project: ${st.imagePrompt || `${st.title}. ${st.text}`.slice(0, 400)}. Same project throughout: ${scene}.`),
