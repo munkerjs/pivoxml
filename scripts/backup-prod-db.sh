@@ -14,7 +14,7 @@ BACKUP_DIR="${VELOCITY_BACKUP_DIR:-$HOME/velocity-backups}"
 SSH_KEY="${VELOCITY_SSH_KEY:-$HOME/.ssh/pivoxml_deploy}"
 SSH_HOST="${VELOCITY_SSH_HOST:-root@94.138.207.154}"
 PG_CONTAINER="${VELOCITY_PG_CONTAINER:-velocity-postgres-1}"  # konum bağımsız (compose dosyasına gerek yok)
-KEEP="${VELOCITY_BACKUP_KEEP:-14}"   # kaç tarihli yedek saklanacak (latest hariç)
+KEEP="${VELOCITY_BACKUP_KEEP:-2}"   # kaç tarihli yedek saklanacak (latest hariç; kullanıcı isteği: en yeni 2)
 
 mkdir -p "$BACKUP_DIR"
 TS="$(date +%Y%m%d-%H%M%S)"

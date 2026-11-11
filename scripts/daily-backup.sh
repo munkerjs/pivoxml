@@ -2,7 +2,7 @@
 # Günlük prod yedeği → BU bilgisayar. macOS launchd 03:30'da ve her 30 dakikada bir çalıştırır
 # (kurulum: bash scripts/install-daily-backup.sh). O günün yedeği tamamsa hiçbir şey yapmaz; değilse dener.
 # Mac uykudayken bağlantı kopabilir: başarısız kısım sonraki turda, en geç Mac açılınca alınır.
-#   1) Veritabanı: scripts/backup-prod-db.sh (pg_dump -Fc). Gece yedeği ayrıca daily/ altında 14 gün tutulur:
+#   1) Veritabanı: scripts/backup-prod-db.sh (pg_dump -Fc). Gece yedeği ayrıca daily/ altında en yeni 2 tane tutulur:
 #      velocity-2*.dump rotasyonu yayın yedekleriyle ortaktır, yoğun yayın günü eski gece yedeklerini silerdi.
 #   2) Yüklenen dosyalar (uploads volume): rsync ile yalnız yeni/değişen dosyalar → $BACKUP_DIR/uploads
 #      --delete YOK: sunucuda yanlışlıkla silinen dosya yedekte kalır.
@@ -20,7 +20,7 @@ BACKUP_DIR="${VELOCITY_BACKUP_DIR:-$HOME/velocity-backups}"
 SSH_KEY="${VELOCITY_SSH_KEY:-$HOME/.ssh/pivoxml_deploy}"
 SSH_HOST="${VELOCITY_SSH_HOST:-root@94.138.207.154}"
 UPLOADS_SRC="${VELOCITY_UPLOADS_SRC:-/var/lib/docker/volumes/velocity_uploads/_data/}"
-DAILY_KEEP="${VELOCITY_DAILY_KEEP:-14}"
+DAILY_KEEP="${VELOCITY_DAILY_KEEP:-2}"   # en yeni 2 gece yedeği (bugün + dün); başarısız gecede eskiler silinmez
 LOG="$BACKUP_DIR/daily-backup.log"
 NOW="${VELOCITY_NOW_EPOCH:-$(date +%s)}"
 # Yedek günü 03:30'da başlar: 3,5 saat geri alınınca bulunan tarih. Gece 02:00'de hâlâ dünün yedeği aranır.
