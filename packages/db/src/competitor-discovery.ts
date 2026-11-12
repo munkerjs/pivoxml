@@ -125,11 +125,12 @@ export async function listSuggestionIds(tenantId: string, f: SuggestionFilters, 
     return rows.map((r) => String(r.id));
   });
 }
-export async function suggestionCounts(tenantId: string): Promise<{ targetId: string; pending: number; strong: number; ai: number }[]> {
+export async function suggestionCounts(tenantId: string): Promise<{ targetId: string; pending: number; strong: number; ai: number; lastChecked: string | null }[]> {
   return withTenant(tenantId, async (tx) => {
-    const rows = (await tx.execute(sql`select target_id, count(*)::int pending, count(*) filter (where verdict = 'accept')::int strong, count(*) filter (where ai_priority)::int ai
+    const rows = (await tx.execute(sql`select target_id, count(*)::int pending, count(*) filter (where verdict = 'accept')::int strong, count(*) filter (where ai_priority)::int ai,
+        max(checked_at)::text last_checked
       from competitor_suggestions where tenant_id = ${tenantId}::uuid and status = 'suggested' group by 1`)) as unknown as Record<string, unknown>[];
-    return rows.map((r) => ({ targetId: String(r.target_id), pending: Number(r.pending), strong: Number(r.strong), ai: Number(r.ai) }));
+    return rows.map((r) => ({ targetId: String(r.target_id), pending: Number(r.pending), strong: Number(r.strong), ai: Number(r.ai), lastChecked: r.last_checked ? new Date(String(r.last_checked)).toISOString() : null }));
   });
 }
 

@@ -17,7 +17,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { imgUrl } from "@/lib/img";
 import { Thumb } from "../../msc/competition/Thumb";
 import { getSuggestions, getSuggestionIds, acceptSuggestions, rejectSuggestions, getTargets, type SuggestionView, type SuggestionViewFilters, type SuggestionFacets } from "./actions";
-import { Pill, domainOf } from "./ui";
+import { Pill, ago, domainOf } from "./ui";
 
 const money = (n: number | null) => (n == null ? "—" : `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const packText = (n: number) => (n > 1 ? `${n}'li` : "tekli");
@@ -90,6 +90,8 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
     setBusy(true); const r = await rejectSuggestions(ids); setBusy(false);
     if (r.ok) { toast.success(`${r.count} öneri reddedildi — bir daha önerilmez.`); reload(); }
   };
+  const lastChecked = meta.counts.filter((c) => !filters.targetId || c.targetId === filters.targetId)
+    .reduce<string | null>((m, c) => (c.lastChecked && (!m || c.lastChecked > m) ? c.lastChecked : m), null);
   const strongTotal = meta.counts.filter((c) => !filters.targetId || c.targetId === filters.targetId).reduce((s, c) => s + c.strong, 0);
   const acceptAllStrong = async () => {
     if (!(await confirmDialog({ title: "Güçlü önerileri takibe al", text: `${strongTotal} güçlü öneri (barkod / model kodu / doğrulanmış ad) takibe alınacak. Paket limitiniz dolarsa kalanlar öneri olarak bekler.`, confirmText: "Takibe al" }))) return;
@@ -227,6 +229,9 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
       <p className="max-w-4xl text-sm text-muted-foreground">
         Rakibin sitemap'indeki ürün sayfaları, yayındaki kartlarınla model kodu, barkod ve adla eşleştirildi; adaylar rakip sayfasındaki ürün verisiyle doğrulandı.
         Fiyatlar <strong>birim fiyatla</strong> kıyaslanır (rakip tekli, sen 6'lı satıyorsan rakip fiyatı senin paketine çevrilir). Doğru olanları <strong>takibe al</strong>. <Bot className="inline size-3.5" /> = rakibin llms.txt'inde AI'a öne çıkardığı ürün.
+        {" "}Rakip fiyatları 2 saatte bir yeniden okunur; <strong>son güncelleme: {lastChecked
+          ? `${new Date(lastChecked).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Istanbul" })} (${ago(lastChecked)})`
+          : "henüz yok"}</strong>.
       </p>
       <DataGrid<SuggestionView>
         columns={columns}
