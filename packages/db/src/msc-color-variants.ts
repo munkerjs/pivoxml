@@ -187,3 +187,14 @@ export async function mscColorPushTargets(tenantId: string, mscIds: string[]): P
     }));
   });
 }
+
+/** Toplu öneri (seri kodu + renk adı) için: kaydı OLMAYAN, çöpte olmayan ve adında rakam geçen kartlar; en çok 30000. */
+export async function listMscColorUngrouped(tenantId: string): Promise<MscColorCard[]> {
+  return withTenant(tenantId, async (tx) => {
+    const m = schema.masterStockCards, t = schema.mscColorVariants;
+    const rows = await tx.select({ id: m.id, name: m.name, sku: m.sku, brand: m.brand, category: m.category, images: m.images, stock: m.stock })
+      .from(m).leftJoin(t, eq(t.mscId, m.id))
+      .where(and(eq(m.tenantId, tenantId), sql`${m.deletedAt} is null`, sql`${t.mscId} is null`, sql`${m.name} ~ '[0-9]'`)).limit(30000);
+    return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku, brand: r.brand, category: r.category, image: (r.images ?? []).find(Boolean) ?? null, stock: r.stock, groupKey: null }));
+  });
+}

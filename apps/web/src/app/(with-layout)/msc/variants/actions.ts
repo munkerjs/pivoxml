@@ -4,10 +4,11 @@
 // "katma" işaretli kart hiç eşleşmez. Değişiklik ilgili kartların yayında olduğu sitelere hemen yazılır (lib/colorVariants/push).
 import {
   clearMscColor, deleteMscColorGroup, excludeMscColor, getMscColorRow, listChannelsPage, listMscColorCandidates, listMscColorExcluded,
-  listMscColorGroups, listMscColorMembers, saveMscColorGroup, COLOR_NONE, type MscColorGroupRow, type MscColorMember,
+  listMscColorGroups, listMscColorMembers, listMscColorUngrouped, saveMscColorGroup, COLOR_NONE, type MscColorGroupRow, type MscColorMember,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { guessColor, suggestSiblings } from "@/lib/colorVariants/match";
+import { seriesGroups } from "@/lib/colorVariants/series";
 import { pushMscColors, type ColorPushResult } from "@/lib/colorVariants/push";
 import { getPivomartState, savePivomartSettings } from "../../channels/[id]/pivomartActions";
 
@@ -99,6 +100,26 @@ export async function listColorExcluded() {
   const tid = await currentTenantId();
   if (!tid) return [];
   return listMscColorExcluded(tid);
+}
+
+export interface SeriesSuggestion { key: string; title: string; total: number; members: { mscId: string; name: string; sku: string | null; image: string | null; stock: number; code: string; color: string }[] }
+
+/** Toplu öneri: "seri kodu + renk adı" kuralına uyan, henüz kaydı olmayan kart grupları (ör. "… Gövde 11s Rose Pink" / "… 03s Lemon"). */
+export async function listSeriesSuggestions(): Promise<{ ok: boolean; error?: string; groups: SeriesSuggestion[] }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok.", groups: [] };
+  try {
+    const groups = seriesGroups(await listMscColorUngrouped(tid)).slice(0, 300);
+    return {
+      ok: true,
+      groups: groups.map((g) => ({
+        key: g.key, title: g.title, total: g.items.length,
+        members: g.items.slice(0, 30).map((x) => ({ mscId: x.card.id, name: x.card.name, sku: x.card.sku, image: x.card.image, stock: x.card.stock, code: x.code, color: x.color })),
+      })),
+    };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message || "Okunamadı.", groups: [] };
+  }
 }
 
 /* ───────────── Sitelerde görünüm (Pivomart ayarları; tek gerçek kaynak site) ───────────── */
