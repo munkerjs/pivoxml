@@ -196,10 +196,14 @@ export async function mergeTargetSuggestions(tenantId: string, targetId: string,
 }
 
 /** Sıradaki doğrulanacak öneriler: AI öncelikli, güçlü, yüksek puanlı önce. */
+/** Öneri sayfalarının fiyatı bu süreden eskiyse yeniden okunur (Ürün Önerileri'ndeki rakip fiyatı bayatlamasın). */
+export const SUGGESTION_REFRESH = "2 hours";
 export async function listSuggestionsToVerify(tenantId: string, targetId: string, limit: number): Promise<{ id: string; mscId: string; url: string }[]> {
   return withTenant(tenantId, async (tx) => {
-    const rows = (await tx.execute(sql`select id, msc_id, url from competitor_suggestions where target_id = ${targetId}::uuid and status = 'suggested' and checked_at is null
-      order by ai_priority desc, (verdict = 'accept') desc, score desc, id limit ${limit}`)) as unknown as Record<string, unknown>[];
+    // Hiç bakılmamışlar önce; sonra fiyatı SUGGESTION_REFRESH'ten eski olanlar en eskiden başlayarak (öneri fiyatı tazelenir).
+    const rows = (await tx.execute(sql`select id, msc_id, url from competitor_suggestions where target_id = ${targetId}::uuid and status = 'suggested'
+        and (checked_at is null or checked_at < now() - ${SUGGESTION_REFRESH}::interval)
+      order by (checked_at is null) desc, checked_at nulls first, ai_priority desc, (verdict = 'accept') desc, score desc, id limit ${limit}`)) as unknown as Record<string, unknown>[];
     return rows.map((r) => ({ id: String(r.id), mscId: String(r.msc_id), url: String(r.url) }));
   });
 }
@@ -235,9 +239,9 @@ export async function suggestionVerifyStats(tenantId: string, targetId: string):
     return { total: Number(r?.total ?? 0), strong: Number(r?.strong ?? 0), verified: Number(r?.verified ?? 0), pending: Number(r?.pending ?? 0), dismissed: Number(r?.dismissed ?? 0) };
   });
 }
-/** Worker (RLS-dışı): doğrulanmayı bekleyen önerisi olan aktif hedefler. */
+/** Worker (RLS-dışı): doğrulanmayı ya da fiyatı tazelenmeyi bekleyen önerisi olan aktif hedefler. */
 export async function listTargetsNeedingVerify(): Promise<{ tenantId: string; targetId: string; pending: number }[]> {
   const rows = (await getDb().execute(sql`select s.tenant_id, s.target_id, count(*)::int pending from competitor_suggestions s join scrape_targets t on t.id = s.target_id
-    where t.active and s.status = 'suggested' and s.checked_at is null group by 1, 2`)) as unknown as Record<string, unknown>[];
+    where t.active and s.status = 'suggested' and (s.checked_at is null or s.checked_at < now() - ${SUGGESTION_REFRESH}::interval) group by 1, 2`)) as unknown as Record<string, unknown>[];
   return rows.map((r) => ({ tenantId: String(r.tenant_id), targetId: String(r.target_id), pending: Number(r.pending) }));
 }

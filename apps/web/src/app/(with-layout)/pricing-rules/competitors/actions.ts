@@ -170,7 +170,8 @@ export async function getCompetitorComparison(): Promise<CompareRow[]> {
   const [cards, pubs, prRows] = ids.length ? await Promise.all([listMscsByIdsOrSkus(t, ids, []), listSitePublicationsForMscs(t, ids), listActivePricingRules(t)]) : [[], [], []] as const;
   const prRules = toPrRules([...prRows]);
   // Bizim fiyat: sitede geçen EN YÜKSEK fiyat (fiyat kuralları + otomatik fiyat + ek kargo dahil, KDV hariç) — dashboard ile aynı.
-  const priceCache = new Map<string, number>(cards.map((c) => [c.id, Math.max(...sitePricesOf(c, prRules, pubs.filter((p) => p.mscId === c.id)).map((x) => x.exVat))]));
+  const pubsBy = groupPubs(pubs);
+  const priceCache = new Map<string, number>(cards.map((c) => [c.id, Math.max(...sitePricesOf(c, prRules, pubsBy.get(c.id) ?? []).map((x) => x.exVat))]));
   const out: CompareRow[] = [];
   for (const l of links) {
     const compRaw = parseFloat(l.lastSalePrice ?? l.lastPrice ?? "") || 0;
@@ -237,7 +238,8 @@ export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
   // en riskli fiyat; otomatik fiyat da bunu hedefler), site site döküm `sites`'ta.
   const prRules = toPrRules([...prRows]);
   const sitesBy = new Map<string, SitePrice[]>();
-  for (const c of cards) sitesBy.set(c.id, sitePricesOf(c, prRules, pubs.filter((p) => p.mscId === c.id)));
+  const pubsBy = groupPubs(pubs);
+  for (const c of cards) sitesBy.set(c.id, sitePricesOf(c, prRules, pubsBy.get(c.id) ?? []));
 
   const groups = new Map<string, CompProduct>();
   for (const l of links) {
@@ -382,6 +384,13 @@ export async function startDiscovery(targetId: string): Promise<{ ok: boolean; e
   return { ok: true };
 }
 
+/** Yayınları karta göre grupla (kart başına tüm listeyi taramak binlerce kartta yavaş). */
+function groupPubs<T extends { mscId: string }>(pubs: readonly T[]): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const p of pubs) { const l = m.get(p.mscId); if (l) l.push(p); else m.set(p.mscId, [p]); }
+  return m;
+}
+
 /** Öneri satırı + fiyat kıyası (Fiyat Karşılaştırma ile aynı hesap): ikisi de KDV dahil; rakip fiyatı BİZİM paket ölçeğine çevrilir
  *  (birim fiyat kıyası). diffPct + = biz pahalıyız. */
 export type SuggestionView = CompetitorSuggestionRow & { ourPrice: number | null; ourStock: number | null; compPrice: number | null; diffPct: number | null; ourPack: number; compPack: number; packNormalized: boolean };
@@ -402,11 +411,12 @@ async function suggestionViewAll(t: string, f: SuggestionViewFilters, search: st
   const [mscRows, sPubs, sRules] = await Promise.all([listMscsByIdsOrSkus(t, sIds, []), listSitePublicationsForMscs(t, sIds), listActivePricingRules(t)]);
   const mscs = new Map(mscRows.map((m) => [m.id, m]));
   const sPr = toPrRules(sRules);
+  const sPubsBy = groupPubs(sPubs);
   const all = page.rows.map((r): SuggestionView => {
     const m = mscs.get(r.mscId);
     const vat = parseFloat(m?.vatRate ?? "") || 0;
     // Sitede geçen en yüksek fiyat (fiyat kuralları + otomatik fiyat dahil) — Fiyat Karşılaştırma ile aynı.
-    const ourPrice = m ? Math.max(...sitePricesOf(m, sPr, sPubs.filter((p) => p.mscId === m.id)).map((x) => x.exVat)) * (1 + vat / 100) : null;
+    const ourPrice = m ? Math.max(...sitePricesOf(m, sPr, sPubsBy.get(m.id) ?? []).map((x) => x.exVat)) * (1 + vat / 100) : null;
     const ourPack = namePack(r.mscName);
     const compPack = namePack(r.pageName || r.urlTitle || "");
     const rawComp = r.pagePrice != null && r.pagePrice > 0 ? (vatIncl.get(r.targetId) === false ? r.pagePrice * (1 + vat / 100) : r.pagePrice) : null;

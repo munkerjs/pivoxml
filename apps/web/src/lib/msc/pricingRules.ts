@@ -16,19 +16,34 @@ export interface PrResult { baseExVat: number; finalExVat: number; applied: PrAp
 
 const norm = (s: string) => (s ?? "").trim().toLocaleLowerCase("tr-TR");
 
+// Kuralın sağ tarafı (liste/değer) her kart × site × kural için yeniden normalize ediliyordu (toLocaleLowerCase yavaş; binlerce
+// kartta saniyeler — Rakip Fiyat Takibi > Ürün Önerileri). Aynı metin → aynı sonuç: önbellek (sınırlı), davranış birebir aynı.
+const RIGHT_MAX = 2000;
+const listCache = new Map<string, Set<string>>();
+const valueCache = new Map<string, string>();
+// Ürün tarafı (kategori/marka/ad/SKU) her kural için yeniden normalize ediliyordu → ayrı, daha büyük önbellek.
+const LEFT_MAX = 50000;
+const leftCache = new Map<string, string>();
+const leftPartsCache = new Map<string, string[]>();
+function memo<T>(m: Map<string, T>, k: string, f: () => T, max = RIGHT_MAX): T {
+  let v = m.get(k);
+  if (v === undefined) { if (m.size >= max) m.clear(); v = f(); m.set(k, v); }
+  return v;
+}
+
 function opMatch(left: string, op: PrOperator, right: string): boolean {
-  const l = norm(left);
+  const l = memo(leftCache, left ?? "", () => norm(left), LEFT_MAX);
   if (op === "in_list" || op === "not_in_list") {
-    const set = right.split(",").map(norm).filter(Boolean);
+    const set = memo(listCache, right ?? "", () => new Set((right ?? "").split(",").map(norm).filter(Boolean)));
     // Ürünün kendi değeri de virgüllü ÇOKLU olabilir (feed breadcrumb'ı: "Dosyalama,Klasör,Büro Klasörü").
     // Tüm metni tek parça sanıp tam-eşitlik aramak yerine ürünün HER parçasını listeyle KESİŞTİR; böylece
     // çok-kategorili ürünler "listede var" kuralına doğru eşleşir. Tek-değerli ürün davranışı aynı kalır
     // (virgül yoksa leftParts=[l] → set.includes(l) ile birebir aynı) → geriye uyumlu.
-    const leftParts = (left ?? "").split(",").map(norm).filter(Boolean);
-    const has = leftParts.some((lp) => set.includes(lp));
+    const leftParts = memo(leftPartsCache, left ?? "", () => (left ?? "").split(",").map(norm).filter(Boolean), LEFT_MAX);
+    const has = leftParts.some((lp) => set.has(lp));
     return op === "in_list" ? has : !has;
   }
-  const r = norm(right);
+  const r = memo(valueCache, right ?? "", () => norm(right));
   switch (op) {
     case "eq": return l === r;
     case "contains": return l.includes(r);

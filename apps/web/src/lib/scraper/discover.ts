@@ -17,7 +17,8 @@ const MAX_SITEMAPS = 80;
 const MAX_URLS = 200_000;
 const MAX_BYTES = 40 * 1024 * 1024;
 /** Doğrulama partisi (worker 5 dk'da bir), istekler arası bekleme — rakibi yormamak için. */
-export const VERIFY_BATCH = 150;
+// 5 dk'da bir hedef başına parti (0,8 sn arayla ≈ 160 sn): saatte ~2400 sayfa → 4800 öneri ~2 saatte bir tazelenir.
+export const VERIFY_BATCH = 200;
 const VERIFY_DELAY_MS = 800;
 
 /** URL karşılaştırma anahtarı: www/şema/sondaki "/" ve # farkı yok sayılır. */
