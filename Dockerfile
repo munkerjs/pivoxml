@@ -22,8 +22,8 @@ RUN set -eux; arch="$( [ "${TARGETARCH:-amd64}" = "arm64" ] && echo aarch64 || e
   curl -fsSL "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_${arch}.tar.gz" | tar -xz -C /opt; \
   mkdir -p /opt/piper/voices; \
   for v in en/en_US/joe/medium/en_US-joe-medium en/en_US/kristin/medium/en_US-kristin-medium; do \
-    curl -fsSL -o "/opt/piper/voices/$(basename $v).onnx" "https://huggingface.co/rhasspy/piper-voices/resolve/main/$v.onnx"; \
-    curl -fsSL -o "/opt/piper/voices/$(basename $v).onnx.json" "https://huggingface.co/rhasspy/piper-voices/resolve/main/$v.onnx.json"; \
+    curl -fsSL -o "/opt/piper/voices/$(basename $v).onnx" "https://huggingface.co/rhasspy/piper-voices/resolve/b4e358ffcb232591bf73a540e70f7de528e4174a/$v.onnx"; \
+    curl -fsSL -o "/opt/piper/voices/$(basename $v).onnx.json" "https://huggingface.co/rhasspy/piper-voices/resolve/b4e358ffcb232591bf73a540e70f7de528e4174a/$v.onnx.json"; \
   done; \
   echo "Hello." | /opt/piper/piper --model /opt/piper/voices/en_US-joe-medium.onnx --output_file /tmp/piper-test.wav && rm /tmp/piper-test.wav
 # Sunucu sanal işlemcisinde AVX yok: torch içindeki MKL'yi SSE4.2 yoluna sabitle (yoksa ara ara SIGILL).
