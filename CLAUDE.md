@@ -136,6 +136,8 @@ for q in feed-runs manual-sync-runs bulk-publish-runs seo-content-runs growth-as
 ```
 Yeni kuyruk eklersen bu listeye de ekle (`grep -rn "QUEUE.*=" apps/web/src/lib/*/queue.ts`).
 İstisna: `site-feed-runs` (XML feed senkron/üretim), `competition-runs` (Rekabet Analizi; yalnız analiz tablolarına yazar) `compat-ai-runs` (Uyumlu Ürünler AI; yalnız öneri tablolarına, kart kart kaydeder) ve `affiliate-autopilot-runs` (Otopilot; her ürün kaldığı aşamadan sürer, yayın SKU ile eşleşir) tekrar-güvenlidir (maxStalledCount 1, idempotent) → deploy'u bekletmez.
+`scrape-runs` içindeki `verify-<hedef>` işleri (Ürün Önerileri fiyat tazeleme, 2026-11-12'den beri ~sürekli çalışır) de bekletmez: satır satır kaydeder,
+yalnız öneri tablosuna yazar, kesilirse 5 dk sonra kaldığı yerden sürer. Kontrolde `LRANGE bull:scrape-runs:active 0 -1` → yalnız `verify-*` ise deploy edilebilir.
 
 Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarırken de push etme.
 
