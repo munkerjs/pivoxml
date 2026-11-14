@@ -621,19 +621,41 @@ function QuickRuleSide({ info, ctx, kind, percent, minMargin }: { info: QuickRul
         )}
       </div>
       {kind !== "close" && (
-        <div className="space-y-1 border-t pt-2">
+        <div className="space-y-2 border-t pt-2">
           <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Bu kuralla</div>
-          {!calc ? <p className="text-sm text-destructive">Geçerli bir kâr marjı girin.</p> : (
-            <>
-              <Row k="En düşük satış fiyatı (KDV dahil)" v={tl(inc(calc.floor))} strong />
-              <Row k="En az kâr (KDV hariç, ürün başı)" v={`${tl(calc.minProfit)} · %${(minMargin ?? 0).toLocaleString("tr-TR")}`} strong />
-              {comp != null && <Row k="En ucuz rakip (KDV dahil)" v={tl(inc(comp))} />}
-              <Row k="Şu anki en yüksek fiyatınız (KDV dahil)" v={tl(inc(current))} />
-              {calc.next != null && <Row k="Beklenen yeni fiyat (KDV dahil)" v={tl(inc(calc.next))} strong />}
-              {calc.next != null && <Row k="Bu fiyatta kâr (KDV hariç)" v={`${tl(calc.next - ship - info.netCost)}${info.netCost > 0 ? ` · %${(((calc.next - ship - info.netCost) / info.netCost) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}` : ""}`} />}
-              {calc.note && <p className="text-[11px] text-muted-foreground">{calc.note}</p>}
-            </>
-          )}
+          {!calc ? <p className="text-sm text-destructive">Geçerli bir kâr marjı girin.</p> : (() => {
+            const pctOf = (exVatNoShip: number) => (info.netCost > 0 ? ((exVatNoShip - info.netCost) / info.netCost) * 100 : 0);
+            const nowPct = pctOf(current - ship);
+            const newExVat = calc.next ?? current;
+            const newPct = pctOf(newExVat - ship);
+            const newProfit = newExVat - ship - info.netCost;
+            // Renk: kırmızı = zarar / %5 altı, sarı = kâr tabanına takıldı, yeşil = sağlıklı.
+            const tone = newProfit <= 0 || newPct < 5 ? "red" : calc.next != null && calc.note.startsWith("Kâr marjı tabanına") ? "amber" : "green";
+            const toneCls = { red: "border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300", amber: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300", green: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" }[tone];
+            const p1 = (v: number) => `%${v.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`;
+            return (
+              <>
+                <div className={cn("rounded-lg border p-3", toneCls)}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-sm">{calc.next != null ? "Yeni fiyat" : "Fiyat değişmez"}</span>
+                    <span className="text-xl font-bold tabular-nums">{tl(inc(newExVat))}</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-3">
+                    <span className="text-sm">Kârınız</span>
+                    <span className="font-semibold tabular-nums">
+                      {calc.next != null && Math.abs(newPct - nowPct) > 0.05 && <span className="font-normal opacity-70">{p1(nowPct)} → </span>}
+                      {p1(newPct)} · {tl(newProfit)}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {calc.note || (calc.next != null ? "Rakibin hedefine göre fiyat bu olur." : "")}
+                  {" "}Fiyat en fazla <b className="text-foreground">{tl(inc(calc.floor))}</b>&apos;ye iner; o zaman kârınız {p1(minMargin ?? 0)} ({tl(calc.minProfit)}).
+                  {comp != null && <> En ucuz rakip {tl(inc(comp))}.</>}
+                </p>
+              </>
+            );
+          })()}
         </div>
       )}
     </div>
