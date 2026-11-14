@@ -16,8 +16,8 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import {
-  createProductRule, getTargets, searchProducts, addTrackingLink, removeTrackingLink, editTrackingLink, getProductPriceHistory,
-  type CompetitorDashboard, type CompProduct, type CompOffer,
+  createProductRule, getQuickRuleInfo, getTargets, searchProducts, addTrackingLink, removeTrackingLink, editTrackingLink, getProductPriceHistory,
+  type CompetitorDashboard, type CompProduct, type CompOffer, type QuickRuleInfo,
 } from "./actions";
 import { Pill, Sparkline, STATUS, ago, effectText, pct, ruleFor, tl } from "./ui";
 
@@ -35,7 +35,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
   const [sort, setSort] = React.useState<SortKey>("diff");
   const [open, setOpen] = React.useState<Set<string>>(new Set());
   const [detail, setDetail] = React.useState<CompProduct | null>(null);
-  const [ruleFor_, setRuleFor] = React.useState<{ mscId: string; productName: string; targetName: string } | null>(null);
+  const [ruleFor_, setRuleFor] = React.useState<QuickRuleCtx | null>(null);
   const [editRow, setEditRow] = React.useState<LinkCtx | null>(null);
   const [adding, setAdding] = React.useState<{ mscId: string; name: string } | true | null>(null);
 
@@ -150,7 +150,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
                       <td className="max-w-52 px-3 py-2">
                         {!p.mscId ? <span className="text-[11px] text-muted-foreground">—</span>
                           : rule ? <span className="block truncate text-[11px]" title={`${rule.name}: ${effectText(rule.effectType, rule.effectValue)}`}><Bot className="mr-1 inline size-3.5 text-[var(--brand)]" />{effectText(rule.effectType, rule.effectValue)}</span>
-                          : <button type="button" className="text-[11px] font-medium text-[var(--link)] hover:underline" onClick={() => setRuleFor({ mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? p.offers[0]?.targetName ?? "" })}>+ Kural ekle</button>}
+                          : <button type="button" className="text-[11px] font-medium text-[var(--link)] hover:underline" onClick={() => setRuleFor(quickCtx(p))}>+ Kural ekle</button>}
                       </td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         <Button size="sm" variant="ghost" onClick={() => setDetail(p)}>Ayrıntı</Button>
@@ -186,7 +186,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
       <p className="text-xs text-muted-foreground">Fiyatlar KDV dahildir; otomatik fiyat uygulanan üründe sitede geçen fiyat gösterilir, kural öncesi fiyat üstü çizilidir. “Sıra” ürünümüzün rakipler arasındaki fiyat sırasıdır (1 = en ucuz).</p>
 
       <ProductDrawerHost product={detail} data={data} reload={reload} onClose={() => setDetail(null)} />
-      <Modal overlayClassName="z-[170]" open={ruleFor_ !== null} onClose={() => setRuleFor(null)} title="Otomatik fiyat kuralı" className="max-w-md">
+      <Modal overlayClassName="z-[170]" open={ruleFor_ !== null} onClose={() => setRuleFor(null)} title="Otomatik fiyat kuralı" className="max-w-4xl">
         {ruleFor_ && <QuickRule ctx={ruleFor_} onDone={(ok) => { setRuleFor(null); if (ok) reload(); }} />}
       </Modal>
       <Modal overlayClassName="z-[170]" open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg">
@@ -202,7 +202,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
 /** Ürün paneli + panelden açılan pencereler (kural, rakip ekle/düzenle, sil) — hangi sekmedeysen orada açılır
  *  (Fiyat Karşılaştırma ve Otomatik Fiyatlama ortak kullanır). */
 export function ProductDrawerHost({ product, data, reload, onClose }: { product: CompProduct | null; data: CompetitorDashboard; reload: () => void; onClose: () => void }) {
-  const [ruleCtx, setRuleCtx] = React.useState<{ mscId: string; productName: string; targetName: string } | null>(null);
+  const [ruleCtx, setRuleCtx] = React.useState<QuickRuleCtx | null>(null);
   const [editRow, setEditRow] = React.useState<LinkCtx | null>(null);
   const [adding, setAdding] = React.useState<{ mscId: string; name: string } | null>(null);
   const removeLink = async (o: LinkCtx) => {
@@ -214,10 +214,10 @@ export function ProductDrawerHost({ product, data, reload, onClose }: { product:
   return (
     <>
       <ProductDrawer product={live} data={data} onClose={onClose}
-        onRule={(p) => setRuleCtx({ mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? "" })}
+        onRule={(p) => setRuleCtx(quickCtx(p))}
         onAdd={(p) => setAdding({ mscId: p.mscId!, name: p.name })}
         onEdit={setEditRow} onRemove={removeLink} />
-      <Modal overlayClassName="z-[170]" open={ruleCtx !== null} onClose={() => setRuleCtx(null)} title="Otomatik fiyat kuralı" className="max-w-md">
+      <Modal overlayClassName="z-[170]" open={ruleCtx !== null} onClose={() => setRuleCtx(null)} title="Otomatik fiyat kuralı" className="max-w-4xl">
         {ruleCtx && <QuickRule ctx={ruleCtx} onDone={(ok) => { setRuleCtx(null); if (ok) reload(); }} />}
       </Modal>
       <Modal overlayClassName="z-[170]" open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg">
@@ -508,15 +508,32 @@ function ProductMeta({ p }: { p: Picked | ProductSearchHit }) {
   );
 }
 
-function QuickRule({ ctx, onDone }: { ctx: { mscId: string; productName: string; targetName: string }; onDone: (ok: boolean) => void }) {
+type QuickRuleCtx = { mscId: string; productName: string; targetName: string; compIncVat: number | null };
+const quickCtx = (p: CompProduct): QuickRuleCtx => ({
+  mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? p.offers[0]?.targetName ?? "",
+  compIncVat: p.best?.scaledPrice ?? p.best?.price ?? null,
+});
+const numIn = (v: string) => parseFloat(String(v).replace(",", "."));
+
+function QuickRule({ ctx, onDone }: { ctx: QuickRuleCtx; onDone: (ok: boolean) => void }) {
   const [kind, setKind] = React.useState<"below" | "above" | "close">("below");
   const [percent, setPercent] = React.useState("1");
+  const [minMargin, setMinMargin] = React.useState("10");
   const [saving, setSaving] = React.useState(false);
+  const [info, setInfo] = React.useState<QuickRuleInfo | null>(null);
+  React.useEffect(() => {
+    getQuickRuleInfo(ctx.mscId).then(setInfo).catch(() => setInfo({ ok: false, error: "Ürün bilgisi alınamadı.", netCost: 0, vatRate: 0, extraShipping: 0, baseExVat: 0, supplierMargin: 0, marginValue: 0, marginType: "percent", rules: [], sites: [], repriceRules: [] }));
+  }, [ctx.mscId]);
+  const m = numIn(minMargin);
+  const marginOk = Number.isFinite(m) && m >= 0 && m <= 1000;
   const save = async () => {
+    if (kind !== "close" && !marginOk) { toast.error("En düşük kâr marjını 0 ile 1000 arasında girin."); return; }
     setSaving(true);
-    const r = await createProductRule(ctx.mscId, ctx.productName, kind, parseFloat(percent.replace(",", ".")) || 0);
-    setSaving(false);
-    if (r.ok) { toast.success("Kural oluşturuldu — bir sonraki çekimde uygulanır."); onDone(true); } else toast.error(r.error ?? "Oluşturulamadı");
+    try {
+      const r = await createProductRule(ctx.mscId, ctx.productName, kind, numIn(percent) || 0, kind === "close" ? 10 : m);
+      if (r.ok) { toast.success("Kural oluşturuldu — bir sonraki çekimde uygulanır."); onDone(true); } else toast.error(r.error ?? "Oluşturulamadı");
+    } catch { toast.error("Oluşturulamadı"); }
+    finally { setSaving(false); }
   };
   const Opt = ({ v, icon: Icon, title, desc }: { v: typeof kind; icon: React.ElementType; title: string; desc: string }) => (
     <label className={cn("flex cursor-pointer items-start gap-2 rounded-lg border p-2.5", kind === v && "border-[var(--cta)] bg-[color-mix(in_srgb,var(--cta)_6%,transparent)]")}>
@@ -527,11 +544,98 @@ function QuickRule({ ctx, onDone }: { ctx: { mscId: string; productName: string;
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground"><strong className="text-foreground">{ctx.productName}</strong>{ctx.targetName && ` · en ucuz rakip ${ctx.targetName}`}</p>
-      <Opt v="below" icon={ArrowDown} title="Rakibin altına in" desc="En ucuz rakibin belirtilen % altına iner; en düşük %10 kâr marjının altına inmez." />
-      <Opt v="above" icon={ArrowUp} title="Rakibin üstünde dur" desc="En ucuz rakibin belirtilen % üstünde fiyatlar." />
-      <Opt v="close" icon={PackageX} title="Rakip kaldırırsa satışa kapat" desc="Rakip sayfası kaldırılırsa (404) ürününüzün stoğu sıfırlanır." />
-      {kind !== "close" && <div className="flex items-center gap-2"><span className="text-sm">Yüzde</span><Input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} className="h-8 w-24" /><span className="text-sm text-muted-foreground">%</span></div>}
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-3">
+          <Opt v="below" icon={ArrowDown} title="Rakibin altına in" desc={`En ucuz rakibin belirtilen % altına iner; en düşük %${marginOk ? m.toLocaleString("tr-TR") : "…"} kâr marjının altına inmez.`} />
+          <Opt v="above" icon={ArrowUp} title="Rakibin üstünde dur" desc="En ucuz rakibin belirtilen % üstünde fiyatlar." />
+          <Opt v="close" icon={PackageX} title="Rakip kaldırırsa satışa kapat" desc="Rakip sayfası kaldırılırsa (404) ürününüzün stoğu sıfırlanır." />
+          {kind !== "close" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label className="text-xs">Rakipten fark (%)</Label><Input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} className="h-8" /></div>
+              <div className="space-y-1"><Label className="text-xs">En düşük kâr marjı (%)</Label><Input inputMode="decimal" value={minMargin} onChange={(e) => setMinMargin(e.target.value)} className={cn("h-8", !marginOk && "border-destructive")} /></div>
+              <p className="col-span-2 text-[11px] text-muted-foreground">Fiyat hiçbir zaman net maliyetin bu yüzde kadar üstünün altına inmez.</p>
+            </div>
+          )}
+        </div>
+        <QuickRuleSide info={info} ctx={ctx} kind={kind} percent={numIn(percent) || 0} minMargin={marginOk ? m : null} />
+      </div>
       <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={() => onDone(false)}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />} Oluştur</Button></div>
+    </div>
+  );
+}
+
+const marginText = (type: string, v: number) => type === "fixed" ? `+${tl(v)}` : type === "multiplier" ? `×${v.toLocaleString("tr-TR")}` : `%${v.toLocaleString("tr-TR")}`;
+
+/** Sağ panel: ürünün mevcut fiyatlandırması + uyan kurallar + bu kuralla en düşük kâr / beklenen yeni fiyat.
+ *  Hesap motorun (lib/scraper/reprice decideReprice) aynısıdır: kıyas müşterinin gördüğü fiyatla (en pahalı site + ek kargo),
+ *  taban = maliyet × (1 + marj) + ek kargo, "altına in" fiyatı asla yükseltmez. Kargo kâra karışmaz. */
+function QuickRuleSide({ info, ctx, kind, percent, minMargin }: { info: QuickRuleInfo | null; ctx: QuickRuleCtx; kind: "below" | "above" | "close"; percent: number; minMargin: number | null }) {
+  if (!info) return <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Ürün bilgileri alınıyor…</div>;
+  if (!info.ok) return <div className="rounded-lg border p-3 text-sm text-destructive">{info.error}</div>;
+  const vat = 1 + info.vatRate / 100;
+  const inc = (exVat: number) => exVat * vat;
+  const ship = info.extraShipping;
+  const current = info.sites.length ? Math.max(...info.sites.map((x) => x.exVat)) + ship : info.baseExVat + ship;
+  const comp = ctx.compIncVat != null && ctx.compIncVat > 0 ? ctx.compIncVat / vat : null;
+  let calc: { floor: number; minProfit: number; next: number | null; note: string } | null = null;
+  if (kind !== "close" && minMargin != null) {
+    const floor = info.netCost * (1 + minMargin / 100) + ship;
+    let next: number | null = null; let note = "";
+    if (comp == null) note = "Rakip fiyatı yok — kural rakip fiyatı okununca uygulanır.";
+    else {
+      const target = kind === "above" ? comp * (1 + percent / 100) : comp * (1 - percent / 100);
+      if (kind === "below" && target >= current) note = "Zaten rakibin hedefinin altındasınız — fiyat değişmez.";
+      else {
+        const n = Math.max(target, floor);
+        if (kind === "below" && n >= current) note = "En düşük kâr marjı izin vermiyor — fiyat değişmez.";
+        else { next = n; note = n > target + 0.005 ? "Kâr marjı tabanına takıldı (rakibin hedefine inemedi)." : ""; }
+      }
+    }
+    calc = { floor, minProfit: floor - ship - info.netCost, next, note };
+  }
+  const Row = ({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean }) => (
+    <div className="flex items-baseline justify-between gap-3 text-sm"><span className="text-muted-foreground">{k}</span><span className={cn("tabular-nums text-right", strong && "font-semibold")}>{v}</span></div>
+  );
+  return (
+    <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+      <div className="space-y-1">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Mevcut fiyatlandırma</div>
+        <Row k="Net maliyet (KDV hariç)" v={tl(info.netCost)} />
+        {info.supplierMargin > 0 && <Row k="Tedarikçi marjı" v={`%${info.supplierMargin.toLocaleString("tr-TR")}`} />}
+        <Row k="Ekstra kâr" v={info.marginValue ? marginText(info.marginType, info.marginValue) : "yok"} />
+        <Row k="Baz satış (KDV dahil)" v={tl(inc(info.baseExVat))} />
+        {ship > 0 && <Row k="Ek kargo (KDV hariç)" v={tl(ship)} />}
+      </div>
+      <div className="space-y-1 border-t pt-2">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Uyan fiyat kuralları</div>
+        {info.rules.length ? info.rules.map((r) => (
+          <div key={r.id} className="text-sm"><span className="font-medium">{r.name}</span> <span className="tabular-nums">{r.effectType === "percent" ? `${r.effectValue >= 0 ? "+" : ""}%${r.effectValue.toLocaleString("tr-TR")}` : `${r.effectValue >= 0 ? "+" : ""}${tl(r.effectValue)}`}</span><div className="text-[11px] text-muted-foreground">{r.sites}</div></div>
+        )) : <p className="text-sm text-muted-foreground">Bu ürüne uyan fiyat kuralı yok.</p>}
+        {info.sites.length > 0 && (
+          <div className="pt-1">{info.sites.map((x, i) => <Row key={i} k={x.name} v={tl(inc(x.exVat + ship))} />)}</div>
+        )}
+        {info.repriceRules.length > 0 && (
+          <p className="rounded-md bg-amber-50 p-2 text-[11px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            Bu ürüne zaten uyan otomatik fiyat kuralı var: {info.repriceRules.map((r) => `${r.name} (${effectText(r.effectType, r.effectValue)}, en az %${Number(r.minMarginPct).toLocaleString("tr-TR")} kâr)`).join("; ")}.
+          </p>
+        )}
+      </div>
+      {kind !== "close" && (
+        <div className="space-y-1 border-t pt-2">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Bu kuralla</div>
+          {!calc ? <p className="text-sm text-destructive">Geçerli bir kâr marjı girin.</p> : (
+            <>
+              <Row k="En düşük satış fiyatı (KDV dahil)" v={tl(inc(calc.floor))} strong />
+              <Row k="En az kâr (KDV hariç, ürün başı)" v={`${tl(calc.minProfit)} · %${(minMargin ?? 0).toLocaleString("tr-TR")}`} strong />
+              {comp != null && <Row k="En ucuz rakip (KDV dahil)" v={tl(inc(comp))} />}
+              <Row k="Şu anki en yüksek fiyatınız (KDV dahil)" v={tl(inc(current))} />
+              {calc.next != null && <Row k="Beklenen yeni fiyat (KDV dahil)" v={tl(inc(calc.next))} strong />}
+              {calc.next != null && <Row k="Bu fiyatta kâr (KDV hariç)" v={`${tl(calc.next - ship - info.netCost)}${info.netCost > 0 ? ` · %${(((calc.next - ship - info.netCost) / info.netCost) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}` : ""}`} />}
+              {calc.note && <p className="text-[11px] text-muted-foreground">{calc.note}</p>}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

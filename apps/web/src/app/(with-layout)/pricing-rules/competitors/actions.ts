@@ -4,15 +4,16 @@ import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
   listCompetitorLinksForTenant, searchProducts as searchCatalog, type ProductSearchHit, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
-  getTenantLimit, countTrackedProducts, listActivePricingRules, listSitePublicationsForMscs, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
+  listChannelsPage, getTenantLimit, countTrackedProducts, listActivePricingRules, listSitePublicationsForMscs, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
   patchTargetDiscovery, listCompetitorSuggestions, suggestionCounts, getPendingSuggestionsByIds, setSuggestionsStatus,
   type SuggestionFilters, type CompetitorSuggestionRow, listRepricedOrders, type RepricedOrderRow,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueScrape } from "@/lib/scraper/queue";
-import { syncManyPublished, toPrRules } from "@/lib/msc/publishCore";
-import { recomputeReprices, sitePricesOf, type SitePrice } from "@/lib/scraper/repriceRun";
+import { mscPricingOf, prCtx, syncManyPublished, toPrRules } from "@/lib/msc/publishCore";
+import { ruleMatches } from "@/lib/msc/pricingRules";
+import { recomputeReprices, repriceRuleMatches, sitePricesOf, type SitePrice } from "@/lib/scraper/repriceRun";
 import { fetchHtml, userAgentFor } from "@/lib/scraper/fetchBasic";
 import { extract, type Selectors } from "@/lib/scraper/extract";
 import { compPackOf, namePack, scaleToOurPack } from "@/lib/scraper/pack";
@@ -146,14 +147,59 @@ export async function removeTrackingLink(linkId: string): Promise<{ ok: boolean 
 }
 
 /** Takip grid'inden ürün bazlı basit kural: rakibin altına/üstüne veya kaldırılırsa kapat. */
-export async function createProductRule(mscId: string, productName: string, kind: "below" | "above" | "close", percent: number): Promise<{ ok: boolean; error?: string }> {
+export async function createProductRule(mscId: string, productName: string, kind: "below" | "above" | "close", percent: number, minMarginPct = 10): Promise<{ ok: boolean; error?: string }> {
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum yok." };
+  if (!Number.isFinite(minMarginPct) || minMarginPct < 0 || minMarginPct > 1000) return { ok: false, error: "En düşük kâr marjı 0–1000 arası olmalı." };
   const effectType = kind === "below" ? "percent_below" : kind === "above" ? "percent_above" : "close_on_removal";
   const name = kind === "below" ? `${productName} — rakip %${percent} altı` : kind === "above" ? `${productName} — rakip %${percent} üstü` : `${productName} — kaldırılırsa kapat`;
-  await createRepricingRule(t, { name, scope: "product", scopeValue: mscId, effectType, effectValue: String(kind === "close" ? 0 : percent || 0), minMarginPct: "10", isActive: true });
+  await createRepricingRule(t, { name, scope: "product", scopeValue: mscId, effectType, effectValue: String(kind === "close" ? 0 : percent || 0), minMarginPct: String(minMarginPct), isActive: true });
   try { await recomputeReprices(t, [mscId]); } catch { /* sonraki çekimde toparlar */ }
   return { ok: true };
+}
+
+/** Otomatik fiyat kuralı penceresinin sağ paneli: ürünün maliyeti, Ekstra Kârı, ona uyan fiyat kuralları (site fark etmez),
+ *  site site fiyatı (KDV hariç, kurallar dahil, otomatik fiyat HARİÇ) ve ona zaten uyan otomatik fiyat kuralları. */
+export interface QuickRuleInfo {
+  ok: boolean; error?: string;
+  netCost: number; vatRate: number; extraShipping: number; baseExVat: number;
+  supplierMargin: number; marginValue: number; marginType: string;
+  rules: { id: string; name: string; effectType: string; effectValue: number; sites: string }[];
+  sites: { name: string; exVat: number }[];
+  repriceRules: { name: string; effectType: string; effectValue: string; minMarginPct: string; scope: string }[];
+}
+export async function getQuickRuleInfo(mscId: string): Promise<QuickRuleInfo> {
+  const empty: QuickRuleInfo = { ok: false, netCost: 0, vatRate: 0, extraShipping: 0, baseExVat: 0, supplierMargin: 0, marginValue: 0, marginType: "percent", rules: [], sites: [], repriceRules: [] };
+  const t = await currentTenantId();
+  if (!t) return { ...empty, error: "Oturum yok." };
+  try {
+    const [[m], pubs, prRows, rp, chans] = await Promise.all([
+      listMscsByIdsOrSkus(t, [mscId], []), listSitePublicationsForMscs(t, [mscId]), listActivePricingRules(t), listRepricingRules(t),
+      listChannelsPage(t, { pageIndex: 0, pageSize: 500 }),
+    ]);
+    if (!m) return { ...empty, error: "Ürün bulunamadı." };
+    const pricing = mscPricingOf(m);
+    const chName = new Map(chans.rows.map((c) => [c.id, c.name]));
+    const ctx = prCtx(m);
+    const prRules = toPrRules(prRows);
+    const rules = prRules.filter((r) => r.isActive && ruleMatches(r, ctx)).sort((a, b) => a.priority - b.priority).map((r) => ({
+      id: r.id, name: r.name, effectType: r.effectType, effectValue: typeof r.effectValue === "number" ? r.effectValue : parseFloat(r.effectValue) || 0,
+      sites: r.channelIds.length ? r.channelIds.map((id) => chName.get(id) ?? "Silinmiş site").join(", ") : "Tüm siteler",
+    }));
+    // Otomatik fiyat hariç site fiyatı: sitePricesOf'un baseExVat'ı (kurallar dahil, ek kargo dahil) − ek kargo.
+    const ship = parseFloat(m.extraShipping ?? "") || 0;
+    const sites = sitePricesOf(m, prRules, pubs).map((x) => ({ name: x.name, exVat: x.baseExVat - ship }));
+    const repriceRules = rp.filter((r) => r.isActive && repriceRuleMatches(r, m)).map((r) => ({
+      name: r.name, effectType: r.effectType, effectValue: String(r.effectValue), minMarginPct: String(r.minMarginPct), scope: r.scope,
+    }));
+    return {
+      ok: true, netCost: pricing.netCostTRY, vatRate: parseFloat(m.vatRate ?? "") || 0, extraShipping: ship, baseExVat: pricing.saleExVatTRY,
+      supplierMargin: parseFloat(m.supplierMargin ?? "") || 0, marginValue: parseFloat(m.marginValue ?? "") || 0, marginType: m.marginType ?? "percent",
+      rules, sites, repriceRules,
+    };
+  } catch (e) {
+    return { ...empty, error: (e as Error).message || "Okunamadı." };
+  }
 }
 
 export interface CompareRow {
