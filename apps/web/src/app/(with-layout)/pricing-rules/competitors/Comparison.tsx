@@ -577,21 +577,23 @@ function QuickRuleSide({ info, ctx, kind, percent, minMargin }: { info: QuickRul
   const ship = info.extraShipping;
   const current = info.sites.length ? Math.max(...info.sites.map((x) => x.exVat)) + ship : info.baseExVat + ship;
   const comp = ctx.compIncVat != null && ctx.compIncVat > 0 ? ctx.compIncVat / vat : null;
-  let calc: { floor: number; minProfit: number; next: number | null; note: string } | null = null;
+  // Kuruş düzeyinde karşılaştır (44×1,15 = 50,5999… mevcut 50,60'tan "küçük" sayılıp sahte "yeni fiyat" çıkıyordu).
+  const c2 = (v: number) => Math.round(v * 100) / 100;
+  let calc: { floor: number; minProfit: number; target: number | null; floored: boolean; next: number | null; note: string } | null = null;
   if (kind !== "close" && minMargin != null) {
     const floor = info.netCost * (1 + minMargin / 100) + ship;
-    let next: number | null = null; let note = "";
+    let next: number | null = null; let note = ""; let target: number | null = null; let floored = false;
     if (comp == null) note = "Rakip fiyatı yok — kural rakip fiyatı okununca uygulanır.";
     else {
-      const target = kind === "above" ? comp * (1 + percent / 100) : comp * (1 - percent / 100);
-      if (kind === "below" && target >= current) note = "Zaten rakibin hedefinin altındasınız — fiyat değişmez.";
-      else {
-        const n = Math.max(target, floor);
-        if (kind === "below" && n >= current) note = "En düşük kâr marjı izin vermiyor — fiyat değişmez.";
-        else { next = n; note = n > target + 0.005 ? "Kâr marjı tabanına takıldı (rakibin hedefine inemedi)." : ""; }
-      }
+      target = kind === "above" ? comp * (1 + percent / 100) : comp * (1 - percent / 100);
+      floored = c2(floor) > c2(target);
+      const n = Math.max(target, floor);
+      if (kind === "below" && c2(target) >= c2(current)) note = "Zaten rakibe göre hedefin altındasınız — fiyat değişmez.";
+      else if (kind === "below" && c2(n) >= c2(current)) note = "En düşük kâr marjı daha aşağı inmeye izin vermiyor — fiyat değişmez.";
+      else if (c2(n) === c2(current)) note = "Fiyatınız zaten bu — değişmez.";
+      else { next = n; note = floored ? "Rakibe göre hedefe inilemedi: en düşük kâr marjında durdu. Marjı düşürürseniz fiyat da düşer." : ""; }
     }
-    calc = { floor, minProfit: floor - ship - info.netCost, next, note };
+    calc = { floor, minProfit: floor - ship - info.netCost, target, floored, next, note };
   }
   const Row = ({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean }) => (
     <div className="flex items-baseline justify-between gap-3 text-sm"><span className="text-muted-foreground">{k}</span><span className={cn("tabular-nums text-right", strong && "font-semibold")}>{v}</span></div>
@@ -630,7 +632,7 @@ function QuickRuleSide({ info, ctx, kind, percent, minMargin }: { info: QuickRul
             const newPct = pctOf(newExVat - ship);
             const newProfit = newExVat - ship - info.netCost;
             // Renk: kırmızı = zarar / %5 altı, sarı = kâr tabanına takıldı, yeşil = sağlıklı.
-            const tone = newProfit <= 0 || newPct < 5 ? "red" : calc.next != null && calc.note.startsWith("Kâr marjı tabanına") ? "amber" : "green";
+            const tone = newProfit <= 0 || newPct < 5 ? "red" : calc.next != null && calc.floored ? "amber" : "green";
             const toneCls = { red: "border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300", amber: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300", green: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" }[tone];
             const p1 = (v: number) => `%${v.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`;
             return (
@@ -640,6 +642,12 @@ function QuickRuleSide({ info, ctx, kind, percent, minMargin }: { info: QuickRul
                     <span className="text-sm">{calc.next != null ? "Yeni fiyat" : "Fiyat değişmez"}</span>
                     <span className="text-xl font-bold tabular-nums">{tl(inc(newExVat))}</span>
                   </div>
+                  {calc.target != null && (
+                    <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
+                      <span>Rakibe göre hedef ({kind === "above" ? "+" : "−"}%{percent.toLocaleString("tr-TR")})</span>
+                      <span className={cn("tabular-nums", calc.floored && "line-through opacity-60")}>{tl(inc(calc.target))}</span>
+                    </div>
+                  )}
                   <div className="mt-1 flex items-baseline justify-between gap-3">
                     <span className="text-sm">Kârınız</span>
                     <span className="font-semibold tabular-nums">
