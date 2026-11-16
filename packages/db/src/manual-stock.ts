@@ -55,6 +55,16 @@ export async function debitOrderManualStocks(tx: Database, tenantId: string, ord
   if (!shouldDebitOrderStock(input.source, input.normalizedStatus, input.status)) return;
   const excelHandled = await debitOrderExcelOffers(tx, tenantId, orderId, input, context);
   const l = s.orderManualStockLedger;
+  // Manuel (feed'siz) ürünlerin "Otomatik Senkron"u KAPALIYSA site stoğunu başkası yönetir: siparişle düşüm yalnız
+  // PivoXML'de kayda geçer, yayın senkron kuyruğuna İŞARETLENMEZ (aksi halde drain PivoXML stoğunu siteye yazıyordu).
+  let manualSyncOn: boolean | null = null;
+  const manualSyncEnabled = async (): Promise<boolean> => {
+    if (manualSyncOn === null) {
+      const [t] = await tx.select({ settings: s.tenants.settings }).from(s.tenants).where(eq(s.tenants.id, tenantId)).limit(1);
+      manualSyncOn = !!((t?.settings ?? {}) as { manualSync?: { enabled?: boolean } }).manualSync?.enabled;
+    }
+    return manualSyncOn;
+  };
   for (const [mscId, quantity] of context.quantities.get(input) ?? []) {
     if (excelHandled.has(mscId)) continue;
     const card = context.cards.get(mscId), pub = context.publications.get(`${mscId}:${input.channelId}`);
@@ -88,8 +98,10 @@ export async function debitOrderManualStocks(tx: Database, tenantId: string, ord
     }
     await tx.execute(sql`select set_config('app.manual_stock_order_update', 'off', true)`);
     const p = s.mscPublications;
-    await tx.update(p).set({ pendingAt: sql`greatest(clock_timestamp(), ${p.pendingAt} + interval '1 millisecond')`, syncAttempts: 0, lastSyncAttemptAt: null })
-      .where(and(eq(p.status, "published"), plan.mscDebit ? eq(p.mscId, mscId) : eq(p.id, pub.id)));
+    if (card.feedId || await manualSyncEnabled()) {
+      await tx.update(p).set({ pendingAt: sql`greatest(clock_timestamp(), ${p.pendingAt} + interval '1 millisecond')`, syncAttempts: 0, lastSyncAttemptAt: null })
+        .where(and(eq(p.status, "published"), plan.mscDebit ? eq(p.mscId, mscId) : eq(p.id, pub.id)));
+    }
     const exhausted = [plan.mscDebit && card.stock === 0 ? "Kartın manuel stoğu" : null,
       plan.extraDebit && pub.manualStock === 0 ? "Kanalın ek manuel stoğu" : null].filter((v): v is string => !!v);
     for (const label of exhausted) await tx.insert(s.notifications).values({ tenantId, title: "Manuel stok tükendi", body: `${card.name || card.sku || "Ürün"}: ${label} sipariş nedeniyle sıfırlandı.`, level: "warning", link: "/reports/manual-stock", source: "system" });
