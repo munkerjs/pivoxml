@@ -241,6 +241,17 @@ async function resolveMscImages(tid: string, msc: MscRow): Promise<string[]> {
   return imgs;
 }
 
+/** SmartStore ürünü mağazada SİLİNMİŞ mi? Ürünü yeniden okur: 404 ya da "Cannot find Product entity" → silinmiş.
+ *  Diğer hatalarda (401/5xx/ağ) false → bağlantıya dokunulmaz. */
+async function smartProductMissing(c: ChannelCredentials, id: number): Promise<boolean> {
+  try {
+    const r = await smartRequest(c, `/Products(${id})?$select=Id`, { cache: "no-store" });
+    if (r.status === 404) return true;
+    if (r.ok) return false;
+    return /cannot find product entity/i.test(await r.text().catch(() => ""));
+  } catch { return false; }
+}
+
 /** SmartStore'a yayınla: SKU'ya göre upsert. Fiyat kanal KDV ayarına göre.
  *  - Var olan ürün (bizim/müşterinin) → "Güncellenecek Alanlar" seçimine göre alanlar güncellenir (null = hepsi).
  *  - Yoksa → yeni ürün + görsel yükleme + kategori/marka bağlama. */
@@ -301,7 +312,15 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
       }
       if (Object.keys(patchBody).length) {
         const r = await smartRequest(c, `/Products(${foundId})`, { method: "PATCH", body: JSON.stringify(patchBody) });
-        if (!r.ok && r.status !== 204) return { ok: false, error: await smartErr(r) };
+        if (!r.ok && r.status !== 204) {
+          // Ürün SmartStore'da silinmişse bağlantıyı düşür → bir sonraki "Yayınla" yeni ürün açar (sessizce açmıyoruz).
+          if (pub && linkedId === foundId && await smartProductMissing(c, foundId)) {
+            await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+            await noteProductsDeleted(tid, channelId, [foundId]).catch(() => {});
+            return { ok: false, error: "Ürün SmartStore'da silinmiş. Yayın bağlantısı kaldırıldı; yeniden göndermek için tekrar Yayınla deyin." };
+          }
+          return { ok: false, error: await smartErr(r) };
+        }
       }
       productId = foundId;
       // Görsel YALNIZCA "Görseller" işaretliyse: YIKICI DEĞİL — mevcut mağaza görsellerini silmeden, panelde
@@ -553,7 +572,15 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
   if (c.type === "smartstore") {
     try {
       const result = await smartRequest(c, `/Products(${pub.wooProductId})`, { method: "PATCH", body: JSON.stringify({ Published: false }) });
-      if (!result.ok) return { ok: false, error: await errMsg(result) };
+      if (!result.ok) {
+        // Ürün SmartStore'da zaten silinmiş → kaldırılmış say, bağlantıyı düşür.
+        if (await smartProductMissing(c, pub.wooProductId)) {
+          await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+          await noteProductsDeleted(tid, channelId, [pub.wooProductId]).catch(() => {});
+          return { ok: true };
+        }
+        return { ok: false, error: await errMsg(result) };
+      }
       const check = await smartRequest(c, `/Products(${pub.wooProductId})`, { cache: "no-store" });
       if (!check.ok) return { ok: false, error: `Kaldırma doğrulanamadı: ${await errMsg(check)}` };
       const product = await check.json().catch(() => null);

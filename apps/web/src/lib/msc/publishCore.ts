@@ -402,7 +402,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           await completePublicationSync(tid, pub.id, pend, wantPrice ? smartPrice : null, wantStock ? smartQty : null).catch(() => {});
           if (changed) changedCount++;
           await writeLog([{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "price-stock", salePrice: wantPrice ? smartPrice : null, quantity: wantStock ? smartQty : null, source }]).catch(() => {});
-        } else if (r.status === 404) { detail = { ...detail, state: "removed", note: "Ürün sitede bulunamadığı için yayın bağlantısı kaldırıldı." }; await handleSiteNotFound(tid, pub, mscId, pub.externalSku ?? String(id), msc.name ?? "", "SmartStore"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
+        } else if (r.status === 404 || /cannot find product entity/i.test(await r.text().catch(() => ""))) { detail = { ...detail, state: "removed", note: "Ürün sitede bulunamadığı için yayın bağlantısı kaldırıldı." }; await handleSiteNotFound(tid, pub, mscId, pub.externalSku ?? String(id), msc.name ?? "", "SmartStore"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
         else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await writeLog([{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "error", source, note: `SmartStore PATCH ${r.status}` }]).catch(() => {}); }
       } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await writeLog([{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
       continue;
