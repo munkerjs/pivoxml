@@ -542,6 +542,12 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   hedef listesi boşsa bildirim OLUŞMAZ — eski tema `targets`'ı bilmediği için `targets_ok()` = `pm_push_ids` + `pm_db_version`≥5
   yoksa seçili/grup gönderimi reddedilir, yoksa HERKESE giderdi). Otomatik sepet hatırlatma (varsayılan KAPALI, `vst_push_settings`):
   WP-Cron 15 dk, gecikme 15 dk–1 gün, oturum başına bir kez + abone başına 24 sa'te bir (`vst_push_reminded`), metin `{urun}/{adet}/{tutar}`.
+- **Ad yazımı (ı/i)**: feed dönüşümü "Baş Harfleri Büyüt (TR)" (`capitalize_words_tr`) artık `feeds-name-case.ts` kuralını kullanır:
+  yabancı kelimede düz "I" → "i" (Scrikss/Edding/Casio), Türkçede "ı"; kural + `FOREIGN_WORDS`/`TURKISH_WORDS` sözlükleri. `evaluateProduct`
+  adı markanın yazımına hizalar (`alignNameToBrand`) ve tenant sözlüğünü uygular (`tenants.settings.nameCase.fixes`, runEngine yükler).
+  Panel Ürünler > `/msc/name-case` "Ad Yazım Önerileri" (`name-case.ts`): kelime bazında öneri (kural / marka / Türkçe karakterli başka
+  adlarda ≥3 kat yaygın "i"li yazım) → onay kart + kaynak feed ürünü adını düzeltir + sözlüğe ekler (ad KİLİDİ gerekmez); siteye gönderim isteğe bağlı.
+  Kural değişince kilitsiz kartların adı sonraki feed turunda DEĞİŞİR ve sitelere gider (Woo'da slug değişmez) — kuralı genişletirken etkiyi ölç.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

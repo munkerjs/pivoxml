@@ -3,7 +3,7 @@ import { getSyncMonitorTargets } from "@velocity/db";
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates, getFeedProductFormatOverrides,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, propagateFeedToMscs, clearOrphanReprices, listTrackedMscIds, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, getRecentMaxSuccessReadCount, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, reactivateReturnedPublications, listCustomFields,
+  updateFeedRunProgress, getRecentMaxSuccessReadCount, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, reactivateReturnedPublications, listCustomFields, getNameCaseSettings,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -84,6 +84,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     const mappings = await listMappings(tid, feedId);
     const rules = await getRulesWithConditions(tid, feedId);
     const customTemplates: Record<string, string | null> = Object.fromEntries((await listCustomFields(tid)).map((d) => [d.id, d.template]));
+    // Ad Yazım Önerileri'nde onaylanan kelime düzeltmeleri ("pılot" → "pilot"): XML eski hatalı adı geri yazmasın.
+    const nameWordFixes = (await getNameCaseSettings(tid).catch(() => null))?.fixes;
     // Fiyat Denetimi: ürün-bazlı sayı biçimi override haritası (matchValue → biçim). Kullanıcının tek ürüne
     // verdiği biçim feed yeniden çalışsa da uygulansın. Genelde boş/çok küçük → sıcak yola yük getirmez.
     const productFormatOverrides = await getFeedProductFormatOverrides(tid, feedId);
@@ -167,7 +169,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       async (obj) => {
         processed++;
         const fields = flatten(obj) as PField[];
-        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, pricesIncludeVat: feed.pricesIncludeVat, numberFormat: feed.numberFormat, numberFormatByCurrency: feed.numberFormatByCurrency, productFormatOverrides, rates, customTemplates });
+        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, pricesIncludeVat: feed.pricesIncludeVat, numberFormat: feed.numberFormat, numberFormatByCurrency: feed.numberFormatByCurrency, productFormatOverrides, rates, customTemplates, nameWordFixes });
         if (out.kind === "skip") {
           skipped++; lastRef = out.ref || out.snapshot.name || "";
           if (eventCount < MAX_EVENTS) {

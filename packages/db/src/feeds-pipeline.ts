@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { alignNameToBrand, applyNameWordFixes } from "./feeds-name-case";
 import { applyMultiValue, applyStripText, applyTransforms, applyTemplate, combineValues, normalizeVatRate, parseCombinedDiscounts, MONEY_TARGET_FIELDS, DISCOUNT_SLOT_FIELDS, COMBINED_DISCOUNT_FIELD, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
 import { ruleMatches, applyRuleAction, type ActionType } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
@@ -273,10 +274,13 @@ export function evaluateProduct(
   fields: PField[],
   mappings: MappingRow[],
   rules: RuleWithConditions[],
-  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; pricesIncludeVat?: boolean; numberFormat?: NumberFormat; numberFormatByCurrency?: Record<string, string>; productFormatOverrides?: Record<string, string>; customTemplates?: Record<string, string | null> },
+  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; pricesIncludeVat?: boolean; numberFormat?: NumberFormat; numberFormatByCurrency?: Record<string, string>; productFormatOverrides?: Record<string, string>; customTemplates?: Record<string, string | null>; nameWordFixes?: Record<string, string> },
 ): EvalOutcome {
   const mapped = mapProduct(fields, mappings);
   const ruled = applyRules(fields, mapped.product, rules);
+  // Ad'daki ı/i hatası: markanın yazımına hizala + kullanıcının onayladığı kelime düzeltmeleri
+  // (Ad Yazım Önerileri ekranı). Böylece onaylı düzeltmeyi XML bir sonraki turda geri bozmaz.
+  if (ruled.product.name) ruled.product.name = applyNameWordFixes(alignNameToBrand(ruled.product.name, ruled.product.brand), opts.nameWordFixes);
   const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
   if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref, snapshot: snap(mapped.product) };
   // Efektif sayı biçimi: ürün override > para-birimi override > feed varsayılanı (0135). applyFinance de aynı

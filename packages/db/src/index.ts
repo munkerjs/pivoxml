@@ -324,3 +324,5 @@ export {
   findSocialPost, saveSocialPost, listSocialPosts,
 } from "./integrations-social";
 export type { GoogleAdsView, GoogleAdsConfig, SocialPlatform, SocialAppView, SocialAccountView, SocialPostRow } from "./integrations-social";
+export { capitalizeWordsTR, titleWordTR, alignNameToBrand, applyNameWordFixes, suggestIFix } from "./feeds-name-case";
+export { listNameCaseSuggestions, applyNameCaseFixes, ignoreNameCaseWords, unignoreNameCaseWords, getNameCaseSettings, buildNameCaseSuggestions, type NameCaseSuggestion, type NameCaseSettings } from "./name-case";

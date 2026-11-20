@@ -3,7 +3,7 @@ import { FileInput, ListChecks, Link2,
   FileSpreadsheet, LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
   ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, Unlink, Unplug, TrendingUp, TrendingDown, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass, Zap, TriangleAlert, Megaphone, Wand2,
-  Bot, Share2, Rss, GalleryHorizontalEnd, Scale, Handshake, FolderTree, Clapperboard, Globe, Send, Palette,
+  Bot, Share2, Rss, GalleryHorizontalEnd, Scale, Handshake, FolderTree, Clapperboard, Globe, Send, Palette, SpellCheck,
 } from "lucide-react";
 
 export interface NavItem {
@@ -50,6 +50,7 @@ export const appNav: NavGroup[] = [
       { label: "Manuel Ürünler", href: "/msc/manual", icon: PackagePlus },
       { label: "Excel Yönetimi", href: "/msc/excel", icon: FileSpreadsheet },
       { label: "İçerik İçe / Dışa Aktarma", href: "/msc/content-import", icon: FileInput },
+      { label: "Ad Yazım Önerileri", href: "/msc/name-case", icon: SpellCheck },
       { label: "Toplu Yayınlama", href: "/publish", icon: Rocket },
       { label: "Banner Yönetimi", href: "/msc/banners", icon: GalleryHorizontalEnd },
       { label: "Rekabet Analizi", href: "/msc/competition", icon: Scale },

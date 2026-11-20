@@ -1,3 +1,4 @@
+import { capitalizeWordsTR } from "./feeds-name-case";
 export const MULTI_VALUE_STRATEGIES = [
   { key: "direct", label: "Direkt al" },
   { key: "sum", label: "Topla" },
@@ -162,7 +163,8 @@ export function applyTransform(value: string, key: TransformKey, money = false):
     case "strip_html": return value.replace(/<[^>]*>/g, "");
     case "uppercase_tr": return trUpper(value);
     case "lowercase_tr": return trLower(value);
-    case "capitalize_words_tr": return value.split(/\s+/).map((w) => w ? trUpper(w[0]) + trLower(w.slice(1)) : w).join(" ");
+    // Yabancı kelimelerdeki "I" → "i" (Scrikss/Edding/Casio); Türkçe kelimede "ı" — bkz. feeds-name-case.
+    case "capitalize_words_tr": return capitalizeWordsTR(value);
     case "slugify": return trLower(value).replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
     case "comma_to_dot": return value.replace(",", ".");
     case "dot_to_comma": return value.replace(".", ",");
