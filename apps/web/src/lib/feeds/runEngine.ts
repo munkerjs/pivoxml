@@ -3,7 +3,7 @@ import { getSyncMonitorTargets } from "@velocity/db";
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates, getFeedProductFormatOverrides,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, propagateFeedToMscs, clearOrphanReprices, listTrackedMscIds, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, getRecentMaxSuccessReadCount, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, reactivateReturnedPublications, listCustomFields, getNameCaseSettings,
+  updateFeedRunProgress, getRecentMaxSuccessReadCount, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, reactivateReturnedPublications, listCustomFields, getNameCaseSettings, logAuditEvents,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -314,6 +314,18 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     if (dirtyIds.length) { try { await markPublicationsPendingSync(tid, dirtyIds); } catch (e) { console.error(`[feed-sync] markPendingSync ${feed.name}: ${(e as Error).message}`); } }
     // KİLİTSİZ içerik alanı (ad/açıklama/meta/ağırlık/görsel) değişenler: hangi alanların değiştiği
     // yayına yazılır; hızlı senkron o alanları fiyat/stok PUT'una ekler (Kilitli Alanlar sözleşmesi).
+    // Ad yazımı düzeltmeleri (ı → i, büyük/küçük) Değişiklik Geçmişi'ne: kullanıcı tek tek geri alabilsin.
+    if (propagated.renamed.length) {
+      try {
+        for (let i = 0; i < propagated.renamed.length; i += 500) {
+          await logAuditEvents(tid, propagated.renamed.slice(i, i + 500).map((r) => ({
+            userId: null, action: "msc.update", entity: "msc", entityId: r.id,
+            meta: { name: r.to, source: "name-case", note: `XML turu (${feed.name}): ad yazımı düzeltildi`,
+              changes: [{ field: "name", label: "Ürün Adı", from: r.from, to: r.to, fromRaw: r.from, toRaw: r.to }] },
+          })));
+        }
+      } catch (e) { console.error(`[feed-sync] name-case audit ${feed.name}: ${(e as Error).message}`); }
+    }
     if (propagated.content.length) { try { await markPublicationsPendingContent(tid, propagated.content); } catch (e) { console.error(`[feed-sync] markPendingContent ${feed.name}: ${(e as Error).message}`); } }
     await setFeedLastRun(tid, feedId);
 

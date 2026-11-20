@@ -9,6 +9,7 @@ import { withTenant } from "./client";
 import * as schema from "./schema";
 import { applyNameWordFixes, foldTR, suggestIFix } from "./feeds-name-case";
 import { markPublicationsPendingContent } from "./msc-publications";
+import { logAuditEvents } from "./audit";
 
 export interface NameCaseSettings { fixes: Record<string, string>; ignored: string[] }
 
@@ -169,7 +170,7 @@ export async function unignoreNameCaseWords(tenantId: string, words: string[]): 
 export async function applyNameCaseFixes(
   tenantId: string,
   fixes: { word: string; suggestion: string }[],
-  opts: { pushToSites: boolean },
+  opts: { pushToSites: boolean; userId?: string | null },
 ): Promise<{ cards: number; queuedForSites: number }> {
   const map: Record<string, string> = {};
   for (const f of fixes) {
@@ -189,11 +190,11 @@ export async function applyNameCaseFixes(
       where m.deleted_at is null
         and lower(m.name) like any(select jsonb_array_elements_text(${JSON.stringify(patterns)}::jsonb))`);
     const rows = ((res as { rows?: unknown[] }).rows ?? (res as unknown[])) as { id: string; name: string; fp_id: string | null; fp_name: string | null; published: boolean }[];
-    const upd: { id: string; name: string; published: boolean }[] = [];
+    const upd: { id: string; name: string; from: string; published: boolean }[] = [];
     const fpUpd: { id: string; name: string }[] = [];
     for (const r of rows) {
       const nn = applyNameWordFixes(r.name, map);
-      if (nn !== r.name) upd.push({ id: r.id, name: nn, published: !!r.published });
+      if (nn !== r.name) upd.push({ id: r.id, name: nn, from: r.name, published: !!r.published });
       if (r.fp_id && r.fp_name) { const fn = applyNameWordFixes(r.fp_name, map); if (fn !== r.fp_name) fpUpd.push({ id: r.fp_id, name: fn }); }
     }
     for (let i = 0; i < upd.length; i += 1000) {
@@ -213,6 +214,15 @@ export async function applyNameCaseFixes(
     return upd;
   });
   await patchNameCaseSettings(tenantId, (cur) => ({ fixes: { ...cur.fixes, ...map }, ignored: cur.ignored.filter((w) => !(lower(w) in map)) }));
+  // Değişiklik Geçmişi: kart başına "Ürün Adı" kaydı → oradan tek tek / toplu geri alınabilir (geri alınan ad kilitlenir).
+  const words = Object.entries(map).map(([a, b]) => `${a} → ${b}`).slice(0, 5).join(", ");
+  for (let i = 0; i < changed.length; i += 500) {
+    await logAuditEvents(tenantId, changed.slice(i, i + 500).map((c) => ({
+      userId: opts.userId ?? null, action: "msc.update", entity: "msc", entityId: c.id,
+      meta: { name: c.name, source: "name-case", note: `Ad Yazım Önerileri: ${words}${keys.length > 5 ? "…" : ""}`,
+        changes: [{ field: "name", label: "Ürün Adı", from: c.from, to: c.name, fromRaw: c.from, toRaw: c.name }] },
+    }))).catch(() => {});
+  }
   const pub = changed.filter((c) => c.published);
   if (opts.pushToSites && pub.length) await markPublicationsPendingContent(tenantId, pub.map((c) => ({ id: c.id, fields: ["name"] })));
   return { cards: changed.length, queuedForSites: opts.pushToSites ? pub.length : 0 };

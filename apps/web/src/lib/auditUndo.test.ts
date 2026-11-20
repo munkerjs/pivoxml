@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MscRow } from "@velocity/db";
-import { planMscUndo, planManualStockUndo } from "./auditUndo";
+import { planMscUndo, planManualStockUndo, lockNameForNameCaseUndo } from "./auditUndo";
 import { diffMscPatch } from "./auditMsc";
 
 const card = (o: Partial<MscRow>): MscRow => ({ name: "Scrikss Dolma Kalem", stock: 5, lockedFields: [], marginValue: "20", published: true, ...o } as MscRow);
@@ -68,5 +68,25 @@ describe("planManualStockUndo", () => {
   });
   it("sonradan değişmişse atlanır", () => {
     expect(planManualStockUndo(c, 7)).toEqual({ reason: "alan sonradan değişmiş" });
+  });
+});
+
+describe("lockNameForNameCaseUndo", () => {
+  const ch = [{ field: "name", label: "Ürün Adı", from: "Scrıkss Dolma Kalem", to: "Scrikss Dolma Kalem", fromRaw: "Scrıkss Dolma Kalem", toRaw: "Scrikss Dolma Kalem" }];
+  it("ad yazımı kaydı geri alınınca ad kilitlenir (XML yeniden düzeltmesin)", () => {
+    const c = card({ lockedFields: ["stock"] });
+    const p = lockNameForNameCaseUndo(planMscUndo(ch, c), "name-case", c);
+    expect(p.patch.name).toBe("Scrıkss Dolma Kalem");
+    expect(new Set(p.patch.lockedFields)).toEqual(new Set(["stock", "name"]));
+  });
+  it("başka kayıtlarda kilit eklenmez", () => {
+    const c = card({});
+    const p = lockNameForNameCaseUndo(planMscUndo(ch, c), undefined, c);
+    expect(p.patch.lockedFields).toBeUndefined();
+  });
+  it("ad sonradan değiştiyse (geri alınmıyorsa) kilit de eklenmez", () => {
+    const c = card({ name: "Başka Ad" });
+    const p = lockNameForNameCaseUndo(planMscUndo(ch, c), "name-case", c);
+    expect(p.patch).toEqual({});
   });
 });

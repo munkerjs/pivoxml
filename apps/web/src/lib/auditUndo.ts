@@ -73,3 +73,12 @@ export function planManualStockUndo(c: AuditChange, currentQty: number | null): 
   if (currentQty == null || currentQty !== to) return { reason: "alan sonradan değişmiş" };
   return { channelId, qty: from };
 }
+
+/** Ad Yazım Önerileri / XML ad yazımı kaydı geri alınırsa ad KİLİTLENİR: yoksa XML turu kural/sözlükle adı yine düzeltirdi. */
+export function lockNameForNameCaseUndo(plan: UndoPlan, source: string | null | undefined, current: MscRow): UndoPlan {
+  if (source !== "name-case" || plan.patch.name === undefined) return plan;
+  const locks = new Set(plan.patch.lockedFields ?? current.lockedFields ?? []);
+  if (!locks.has("name")) { locks.add("name"); plan.applied.push("Ürün Adı kilidi"); }
+  plan.patch.lockedFields = [...locks];
+  return plan;
+}

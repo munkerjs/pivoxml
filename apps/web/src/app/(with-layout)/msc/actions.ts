@@ -2,7 +2,7 @@
 import { recomputeReprices } from "@/lib/scraper/repriceRun";
 import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel, bulkSetPublicationManualStock, listManualStockTargets, getAuditLogsByIds, markAuditUndone, getPublication } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
-import { planMscUndo, planManualStockUndo } from "@/lib/auditUndo";
+import { planMscUndo, planManualStockUndo, lockNameForNameCaseUndo } from "@/lib/auditUndo";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
@@ -716,7 +716,7 @@ export async function undoAuditEntries(ids: string[]): Promise<UndoResult> {
       if (row.action !== "msc.update") { skip("bu kayıt türü geri alınamaz"); continue; }
       const card = await getMasterStockCard(tid, row.entityId);
       if (!card || card.deletedAt) { skip("ürün bulunamadı"); continue; }
-      const plan = planMscUndo(changes, card);
+      const plan = lockNameForNameCaseUndo(planMscUndo(changes, card), row.meta?.source, card);
       if (plan.patch.freeShipping === true && (await freeShippingGaps(tid, [card.id])).length) {
         delete plan.patch.freeShipping; plan.applied = plan.applied.filter((l) => l !== "freeShipping");
         plan.skipped.push({ label: "Ücretsiz kargo", reason: "ürünün kargo bilgisi eksik" });

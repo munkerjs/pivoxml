@@ -17,7 +17,7 @@ export interface AuditEventInput {
 export interface AuditRow {
   id: string; tenantId: string; userId: string | null; userEmail: string | null;
   action: string; entity: string | null; entityId: string | null;
-  meta: { name?: string | null; changes?: AuditChange[]; note?: string | null; undoneAt?: string | null };
+  meta: { name?: string | null; changes?: AuditChange[]; note?: string | null; undoneAt?: string | null; source?: string | null };
   createdAt: Date;
 }
 

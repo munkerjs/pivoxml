@@ -2,7 +2,7 @@
 // Ad Yazım Önerileri: "Eddıng → Edding" gibi Türkçe olmayan "ı" hatalarını kelime bazında listeler; onaylanan
 // düzeltme kart adına + tenant sözlüğüne yazılır (XML sonraki turda geri bozmaz). Siteye gönderim isteğe bağlı.
 import { listNameCaseSuggestions, applyNameCaseFixes, ignoreNameCaseWords, unignoreNameCaseWords, type NameCaseSuggestion } from "@velocity/db";
-import { currentTenantId } from "@/lib/tenant";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
 
 async function tenant(): Promise<string> {
   const t = await currentTenantId();
@@ -21,7 +21,8 @@ export async function approveNameCaseFixes(fixes: { word: string; suggestion: st
     if (!fixes.length) return { ok: false, error: "Seçili öneri yok." };
     if (fixes.length > 2000) return { ok: false, error: "Tek seferde en çok 2000 kelime onaylanabilir." };
     const tid = await tenant();
-    const r = await applyNameCaseFixes(tid, fixes, { pushToSites });
+    const userId = await currentUserId().catch(() => null);
+    const r = await applyNameCaseFixes(tid, fixes, { pushToSites, userId });
     return { ok: true, ...r };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

@@ -5,6 +5,7 @@ import * as schema from "./schema";
 import type { MscVideo } from "./schema";
 import { mscSalePriceExpression, mscPriceSql, type MscPriceFilterRule } from "./msc-sale-price-filter";
 import { categoryPathCond, CATEGORY_COUNT_LIMIT, type CategoryCount } from "./category-path";
+import { foldTR } from "./feeds-name-case";
 
 /**
  * Başarılı senkron sonrası: bu feed'in MSC'lerini kaynak feed ürününden günceller.
@@ -208,6 +209,8 @@ export interface PropagateResult {
    *  ID-eşlemeli), sku (eşleştirme anahtarı) bilinçli olarak izlenmez — onlar MSC'de güncellenir
    *  ama siteye yalnız bilinçli aksiyonla gider. */
   content: { id: string; fields: string[] }[];
+  /** Adı yalnız yazım farkıyla (ı/i, büyük/küçük) değişen kartlar — Değişiklik Geçmişi kaydı için. */
+  renamed: { id: string; from: string; to: string }[];
 }
 
 /** SQL'de normalizeCurrency (feeds-pipeline) karşılığı — `p.currency` (feed ürünü) için. Boş/NULL = TRY. */
@@ -312,7 +315,8 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
         upd.weight            IS DISTINCT FROM b.weight            AS f_weight,
         upd.images            IS DISTINCT FROM b.images            AS f_images,
         upd.brand             IS DISTINCT FROM b.brand             AS f_brand,
-        (upd.en, upd.boy, upd.yukseklik) IS DISTINCT FROM (b.en, b.boy, b.yukseklik) AS f_dims
+        (upd.en, upd.boy, upd.yukseklik) IS DISTINCT FROM (b.en, b.boy, b.yukseklik) AS f_dims,
+        b.name AS old_name, upd.name AS new_name
       FROM upd JOIN before b ON b.id = upd.id
       WHERE upd.list_price IS DISTINCT FROM b.list_price
          OR upd.stock      IS DISTINCT FROM b.stock
@@ -334,11 +338,14 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
          OR (upd.en, upd.boy, upd.yukseklik) IS DISTINCT FROM (b.en, b.boy, b.yukseklik)
     `);
     const list = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
-    const rows = list as { id: string; volatile_chg: boolean; f_name: boolean; f_short: boolean; f_long: boolean; f_mtitle: boolean; f_mdesc: boolean; f_weight: boolean; f_images: boolean; f_brand: boolean; f_dims: boolean }[];
+    const rows = list as { id: string; old_name: string | null; new_name: string | null; volatile_chg: boolean; f_name: boolean; f_short: boolean; f_long: boolean; f_mtitle: boolean; f_mdesc: boolean; f_weight: boolean; f_images: boolean; f_brand: boolean; f_dims: boolean }[];
     const volatile: string[] = [];
     const content: { id: string; fields: string[] }[] = [];
+    const renamed: { id: string; from: string; to: string }[] = [];
     for (const r of rows) {
       if (r.volatile_chg) volatile.push(r.id);
+      // Yalnız yazım (büyük/küçük, ı/i) farkıyla değişen ad → Değişiklik Geçmişi'ne (ad yazımı kuralı/sözlüğü).
+      if (r.f_name && r.old_name && r.new_name && foldTR(r.old_name) === foldTR(r.new_name)) renamed.push({ id: r.id, from: r.old_name, to: r.new_name });
       const fields: string[] = [];
       if (r.f_name) fields.push("name");
       if (r.f_short) fields.push("shortDescription");
@@ -353,7 +360,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
       if (r.f_dims) fields.push("dimensions");
       if (fields.length) content.push({ id: r.id, fields });
     }
-    return { volatile, content };
+    return { volatile, content, renamed };
   });
 }
 
