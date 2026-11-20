@@ -4,20 +4,19 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { CustomerRow } from "@velocity/db";
 import { DataGrid, type RowAction } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
-import { fetchCustomersPage } from "./actions";
+import { fetchCustomersPage, type CustomerGridRow } from "./actions";
 
 const SRC_LABEL: Record<string, string> = { woocommerce: "WooCommerce", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", smartstore: "SmartStore", shop: "Dükkan" };
 const money = (v: number) => `₺${v.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dt = (v: string | null) => (v ? new Date(v).toLocaleDateString("tr-TR") : "—");
 const href = (k: string) => `/customers/${encodeURIComponent(k)}`;
 
-export function CustomersGrid() {
+export function CustomersGrid({ tiers = {} }: { tiers?: Record<string, { name: string; percent: number }> }) {
   const router = useRouter();
 
-  const columns = React.useMemo<ColumnDef<CustomerRow, unknown>[]>(() => [
+  const columns = React.useMemo<ColumnDef<CustomerGridRow, unknown>[]>(() => [
     {
       accessorKey: "name", header: "Müşteri", enableSorting: true,
       cell: ({ row }) => {
@@ -44,16 +43,20 @@ export function CustomersGrid() {
       accessorKey: "profit", header: "Net Kâr",
       cell: ({ getValue }) => { const v = Number(getValue()); return <span className={`tabular-nums ${v < 0 ? "text-destructive" : v > 0 ? "text-emerald-600" : ""}`}>{money(v)}</span>; },
     },
+    {
+      accessorKey: "tierId", header: "Tip", enableSorting: false,
+      cell: ({ getValue }) => { const t = tiers[getValue() as string]; return t ? <Badge variant="secondary">{t.name} · %{t.percent}</Badge> : <span className="text-muted-foreground">—</span>; },
+    },
     { accessorKey: "taxId", header: "Vergi/TC No", cell: ({ getValue }) => (getValue() as string) || "—" },
     { accessorKey: "lastOrder", header: "Son Sipariş", cell: ({ getValue }) => dt(getValue() as string | null) },
-  ], []);
+  ], [tiers]);
 
-  const rowActions = (c: CustomerRow): RowAction[] => [
+  const rowActions = (c: CustomerGridRow): RowAction[] => [
     { label: "Detay", onClick: () => router.push(href(c.key)) },
   ];
 
   return (
-    <DataGrid<CustomerRow>
+    <DataGrid<CustomerGridRow>
       columns={columns}
       fetcher={fetchCustomersPage}
       getRowId={(c) => c.key}

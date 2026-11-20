@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { FileInput, ListChecks, Link2,
+import { FileInput, ListChecks, Link2, BadgePercent, MailCheck,
   FileSpreadsheet, LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
   ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, Unlink, Unplug, TrendingUp, TrendingDown, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass, Zap, TriangleAlert, Megaphone, Wand2,
@@ -84,6 +84,8 @@ export const appNav: NavGroup[] = [
     icon: Users,
     items: [
       { label: "Tüm Müşteriler", href: "/customers", icon: Users },
+      { label: "Müşteri Tipleri", href: "/customers/tiers", icon: BadgePercent },
+      { label: "Kampanya İzinleri", href: "/customers/consents", icon: MailCheck },
     ],
   },
   {

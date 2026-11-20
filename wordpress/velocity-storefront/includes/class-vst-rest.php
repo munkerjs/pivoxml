@@ -98,6 +98,7 @@ class VST_REST {
 				'free_shipping_v1'     => VST_Modules::on( 'free_shipping' ),
 				'modules_v1'           => true,
 				'videos_v1'            => class_exists( 'VST_Videos' ), // POST /videos/sideload (≥0.70.0)
+				'customers_v1'         => class_exists( 'VST_Customers' ), // /customers/insight|consents|tiers (≥0.74.0)
 				'modules'              => VST_Modules::describe(),
 				'excel_offers_v1' => VST_Modules::on( 'excel_offers' ) && class_exists( 'VST_Excel_Offers' ) && function_exists( 'wc_get_page_id' ) && ! has_block( 'woocommerce/checkout', get_post( wc_get_page_id( 'checkout' ) ) ),
 				'wp_version'           => get_bloginfo( 'version' ),

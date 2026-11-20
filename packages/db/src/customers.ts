@@ -84,8 +84,11 @@ export interface CustomerOrderRow {
   normalizedStatus: string; totalAmount: number | null; profitTotal: number | null;
 }
 
+/** Müşterinin sipariş verdiği WooCommerce siteleri + o sitedeki EN SON sipariş (adresler canlı oradan okunur). */
+export interface CustomerSite { channelId: string; channelName: string; latestOrderId: string; email: string | null }
+
 /** Tek müşterinin özeti + sipariş listesi (anahtara göre). */
-export async function getCustomerDetail(tenantId: string, key: string): Promise<{ customer: CustomerRow; orders: CustomerOrderRow[] } | null> {
+export async function getCustomerDetail(tenantId: string, key: string): Promise<{ customer: CustomerRow; orders: CustomerOrderRow[]; sites: CustomerSite[] } | null> {
   return withTenant(tenantId, async (tx) => {
     const match = sql`${KEY} = ${key}`;
     const aggRes = await tx.execute(sql`
@@ -125,6 +128,16 @@ export async function getCustomerDetail(tenantId: string, key: string): Promise<
       totalAmount: r.total_amount != null ? Number(r.total_amount) : null,
       profitTotal: r.profit_total != null ? Number(r.profit_total) : null,
     }));
-    return { customer, orders };
+    const siteRes = await tx.execute(sql`
+      select distinct on (o.channel_id) o.channel_id, c.name as channel_name, o.external_order_no, o.customer_email
+      from orders o join channels c on c.id = o.channel_id
+      where o.source = 'woocommerce' and o.channel_id is not null and c.type = 'woocommerce' and ${match}
+      order by o.channel_id, o.order_date desc nulls last
+    `);
+    const sites = (siteRes as unknown as Record<string, unknown>[]).map((r) => ({
+      channelId: String(r.channel_id), channelName: String(r.channel_name), latestOrderId: String(r.external_order_no),
+      email: (r.customer_email as string) ?? null,
+    }));
+    return { customer, orders, sites };
   });
 }

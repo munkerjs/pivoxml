@@ -155,6 +155,8 @@ final class VST_Plugin {
 		VST_Videos::hooks();
 		require_once VST_DIR . 'includes/class-vst-marketing-contacts.php';
 		VST_Marketing_Contacts::hooks();
+		require_once VST_DIR . 'includes/class-vst-customers.php';
+		VST_Customers::hooks(); // üyelik/ödeme izinleri + kurumsal müşteri tipleri + panel müşteri uçları (≥0.74.0)
 		require_once VST_DIR . 'includes/class-vst-ask-ai.php';
 		require_once VST_DIR . 'includes/class-vst-delivery.php';
 		require_once VST_DIR . 'includes/class-vst-authorized-seller.php';

@@ -104,7 +104,8 @@ export type { OrderSourceKind, OrderStatusKind, OrderItemInput, OrderUpsertInput
 export { listOrderAutomations, getOrderAutomation, createOrderAutomation, updateOrderAutomation, setOrderAutomationEnabled, deleteOrderAutomation, listActiveAutomations, markAutomationFired } from "./order-automations";
 export type { OrderAutomationRow, AutomationInput, AutomationCondition, AutomationAction } from "./order-automations";
 export { listCustomers, getCustomerDetail } from "./customers";
-export type { CustomerRow, CustomerListQuery, CustomerOrderRow } from "./customers";
+export type { CustomerRow, CustomerListQuery, CustomerOrderRow, CustomerSite } from "./customers";
+export { getCustomerTiersRaw, setCustomerTiersRaw } from "./customer-tiers";
 export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";
 export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget, setTargetHealth, listScheduledTargets, setScrapeTargetLastRun } from "./scrape-targets";

@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.73.2
+Stable tag: 0.74.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,11 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.74.0 =
+* Üyelik formunda KVKK/Gizlilik onayı (Pivomart'ta tema zaten gösterir) + isteğe bağlı kampanya izni; ödeme sayfasında isteğe bağlı kampanya izni (Pazarlama Kişileri listesine yazılır).
+* Kurumsal müşteri tipleri: PivoXML'den gelen tip/atamalarla giriş yapmış müşteriye seçili ürün/kategori/markada sepette % indirim, ürün sayfasında "Size özel" fiyat.
+* Panel uçları: /customers/insight (son aktiflik, sepet, izin, adresler), /customers/consents, /customers/tiers.
 
 = 0.73.2 =
 * Ödeme sayfası il listesinde "Afyon" yerine "Afyonkarahisar" (il/ilçe listesiyle eşleşir).

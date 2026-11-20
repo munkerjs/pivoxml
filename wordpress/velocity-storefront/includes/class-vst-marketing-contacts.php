@@ -108,6 +108,44 @@ final class VST_Marketing_Contacts {
 		wp_die( 'Talebiniz alındı. Daha önce izin verdiyseniz kaydınız korunur; geri çekilmiş izinler bu formdan yeniden açılmaz.', 'Bülten', array( 'response' => 200, 'back_link' => true ) );
 	}
 
+	/** Programla izin kaydı (üyelik / ödeme kutusu). İlk izin korunur; geri çekilmiş izin yalnız kişinin yeni
+	 *  açık onayıyla (bu kutular) yeniden açılır. @return bool */
+	public static function add_consent( $raw_email, $source, $text ) {
+		global $wpdb;
+		$email = self::normalize_email( $raw_email );
+		if ( ! $email || ! self::install() ) { return false; }
+		$now = current_time( 'mysql', true );
+		return false !== $wpdb->query( $wpdb->prepare(
+			'INSERT INTO ' . self::table() . ' (email,email_hash,status,source,consent_version,consent_text,consented_at) VALUES (%s,%s,%s,%s,%s,%s,%s)'
+			. " ON DUPLICATE KEY UPDATE status=IF(status='subscribed',status,'subscribed'), withdrawn_at=IF(status='subscribed',withdrawn_at,NULL), consented_at=IF(status='subscribed',consented_at,VALUES(consented_at)), source=IF(status='subscribed',source,VALUES(source))",
+			$email, hash( 'sha256', $email ), 'subscribed', sanitize_key( $source ), self::CONSENT_VERSION, $text, $now
+		) );
+	}
+
+	/** 'subscribed' | 'withdrawn' | null (kayıt yok). */
+	public static function status_of( $raw_email ) {
+		global $wpdb;
+		$email = self::normalize_email( $raw_email );
+		if ( ! $email || self::SCHEMA_VERSION !== get_option( 'vst_contacts_schema' ) ) { return null; }
+		$s = $wpdb->get_var( $wpdb->prepare( 'SELECT status FROM ' . self::table() . ' WHERE email_hash = %s', hash( 'sha256', $email ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return $s ? ( 'subscribed' === $s ? 'subscribed' : 'withdrawn' ) : null;
+	}
+
+	/** İzinli kişiler (panel listesi). */
+	public static function list_subscribed( $page, $per ) {
+		global $wpdb;
+		if ( self::SCHEMA_VERSION !== get_option( 'vst_contacts_schema' ) ) { return array( 'total' => 0, 'rows' => array() ); }
+		$t     = self::table();
+		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $t WHERE status = 'subscribed'" ); // phpcs:ignore WordPress.DB
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT email, source, consented_at FROM $t WHERE status = 'subscribed' ORDER BY id DESC LIMIT %d OFFSET %d", $per, ( $page - 1 ) * $per ) ); // phpcs:ignore WordPress.DB
+		$out   = array();
+		foreach ( (array) $rows as $r ) {
+			$u     = get_user_by( 'email', $r->email );
+			$out[] = array( 'email' => $r->email, 'source' => $r->source, 'consented_at' => mysql2date( 'c', $r->consented_at, false ), 'name' => $u ? trim( $u->first_name . ' ' . $u->last_name ) ?: $u->display_name : null );
+		}
+		return array( 'total' => $total, 'rows' => $out );
+	}
+
 	/** CSV hücreleri Excel formül enjeksiyonuna karşı metin olarak dışa aktarılır. */
 	public static function csv_cell( $value ) {
 		$value = (string) $value;

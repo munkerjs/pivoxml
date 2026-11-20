@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Mail, Phone, Receipt, ShoppingBag, Wallet, TrendingUp } from "lucide-react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
-import { getCustomer } from "../actions";
+import { getCustomer, getCustomerTiers } from "../actions";
+import { normEmail } from "@/lib/customers/tiers";
+import { SiteInsights, TierAssign } from "./CustomerExtras";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +29,11 @@ export async function generateMetadata({ params }: { params: Promise<{ key: stri
 
 export default async function CustomerDetailPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  const data = await getCustomer(decodeURIComponent(key));
+  const customerKey = decodeURIComponent(key);
+  const [data, tierCfg] = await Promise.all([getCustomer(customerKey), getCustomerTiers()]);
   if (!data) notFound();
   const { customer: c, orders } = data;
+  const tierId = c.email ? tierCfg.assignments[normEmail(c.email)] ?? null : null;
   const avg = c.orders > 0 ? c.revenue / c.orders : 0;
 
   const stats = [
@@ -67,6 +71,13 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
           </div>
         </div>
       </div>
+
+      <div className="mb-4 rounded-lg border bg-card p-4">
+        <h3 className="mb-3 text-sm font-semibold">Müşteri Tipi (kurumsal indirim)</h3>
+        <TierAssign email={c.email} current={tierId} tiers={tierCfg.tiers.map((t) => ({ id: t.id, name: t.name, percent: t.percent }))} />
+      </div>
+
+      <SiteInsights customerKey={customerKey} />
 
       <div className="rounded-lg border bg-card">
         <div className="border-b p-3 text-sm font-semibold">Siparişler ({orders.length})</div>
