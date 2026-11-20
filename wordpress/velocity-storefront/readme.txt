@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.73.1
+Stable tag: 0.73.2
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını panelden uzaktan kurar ve yönetir.
@@ -23,6 +23,9 @@ Velocity Storefront, PivoXML (Velocity) panelinin bir WooCommerce sitesini uçta
 * **REST API (velocity/v1)** — panelin kullandığı tüm uçlar (yalnız yönetici / App Password).
 
 == Changelog ==
+
+= 0.73.2 =
+* Ödeme sayfası il listesinde "Afyon" yerine "Afyonkarahisar" (il/ilçe listesiyle eşleşir).
 
 = 0.73.1 =
 * Ödeme: "Farklı adrese gönder" seçilmediğinde teslimat adresine il adı yazılıyor, ilçe boş kalıyordu (Pivomart ödeme sayfası). Teslimat ilçesi artık fatura ilçesinden yazılır.

@@ -1,6 +1,7 @@
 "use server";
 import { listAuditPage, getAuditActionFacets, deleteAuditLogs, type AuditRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { undoAuditEntries as undoAuditEntriesImpl, type UndoResult } from "../../msc/actions";
 
 export interface AuditQuery {
   pageIndex: number; pageSize: number; sorting: { id: string; desc: boolean }[]; globalFilter: string;
@@ -30,4 +31,9 @@ export async function deleteAuditAction(ids: string[]): Promise<{ ok: boolean; d
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   try { const deleted = await deleteAuditLogs(tid, ids); return { ok: true, deleted }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Tek / toplu geri al (mantık msc/actions.ts undoAuditEntries'de). */
+export async function undoAuditEntries(ids: string[]): Promise<UndoResult> {
+  return undoAuditEntriesImpl(ids);
 }

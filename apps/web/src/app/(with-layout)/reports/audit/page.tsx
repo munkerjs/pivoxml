@@ -14,7 +14,7 @@ export default async function AuditReportPage() {
       <PageHeader title="Değişiklik Geçmişi" parent="Raporlar" parentHref="/reports" />
       <p className="mb-4 text-sm text-muted-foreground">
         Ürünlerdeki kâr marjı, iskonto, fiyat, kilitli alan ve bilgi değişiklikleri ile hesap işlemlerinin tam kaydı.
-        Kayıtları seçip toplu silebilirsiniz.
+        Değişiklikleri tek tek ya da seçip toplu geri alabilir, kayıtları toplu silebilirsiniz. Sonradan değişmiş alanlar geri alınmaz.
       </p>
       <Card><CardContent className="pt-6"><AuditGrid actionOptions={actions} /></CardContent></Card>
     </div>

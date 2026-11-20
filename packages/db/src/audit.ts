@@ -5,7 +5,8 @@ import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } fro
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
-export interface AuditChange { field: string; label: string; from: string | null; to: string | null }
+/** fromRaw/toRaw: alanın HAM değerleri (geri alma için; 2026-11-21'den önceki kayıtlarda yok → yalnız görünen metinden). */
+export interface AuditChange { field: string; label: string; from: string | null; to: string | null; fromRaw?: unknown; toRaw?: unknown }
 export interface AuditEventInput {
   userId?: string | null;
   action: string;
@@ -16,7 +17,7 @@ export interface AuditEventInput {
 export interface AuditRow {
   id: string; tenantId: string; userId: string | null; userEmail: string | null;
   action: string; entity: string | null; entityId: string | null;
-  meta: { name?: string | null; changes?: AuditChange[]; note?: string | null };
+  meta: { name?: string | null; changes?: AuditChange[]; note?: string | null; undoneAt?: string | null };
   createdAt: Date;
 }
 
@@ -78,5 +79,25 @@ export async function deleteAuditLogs(tenantId: string, ids: string[]): Promise<
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.delete(schema.auditLogs).where(inArray(schema.auditLogs.id, ids)).returning({ id: schema.auditLogs.id });
     return rows.length;
+  });
+}
+
+/** Geri alma için kayıtları okur (en yeni önce: aynı kartta art arda değişiklikler sırayla geri alınır). */
+export async function getAuditLogsByIds(tenantId: string, ids: string[]): Promise<AuditRow[]> {
+  if (!ids.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const a = schema.auditLogs;
+    const rows = await tx.select({ id: a.id, tenantId: a.tenantId, userId: a.userId, action: a.action,
+      entity: a.entity, entityId: a.entityId, meta: a.meta, createdAt: a.createdAt })
+      .from(a).where(inArray(a.id, ids)).orderBy(desc(a.createdAt));
+    return rows.map((r) => ({ ...r, userEmail: null })) as unknown as AuditRow[];
+  });
+}
+
+/** Kaydı "geri alındı" diye işaretler (meta.undoneAt) — aynı kayıt iki kez geri alınmasın. */
+export async function markAuditUndone(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.auditLogs).set({ meta: sql`${schema.auditLogs.meta} || jsonb_build_object('undoneAt', ${new Date().toISOString()}::text)` })
+      .where(eq(schema.auditLogs.id, id));
   });
 }

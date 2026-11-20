@@ -2,14 +2,15 @@
 import React from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { History } from "lucide-react";
+import { History, Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { AuditRow } from "@velocity/db";
 import { DataGrid } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { fetchAuditPage, deleteAuditAction, type AuditQuery } from "./actions";
+import { fetchAuditPage, deleteAuditAction, undoAuditEntries, type AuditQuery } from "./actions";
 
 const ACTION_LABEL: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "success" }> = {
   "msc.update": { label: "Ürün Güncelleme", variant: "secondary" },
@@ -17,8 +18,21 @@ const ACTION_LABEL: Record<string, { label: string; variant: "default" | "second
   "msc.delete": { label: "Ürün Silme", variant: "destructive" },
   "msc.restore": { label: "Geri Alma", variant: "outline" },
   "msc.margin-bulk": { label: "Toplu Marj", variant: "secondary" },
+  "msc.manual-stock": { label: "Manuel Ek Stok", variant: "secondary" },
   "account.delete-request": { label: "Hesap Silme Talebi", variant: "destructive" },
 };
+
+/** Geri alınabilen kayıt türleri (ürün güncelleme + manuel ek stok). */
+const UNDOABLE = new Set(["msc.update", "msc.manual-stock"]);
+
+type UndoRes = Awaited<ReturnType<typeof undoAuditEntries>>;
+function undoToast(r: UndoRes) {
+  if (!r.ok) { toast.error(r.error ?? "Geri alınamadı"); return; }
+  const parts = [r.undone ? `${r.undone} kayıt geri alındı` : "", r.partial ? `${r.partial} kayıt kısmen geri alındı` : "", r.skipped ? `${r.skipped} kayıt atlandı` : ""].filter(Boolean);
+  const msg = parts.join(", ") || "Geri alınacak değişiklik yok.";
+  const desc = r.details.length ? r.details.slice(0, 6).join("\n") + (r.details.length > 6 ? `\n+${r.details.length - 6} not daha` : "") : undefined;
+  if (r.undone || r.partial) toast.success(msg, { description: desc, duration: 9000 }); else toast.warning(msg, { description: desc, duration: 9000 });
+}
 
 export function AuditGrid({ actionOptions }: { actionOptions: string[] }) {
   const [reloadKey, setReloadKey] = React.useState(0);
@@ -36,13 +50,23 @@ export function AuditGrid({ actionOptions }: { actionOptions: string[] }) {
   const apply = () => { applied.current = { action, dateFrom, dateTo }; reload(); };
   const clear = () => { setAction(""); setDateFrom(""); setDateTo(""); applied.current = { action: "", dateFrom: "", dateTo: "" }; reload(); };
 
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const undoOne = React.useCallback(async (id: string) => {
+    if (!window.confirm("Bu değişiklik geri alınsın mı? Sonradan değişmiş alanlar atlanır.")) return;
+    setBusy(id);
+    try { undoToast(await undoAuditEntries([id])); setReloadKey((k) => k + 1); }
+    catch { toast.error("Geri alınamadı (bağlantı hatası). Sayfayı yenileyip tekrar deneyin."); }
+    finally { setBusy(null); }
+  }, []);
+
   const columns = React.useMemo<ColumnDef<AuditRow, unknown>[]>(() => [
     { accessorKey: "createdAt", header: "Tarih", cell: ({ getValue }) => <span className="whitespace-nowrap text-xs">{new Date(getValue() as string).toLocaleString("tr-TR")}</span> },
     { accessorKey: "userEmail", header: "Kullanıcı", cell: ({ getValue }) => <span className="text-xs">{(getValue() as string) ?? "sistem"}</span> },
     {
-      accessorKey: "action", header: "İşlem", cell: ({ getValue }) => {
+      accessorKey: "action", header: "İşlem", cell: ({ getValue, row }) => {
         const a = ACTION_LABEL[getValue() as string] ?? { label: getValue() as string, variant: "outline" as const };
-        return <Badge variant={a.variant}>{a.label}</Badge>;
+        return <span className="flex flex-wrap items-center gap-1"><Badge variant={a.variant}>{a.label}</Badge>
+          {row.original.meta?.undoneAt && <Badge variant="outline" className="text-[10px]">Geri alındı</Badge>}</span>;
       },
     },
     { id: "name", header: "Ürün / Varlık", cell: ({ row }) => {
@@ -76,7 +100,16 @@ export function AuditGrid({ actionOptions }: { actionOptions: string[] }) {
         );
       },
     },
-  ], []);
+    {
+      id: "undo", header: "", enableSorting: false, cell: ({ row }) => {
+        if (!UNDOABLE.has(row.original.action) || row.original.meta?.undoneAt) return null;
+        return (
+          <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" disabled={busy === row.original.id}
+            onClick={() => undoOne(row.original.id)}><Undo2 className="size-3.5" /> Geri al</Button>
+        );
+      },
+    },
+  ], [busy, undoOne]);
 
   return (
     <DataGrid<AuditRow>
@@ -88,6 +121,13 @@ export function AuditGrid({ actionOptions }: { actionOptions: string[] }) {
       searchPlaceholder="Ürün adı / işlem ara…"
       defaultSort={[{ id: "createdAt", desc: true }]}
       bulkActions={[{
+        label: "Seçilenleri geri al",
+        confirm: "Seçili değişiklikler geri alınsın mı? Yalnız ürün güncelleme ve manuel stok kayıtları geri alınır; sonradan değişmiş alanlar atlanır.",
+        run: async (ids) => {
+          try { undoToast(await undoAuditEntries(ids)); }
+          catch { toast.error("Geri alınamadı (bağlantı hatası). Sayfayı yenileyip tekrar deneyin."); }
+        },
+      }, {
         label: "Seçilenleri sil",
         confirm: "Seçili değişiklik kayıtları kalıcı olarak silinsin mi?",
         run: async (ids) => {

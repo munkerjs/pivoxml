@@ -305,6 +305,9 @@ class VST_Checkout {
 			return $states;
 		}
 		$tr  = $states['TR'];
+		if ( isset( $tr['TR03'] ) ) {
+			$tr['TR03'] = 'Afyonkarahisar'; // WC'deki 'Afyon' etiketini tr-provinces ile eşitle
+		}
 		$new = array();
 		foreach ( array( 'TR34', 'TR06', 'TR35' ) as $code ) { // İstanbul, Ankara, İzmir
 			if ( isset( $tr[ $code ] ) ) {

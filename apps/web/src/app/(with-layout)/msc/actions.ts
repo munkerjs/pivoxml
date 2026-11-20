@@ -1,7 +1,8 @@
 "use server";
 import { recomputeReprices } from "@/lib/scraper/repriceRun";
-import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel, bulkSetPublicationManualStock, listManualStockTargets } from "@velocity/db";
+import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel, bulkSetPublicationManualStock, listManualStockTargets, getAuditLogsByIds, markAuditUndone, getPublication } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
+import { planMscUndo, planManualStockUndo } from "@/lib/auditUndo";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
@@ -678,4 +679,61 @@ export async function fetchMscFacets(): Promise<MscFacets | null> {
   const tid = await currentTenantId();
   if (!tid) return null;
   return getMscFacets(tid);
+}
+
+export interface UndoResult { ok: boolean; undone: number; partial: number; skipped: number; details: string[]; error?: string }
+
+/** Değişiklik Geçmişi > Geri al (tek / toplu). Yalnız ürün güncelleme ve manuel ek stok kayıtları.
+ *  Kayıtlar EN YENİDEN eskiye işlenir (aynı kartta art arda değişiklikler sırayla geri döner); her alan, kayıttan
+ *  sonra değişmemişse geri yazılır — sonradan değişen alan atlanır. Geri alma da geçmişe "Geri Alma" olarak yazılır
+ *  ve fiyat/stok/içerik değişikliği sitelere senkron sırasıyla (≤5 dk) gider. */
+export async function undoAuditEntries(ids: string[]): Promise<UndoResult> {
+  const res: UndoResult = { ok: true, undone: 0, partial: 0, skipped: 0, details: [] };
+  const tid = await currentTenantId();
+  if (!tid) return { ...res, ok: false, error: "Oturum yok." };
+  const uid = await currentUserId().catch(() => null);
+  const rows = await getAuditLogsByIds(tid, ids.slice(0, 500));
+  for (const row of rows) {
+    const name = row.meta?.name ?? "Ürün";
+    const skip = (why: string) => { res.skipped++; if (res.details.length < 30) res.details.push(`${name}: ${why}`); };
+    if (row.meta?.undoneAt) { skip("zaten geri alınmış"); continue; }
+    if (row.entity !== "msc" || !row.entityId) { skip("bu kayıt türü geri alınamaz"); continue; }
+    const changes = row.meta?.changes ?? [];
+    try {
+      if (row.action === "msc.manual-stock") {
+        let done = 0;
+        for (const c of changes) {
+          const channelId = c.field.slice("manualStock:".length);
+          const pub = channelId ? await getPublication(tid, row.entityId, channelId) : null;
+          const p = planManualStockUndo(c, pub?.manualStock ?? null);
+          if ("reason" in p) { skip(`${c.label} — ${p.reason}`); continue; }
+          await bulkSetPublicationManualStock(tid, [row.entityId], p.qty, { channelId: p.channelId, userId: uid });
+          done++;
+        }
+        if (done) { res.undone++; await markAuditUndone(tid, row.id); }
+        continue;
+      }
+      if (row.action !== "msc.update") { skip("bu kayıt türü geri alınamaz"); continue; }
+      const card = await getMasterStockCard(tid, row.entityId);
+      if (!card || card.deletedAt) { skip("ürün bulunamadı"); continue; }
+      const plan = planMscUndo(changes, card);
+      if (plan.patch.freeShipping === true && (await freeShippingGaps(tid, [card.id])).length) {
+        delete plan.patch.freeShipping; plan.applied = plan.applied.filter((l) => l !== "freeShipping");
+        plan.skipped.push({ label: "Ücretsiz kargo", reason: "ürünün kargo bilgisi eksik" });
+      }
+      if (!Object.keys(plan.patch).length) { skip(plan.skipped.map((s) => `${s.label} (${s.reason})`).join(", ") || "değişiklik yok"); continue; }
+      await updateMasterStockCard(tid, card.id, plan.patch);
+      try { await recomputeReprices(tid, [card.id]); } catch { /* sonraki çekimde toparlar */ }
+      const fields = Object.keys(plan.patch);
+      if (fields.some((f) => SITE_SYNC_FIELDS.has(f))) await markPublicationsPendingSync(tid, [card.id]).catch(() => 0);
+      const pend = [...new Set(fields.filter((f) => PENDING_FIELD_KEYS.has(f)).map((f) => (f === "en" || f === "boy" || f === "yukseklik" ? "dimensions" : f)))];
+      if (pend.length) await markPublicationsPendingFields(tid, [card.id], pend).catch(() => 0);
+      const audit = diffMscPatch(card, plan.patch);
+      if (audit.length) await logAuditEvents(tid, [{ userId: uid, action: "msc.restore", entity: "msc", entityId: card.id, meta: { name: card.name, changes: audit, note: "Değişiklik Geçmişi'nden geri alındı" } }]).catch(() => {});
+      await markAuditUndone(tid, row.id);
+      if (plan.skipped.length) { res.partial++; if (res.details.length < 30) res.details.push(`${name}: atlandı — ${plan.skipped.map((s) => `${s.label} (${s.reason})`).join(", ")}`); }
+      else res.undone++;
+    } catch (e) { skip((e as Error).message); }
+  }
+  return res;
 }

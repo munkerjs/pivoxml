@@ -17,7 +17,7 @@ const FIELD_LABELS: Record<string, string> = {
 /** Değer özetleme: uzun metin/dizi kısaltılır, boş → "—". */
 const MARGIN_TYPE_TR: Record<string, string> = { fixed: "Sabit Tutar", percent: "Yüzde (%)", multiplier: "Çarpan" };
 
-function fmt(field: string, v: unknown): string | null {
+export function auditFmt(field: string, v: unknown): string | null {
   if (v == null || v === "") return null;
   if (field === "published") return v ? "Yayında" : "Taslak";
   if (field === "marginType") return MARGIN_TYPE_TR[String(v)] ?? String(v);
@@ -28,7 +28,7 @@ function fmt(field: string, v: unknown): string | null {
 }
 
 /** Sayısal string alanlarda "12.00" ile "12" eşit sayılır (gürültü loglanmasın). */
-function isSame(field: string, a: unknown, b: unknown): boolean {
+export function auditSame(field: string, a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return JSON.stringify(a) === JSON.stringify(b);
   if (typeof a === "object" || typeof b === "object") return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const na = a == null || a === "" ? null : Number(a), nb = b == null || b === "" ? null : Number(b);
@@ -51,8 +51,9 @@ export function diffMscPatch(before: MscRow, patch: Partial<MscInput>): AuditCha
       for (const f of old) if (!now.has(f)) changes.push({ field: `lock:${f}`, label: `${FIELD_LABELS[f] ?? f} alanı`, from: "kilitli", to: "kilidi açıldı" });
       continue;
     }
-    if (isSame(field, prev, next)) continue;
-    changes.push({ field, label: FIELD_LABELS[field] ?? field, from: fmt(field, prev), to: fmt(field, next) });
+    if (auditSame(field, prev, next)) continue;
+    // Ham değerler: geri alma için (görünen metin uzun alanlarda kısaltılır). Yalnız düzenlenebilir alan değerleri.
+    changes.push({ field, label: FIELD_LABELS[field] ?? field, from: auditFmt(field, prev), to: auditFmt(field, next), fromRaw: prev ?? null, toRaw: next ?? null });
   }
   return changes;
 }

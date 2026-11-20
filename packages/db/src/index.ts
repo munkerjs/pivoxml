@@ -94,7 +94,7 @@ export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
 export type { MailTemplateRow, MailTemplateInput } from "./mail";
 export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit, getTenantLimitOverrides, setTenantLimitOverrides, getTenantPortalAccess, setTenantPortalAccess, getSubscriptionState, upgradeSubscriptionPackage } from "./subscriptions";
 export type { SubscriptionState } from "./subscriptions";
-export { logAuditEvents, listAuditPage, getAuditActionFacets, deleteAuditLogs } from "./audit";
+export { logAuditEvents, listAuditPage, getAuditActionFacets, deleteAuditLogs, getAuditLogsByIds, markAuditUndone } from "./audit";
 export type { AuditRow, AuditChange, AuditEventInput, AuditPageQuery } from "./audit";
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
 export { createOrder, getOrder, updateOrderStatus, listOrdersPage, listOrdersForTenant } from "./orders";
