@@ -25,7 +25,10 @@ import { quickSearchAction } from "@/lib/search/actions";
 import type { ProductSearchHit } from "@velocity/db";
 
 const COLLAPSE_KEY = "velocity:v2:sidebar-collapsed";
-const OPEN_KEY = "velocity:v2:sidebar-open";
+// Grup aç/kapa tercihleri: { "Ürünler": true, "Müşteriler": false } — yalnız kullanıcının AÇIKÇA seçtikleri.
+// Seçim yapılmamış grupta varsayılan: aktif sayfanın grubu açık, diğerleri kapalı. (Eski anahtar "sidebar-open"
+// aktif grubu da kalıcı yazdığı için kapatılan grup yenileyince geri açılıyordu.)
+const OPEN_KEY = "velocity:v2:sidebar-groups";
 const norm = (s: string) => s.toLocaleLowerCase("tr-TR");
 
 export function AppShellV2({ children, navCounts, brand, portalEnabled, density = "compact" }: {
@@ -132,28 +135,38 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
       </header>
 
       {/* ── Kenar menü (masaüstü) ── */}
-      <aside className={cn("fixed bottom-0 left-0 top-12 z-30 hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:block", sideW)}>
-        <SideNav groups={m.groups} activeHref={m.activeHref} counts={m.inAdmin ? undefined : m.counts} collapsed={collapsed} closeAllSignal={closeAllSignal} onExpand={() => { if (collapsed) toggleCollapsed(); }} />
-        {collapsed ? (
-          <button type="button" onClick={toggleCollapsed} title="Menüyü genişlet (⌘B)" aria-label="Menüyü genişlet"
-            className="absolute bottom-2 left-2 grid size-8 place-items-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground">
-            <PanelLeftOpen className="size-4" />
-          </button>
-        ) : (
-          <button type="button" onClick={() => setCloseAllSignal((n) => n + 1)} title="Açık menü gruplarının hepsini kapat"
-            className="absolute right-2 bottom-2 left-2 flex h-8 items-center gap-2 rounded-md px-2 text-[12px] text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground">
-            <ChevronsDownUp className="size-4 shrink-0" /> Tümünü kapat
-          </button>
-        )}
+      <aside className={cn("fixed bottom-0 left-0 top-12 z-30 hidden flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex", sideW)}>
+        <div className="min-h-0 flex-1">
+          <SideNav groups={m.groups} activeHref={m.activeHref} counts={m.inAdmin ? undefined : m.counts} collapsed={collapsed} closeAllSignal={closeAllSignal} onExpand={() => { if (collapsed) toggleCollapsed(); }} />
+        </div>
+        {/* Alt şerit menünün ALTINDA ayrı satır (eskiden üstüne biniyordu → "Siteler" ile çakışıyordu). */}
+        <div className={cn("shrink-0 border-t border-sidebar-border bg-sidebar p-2", collapsed && "flex justify-center")}>
+          {collapsed ? (
+            <button type="button" onClick={toggleCollapsed} title="Menüyü genişlet (⌘B)" aria-label="Menüyü genişlet"
+              className="grid size-8 place-items-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+              <PanelLeftOpen className="size-4" />
+            </button>
+          ) : (
+            <CloseAllButton onClick={() => setCloseAllSignal((n) => n + 1)} />
+          )}
+        </div>
       </aside>
 
       {/* ── Kenar menü (mobil çekmece) ── */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[260px] border-r border-sidebar-border bg-sidebar pt-2">
-            <button type="button" onClick={() => setMobileOpen(false)} className="absolute top-2 right-2 grid size-8 place-items-center rounded-md hover:bg-sidebar-accent" aria-label="Kapat"><X className="size-4" /></button>
-            <SideNav groups={m.groups} activeHref={m.activeHref} counts={m.inAdmin ? undefined : m.counts} collapsed={false} closeAllSignal={closeAllSignal} onExpand={() => {}} />
+          <aside className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-sidebar-border px-3">
+              <span className="text-[13px] font-semibold text-sidebar-foreground">Menü</span>
+              <button type="button" onClick={() => setMobileOpen(false)} className="grid size-8 place-items-center rounded-md hover:bg-sidebar-accent" aria-label="Kapat"><X className="size-4" /></button>
+            </div>
+            <div className="min-h-0 flex-1">
+              <SideNav groups={m.groups} activeHref={m.activeHref} counts={m.inAdmin ? undefined : m.counts} collapsed={false} closeAllSignal={closeAllSignal} onExpand={() => {}} />
+            </div>
+            <div className="shrink-0 border-t border-sidebar-border bg-sidebar p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+              <CloseAllButton onClick={() => setCloseAllSignal((n) => n + 1)} />
+            </div>
           </aside>
         </div>
       )}
@@ -171,30 +184,46 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
   );
 }
 
+function CloseAllButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title="Açık menü gruplarının hepsini kapat"
+      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-[12px] text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+      <ChevronsDownUp className="size-4 shrink-0" /> Tümünü kapat
+    </button>
+  );
+}
+
+type GroupPrefs = Record<string, boolean>;
+const readPrefs = (): GroupPrefs => {
+  try {
+    const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as GroupPrefs) : {};
+  } catch { return {}; }
+};
+const writePrefs = (p: GroupPrefs) => { try { localStorage.setItem(OPEN_KEY, JSON.stringify(p)); } catch { /* yoksay */ } };
+
 // ── Kenar menü ─────────────────────────────────────────────────────────────────
 function SideNav({ groups, activeHref, counts, collapsed, closeAllSignal, onExpand }: {
   groups: NavGroup[]; activeHref: string | null; counts?: Record<string, number>; collapsed: boolean; closeAllSignal: number; onExpand: () => void;
 }) {
   const [q, setQ] = React.useState("");
   const activeGroup = groups.find((g) => !g.href && g.items.some((i) => i.href === activeHref))?.label ?? null;
-  const [open, setOpen] = React.useState<Set<string>>(() => new Set(activeGroup ? [activeGroup] : []));
-  // Açık gruplar hatırlanır; aktif sayfanın grubu her zaman açılır.
-  React.useEffect(() => {
-    let saved: string[] = [];
-    try { saved = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]"); } catch { /* yoksay */ }
-    setOpen(new Set([...saved, ...(activeGroup ? [activeGroup] : [])]));
-  }, [activeGroup]);
-  // "Tümünü kapat" (ilk render'da çalışmaz: sayaç 0).
+  // Kullanıcının açıkça seçtikleri (kalıcı). Seçim yoksa: aktif sayfanın grubu açık.
+  const [prefs, setPrefs] = React.useState<GroupPrefs>({});
+  React.useEffect(() => { setPrefs(readPrefs()); }, []);
+  const isGroupOpen = (label: string) => prefs[label] ?? label === activeGroup;
+  // "Tümünü kapat" (ilk render'da çalışmaz: sayaç 0): aktif grup dahil hepsi kapalı olarak kaydedilir.
   React.useEffect(() => {
     if (!closeAllSignal) return;
-    setOpen(new Set());
-    try { localStorage.setItem(OPEN_KEY, "[]"); } catch { /* yoksay */ }
-  }, [closeAllSignal]);
-  const toggle = (label: string) => setOpen((s) => {
-    const n = new Set(s); if (n.has(label)) n.delete(label); else n.add(label);
-    try { localStorage.setItem(OPEN_KEY, JSON.stringify([...n])); } catch { /* yoksay */ }
-    return n;
-  });
+    const n: GroupPrefs = {};
+    for (const g of groups) if (!g.href) n[g.label] = false;
+    setPrefs(n); writePrefs(n);
+  }, [closeAllSignal, groups]);
+  const setGroup = (label: string, value: boolean) => {
+    const n = { ...readPrefs(), [label]: value };
+    setPrefs(n); writePrefs(n);
+  };
+  const toggle = (label: string) => setGroup(label, !isGroupOpen(label));
   const qn = norm(q.trim());
   const hits: { item: NavItem; group: string }[] = qn
     ? groups.flatMap((g) => (g.href ? [{ item: { label: g.label, href: g.href, icon: g.icon } as NavItem, group: "" }] : g.items.map((i) => ({ item: i, group: g.label }))))
@@ -214,14 +243,14 @@ function SideNav({ groups, activeHref, counts, collapsed, closeAllSignal, onExpa
 
   if (collapsed) {
     return (
-      <nav className="flex h-full flex-col items-center gap-1 overflow-y-auto px-2 pt-2 pb-12">
+      <nav className="flex h-full flex-col items-center gap-1 overflow-y-auto px-2 pt-2 pb-2">
         {groups.map((g) => {
           const Icon = g.icon;
           const active = g.href ? g.href === activeHref : g.items.some((i) => i.href === activeHref);
           const cls = cn("grid size-9 place-items-center rounded-md", active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground/75 hover:bg-sidebar-accent/70");
           return g.href
             ? <Link key={g.label} href={g.href} title={g.label} className={cls}><Icon className="size-4" /></Link>
-            : <button key={g.label} type="button" title={g.label} className={cls} onClick={() => { setOpen((s) => new Set([...s, g.label])); onExpand(); }}><Icon className="size-4" /></button>;
+            : <button key={g.label} type="button" title={g.label} className={cls} onClick={() => { setGroup(g.label, true); onExpand(); }}><Icon className="size-4" /></button>;
         })}
       </nav>
     );
@@ -236,7 +265,7 @@ function SideNav({ groups, activeHref, counts, collapsed, closeAllSignal, onExpa
             className="h-7 w-full rounded-md border border-sidebar-border bg-white/70 pr-2 pl-7 text-[12px] text-sidebar-foreground outline-none placeholder:text-sidebar-foreground/50 focus:border-[var(--link)] dark:bg-white/5" />
         </div>
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-12">
+      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">
         {qn ? (
           hits.length ? hits.map(({ item, group }) => {
             const Icon = item.icon;
@@ -254,7 +283,7 @@ function SideNav({ groups, activeHref, counts, collapsed, closeAllSignal, onExpa
               <GIcon className="size-4 shrink-0 opacity-80" /><span className="truncate">{g.label}</span>
             </Link>
           );
-          const isOpen = open.has(g.label);
+          const isOpen = isGroupOpen(g.label);
           const hasActive = g.items.some((i) => i.href === activeHref);
           return (
             <div key={g.label}>
