@@ -206,6 +206,9 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
   React.useEffect(() => { getActivePriceRules().then(setPriceRules).catch(() => {}); }, []);
   const ruleCtx = { sku: msc.sku ?? "", category: msc.category ?? "", brand: msc.brand ?? "", name: msc.name ?? "" };
   const matchedRules = priceRules.filter((r) => r.isActive && ruleMatches(r, ruleCtx));
+  // Siteye özel fiyat ayarı olan siteler (Fiyatlandırma sekmesinde "Özel Fiyat" etiketi).
+  const siteAdjusts = matchedRules.filter((r) => r.channelIds.length === 1 && findSiteAdjustRule([r], ruleCtx.sku, r.channelIds[0]) != null);
+  const siteAdjustNames = siteAdjusts.map((r) => channels.find((c) => c.id === r.channelIds[0])?.name ?? "Bir site");
   // "Tüm siteler" (global) kuralların kartın baz fiyatına net etkisi → Kâr/Zarar kartında da gösterilir
   // (kartın kendi marjı 0 olsa bile kural kâr ekliyorsa net kâr artık %0 görünmez).
   const ruleGlobal = applyPricingRules(pricing.saleExVatTRY, ruleCtx, matchedRules);
@@ -388,7 +391,10 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           <TabsList className="h-auto w-full flex-wrap justify-start md:sticky md:top-4 md:w-52 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch">
             <TabsTrigger className={vTab} value="temel">Temel Bilgiler</TabsTrigger>
             <TabsTrigger className={vTab} value="gorsel">Fotoğraf &amp; Video {images.length + videos.length > 0 && <CountBadge tone="notice">{images.length + videos.length}</CountBadge>}</TabsTrigger>
-            <TabsTrigger className={vTab} value="fiyat">Fiyatlandırma</TabsTrigger>
+            <TabsTrigger className={vTab} value="fiyat">Fiyatlandırma {siteAdjusts.length > 0 && (
+              <span title={`Siteye özel fiyat: ${siteAdjustNames.join(", ")}`}
+                className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Özel Fiyat</span>
+            )}</TabsTrigger>
             <TabsTrigger className={vTab} value="iskonto">Kademeli İskonto</TabsTrigger>
             <TabsTrigger className={vTab} value="paket">Adet Paketi</TabsTrigger>
             <TabsTrigger className={vTab} value="uyumlu">Uyumlu Ürünler</TabsTrigger>
