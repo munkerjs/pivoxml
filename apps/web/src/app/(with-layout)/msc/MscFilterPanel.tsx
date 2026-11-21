@@ -29,6 +29,8 @@ export interface Draft {
   freeShipping: boolean;
   /** En az bir siteye manuel (ek) stok atanmış kartlar. */
   hasManualStock: boolean;
+  /** Siteye özel fiyat: "" = süzme, "any" = herhangi bir site, kanal id = o site. */
+  siteAdjust?: string;
   // Hazır Filtreler (eksik/boş veri) — offcanvas "Hazır Filtreler" sekmesindeki tek-tık toggle'lar.
   noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
   /** Kilitli alanlar: seçilenlerden biri (lockedAll=false) ya da hepsi kilitli; hazır: herhangi biri kilitli / hiç kilit yok. */
@@ -39,7 +41,7 @@ export interface Draft {
 export const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "", categoryPath: "",
   priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
-  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false, freeShipping: false, hasManualStock: false,
+  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false, freeShipping: false, hasManualStock: false, siteAdjust: "",
   noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
   lockedFields: [], lockedAll: false, anyLocked: false, noLocks: false,
   source: "", feedId: "", noSupplier: false,
@@ -60,6 +62,7 @@ export function toFilters(d: Draft): MscFilters {
     noSupplierSource: d.noSupplierSource || undefined,
     freeShipping: d.freeShipping || undefined,
     hasManualStock: d.hasManualStock || undefined,
+    siteAdjust: s(d.siteAdjust ?? ""),
     noBrand: d.noBrand || undefined, noUnit: d.noUnit || undefined, noVat: d.noVat || undefined,
     noCategory: d.noCategory || undefined, noBarcode: d.noBarcode || undefined, noSku: d.noSku || undefined,
     noPrice: d.noPrice || undefined, noStock: d.noStock || undefined,
@@ -136,6 +139,11 @@ export function MscFilterPanel({ draft, setDraft, applyDraft, facets, eff, pendi
       <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-free-shipping-filter" className="cursor-pointer text-sm">Ücretsiz Kargo</Label><Switch id="msc-free-shipping-filter" checked={draft.freeShipping} onCheckedChange={(checked) => set("freeShipping", checked)} /></div>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-manual-stock-filter" className="cursor-pointer text-sm" title="Sitede görünen stok = kart stoğu + siteye atanan manuel ek stok">Manuel stok atanmış</Label><Switch id="msc-manual-stock-filter" checked={!!draft.hasManualStock} onCheckedChange={(checked) => set("hasManualStock", checked)} /></div>
+      <Field label="Siteye özel fiyat">
+        <SearchSelect value={draft.siteAdjust ?? ""} onChange={(v) => set("siteAdjust", v)} allLabel="Tümü"
+          options={[{ value: "any", label: "Herhangi bir sitede özel fiyatı olanlar" },
+            ...facets.channels.filter((ch) => ch.type === "woocommerce" || ch.type === "smartstore").map((ch) => ({ value: ch.id, label: `${ch.name} için özel fiyatı olanlar` }))]} />
+      </Field>
       {(pending || sold) && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier-source" className="cursor-pointer text-sm">Tedarikçi kaynağı olmayanlar</Label><Switch id="msc-no-supplier-source" checked={draft.noSupplierSource} onCheckedChange={(checked) => set("noSupplierSource", checked)} /></div>}
       {extras && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier" className="cursor-pointer text-sm">Tedarikçisi belli olmayanlar</Label><Switch id="msc-no-supplier" checked={!!draft.noSupplier} onCheckedChange={(checked) => set("noSupplier", checked)} /></div>}
       {extras && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-has-discount" className="cursor-pointer text-sm">İskontolu ürünler</Label><Switch id="msc-has-discount" checked={draft.hasDiscount} onCheckedChange={(checked) => set("hasDiscount", checked)} /></div>}

@@ -911,6 +911,9 @@ export interface MscFilters {
   exhaustedManualStock?: boolean;
   /** En az bir sitede (ya da channelId verilmişse o sitede) manuel ek stok atanmış (manual_stock > 0) kartlar. */
   hasManualStock?: boolean;
+  /** Siteye özel fiyatı olan kartlar (ürün detayı > Fiyat Kuralı Etkisi > Düzenle ile açılan "Ürüne özel · SKU · Site"
+   *  kuralı): "any" = herhangi bir sitede, kanal id = yalnız o sitede. */
+  siteAdjust?: string;
   /** Yalnız son okumada tedarikçi fiyatı DÜŞEN ürünler (feed geçmişine göre). @deprecated priceChange kullan */
   priceDrop?: boolean;
   /** Tedarikçi fiyat değişim yönü (feed geçmişine göre): drop=düşen, rise=artan, any=değişen. */
@@ -1091,6 +1094,14 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   if (f.hasManualStock) {
     const channel = f.channelId ? sql`and mp2.channel_id = ${f.channelId}::uuid` : sql``;
     conds.push(sql`exists (select 1 from msc_publications mp2 where mp2.msc_id = ${c.id} and mp2.manual_stock > 0 ${channel})`);
+  }
+  if (f.siteAdjust && (f.siteAdjust === "any" || /^[0-9a-f-]{36}$/i.test(f.siteAdjust))) {
+    // Ad öneki apps/web/src/lib/msc/siteAdjust.ts SITE_ADJUST_PREFIX ile AYNI olmalı (tek site + tek "sku eq" koşulu).
+    const channel = f.siteAdjust === "any" ? sql`` : sql`and pr.channel_ids[1] = ${f.siteAdjust}::uuid`;
+    conds.push(sql`exists (select 1 from pricing_rules pr join pricing_rule_conditions prc on prc.rule_id = pr.id
+      where pr.is_active and pr.name like ${"Ürüne özel · %"} and cardinality(pr.channel_ids) = 1 ${channel}
+        and prc.field = 'sku' and prc.operator = 'eq' and lower(trim(prc.value)) = lower(trim(${c.sku}))
+        and (select count(*) from pricing_rule_conditions x where x.rule_id = pr.id) = 1)`);
   }
   if (f.priceDrop) conds.push(sql`${c.listPrice} < ${prevPrice}`);
   if (f.priceChange === "drop") conds.push(sql`${c.listPrice} < ${prevPrice}`);
