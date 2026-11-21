@@ -75,18 +75,18 @@ export function AuditGrid({ actionOptions }: { actionOptions: string[] }) {
       if (row.original.entity === "msc" && row.original.entityId) {
         return (
           <a href={`/msc/${row.original.entityId}`} target="_blank" rel="noreferrer"
-             className="text-sm font-medium text-primary hover:underline">{label}</a>
+             className="block min-w-[180px] max-w-xs whitespace-normal break-words text-sm font-medium text-primary hover:underline">{label}</a>
         );
       }
-      return <span className="text-sm font-medium">{label}</span>;
+      return <span className="block min-w-[180px] max-w-xs whitespace-normal break-words text-sm font-medium">{label}</span>;
     } },
     {
       id: "detail", header: "Detay", cell: ({ row }) => {
         const m = row.original.meta;
         const changes = m?.changes ?? [];
-        if (!changes.length) return <span className="text-xs text-muted-foreground">{m?.note ?? "—"}</span>;
+        if (!changes.length) return <span className="whitespace-normal break-words text-xs text-muted-foreground">{m?.note ?? "—"}</span>;
         return (
-          <div className="max-w-lg space-y-0.5">
+          <div className="min-w-[320px] max-w-xl space-y-0.5 whitespace-normal break-words">
             {changes.slice(0, 4).map((c, i) => (
               <div key={i} className="text-xs">
                 <span className="font-medium">{c.label}:</span>{" "}
@@ -101,7 +101,7 @@ export function AuditGrid({ actionOptions }: { actionOptions: string[] }) {
       },
     },
     {
-      id: "undo", header: "", enableSorting: false, cell: ({ row }) => {
+      id: "undo", header: "", enableSorting: false, size: 96, cell: ({ row }) => {
         if (!UNDOABLE.has(row.original.action) || row.original.meta?.undoneAt) return null;
         return (
           <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" disabled={busy === row.original.id}
