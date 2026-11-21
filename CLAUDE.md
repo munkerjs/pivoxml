@@ -78,8 +78,10 @@ pnpm install
 ```
 
 - **Web (dev)**: `pnpm dev` → http://localhost:3100 (Next `--webpack`). Worker lokalde varsayılan KAPALI.
-- **Worker (dev)**: `pnpm --filter @velocity/web worker` (veya `worker:watch`). İkisi birden: `apps/web` içinde
-  `pnpm run dev:all`.
+- **Worker (dev)**: varsayılan KAPALI ve KİLİTLİ — yerel veritabanındaki gerçek site bağlantılarıyla canlı mağazalara yazabilir
+  (2026-11-21: 5 gün açık kalan yerel Docker worker Faks'a ~11.500 eski fiyat/stok gönderdi). Bilerek açmak için
+  `WORKER_ALLOW_LOCAL=1 pnpm --filter @velocity/web worker` (Docker: `WORKER_ALLOW_LOCAL=1 docker compose --profile worker up worker`).
+  Yerel veritabanına GERÇEK site/pazaryeri kimliği koyma.
 - **Yerel DB**: Docker (Postgres **5433**, Redis **6380**). `db:migrate` `.env.local`'i YÜKLEMEZ →
   `DATABASE_URL`'i satır içi geçir. "column does not exist" hatası = migration çalıştırılmamış demektir.
 

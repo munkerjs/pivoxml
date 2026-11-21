@@ -1,4 +1,10 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
+// Güvenlik kilidi (2026-11-21 olayı): yerel worker, yerel veritabanındaki GERÇEK site/pazaryeri bağlantılarıyla canlı
+// mağazalara eski fiyat/stok yazdı. Üretim dışında yalnız WORKER_ALLOW_LOCAL=1 ile açıkça başlatılır.
+if (process.env.NODE_ENV !== "production" && process.env.WORKER_ALLOW_LOCAL !== "1") {
+  console.error("[worker] Yerelde varsayılan KAPALI. Gerçek sitelere yazabilir; bilerek açmak için WORKER_ALLOW_LOCAL=1 verin.");
+  process.exit(0);
+}
 import { writeMonitorScheduler } from "../src/lib/syncMonitor/telemetry";
 import { Worker, type ConnectionOptions } from "bullmq";
 import * as cron from "cron-parser";

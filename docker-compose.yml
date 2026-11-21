@@ -30,8 +30,10 @@ services:
       ES_JAVA_OPTS: "-Xms512m -Xmx512m"
     ports: ["9201:9200"]
 
-  # Feed worker (BullMQ) — otomatik ayakta durur; kod değişince tsx watch ile yeniden yükler.
+  # Feed worker (BullMQ) — VARSAYILAN KAPALI (2026-11-21 olayı: yerel worker 5 gün açık kaldı, yerel veritabanındaki
+  # gerçek site bağlantısıyla Faks'a eski fiyat/stok gönderdi). Yalnız bilerek: `WORKER_ALLOW_LOCAL=1 docker compose --profile worker up worker`.
   worker:
+    profiles: ["worker"]
     build:
       context: .
       dockerfile: Dockerfile.worker
@@ -43,13 +45,14 @@ services:
       # Container ağı: host portları (5433/6380) değil, servis adları kullanılır.
       DATABASE_URL: postgres://velocity:velocity@postgres:5432/velocity
       REDIS_URL: redis://redis:6379
+      WORKER_ALLOW_LOCAL: ${WORKER_ALLOW_LOCAL:-}
     volumes:
       - .:/app
       - /app/node_modules
       - /app/apps/web/node_modules
       - /app/packages/db/node_modules
       - /app/packages/auth/node_modules
-    restart: unless-stopped
+    restart: "no"
 
 volumes:
   pgdata:
