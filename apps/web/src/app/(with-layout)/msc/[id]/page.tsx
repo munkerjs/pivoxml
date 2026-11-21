@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 const BACK = {
-  "manual-stock": { href: "/reports/manual-stock", label: "Tükenen Manuel Stoklar" },
+  "manual-stock": { href: "/reports/products?tab=manual-stock", label: "Tükenen Manuel Stoklar" },
   sold: { href: "/msc/sold", label: "Yayınlanan Ürünler" },
   manual: { href: "/msc/manual", label: "Manuel Ürünler" },
   pending: { href: "/msc", label: "İşlem Bekleyenler" },

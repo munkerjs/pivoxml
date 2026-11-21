@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { unzipSync, strFromU8 } from "fflate";
-import { exportExcelRows } from "./export";
+import { exportExcelRows, exportExcelSheets } from "./export";
 import { parseExcelFile } from "./parse";
 it("exports XLSX identifiers and numeric cells without losing leading zeros", async () => {
   const data = exportExcelRows([
@@ -16,4 +16,18 @@ it("formula-like names remain literal string cells, never formula elements", () 
   expect(xml).toContain('t="inlineStr"');
   expect(xml).toContain("=SUM(1,2)");
   expect(xml).not.toContain("<f>");
+});
+it("çok sayfalı dosya: her sayfa ayrı, adlar Excel kuralına uygun ve tekil", () => {
+  const data = exportExcelSheets([
+    { name: "Özet", rows: [{ Ad: "Ciro", Değer: 10 }] },
+    { name: "En/Çok:Satanlar?", rows: [{ Ürün: "Kalem", Adet: 3 }] },
+    { name: "Özet", rows: [] },
+  ]);
+  const files = unzipSync(data);
+  const wb = strFromU8(files["xl/workbook.xml"]);
+  expect(wb).toContain('name="Özet"');
+  expect(wb).toContain('name="En Çok Satanlar"');
+  expect(wb).toContain('name="Özet 2"');
+  expect(strFromU8(files["xl/worksheets/sheet2.xml"])).toContain("Kalem");
+  expect(files["xl/worksheets/sheet3.xml"]).toBeTruthy();
 });

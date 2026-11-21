@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentTenantId } from "@/lib/tenant";
-import { Eye, ArrowRight } from "lucide-react";
+import { Eye, ArrowRight, AlertTriangle } from "lucide-react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { listTargets, listChannelsForNew } from "./actions";
+import { listTargets, listChannelsForNew, getVisibilitySetup } from "./actions";
+import { HowItWorks, SetupSteps } from "./HowItWorks";
+import { explainRunError, setupSteps } from "@/lib/aiVisibility/explain";
 import { NewTarget } from "./NewTarget";
 
 export const dynamic = "force-dynamic";
@@ -18,12 +20,19 @@ export default async function AiVisibilityPage() {
   const gate = await requireModule("ai_visibility"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
-  const [targets, channels] = await Promise.all([listTargets(), listChannelsForNew()]);
+  const [targets, channels, setup] = await Promise.all([listTargets(), listChannelsForNew(), getVisibilitySetup()]);
+  const steps = setupSteps({
+    hasEngineKey: setup.hasEngineKey, hasTarget: targets.length > 0,
+    enabledPrompts: targets.reduce((n, t) => n + t.enabledPromptCount, 0), hasSuccessRun: targets.some((t) => t.latestRunAt),
+  });
+  const allDone = steps.every((s) => s.done);
 
   return (
     <div>
       <PageHeader title="AI Görünürlük" parent="Raporlar" parentHref="/reports" />
-      <p className="mb-4 text-sm text-muted-foreground">Sitelerinizin AI motorlarındaki (Perplexity, Gemini) görünürlüğü: markanız ne sıklıkta anılıyor (mention) ve domaininiz kaynak gösteriliyor (citation). Ölçüm API + web-arama üzerindendir.</p>
+      <p className="mb-3 text-sm text-muted-foreground">Yapay zekâya (Gemini, Perplexity) ürün soran müşterilere verilen cevaplarda mağazanızın ne sıklıkla anıldığını ve sitenize bağlantı verildiğini ölçer.</p>
+      <HowItWorks open={!allDone} />
+      {!allDone && <SetupSteps steps={steps} />}
 
       {channels.length > 0 && <div className="mb-4"><NewTarget channels={channels} /></div>}
 
@@ -49,7 +58,13 @@ export default async function AiVisibilityPage() {
                     </div>
                     <ArrowRight className="size-4 text-muted-foreground" />
                   </div>
-                  <div className="mt-2 text-[11px] text-muted-foreground">{t.latestRunAt ? `Son ölçüm: ${new Date(t.latestRunAt).toLocaleDateString("tr-TR")}` : "Henüz ölçüm yapılmadı"}</div>
+                  <div className="mt-2 text-[11px] text-muted-foreground">{t.latestRunAt ? `Son başarılı ölçüm: ${new Date(t.latestRunAt).toLocaleDateString("tr-TR")}` : "Henüz başarılı ölçüm yok"} · {t.enabledPromptCount} soru</div>
+                  {t.lastStatus === "error" && (
+                    <div className="mt-2 flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                      <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+                      <span><strong>{explainRunError(t.lastError).title}</strong> — {explainRunError(t.lastError).fix}</span>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </Link>

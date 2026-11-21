@@ -2,7 +2,9 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Play, Sparkles, Trash2, Plus, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { Play, Sparkles, Trash2, Plus, ExternalLink, AlertTriangle, Wand2 } from "lucide-react";
+import { explainRunError } from "@/lib/aiVisibility/explain";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Modal } from "@/components/ui/Modal";
 import type { TargetDetailData } from "../actions";
-import { runNow, suggestPrompts, addPrompts, removePrompt, editPrompt, updateTarget } from "../actions";
+import { runNow, suggestPrompts, addPrompts, removePrompt, editPrompt, updateTarget, autoPromptsNow } from "../actions";
 
 const pct = (n: number | null | undefined) => (n != null ? `%${Number(n).toFixed(0)}` : "—");
 
@@ -33,9 +35,20 @@ function TrendChart({ data }: { data: { week: string; presence: number; citation
   );
 }
 
-export function TargetDetail({ data }: { data: TargetDetailData }) {
+export function TargetDetail({ data, setup }: { data: TargetDetailData; setup: { hasEngineKey: boolean; engines: string[] } }) {
   const router = useRouter();
   const { target, prompts, latest, trend } = data;
+  const lastAttempt = data.runs[0] ?? null;
+  const [autoBusy, setAutoBusy] = React.useState(false);
+  const doAuto = async () => {
+    setAutoBusy(true);
+    try {
+      const r = await autoPromptsNow(target.id);
+      if (r.ok) { toast.success(`${r.added ?? 0} soru hazırlandı. Şimdi "Şimdi Çalıştır" ile ölçebilirsiniz.`); router.refresh(); }
+      else toast.error(r.error ?? "Sorular hazırlanamadı.");
+    } catch { toast.error("Sorular hazırlanamadı. Tekrar deneyin."); }
+    finally { setAutoBusy(false); }
+  };
   const [running, setRunning] = React.useState(false);
   const [detail, setDetail] = React.useState<{ prompt: string; results: TargetDetailData["latest"]["results"] } | null>(null);
 
@@ -58,10 +71,13 @@ export function TargetDetail({ data }: { data: TargetDetailData }) {
   }, [latest.results]);
 
   const doRun = async () => {
+    if (!setup.hasEngineKey) { toast.error("Önce Araçlar → Entegrasyonlar'dan Gemini veya Perplexity anahtarı ekleyin."); return; }
     setRunning(true);
-    const r = await runNow(target.id);
-    setRunning(false);
-    if (r.ok) toast.success("Ölçüm kuyruğa alındı. Birkaç dakika sonra sayfayı yenileyin."); else toast.error(r.error ?? "Başlatılamadı");
+    try {
+      const r = await runNow(target.id);
+      if (r.ok) toast.success(`Ölçüm başladı (${prompts.filter((p) => p.enabled).length || 10} soru × ${setup.engines.join(" + ")}). Birkaç dakika sonra sayfayı yenileyin.`); else toast.error(r.error ?? "Başlatılamadı");
+    } catch { toast.error("Başlatılamadı. Tekrar deneyin."); }
+    finally { setRunning(false); }
   };
 
   const doSuggest = async () => {
@@ -97,6 +113,20 @@ export function TargetDetail({ data }: { data: TargetDetailData }) {
         <Button onClick={doRun} disabled={running}><Play className="size-4" /> {running ? "Başlatılıyor…" : "Şimdi Çalıştır"}</Button>
       </div>
 
+      {!setup.hasEngineKey && (
+        <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span>Ölçüm için <strong>Gemini</strong> ya da <strong>Perplexity</strong> API anahtarı gerekli. <Link href="/tools/ai" className="underline">Araçlar → Entegrasyonlar</Link>&apos;dan ekleyin.</span>
+        </div>
+      )}
+      {setup.hasEngineKey && lastAttempt?.status === "error" && (
+        <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span><strong>Son ölçüm ({new Date(lastAttempt.startedAt).toLocaleDateString("tr-TR")}) tamamlanamadı: {explainRunError(lastAttempt.errorMessage).title}.</strong> {explainRunError(lastAttempt.errorMessage).fix}</span>
+        </div>
+      )}
+      {setup.hasEngineKey && <p className="text-xs text-muted-foreground">Ölçümde kullanılan yapay zekâ: {setup.engines.join(", ")}.</p>}
+
       {/* KPI */}
       <div className="grid gap-4 sm:grid-cols-3">
         <Card><CardHeader className="pb-1"><CardTitle className="text-sm font-medium text-muted-foreground">Görünürlük Oranı</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-emerald-600">{pct(latest.run?.presenceRate ? Number(latest.run.presenceRate) : null)}</div><p className="text-xs text-muted-foreground">markanın anıldığı sorular</p></CardContent></Card>
@@ -116,7 +146,12 @@ export function TargetDetail({ data }: { data: TargetDetailData }) {
           <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}><Plus className="size-4" /> Soru Ekle</Button>
         </CardHeader>
         <CardContent className="divide-y p-0">
-          {prompts.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Henüz soru yok. &quot;Soru Ekle&quot; ile AI önerisi alın veya elle girin.</p> : prompts.map((p) => {
+          {prompts.length === 0 ? (
+            <div className="space-y-3 py-8 text-center text-sm text-muted-foreground">
+              <p>Henüz soru yok — ölçüm yapılamaz. Sitenizdeki ürün kategorilerine göre 10 soruyu otomatik hazırlayabilir ya da &quot;Soru Ekle&quot; ile kendiniz yazabilirsiniz.</p>
+              <Button size="sm" onClick={doAuto} disabled={autoBusy}><Wand2 className="size-4" /> {autoBusy ? "Hazırlanıyor…" : "10 soruyu otomatik hazırla"}</Button>
+            </div>
+          ) : prompts.map((p) => {
             const rs = resultsByPrompt.get(p.id) ?? [];
             return (
               <div key={p.id} className="flex items-center gap-3 px-4 py-2.5">

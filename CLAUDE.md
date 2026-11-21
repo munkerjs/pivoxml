@@ -550,6 +550,17 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   Panel Ürünler > `/msc/name-case` "Ad Yazım Önerileri" (`name-case.ts`): kelime bazında öneri (kural / marka / Türkçe karakterli başka
   adlarda ≥3 kat yaygın "i"li yazım) → onay kart + kaynak feed ürünü adını düzeltir + sözlüğe ekler (ad KİLİDİ gerekmez); siteye gönderim isteğe bağlı.
   Kural değişince kilitsiz kartların adı sonraki feed turunda DEĞİŞİR ve sitelere gider (Woo'da slug değişmez) — kuralı genişletirken etkiyi ölç.
+- **Raporlar menüsü** (2026-11-21 sadeleşti): Satış Analizleri / Ürün Durumları / Değişiklik Geçmişi / AI Görünürlük. "Genel Bakış" (`/reports`)
+  ve "Kârlılık" (`/reports/profit`) KALDIRILDI → `/reports/sales`'e yönlenir. **Ürün Durumları** `/reports/products?tab=` tek sayfa
+  (sekmeler `lib/reports/productStatusTabs.ts`: new/restock/manual-stock/removed/404/unlinked/site-only/loss-making/suspicious); eski
+  `/reports/<x>` adresleri sorgu parametreleriyle o sekmeye yönlenir (anahtarları DEĞİŞTİRME). **Satış Analizleri** sipariş HAVUZUNDAN
+  (canlı API YOK): `packages/db/src/sales-analytics.ts` (kalem bazlı ürün grid'i, yayında olup satılmayanlar, ürün günlük serisi;
+  ürün anahtarı `m:<msc>` | `n:<ad>`), özet/kâr `orderAggregates`/`orderProfitBy*`; tarih İstanbul günü (`lib/reports/salesRange.ts`).
+  Excel `/api/reports/sales/export` (çok sayfa `exportExcelSheets`), PDF = `/print/sales-report` (tarayıcı yazdırma). "Fiyat takibine ekle":
+  doğrulanmış (`verdict='accept'`) rakip önerisi varsa `acceptSuggestions` (paket limiti), yoksa rakip site + URL → `addTrackingLink`.
+- **AI Görünürlük** arıza kökü (2026-11-21): hedefin HİÇ sorusu yoktu → Ağustos'tan beri her hafta "aktif prompt yok". Artık soru yoksa
+  `lib/aiVisibility/autoPrompts.ts` sitenin yayındaki kategorilerinden (ikinci düzey, `topCategoriesForChannel`) 10 soru üretir (hedef
+  açılışında + ölçümde; anahtar yoksa üretmez). Hata metni → sade Türkçe `lib/aiVisibility/explain.ts`; sayfada "Nasıl çalışır?" + adımlar.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

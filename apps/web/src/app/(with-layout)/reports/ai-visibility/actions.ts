@@ -3,13 +3,14 @@ import {
   listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, countVisibilityTargets, updateVisibilityTarget, deleteVisibilityTarget,
   listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt,
   listVisibilityRuns, getLatestRunResults, visibilityTrend,
-  listChannelsPage, getActiveAiConfigForTenant,
+  listChannelsPage, getActiveAiConfigForTenant, getVisibilityKeysForTenant,
   type VisibilityTargetRow, type VisibilityPromptRow, type VisibilityRunRow, type VisibilityResultRow, type VisibilityTrendPoint,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { limitBlock } from "@/lib/planLimits";
 import { enqueueVisibility } from "@/lib/aiVisibility/queue";
 import { generateVisibilityPrompts } from "@/lib/aiVisibility/prompts";
+import { ensureVisibilityPrompts } from "@/lib/aiVisibility/autoPrompts";
 
 type R<T = object> = { ok: boolean; error?: string } & Partial<T>;
 const host = (url: string): string => { try { return new URL(url).host.replace(/^www\./, ""); } catch { return ""; } };
@@ -59,8 +60,19 @@ export async function createTarget(channelId: string, brandAliases: string[]): P
   if (aliases.length === 0) return { ok: false, error: "En az bir marka adı girin." };
   const lim = await limitBlock(tid, "maxAiVisibilityTargets", () => countVisibilityTargets(tid), "AI Görünürlük sitesi");
   if (lim) return { ok: false, error: lim };
-  try { const id = await createVisibilityTarget(tid, { channelId, domain, brandAliases: aliases }); return { ok: true, id }; }
+  let id: string;
+  try { id = await createVisibilityTarget(tid, { channelId, domain, brandAliases: aliases }); }
   catch (e) { return { ok: false, error: (e as Error).message }; }
+  // Boş kalmasın: sitenin ürün kategorilerinden 10 soru hazırla + ilk ölçümü başlat (anahtar varsa).
+  try {
+    const target = await getVisibilityTarget(tid, id);
+    const keys = await getVisibilityKeysForTenant(tid);
+    if (target && (keys.gemini || keys.perplexity)) {
+      await ensureVisibilityPrompts(tid, target);
+      await enqueueVisibility({ tenantId: tid, targetId: id, trigger: "manual" });
+    }
+  } catch { /* soru/ölçüm sonradan sayfadan yapılabilir */ }
+  return { ok: true, id };
 }
 
 export async function updateTarget(id: string, patch: { brandAliases?: string[]; enabled?: boolean; weekly?: boolean }): Promise<R> {
@@ -113,4 +125,23 @@ export async function runNow(targetId: string): Promise<R> {
   if (!tid) return { ok: false, error: "Oturum yok." };
   try { await enqueueVisibility({ tenantId: tid, targetId, trigger: "manual" }); return { ok: true }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Kurulum durumu: ölçüm için Gemini/Perplexity anahtarı var mı (değerler istemciye GİTMEZ). */
+export async function getVisibilitySetup(): Promise<{ hasEngineKey: boolean; engines: string[] }> {
+  const tid = await currentTenantId();
+  if (!tid) return { hasEngineKey: false, engines: [] };
+  const k = await getVisibilityKeysForTenant(tid);
+  const engines = [k.gemini ? "Gemini" : "", k.perplexity ? "Perplexity" : ""].filter(Boolean);
+  return { hasEngineKey: engines.length > 0, engines };
+}
+
+/** Soru listesi boşsa sitenin kategorilerinden 10 soru üret (sayfadaki düğme). */
+export async function autoPromptsNow(targetId: string): Promise<R<{ added: number }>> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const target = await getVisibilityTarget(tid, targetId);
+  if (!target) return { ok: false, error: "Hedef bulunamadı." };
+  const r = await ensureVisibilityPrompts(tid, target);
+  return r.error ? { ok: false, error: r.error } : { ok: true, added: r.added };
 }

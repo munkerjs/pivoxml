@@ -101,11 +101,11 @@ export default async function DashboardPage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi href="/channels/orders" icon={<Wallet className="size-5" />} tone="blue" label="Günün Cirosu" value={fmtTRY(today.revenue)}
           d={delta(today.revenue, yesterday.revenue)} sub={`Dün ${fmtTRY(yesterday.revenue)}`} />
-        <Kpi href="/reports/profit" icon={<TrendingUp className="size-5" />} tone="green" label="Günün Kârı" value={fmtTRY(today.profit)} valueTone={today.profit < 0 ? "bad" : undefined}
+        <Kpi href="/reports/sales" icon={<TrendingUp className="size-5" />} tone="green" label="Günün Kârı" value={fmtTRY(today.profit)} valueTone={today.profit < 0 ? "bad" : undefined}
           d={delta(today.profit, yesterday.profit)} sub={`Marj %${margin(today.revenue, today.profit).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} · Dün ${fmtTRY(yesterday.profit)}`} />
         <Kpi href="/channels/orders" icon={<Receipt className="size-5" />} tone="violet" label="Günün Siparişi" value={fmtN(today.orders)}
           d={delta(today.orders, yesterday.orders)} sub={`${fmtN(today.realized)} gerçekleşen · ${fmtN(today.units)} adet ürün`} />
-        <Kpi href="/reports/profit" icon={<ShoppingBag className="size-5" />} tone="amber" label="Bu Ay Ciro" value={fmtTRY(month.revenue)}
+        <Kpi href="/reports/sales" icon={<ShoppingBag className="size-5" />} tone="amber" label="Bu Ay Ciro" value={fmtTRY(month.revenue)}
           d={delta(month.revenue, lastMonthSameDay.revenue)} dLabel="geçen aya göre"
           sub={`Kâr ${fmtTRY(month.profit)} · Günlük ort. ${fmtTRY(month.revenue / Math.max(1, dayOfMonth))}`} />
       </div>
@@ -184,7 +184,7 @@ export default async function DashboardPage() {
 
       {/* Kanal performansı + son siparişler */}
       <div className="grid gap-3 lg:grid-cols-12">
-        <Box className="lg:col-span-8" title="Kanal Performansı" desc="Bugün ve son 30 gün" pad="none" action={<Link href="/reports/profit" className="text-xs text-[var(--link)] hover:underline">Kârlılık raporu</Link>}>
+        <Box className="lg:col-span-8" title="Kanal Performansı" desc="Bugün ve son 30 gün" pad="none" action={<Link href="/reports/sales" className="text-xs text-[var(--link)] hover:underline">Satış analizleri</Link>}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="border-b text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -290,7 +290,7 @@ export default async function DashboardPage() {
               { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
               { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
               { label: "Siteler", href: "/channels", icon: Store },
-              { label: "Kârlılık Raporu", href: "/reports/profit", icon: TrendingUp },
+              { label: "Satış Analizleri", href: "/reports/sales", icon: TrendingUp },
             ].map((q) => {
               const Icon = q.icon;
               return <Link key={q.href} href={q.href} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60"><Icon className="size-4 text-muted-foreground" /> {q.label}</Link>;

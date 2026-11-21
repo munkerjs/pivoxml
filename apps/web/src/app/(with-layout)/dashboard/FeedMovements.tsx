@@ -10,9 +10,9 @@ import { timeAgo } from "@/lib/feeds/format";
 
 type Period = "today" | "d7" | "d30";
 const KINDS: { key: FeedMoveKind; label: string; short: string; color: string; soft: string; icon: React.ReactNode; href: string; hint: string }[] = [
-  { key: "new", label: "Havuza yeni gelen", short: "Yeni", color: "var(--sev-notice)", soft: "color-mix(in srgb, var(--sev-notice) 12%, transparent)", icon: <PackagePlus className="size-4" />, href: "/reports/new", hint: "Feed'de ilk kez görülen ürünler" },
-  { key: "restock", label: "Stoğa tekrar gelen", short: "Stoğa döndü", color: "var(--sev-success)", soft: "color-mix(in srgb, var(--sev-success) 12%, transparent)", icon: <PackageOpen className="size-4" />, href: "/reports/restock", hint: "Stoğu 0'dan yukarı çıkanlar" },
-  { key: "removed", label: "Feed'den kaldırılan", short: "Kaldırıldı", color: "var(--sev-critical)", soft: "color-mix(in srgb, var(--sev-critical) 12%, transparent)", icon: <PackageX className="size-4" />, href: "/reports/removed", hint: "Tedarikçi XML'inde artık yok" },
+  { key: "new", label: "Havuza yeni gelen", short: "Yeni", color: "var(--sev-notice)", soft: "color-mix(in srgb, var(--sev-notice) 12%, transparent)", icon: <PackagePlus className="size-4" />, href: "/reports/products?tab=new", hint: "Feed'de ilk kez görülen ürünler" },
+  { key: "restock", label: "Stoğa tekrar gelen", short: "Stoğa döndü", color: "var(--sev-success)", soft: "color-mix(in srgb, var(--sev-success) 12%, transparent)", icon: <PackageOpen className="size-4" />, href: "/reports/products?tab=restock", hint: "Stoğu 0'dan yukarı çıkanlar" },
+  { key: "removed", label: "Feed'den kaldırılan", short: "Kaldırıldı", color: "var(--sev-critical)", soft: "color-mix(in srgb, var(--sev-critical) 12%, transparent)", icon: <PackageX className="size-4" />, href: "/reports/products?tab=removed", hint: "Tedarikçi XML'inde artık yok" },
 ];
 const PERIOD_LABEL: Record<Period, string> = { today: "bugün", d7: "son 7 gün", d30: "son 30 gün" };
 const fmtN = (n: number) => n.toLocaleString("tr-TR");
@@ -88,7 +88,7 @@ export function FeedMovements({ data }: { data: Data }) {
       <div className="min-w-0 lg:col-span-5">
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-sm font-semibold">Son hareketler{kind !== "all" && <span className="font-normal text-muted-foreground"> · {KINDS.find((k) => k.key === kind)?.short}</span>}</span>
-          <Link href={KINDS.find((k) => k.key === kind)?.href ?? "/reports/new"} className="inline-flex items-center gap-1 text-xs text-[var(--link)] hover:underline">
+          <Link href={KINDS.find((k) => k.key === kind)?.href ?? "/reports/products?tab=new"} className="inline-flex items-center gap-1 text-xs text-[var(--link)] hover:underline">
             {kind === "all" ? "Raporlar" : "Tümünü gör"} <ArrowRight className="size-3" />
           </Link>
         </div>

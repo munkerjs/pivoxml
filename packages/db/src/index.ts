@@ -126,7 +126,7 @@ export { saveCarrierIntegration, getCarrierIntegrationMasked, getCarrierForShipp
 export type { CarrierIntegrationInput, CarrierIntegrationMasked, CarrierForShipping, ShippingCarrierOption, OrderShipmentInput, OrderShipmentRow } from "./shipping-integration";
 export { listCustomFields, createCustomField, updateCustomField, deleteCustomField } from "./custom-fields";
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
-export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, countVisibilityTargets, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets } from "./ai-visibility";
+export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, countVisibilityTargets, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets, topCategoriesForChannel, pickCategoryNames } from "./ai-visibility";
 export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
 export { createAnalysisRun, bumpAnalysisRunProgress, insertAnalysisItems, finishAnalysisRun, listAnalysisRuns, getAnalysisRun, listAnalysisItemsPage, getAnalysisItemFacets, listPoolProductsForAnalysis, countUnanalyzedPoolProducts } from "./product-analysis-runs";
 export type { AnalysisVerdict, AnalysisRunRow, AnalysisItemRow, AnalysisPoolProduct, AnalysisItemsQuery } from "./product-analysis-runs";
@@ -329,3 +329,4 @@ export {
 export type { GoogleAdsView, GoogleAdsConfig, SocialPlatform, SocialAppView, SocialAccountView, SocialPostRow } from "./integrations-social";
 export { capitalizeWordsTR, titleWordTR, alignNameToBrand, applyNameWordFixes, suggestIFix } from "./feeds-name-case";
 export { listNameCaseSuggestions, applyNameCaseFixes, ignoreNameCaseWords, unignoreNameCaseWords, getNameCaseSettings, buildNameCaseSuggestions, type NameCaseSuggestion, type NameCaseSettings } from "./name-case";
+export * from "./sales-analytics";

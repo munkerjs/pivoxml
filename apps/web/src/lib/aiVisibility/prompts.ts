@@ -1,4 +1,4 @@
-import { generateText, extractJson } from "@/lib/ai/generate";
+import { generateText, extractJson } from "../ai/generate";
 import type { ActiveAiConfig } from "@velocity/db";
 
 /** Marka + kategoriden, MARKA İÇERMEYEN satın-alma niyetli sorular üretir (görünürlük ölçümü için).

@@ -1,433 +1,296 @@
 "use client";
-import * as React from "react";
+// Satış Analizleri: sipariş havuzundaki TÜM siparişler (tarih + isteğe bağlı site süzgeci).
+// Özet + günlük grafik + en çok satanlar / satılmayanlar / site-kaynak kırılımı + ürün detay grafiği + Excel/PDF + rakip takibi.
+import React from "react";
 import Link from "next/link";
+import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import {
-  BarChart3, TrendingUp, Trophy, PackageX, AlertTriangle, ArrowUpDown,
-  ShoppingCart, Receipt, Wallet, Boxes, Loader2, RefreshCw, ExternalLink,
-  Store, Globe, PieChart, Coins,
-} from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ExternalLink, FileSpreadsheet, FileText, ImageOff, Loader2, TrendingDown, TrendingUp } from "lucide-react";
+import type { SalesProductRow, UnsoldProductRow } from "@velocity/db";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { getSalesReport, type SalesReport, type SalesChannelOpt } from "./actions";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { lastNDays, thisMonth, marginPct, changePct, bucketSeries, type DayRange } from "@/lib/reports/salesRange";
+import { SOURCE_LABEL } from "@/lib/reports/salesExport";
+import { LineChart } from "./LineChart";
+import { ProductDetailModal } from "./ProductDetailModal";
+import { TrackModal } from "./TrackModal";
+import { getSalesOverview, fetchSalesProducts, fetchUnsoldProducts, type SalesOverview } from "./actions";
 
-const PERIODS = [
-  { days: 7, label: "7 gün" },
-  { days: 30, label: "30 gün" },
-  { days: 90, label: "90 gün" },
-  { days: 180, label: "180 gün" },
-  { days: 365, label: "1 yıl" },
+const money = (v: number) => `₺${(v || 0).toLocaleString("tr-TR", { maximumFractionDigits: 0 })}`;
+const nf = (v: number) => (v || 0).toLocaleString("tr-TR");
+const PRESETS = [
+  { key: "7", label: "7 gün", range: () => lastNDays(7) },
+  { key: "30", label: "30 gün", range: () => lastNDays(30) },
+  { key: "month", label: "Bu ay", range: () => thisMonth() },
+  { key: "90", label: "90 gün", range: () => lastNDays(90) },
+  { key: "365", label: "1 yıl", range: () => lastNDays(365) },
 ] as const;
+type Metric = "revenue" | "orders" | "profit";
+type Tab = "best" | "unsold" | "groups";
 
-const money = (n: number, cur: string) =>
-  new Intl.NumberFormat("tr-TR", { style: "currency", currency: cur || "TRY", maximumFractionDigits: 0 }).format(n);
-const nf = (n: number) => n.toLocaleString("tr-TR");
+export default function SalesReportClient({ channels, initial }: {
+  channels: { id: string; name: string; type: string }[];
+  initial: { range: DayRange; channelId: string; preset: string };
+}) {
+  const [range, setRange] = React.useState<DayRange>(initial.range);
+  const [preset, setPreset] = React.useState<string>(initial.preset);
+  const [channelId, setChannelId] = React.useState(initial.channelId);
+  const [data, setData] = React.useState<SalesOverview | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [metric, setMetric] = React.useState<Metric>("revenue");
+  const [tab, setTab] = React.useState<Tab>("best");
+  const [inStockOnly, setInStockOnly] = React.useState(true);
+  const [detail, setDetail] = React.useState<SalesProductRow | null>(null);
+  const [track, setTrack] = React.useState<{ mscId: string; name: string } | null>(null);
+  const [reload, setReload] = React.useState(0);
+  const maxRef = React.useRef({ units: 0, revenue: 0 });
 
-export default function SalesReportClient({ channels }: { channels: SalesChannelOpt[] }) {
-  const [selected, setSelected] = React.useState<string[]>(channels.map((c) => c.id));
-  const [mode, setMode] = React.useState<"preset" | "custom">("preset");
-  const [days, setDays] = React.useState<number>(30);
-  const [from, setFrom] = React.useState("");
-  const [to, setTo] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const [report, setReport] = React.useState<SalesReport | null>(null);
+  // Adres çubuğu süzgeçleri taşır (paylaşılabilir/yenilemede kalır).
+  React.useEffect(() => {
+    const qs = new URLSearchParams({ from: range.from, to: range.to });
+    if (channelId) qs.set("channel", channelId);
+    window.history.replaceState(null, "", `?${qs.toString()}`);
+  }, [range, channelId]);
 
-  const sites = channels.filter((c) => c.kind === "site");
-  const markets = channels.filter((c) => c.kind === "marketplace");
-
-  const toggle = (id: string) =>
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  const setGroup = (ids: string[], on: boolean) =>
-    setSelected((s) => (on ? [...new Set([...s, ...ids])] : s.filter((x) => !ids.includes(x))));
-
-  async function run() {
-    if (selected.length === 0) { toast.error("En az bir kanal seçin."); return; }
-    if (mode === "custom" && (!from || !to)) { toast.error("Başlangıç ve bitiş tarihi seçin."); return; }
-    if (mode === "custom" && from > to) { toast.error("Başlangıç tarihi bitişten büyük olamaz."); return; }
+  React.useEffect(() => {
+    let alive = true;
     setLoading(true);
-    try {
-      const r = await getSalesReport(mode === "custom" ? { channelIds: selected, from, to } : { channelIds: selected, days });
-      setReport(r);
-      if (r.channelErrors.length) r.channelErrors.forEach((e) => toast.warning(`${e.name}: ${e.error}`));
-    } catch (e) {
-      toast.error((e as Error).message || "Rapor alınamadı.");
-    } finally {
-      setLoading(false);
-    }
-  }
+    const t = setTimeout(() => {
+      getSalesOverview({ ...range, channelId })
+        .then((d) => { if (alive) setData(d); })
+        .catch(() => { if (alive) toast.error("Rapor alınamadı. Sayfayı yenileyip tekrar deneyin."); })
+        .finally(() => { if (alive) setLoading(false); });
+    }, 250);
+    setReload((k) => k + 1);
+    return () => { alive = false; clearTimeout(t); };
+  }, [range, channelId]);
 
-  if (channels.length === 0) {
-    return (
-      <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">
-        Aktif bağlı kanalınız yok. <Link href="/channels" className="text-primary hover:underline">Siteler</Link> veya <Link href="/marketplaces" className="text-primary hover:underline">Pazaryeri</Link>&apos;nden ekleyip bağlantıyı aktif edin.
-        <p className="mt-2 text-xs">Not: SmartStore siparişlerinde ürün-bazlı satış verisi API&apos;den gelmediği için o kanallar kapsam dışıdır.</p>
-      </CardContent></Card>
-    );
-  }
+  const q = React.useMemo(() => ({ ...range, channelId }), [range, channelId]);
+  const exportQs = new URLSearchParams({ from: range.from, to: range.to, ...(channelId ? { channel: channelId } : {}) }).toString();
 
-  const ChannelGroup = ({ title, Icon, list }: { title: string; Icon: typeof Store; list: SalesChannelOpt[] }) => {
-    if (list.length === 0) return null;
-    const ids = list.map((c) => c.id);
-    const allOn = ids.every((id) => selected.includes(id));
-    return (
-      <div>
-        <div className="mb-2 flex items-center gap-2">
-          <Icon className="size-4 text-muted-foreground" />
-          <p className="text-sm font-medium">{title}</p>
-          <button type="button" onClick={() => setGroup(ids, !allOn)} className="text-xs text-primary hover:underline">
-            {allOn ? "Hiçbiri" : "Tümü"}
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {list.map((c) => {
-            const on = selected.includes(c.id);
-            return (
-              <button key={c.id} type="button" onClick={() => toggle(c.id)}
-                className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:border-primary/40"}`}>
-                {c.name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
+  const s = data?.summary, p = data?.prev;
+  const margin = s ? marginPct(s.profit, s.profitRevenue || s.revenue) : null;
+  const series = React.useMemo(() => {
+    const pts = (data?.daily ?? []).map((d) => ({ day: d.day, value: d[metric] }));
+    return bucketSeries(pts, (a, b) => ({ day: a.day, value: a.value + b.value }));
+  }, [data, metric]);
+
+  const productColumns = React.useMemo<ColumnDef<SalesProductRow, unknown>[]>(() => [
+    { accessorKey: "name", header: "Ürün", enableSorting: true, cell: ({ row }) => <ProductCell name={row.original.name} sku={row.original.sku} image={row.original.image} mscId={row.original.mscId} /> },
+    { accessorKey: "sources", header: "Kanal", enableSorting: false, cell: ({ row }) => <div className="flex flex-wrap gap-1">{row.original.sources.map((x) => <Badge key={x} variant="outline" className="text-[10px]">{SOURCE_LABEL[x] ?? x}</Badge>)}</div> },
+    { accessorKey: "units", header: "Adet", enableSorting: true, cell: ({ row }) => <Bar value={row.original.units} max={maxRef.current.units} label={nf(row.original.units)} cls="bg-sky-500" /> },
+    { accessorKey: "orders", header: "Sipariş", enableSorting: true, cell: ({ row }) => <span className="tabular-nums">{nf(row.original.orders)}</span> },
+    { accessorKey: "revenue", header: "Ciro", enableSorting: true, cell: ({ row }) => <Bar value={row.original.revenue} max={maxRef.current.revenue} label={money(row.original.revenue)} cls="bg-primary" /> },
+    { accessorKey: "profit", header: "Net Kâr", enableSorting: true, cell: ({ row }) => row.original.profit == null ? <span className="text-xs text-muted-foreground" title="Kalem bir ürün kartına bağlı değil">hesaplanamadı</span> : <span className={`tabular-nums font-medium ${row.original.profit < 0 ? "text-destructive" : "text-emerald-600"}`}>{money(row.original.profit)}</span> },
+    { id: "margin", header: "Marj", enableSorting: true, cell: ({ row }) => { const m = marginPct(row.original.profit, row.original.profitRevenue); return m == null ? "—" : <span className={`tabular-nums ${m < 0 ? "text-destructive" : ""}`}>%{m.toLocaleString("tr-TR")}</span>; } },
+    { accessorKey: "cancelledUnits", header: "İptal/İade", enableSorting: true, cell: ({ row }) => row.original.cancelledUnits ? <span className="tabular-nums text-amber-600">{nf(row.original.cancelledUnits)}</span> : <span className="text-muted-foreground">—</span> },
+    { accessorKey: "stock", header: "Stok", enableSorting: false, cell: ({ row }) => row.original.stock == null ? "—" : <span className="tabular-nums">{nf(row.original.stock)}</span> },
+    { accessorKey: "lastSoldAt", header: "Son Satış", enableSorting: true, cell: ({ row }) => row.original.lastSoldAt ? new Date(row.original.lastSoldAt).toLocaleDateString("tr-TR") : "—" },
+  ], []);
+
+  const unsoldColumns = React.useMemo<ColumnDef<UnsoldProductRow, unknown>[]>(() => [
+    { accessorKey: "name", header: "Ürün", enableSorting: true, cell: ({ row }) => <ProductCell name={row.original.name} sku={row.original.sku} image={row.original.image} mscId={row.original.mscId} /> },
+    { accessorKey: "brand", header: "Marka", enableSorting: false, cell: ({ row }) => row.original.brand ?? "—" },
+    { accessorKey: "stock", header: "Stok", enableSorting: true, cell: ({ row }) => <span className="tabular-nums">{nf(row.original.stock)}</span> },
+    { accessorKey: "price", header: "Satış Fiyatı", enableSorting: true, cell: ({ row }) => row.original.price == null ? "—" : <span className="tabular-nums">{money(row.original.price)}</span> },
+    { accessorKey: "sites", header: "Site", enableSorting: true, cell: ({ row }) => <span className="tabular-nums">{row.original.sites}</span> },
+    { accessorKey: "publishedSince", header: "Yayında (ilk)", enableSorting: true, cell: ({ row }) => row.original.publishedSince ? new Date(row.original.publishedSince).toLocaleDateString("tr-TR") : "—" },
+    { accessorKey: "lastSoldAt", header: "Son Satış", enableSorting: true, cell: ({ row }) => row.original.lastSoldAt ? new Date(row.original.lastSoldAt).toLocaleDateString("tr-TR") : <span className="text-muted-foreground">Hiç</span> },
+  ], []);
+
+  const fetchBest = React.useCallback(async (g: DataGridQuery) => {
+    const page = await fetchSalesProducts(g, q);
+    maxRef.current = { units: page.maxUnits, revenue: page.maxRevenue };
+    return { rows: page.rows, total: page.total };
+  }, [q]);
+  const fetchUnsold = React.useCallback((g: DataGridQuery) => fetchUnsoldProducts(g, { ...q, inStockOnly }), [q, inStockOnly]);
+
+  const applyPreset = (k: string) => { const pr = PRESETS.find((x) => x.key === k); if (pr) { setRange(pr.range()); setPreset(k); } };
+  const setDate = (k: "from" | "to", v: string) => { if (!v) return; setRange((r) => ({ ...r, [k]: v })); setPreset("custom"); };
 
   return (
-    <div className="space-y-6">
-      {/* Kontroller */}
+    <div className="space-y-4">
+      {/* Süzgeçler */}
       <Card>
-        <CardContent className="space-y-4 pt-6">
-          <ChannelGroup title="Siteler" Icon={Globe} list={sites} />
-          <ChannelGroup title="Pazaryerleri" Icon={Store} list={markets} />
-          <div className="flex flex-wrap items-end justify-between gap-3 border-t pt-4">
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Dönem</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-lg border p-0.5">
-                  {PERIODS.map((p) => (
-                    <button key={p.days} type="button" onClick={() => { setMode("preset"); setDays(p.days); }}
-                      className={`rounded-md px-3 py-1.5 text-sm transition-colors ${mode === "preset" && days === p.days ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-                <div className={`inline-flex items-center gap-1.5 rounded-lg border p-1 ${mode === "custom" ? "border-primary bg-primary/5" : ""}`}>
-                  <Input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setMode("custom"); }} className="h-8 w-[9.5rem]" />
-                  <span className="text-xs text-muted-foreground">→</span>
-                  <Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setMode("custom"); }} className="h-8 w-[9.5rem]" />
-                </div>
-              </div>
-            </div>
-            <Button onClick={run} disabled={loading}>
-              {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-              {report ? "Yenile" : "Getir"}
-            </Button>
+        <CardContent className="flex flex-wrap items-center gap-2 py-3">
+          {PRESETS.map((x) => (
+            <button key={x.key} type="button" onClick={() => applyPreset(x.key)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium ${preset === x.key ? "bg-primary text-primary-foreground" : "border text-muted-foreground hover:bg-muted"}`}>{x.label}</button>
+          ))}
+          <div className="flex items-center gap-1.5">
+            <Input type="date" value={range.from} max={range.to} onChange={(e) => setDate("from", e.target.value)} className="h-9 w-auto px-2 text-xs" aria-label="Başlangıç" />
+            <span className="text-muted-foreground">–</span>
+            <Input type="date" value={range.to} min={range.from} onChange={(e) => setDate("to", e.target.value)} className="h-9 w-auto px-2 text-xs" aria-label="Bitiş" />
+          </div>
+          <select value={channelId} onChange={(e) => setChannelId(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm" aria-label="Site">
+            <option value="">Tüm siteler ve pazaryerleri</option>
+            {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <div className="ml-auto flex gap-2">
+            <Button asChild variant="outline" size="sm"><a href={`/api/reports/sales/export?${exportQs}`}><FileSpreadsheet className="size-4" /> Excel</a></Button>
+            <Button asChild variant="outline" size="sm"><a href={`/print/sales-report?${exportQs}`} target="_blank" rel="noopener"><FileText className="size-4" /> PDF</a></Button>
           </div>
         </CardContent>
       </Card>
 
-      {loading && !report && (
-        <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-          <Loader2 className="size-5 animate-spin" /> Siparişler canlı çekiliyor…
-        </div>
-      )}
-
-      {report && <Results report={report} loading={loading} />}
-    </div>
-  );
-}
-
-function Results({ report, loading }: { report: SalesReport; loading: boolean }) {
-  const cur = report.currency;
-  const kpis = [
-    { label: "Ciro", value: money(report.kpis.revenue, cur), icon: Wallet, tint: "text-emerald-600" },
-    { label: "Tahmini Kâr", value: report.kpis.profit != null ? money(report.kpis.profit, cur) : "—", icon: Coins, tint: "text-teal-600" },
-    { label: "Sipariş", value: nf(report.kpis.orders), icon: Receipt, tint: "text-sky-600" },
-    { label: "Ortalama Sepet", value: money(report.kpis.aov, cur), icon: ShoppingCart, tint: "text-violet-600" },
-    { label: "Satılan Adet", value: nf(report.kpis.units), icon: Boxes, tint: "text-amber-600" },
-  ];
-  const dayMax = Math.max(1, ...report.daily.map((d) => d.revenue));
-  const chMax = Math.max(1, ...report.byChannel.map((c) => c.revenue));
-  const srcTotal = Math.max(1, report.bySource.reduce((s, x) => s + x.revenue, 0));
-  const srcLabel = (s: string) => (s === "manual" ? "Manuel ürünler" : s === "feed" ? "Feed / havuz ürünleri" : "Eşleşmeyen");
-  const srcTint = (s: string) => (s === "manual" ? "bg-violet-500" : s === "feed" ? "bg-sky-500" : "bg-muted-foreground/40");
-
-  return (
-    <div className={`space-y-6 ${loading ? "pointer-events-none opacity-60" : ""}`}>
-      <p className="text-sm text-muted-foreground">
-        <span className="font-medium text-foreground">{report.meta.label}</span> · {report.meta.channels} kanal · {report.meta.from} → {report.meta.to}
-      </p>
-      {report.meta.capped && (
-        <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-700">
-          Sipariş sayısı yüksek — her kanaldan en fazla 1000 sipariş okundu; toplamlar bu tavana göre olabilir.
+      {/* Özet */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Kpi label="Ciro" value={s ? money(s.revenue) : "—"} change={s && p ? changePct(s.revenue, p.revenue) : null} />
+        <Kpi label="Sipariş" value={s ? nf(s.orders) : "—"} change={s && p ? changePct(s.orders, p.orders) : null} />
+        <Kpi label="Satılan Adet" value={data ? nf(data.units) : "—"} change={data ? changePct(data.units, data.prevUnits) : null} />
+        <Kpi label="Ortalama Sepet" value={s && s.orders ? money(s.revenue / s.orders) : "—"} change={s && p && s.orders && p.orders ? changePct(s.revenue / s.orders, p.revenue / p.orders) : null} />
+        <Kpi label="Net Kâr" value={s ? money(s.profit) : "—"} sub={margin != null ? `%${margin.toLocaleString("tr-TR")} marj` : undefined} tone={s && s.profit < 0 ? "bad" : "good"} change={s && p ? changePct(s.profit, p.profit) : null} />
+      </div>
+      {data && <p className="text-xs text-muted-foreground">Karşılaştırma: önceki {data.prevRange.from} — {data.prevRange.to} dönemi. Ciro ve kâr yalnız gerçekleşen siparişlerden (Hazırlanıyor, Kargoda, Tamamlandı); bekleyen, iptal ve iade sayılmaz.</p>}
+      {s && s.noProfitCount > 0 && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+          <strong>{nf(s.noProfitCount)}</strong> siparişin kârı hesaplanamadı: en az bir kalemi bir ürün kartına bağlı değil. Bu siparişler ciroda var, Net Kâr&apos;da yok; marj yalnız kârı bilinen siparişlerle hesaplanır.
         </p>
       )}
 
-      {/* KPI kartları */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {kpis.map((k) => {
-          const Icon = k.icon;
-          return (
-            <Card key={k.label}>
-              <CardContent className="flex items-center justify-between gap-3 py-5">
-                <div>
-                  <p className="text-sm text-muted-foreground">{k.label}</p>
-                  <p className="text-2xl font-bold tabular-nums">{k.value}</p>
-                </div>
-                <div className={`flex size-11 items-center justify-center rounded-xl bg-muted/50 ${k.tint}`}><Icon className="size-5" /></div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+      {/* Grafik */}
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
+          <CardTitle className="text-base">{series.bucket === "day" ? "Günlük" : series.bucket === "week" ? "Haftalık" : "Aylık"} {metric === "revenue" ? "Ciro" : metric === "orders" ? "Sipariş" : "Net Kâr"}</CardTitle>
+          <div className="flex gap-1">
+            {([["revenue", "Ciro"], ["orders", "Sipariş"], ["profit", "Net Kâr"]] as const).map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setMetric(k)} className={`rounded px-2.5 py-1 text-xs font-medium ${metric === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{l}</button>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loading && !data ? <div className="flex justify-center py-16"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>
+            : <LineChart points={series.points} bucket={series.bucket} format={metric === "orders" ? (v) => `${nf(v)} sipariş` : money} tone={metric === "profit" ? "emerald" : "primary"} />}
+        </CardContent>
+      </Card>
 
-      {/* Ciro trendi */}
-      {report.daily.length > 0 && (
-        <Card>
-          <CardContent className="pt-6">
-            <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><TrendingUp className="size-4 text-primary" /> Günlük Ciro</h3>
-            <div className="flex h-32 items-end gap-1">
-              {report.daily.map((d) => (
-                <div key={d.date} className="group relative flex-1" title={`${d.date} · ${money(d.revenue, cur)} · ${d.orders} sipariş`}>
-                  <div className="w-full rounded-t bg-primary/70 transition-colors group-hover:bg-primary" style={{ height: `${Math.max(2, (d.revenue / dayMax) * 100)}%` }} />
-                </div>
-              ))}
+      {/* Tablolar */}
+      <Card>
+        <CardHeader className="pb-2">
+          <div className="flex flex-wrap gap-1.5">
+            {([["best", "En Çok Satanlar"], ["unsold", "Hiç Satılmayanlar"], ["groups", "Site ve Kaynak Kırılımı"]] as const).map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 text-sm font-medium ${tab === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{l}</button>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {tab === "best" && (
+            <>
+              <p className="mb-2 text-xs text-muted-foreground">Sipariş kalemlerinden ürün bazında toplam. Bir satıra tıklayın: o ürünün bu dönemdeki sipariş, adet ve ciro grafiği açılır.</p>
+              <DataGrid<SalesProductRow>
+                key="best" columns={productColumns} fetcher={fetchBest} getRowId={(r) => r.key} reloadKey={reload}
+                enableColumnToggle enableSortMenu defaultSort={[{ id: "units", desc: true }]} searchPlaceholder="Ürün adı / SKU / barkod ara…"
+                onRowClick={(r) => setDetail(r)}
+                rowActions={(r) => [
+                  { label: "Grafiği aç", onClick: () => setDetail(r) },
+                  ...(r.mscId ? [{ label: "Fiyat takibine ekle", onClick: () => setTrack({ mscId: r.mscId!, name: r.name }) }, { label: "Ürün kartını aç", onClick: () => { window.open(`/msc/${r.mscId}`, "_blank", "noopener"); } }] : []),
+                ]}
+              />
+            </>
+          )}
+          {tab === "unsold" && (
+            <>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">Seçili dönemde{channelId ? " bu sitede" : ""} yayında olup <strong>hiç satılmayan</strong> ürün kartları. Fiyat, görsel ya da açıklama gözden geçirilebilir.</p>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={inStockOnly} onChange={(e) => setInStockOnly(e.target.checked)} /> Yalnız stoğu olanlar</label>
+              </div>
+              <DataGrid<UnsoldProductRow>
+                key={`unsold-${inStockOnly}`} columns={unsoldColumns} fetcher={fetchUnsold} getRowId={(r) => r.mscId} reloadKey={reload}
+                enableColumnToggle enableSortMenu defaultSort={[{ id: "stock", desc: true }]} searchPlaceholder="Ürün adı / SKU / barkod ara…"
+                rowActions={(r) => [
+                  { label: "Fiyat takibine ekle", onClick: () => setTrack({ mscId: r.mscId, name: r.name }) },
+                  { label: "Ürün kartını aç", onClick: () => { window.open(`/msc/${r.mscId}`, "_blank", "noopener"); } },
+                ]}
+              />
+            </>
+          )}
+          {tab === "groups" && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <GroupTable title="Sitelere / Pazaryerlerine Göre" rows={data?.byChannel ?? []} label={(r) => r.label} />
+              <GroupTable title="Kaynağa Göre" rows={data?.bySource ?? []} label={(r) => SOURCE_LABEL[r.key] ?? r.label} />
             </div>
-            <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-              <span>{report.daily[0]?.date}</span><span>{report.daily[report.daily.length - 1]?.date}</span>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </CardContent>
+      </Card>
+      <p className="text-xs text-muted-foreground">Net kâr = KDV hariç satış − maliyet − pazaryeri komisyonu − tahmini kargo (sipariş anında donar). Veriler <Link href="/channels/orders" className="text-primary hover:underline">Siparişler</Link> havuzundan gelir; havuz siteleri 30 dakikada bir senkronlar.</p>
 
-      {/* Kanal + kaynak kırılımı */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {report.byChannel.length > 0 && (
-          <Card>
-            <CardContent className="pt-6">
-              <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><BarChart3 className="size-4 text-primary" /> Kanal Kırılımı</h3>
-              <div className="space-y-3">
-                {report.byChannel.map((c) => (
-                  <div key={c.id}>
-                    <div className="mb-1 flex items-center justify-between gap-2 text-sm">
-                      <span className="flex items-center gap-1.5 truncate">
-                        {c.kind === "marketplace" ? <Store className="size-3.5 text-muted-foreground" /> : <Globe className="size-3.5 text-muted-foreground" />}
-                        <span className="truncate">{c.name}</span>
-                      </span>
-                      <span className="shrink-0 tabular-nums font-medium">{money(c.revenue, cur)}</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-primary" style={{ width: `${(c.revenue / chMax) * 100}%` }} />
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{nf(c.orders)} sipariş · {nf(c.units)} adet</p>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {report.bySource.length > 0 && (
-          <Card>
-            <CardContent className="pt-6">
-              <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><PieChart className="size-4 text-primary" /> Ürün Kaynağına Göre Ciro</h3>
-              <div className="mb-4 flex h-3 w-full overflow-hidden rounded-full">
-                {report.bySource.map((s) => (
-                  <div key={s.source} className={srcTint(s.source)} style={{ width: `${(s.revenue / srcTotal) * 100}%` }} title={`${srcLabel(s.source)}: ${money(s.revenue, cur)}`} />
-                ))}
-              </div>
-              <div className="space-y-2">
-                {report.bySource.map((s) => (
-                  <div key={s.source} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="flex items-center gap-2">
-                      <span className={`size-2.5 rounded-full ${srcTint(s.source)}`} />
-                      {srcLabel(s.source)}
-                    </span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {money(s.revenue, cur)} · %{Math.round((s.revenue / srcTotal) * 100)}
-                      {s.profit != null && <span className="ml-2 text-emerald-600">kâr {money(s.profit, cur)}</span>}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      {/* Grid tabları */}
-      <Tabs defaultValue="best">
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="best"><Trophy className="size-4" /> Çok Satanlar</TabsTrigger>
-          <TabsTrigger value="profit"><BarChart3 className="size-4" /> En Kârlı</TabsTrigger>
-          <TabsTrigger value="dead"><PackageX className="size-4" /> Satılmayan</TabsTrigger>
-          <TabsTrigger value="low"><AlertTriangle className="size-4" /> Kritik Stok</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="best">
-          <ReportTable
-            rows={report.bestSellers}
-            empty="Seçilen dönemde satış bulunamadı."
-            searchOf={(r) => `${r.name} ${r.sku}`}
-            defaultSort="units"
-            columns={[
-              { key: "name", label: "Ürün", render: (r) => <ProductCell name={r.name} sku={r.sku} mscId={r.mscId} /> },
-              { key: "source", label: "Kaynak", render: (r) => <SourceBadge source={r.source} /> },
-              { key: "units", label: "Satılan", align: "right", sortVal: (r) => r.units, render: (r) => nf(r.units) },
-              { key: "revenue", label: "Ciro", align: "right", sortVal: (r) => r.revenue, render: (r) => money(r.revenue, cur) },
-              { key: "profit", label: "Tahmini Kâr", align: "right", sortVal: (r) => r.profit ?? -Infinity, render: (r) => <ProfitCell v={r.profit} cur={cur} /> },
-            ]}
-          />
-        </TabsContent>
-
-        <TabsContent value="profit">
-          <p className="mb-2 text-xs text-muted-foreground">Kâr = ürün cirosu − (net maliyet × satılan adet). Yalnız yayınlanan kartlarla eşleşen ürünler.</p>
-          <ReportTable
-            rows={report.bestSellers.filter((r) => r.matched)}
-            empty="Kârı hesaplanabilen (kartla eşleşen) satış yok."
-            searchOf={(r) => `${r.name} ${r.sku}`}
-            defaultSort="profit"
-            columns={[
-              { key: "name", label: "Ürün", render: (r) => <ProductCell name={r.name} sku={r.sku} mscId={r.mscId} /> },
-              { key: "units", label: "Satılan", align: "right", sortVal: (r) => r.units, render: (r) => nf(r.units) },
-              { key: "revenue", label: "Ciro", align: "right", sortVal: (r) => r.revenue, render: (r) => money(r.revenue, cur) },
-              { key: "profit", label: "Tahmini Kâr", align: "right", sortVal: (r) => r.profit ?? -Infinity, render: (r) => <ProfitCell v={r.profit} cur={cur} /> },
-              { key: "margin", label: "Marj", align: "right", sortVal: (r) => (r.revenue > 0 ? (r.profit ?? 0) / r.revenue : -Infinity), render: (r) => (r.revenue > 0 && r.profit != null ? `%${Math.round((r.profit / r.revenue) * 100)}` : "—") },
-            ]}
-          />
-        </TabsContent>
-
-        <TabsContent value="dead">
-          <p className="mb-2 text-xs text-muted-foreground">Yayında olup seçilen dönemde hiç satılmayan, eldeki stoğu bulunan ürünler.</p>
-          <ReportTable
-            rows={report.deadStock}
-            empty="Bu dönemde satılmayan stoklu ürün yok. 👍"
-            searchOf={(r) => `${r.name} ${r.sku}`}
-            defaultSort="stock"
-            columns={[
-              { key: "name", label: "Ürün", render: (r) => <ProductCell name={r.name} sku={r.sku} mscId={r.mscId} /> },
-              { key: "stock", label: "Stok", align: "right", sortVal: (r) => r.stock, render: (r) => nf(r.stock) },
-            ]}
-          />
-        </TabsContent>
-
-        <TabsContent value="low">
-          <p className="mb-2 text-xs text-muted-foreground">Stoğu, belirlenen minimum stok seviyesinin altına inen yayınlanan ürünler.</p>
-          <ReportTable
-            rows={report.lowStock}
-            empty="Kritik stok seviyesinde ürün yok. 👍"
-            searchOf={(r) => `${r.name} ${r.sku}`}
-            defaultSort="stock"
-            sortDesc={false}
-            columns={[
-              { key: "name", label: "Ürün", render: (r) => <ProductCell name={r.name} sku={r.sku} mscId={r.mscId} /> },
-              { key: "stock", label: "Stok", align: "right", sortVal: (r) => r.stock, render: (r) => <span className="font-medium text-red-600">{nf(r.stock)}</span> },
-              { key: "minStock", label: "Min. Stok", align: "right", sortVal: (r) => r.minStock, render: (r) => nf(r.minStock) },
-            ]}
-          />
-        </TabsContent>
-      </Tabs>
+      {detail && <ProductDetailModal row={detail} query={q} onClose={() => setDetail(null)} onTrack={(mscId, name) => setTrack({ mscId, name })} />}
+      {track && <TrackModal mscId={track.mscId} name={track.name} onClose={() => setTrack(null)} />}
     </div>
   );
 }
 
-function ProductCell({ name, sku, mscId }: { name: string; sku: string; mscId: string | null }) {
+function ProductCell({ name, sku, image, mscId }: { name: string; sku: string | null; image: string | null; mscId: string | null }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2.5">
+      {image
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={image} alt="" className="size-9 shrink-0 rounded border object-cover" loading="lazy" />
+        : <div className="flex size-9 shrink-0 items-center justify-center rounded border bg-muted text-muted-foreground"><ImageOff className="size-4" /></div>}
       <div className="min-w-0">
-        <p className="truncate font-medium">{name}</p>
-        {sku && <p className="text-xs text-muted-foreground">{sku}</p>}
+        <div className="flex items-center gap-1">
+          <span className="line-clamp-1 font-medium">{name}</span>
+          {mscId && <a href={`/msc/${mscId}`} target="_blank" rel="noopener noreferrer" title="Ürünü yeni sekmede aç" onClick={(e) => e.stopPropagation()} className="shrink-0 text-muted-foreground hover:text-primary"><ExternalLink className="size-3.5" /></a>}
+        </div>
+        {sku && <div className="text-xs text-muted-foreground">SKU: {sku}</div>}
       </div>
-      {mscId && (
-        <Link href={`/msc/${mscId}`} className="shrink-0 text-muted-foreground hover:text-primary" title="Ürün kartı">
-          <ExternalLink className="size-3.5" />
-        </Link>
-      )}
     </div>
   );
 }
 
-function SourceBadge({ source }: { source: "manual" | "feed" | null }) {
-  if (source === "manual") return <Badge variant="secondary" className="bg-violet-500/10 text-violet-600">Manuel</Badge>;
-  if (source === "feed") return <Badge variant="secondary" className="bg-sky-500/10 text-sky-600">Feed</Badge>;
-  return <span className="text-xs text-muted-foreground">eşleşme yok</span>;
-}
-
-function ProfitCell({ v, cur }: { v: number | null; cur: string }) {
-  if (v == null) return <span className="text-xs text-muted-foreground">eşleşme yok</span>;
-  return <span className={v >= 0 ? "text-emerald-600" : "text-red-600"}>{money(v, cur)}</span>;
-}
-
-// ————————————————————————————————————————————————————————————————
-// Aranabilir + sıralanabilir statik tablo (rapor sonuçları için)
-// ————————————————————————————————————————————————————————————————
-interface Col<T> { key: string; label: string; align?: "right"; render: (r: T) => React.ReactNode; sortVal?: (r: T) => number }
-
-function ReportTable<T>({ rows, columns, searchOf, empty, defaultSort, sortDesc = true }: {
-  rows: T[]; columns: Col<T>[]; searchOf: (r: T) => string; empty: string; defaultSort?: string; sortDesc?: boolean;
-}) {
-  const [q, setQ] = React.useState("");
-  const [sort, setSort] = React.useState<{ key: string; desc: boolean } | null>(defaultSort ? { key: defaultSort, desc: sortDesc } : null);
-
-  const filtered = React.useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    let out = needle ? rows.filter((r) => searchOf(r).toLowerCase().includes(needle)) : rows.slice();
-    if (sort) {
-      const col = columns.find((c) => c.key === sort.key);
-      if (col?.sortVal) {
-        const f = col.sortVal;
-        out = out.slice().sort((a, b) => (sort.desc ? f(b) - f(a) : f(a) - f(b)));
-      }
-    }
-    return out;
-  }, [rows, q, sort, columns, searchOf]);
-
-  const clickSort = (col: Col<T>) => {
-    if (!col.sortVal) return;
-    setSort((s) => (s?.key === col.key ? { key: col.key, desc: !s.desc } : { key: col.key, desc: true }));
-  };
-
+function Bar({ value, max, label, cls }: { value: number; max: number; label: string; cls: string }) {
+  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   return (
-    <Card>
-      <CardContent className="space-y-3 pt-6">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="max-w-xs" />
-        <div className="rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {columns.map((c) => (
-                  <TableHead key={c.key} className={c.align === "right" ? "text-right" : ""}>
-                    {c.sortVal ? (
-                      <button type="button" onClick={() => clickSort(c)} className={`inline-flex items-center gap-1 hover:text-foreground ${c.align === "right" ? "flex-row-reverse" : ""}`}>
-                        {c.label} <ArrowUpDown className="size-3" />
-                      </button>
-                    ) : c.label}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={columns.length} className="py-10 text-center text-sm text-muted-foreground">{empty}</TableCell></TableRow>
-              ) : (
-                filtered.map((r, i) => (
-                  <TableRow key={i}>
-                    {columns.map((c) => (
-                      <TableCell key={c.key} className={c.align === "right" ? "text-right tabular-nums" : "max-w-[420px]"}>{c.render(r)}</TableCell>
-                    ))}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <p className="text-xs text-muted-foreground">{nf(filtered.length)} kayıt</p>
-      </CardContent>
-    </Card>
+    <div className="min-w-[92px]">
+      <div className="text-right text-xs font-medium tabular-nums">{label}</div>
+      <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${cls}`} style={{ width: `${pct}%` }} /></div>
+    </div>
   );
 }
+
+function Kpi({ label, value, sub, tone, change }: { label: string; value: string; sub?: string; tone?: "good" | "bad"; change?: number | null }) {
+  return (
+    <div className="rounded-lg border bg-card px-4 py-3">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className={`text-2xl font-bold tabular-nums ${tone === "bad" ? "text-destructive" : tone === "good" ? "text-emerald-600" : ""}`}>{value}</div>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        {sub && <span>{sub}</span>}
+        {change != null && (
+          <span className={`inline-flex items-center gap-0.5 ${change >= 0 ? "text-emerald-600" : "text-destructive"}`} title="Önceki döneme göre">
+            {change >= 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}%{Math.abs(change).toLocaleString("tr-TR")}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GroupTable({ title, rows, label }: { title: string; rows: SalesOverview["byChannel"]; label: (r: SalesOverview["byChannel"][number]) => string }) {
+  return (
+    <div className="overflow-x-auto rounded-md border">
+      <div className="border-b bg-muted/40 px-3 py-2 text-sm font-medium">{title}</div>
+      <table className="w-full text-sm">
+        <thead className="text-left text-xs text-muted-foreground">
+          <tr><th className="px-3 py-1.5 font-medium">Ad</th><th className="px-3 py-1.5 text-right font-medium">Sipariş</th><th className="px-3 py-1.5 text-right font-medium">Ciro</th><th className="px-3 py-1.5 text-right font-medium">Komisyon</th><th className="px-3 py-1.5 text-right font-medium">Net Kâr</th><th className="px-3 py-1.5 text-right font-medium">Marj</th></tr>
+        </thead>
+        <tbody>
+          {!rows.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">Veri yok.</td></tr>}
+          {rows.map((r) => { const m = marginPct(r.profit, r.revenue); return (
+            <tr key={r.key} className="border-t">
+              <td className="px-3 py-1.5">{label(r)}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">{nf(r.count)}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">{money(r.revenue)}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">{r.commission ? money(r.commission) : "—"}</td>
+              <td className={`px-3 py-1.5 text-right font-medium tabular-nums ${r.profit < 0 ? "text-destructive" : "text-emerald-600"}`}>{money(r.profit)}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">{m == null ? "—" : `%${m.toLocaleString("tr-TR")}`}</td>
+            </tr>
+          ); })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+

@@ -165,7 +165,7 @@ export function useShellModel({ navCounts, brand, portalEnabled }: { navCounts?:
     return () => window.removeEventListener(NAV_ACTIVE_EVENT, on);
   }, []);
   const activeOverride = (mscDetail && !mscFrom && pageActive) ? pageActive
-    : mscFrom === "manual-stock" ? "/reports/manual-stock"
+    : mscFrom === "manual-stock" ? "/reports/products"
     : mscFrom === "sold" ? "/msc/sold"
     : mscFrom === "manual" ? "/msc/manual"
     : orderDetail ? "/channels/orders"

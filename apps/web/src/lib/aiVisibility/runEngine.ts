@@ -4,6 +4,7 @@ import {
 } from "@velocity/db";
 import { askPerplexity, askGemini } from "./engines";
 import { analyzeResponse } from "./analyze";
+import { ensureVisibilityPrompts } from "./autoPrompts";
 
 const GEMINI_MODEL = "gemini-2.5-flash";
 
@@ -11,15 +12,19 @@ const GEMINI_MODEL = "gemini-2.5-flash";
 export async function runVisibilityTarget(tenantId: string, targetId: string, trigger: "manual" | "scheduled") {
   const target = await getVisibilityTarget(tenantId, targetId);
   if (!target) return { ok: false, error: "hedef yok" };
-  const prompts = (await listVisibilityPrompts(tenantId, targetId)).filter((p) => p.enabled);
   const keys = await getVisibilityKeysForTenant(tenantId);
   const engines: ("perplexity" | "gemini")[] = [];
   if (keys.perplexity) engines.push("perplexity");
   if (keys.gemini) engines.push("gemini");
+  // Soru hiç yoksa (kullanıcı eklemeden bıraktıysa) sitenin kategorilerinden otomatik üret — yoksa her hafta
+  // "aktif prompt yok" ile boş döner (2026-08 → 11 prod'da 15 ölçüm böyle düştü). Anahtar yoksa boşuna üretme.
+  const auto = engines.length ? await ensureVisibilityPrompts(tenantId, target) : { added: 0 as number, error: undefined as string | undefined };
+  const all = await listVisibilityPrompts(tenantId, targetId);
+  const prompts = all.filter((p) => p.enabled);
 
   const runId = await createVisibilityRun(tenantId, targetId, trigger, prompts.length);
   if (engines.length === 0 || prompts.length === 0) {
-    await finishVisibilityRun(tenantId, runId, { status: "error", errorMessage: engines.length === 0 ? "Perplexity/Gemini anahtarı yok" : "aktif prompt yok" });
+    await finishVisibilityRun(tenantId, runId, { status: "error", errorMessage: engines.length === 0 ? "Perplexity/Gemini anahtarı yok" : all.length > 0 ? "tüm sorular kapalı" : (auto.error ?? "aktif prompt yok") });
     return { ok: false, error: "anahtar veya prompt yok" };
   }
 
