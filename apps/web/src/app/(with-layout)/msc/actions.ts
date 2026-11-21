@@ -1,4 +1,5 @@
 "use server";
+import { stripUnallowedLinks } from "@/lib/msc/aiLinks";
 import { recomputeReprices } from "@/lib/scraper/repriceRun";
 import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel, bulkSetPublicationManualStock, listManualStockTargets, getAuditLogsByIds, markAuditUndone, getPublication } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
@@ -284,9 +285,10 @@ KURALLAR:
 - BAŞLIK HİYERARŞİSİ (SEO/GEO için kritik): Uzun açıklamayı mantıklı bir OUTLINE'a göre kur. Tek bir <h2> ana başlık (ürünün ana anahtar kelimesini içersin), ardından bölümler için hedef anahtar kelimelerle uyumlu <h3> alt başlıklar; gerektiğinde <h4>/<h5>/<h6> ile daha derin alt kırılımlar (ör. teknik özellikler, kullanım, bakım, SSS). Başlıklar boş/janjanlı değil, aranan niyeti karşılayan olsun. Teknik özellikleri <ul><li> veya <table> ile ver. Kısa açıklama 2-3 cümlelik sade bir özet olsun.
 - ANAHTAR KELİME VURGUSU: Hem kısa hem uzun açıklama metninde, hedef anahtar kelimelerin İLK geçtiği yeri <b>...</b> ile sarmala (aşırıya kaçma; her anahtar kelime için bir kez yeter).
 - Dil: Türkçe. Marka ve model adlarını olduğu gibi koru.
+- BAĞLANTI: Metne <a> bağlantısı KOYMA. Yalnız istemde "İÇ LİNKLEME" bölümü varsa ve YALNIZ orada verilen adreslere bağlantı ver; örnek/varsayımsal adres (ornek-site.com, example.com vb.), marka/üretici sitesi veya başka mağaza adresi YASAK.
 
 ÇIKTI: SADECE aşağıdaki anahtarlara sahip geçerli bir JSON döndür, başka hiçbir şey yazma:
-{"shortDescription": "<p>...<b>anahtar</b>...</p>", "longDescription": "<h2>...</h2><p>...<b>anahtar</b>... <a href=\"URL\" target=\"_blank\">ilgili ürün</a> ...</p><h3>...</h3><ul><li>...</li></ul><h4>Teknik Özellikler</h4><table>...</table>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug", "dimensions": {"weight": "kg cinsinden sayı veya boş", "en": "cm veya boş", "boy": "cm veya boş", "yukseklik": "cm veya boş"}}
+{"shortDescription": "<p>...<b>anahtar</b>...</p>", "longDescription": "<h2>...</h2><p>...<b>anahtar</b>...</p><h3>...</h3><ul><li>...</li></ul><h4>Teknik Özellikler</h4><table>...</table>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug", "dimensions": {"weight": "kg cinsinden sayı veya boş", "en": "cm veya boş", "boy": "cm veya boş", "yukseklik": "cm veya boş"}}
 "dimensions": Ürünün TİPİK fiziksel ölçülerini biliyorsan tahmini olarak doldur (yalnızca sayı, birim yazma); emin değilsen ilgili alanı BOŞ string bırak — asla uydurma.`;
 
 /** AI ile açıklama + SEO üretir. useAnalysis=true ise önce ürün analizini (yoksa üretip kaydeder) strateji olarak kullanır. */
@@ -356,7 +358,9 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
     const c = extractJson<Partial<MscAiContent> & { dimensions?: { weight?: string; en?: string; boy?: string; yukseklik?: string } }>(raw);
     const dim = c.dimensions ?? {};
     const content: MscAiContent = {
-      shortDescription: String(c.shortDescription ?? ""), longDescription: String(c.longDescription ?? ""),
+      // AI verilmeyen adrese bağlantı uydurabiliyor (ornek-site.com) → yalnız seçilen iç bağlantılar kalır.
+      shortDescription: stripUnallowedLinks(String(c.shortDescription ?? ""), links.map((l) => l.url)).html,
+      longDescription: stripUnallowedLinks(String(c.longDescription ?? ""), links.map((l) => l.url)).html,
       metaTitle: String(c.metaTitle ?? ""), metaDescription: String(c.metaDescription ?? ""),
       metaKeywords: Array.isArray(c.metaKeywords) ? c.metaKeywords.map(String) : [], sefUrl: String(c.sefUrl ?? ""),
       weight: String(dim.weight ?? ""), en: String(dim.en ?? ""), boy: String(dim.boy ?? ""), yukseklik: String(dim.yukseklik ?? ""),
