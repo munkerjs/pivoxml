@@ -193,6 +193,7 @@ final class VST_Customers {
 		$p = array( __CLASS__, 'permission' );
 		register_rest_route( VST_REST_NS, '/customers/insight', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'insight' ), 'permission_callback' => $p ) );
 		register_rest_route( VST_REST_NS, '/customers/consents', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'consents' ), 'permission_callback' => $p ) );
+		register_rest_route( VST_REST_NS, '/customers/activity', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'activity' ), 'permission_callback' => $p ) );
 		register_rest_route( VST_REST_NS, '/customers/tiers', array( 'methods' => 'PUT', 'callback' => array( __CLASS__, 'save_tiers' ), 'permission_callback' => $p ) );
 	}
 
@@ -252,6 +253,72 @@ final class VST_Customers {
 			$items[] = array( 'name' => $pr->get_name(), 'sku' => $pr->get_sku(), 'qty' => $qty, 'total' => round( $line, 2 ), 'url' => get_permalink( $pr->get_parent_id() ?: $pr->get_id() ) );
 		}
 		return array( 'count' => count( $items ), 'total' => round( $total, 2 ), 'currency' => get_woocommerce_currency(), 'updated' => $updated, 'items' => array_slice( $items, 0, 50 ) );
+	}
+
+	/**
+	 * Üye listesi (≥0.75.0): e-posta, ad, telefon, kayıt, son aktiflik, sepet özeti. Yönetici/mağaza yöneticisi hariç.
+	 * Sayfalı (ID sırasıyla); PivoXML worker'ı periyodik çeker (Müşteriler süzgeçleri: sepeti dolu / son aktiflik / siparişsiz üye).
+	 */
+	public static function activity( WP_REST_Request $r ) {
+		global $wpdb;
+		$page = max( 1, (int) $r->get_param( 'page' ) );
+		$per  = min( 500, max( 1, (int) ( $r->get_param( 'per_page' ) ?: 200 ) ) );
+		$q    = new WP_User_Query( array(
+			'role__not_in' => array( 'administrator', 'shop_manager', 'editor', 'author' ),
+			'orderby'      => 'ID', 'order' => 'ASC', 'number' => $per, 'paged' => $page, 'count_total' => true,
+			'fields'       => array( 'ID', 'user_email', 'display_name', 'user_registered' ),
+		) );
+		$users = (array) $q->get_results();
+		$ids   = array_map( static function ( $u ) { return (int) $u->ID; }, $users );
+		$sess  = array();
+		if ( $ids ) {
+			$rows = $wpdb->get_results( "SELECT session_key, session_value, session_expiry FROM {$wpdb->prefix}woocommerce_sessions WHERE session_key IN ('" . implode( "','", array_map( 'strval', $ids ) ) . "')" ); // phpcs:ignore WordPress.DB
+			foreach ( (array) $rows as $row ) { $sess[ (string) $row->session_key ] = $row; }
+		}
+		$items = array();
+		foreach ( $users as $u ) {
+			$uid  = (int) $u->ID;
+			$last = (int) get_user_meta( $uid, 'wc_last_active', true );
+			$cart = null; $updated = null;
+			if ( isset( $sess[ (string) $uid ] ) ) {
+				$s = maybe_unserialize( $sess[ (string) $uid ]->session_value );
+				if ( is_array( $s ) && ! empty( $s['cart'] ) ) { $cart = maybe_unserialize( $s['cart'] ); }
+				$updated = $sess[ (string) $uid ]->session_expiry ? gmdate( 'c', (int) $sess[ (string) $uid ]->session_expiry - 2 * DAY_IN_SECONDS ) : null;
+			}
+			if ( ! is_array( $cart ) || ! $cart ) {
+				$p = get_user_meta( $uid, '_woocommerce_persistent_cart_' . get_current_blog_id(), true );
+				$cart = is_array( $p ) && ! empty( $p['cart'] ) ? $p['cart'] : array();
+				$updated = null;
+			}
+			$count = 0; $total = 0.0;
+			foreach ( (array) $cart as $it ) {
+				$qty = max( 1, (int) ( $it['quantity'] ?? 1 ) );
+				if ( isset( $it['line_total'] ) ) {
+					$total += (float) $it['line_total'] + (float) ( $it['line_tax'] ?? 0 );
+				} else {
+					$pid = (int) ( $it['variation_id'] ?? 0 ) ?: (int) ( $it['product_id'] ?? 0 );
+					$pr  = $pid ? wc_get_product( $pid ) : null;
+					if ( ! $pr ) { continue; }
+					$total += (float) wc_get_price_to_display( $pr ) * $qty;
+				}
+				$count++;
+			}
+			$first = (string) get_user_meta( $uid, 'billing_first_name', true );
+			$lastn = (string) get_user_meta( $uid, 'billing_last_name', true );
+			$name  = trim( $first . ' ' . $lastn );
+			$items[] = array(
+				'id'          => $uid,
+				'email'       => strtolower( (string) $u->user_email ),
+				'name'        => $name !== '' ? $name : (string) $u->display_name,
+				'phone'       => (string) get_user_meta( $uid, 'billing_phone', true ),
+				'registered'  => mysql2date( 'c', $u->user_registered, false ),
+				'last_active' => $last ? gmdate( 'c', $last ) : null,
+				'cart_count'  => $count,
+				'cart_total'  => round( $total, 2 ),
+				'cart_updated' => $count ? $updated : null,
+			);
+		}
+		return rest_ensure_response( array( 'page' => $page, 'per_page' => $per, 'total' => (int) $q->get_total(), 'items' => $items ) );
 	}
 
 	/** Kampanya izni veren (izni geri çekmemiş) kişiler. */

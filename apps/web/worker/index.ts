@@ -597,3 +597,19 @@ setInterval(async () => {
     }
   } catch (e) { console.error("[feed-scheduler]", (e as Error).message); }
 }, 60_000);
+
+// Müşteriler: sitelerdeki üye hesapları (son aktiflik + sepet) 30 dk'da bir site_customers'a (eklenti ≥0.75.0; eskide 404 → atlanır).
+// Kuyruksuz, tekrar-güvenli (deploy'u bekletmez). Redis kilidi üst üste binmeyi önler.
+setInterval(async () => {
+  const lock = "site-customers:lock";
+  if (!(await connection.set(lock, "1", "EX", 25 * 60, "NX").catch(() => null))) return;
+  try {
+    const { listChannelsForOrderSync } = await import("@velocity/db");
+    const { syncSiteCustomers } = await import("../src/lib/customers/siteSync");
+    for (const ch of (await listChannelsForOrderSync()).filter((c) => c.type === "woocommerce")) {
+      const r = await syncSiteCustomers(ch.tenantId, ch.id).catch((e) => ({ ok: false, count: 0, note: (e as Error).message }));
+      if (!r.ok && r.note && !r.note.startsWith("Eklenti eski")) console.warn(`[site-customers] ${ch.id}`, r.note);
+    }
+  } catch (e) { console.error("[site-customers]", (e as Error).message); }
+  finally { await connection.del(lock).catch(() => null); }
+}, 30 * 60_000);

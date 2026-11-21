@@ -2,22 +2,47 @@
 // Müşteriler — sipariş havuzundan türetilmiş birleşik müşteri görünümü (ayrı tablo yok).
 // Ek olarak: kurumsal müşteri tipleri (hesap ayarı + sitelere eklenti ≥0.74.0), sitedeki canlı müşteri özeti
 // (adresler, son aktiflik, sepet, kampanya izni) ve kampanya izinli liste.
-import { listCustomers, getCustomerDetail, getCustomerTiersRaw, setCustomerTiersRaw, getChannelCredentials, listChannelsPage, type CustomerRow } from "@velocity/db";
+import { listCustomers, getCustomerDetail, getCustomerTiersRaw, setCustomerTiersRaw, getChannelCredentials, listChannelsPage, siteCustomersSyncedAt, listOrderSyncChannels, type CustomerRow, type CustomerListFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { vstRequest, wooRequest } from "@/lib/woo/client";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
+import { syncSiteCustomers } from "@/lib/customers/siteSync";
 import { normalizeTiersConfig, normEmail, type CustomerTiersConfig } from "@/lib/customers/tiers";
 
 export type CustomerGridRow = CustomerRow & { tierId: string | null };
 
-export async function fetchCustomersPage(q: DataGridQuery): Promise<{ rows: CustomerGridRow[]; total: number }> {
+export async function fetchCustomersPage(q: DataGridQuery, f: CustomerListFilters = {}): Promise<{ rows: CustomerGridRow[]; total: number }> {
   const t = await currentTenantId();
   if (!t) return { rows: [], total: 0 };
+  const filters: CustomerListFilters = {
+    orderFrom: f.orderFrom || undefined, orderTo: f.orderTo || undefined,
+    activeFrom: f.activeFrom || undefined, activeTo: f.activeTo || undefined,
+    orderState: f.orderState === "has" || f.orderState === "none" ? f.orderState : undefined,
+    hasCart: f.hasCart === true || undefined,
+  };
   const [page, cfg] = await Promise.all([
-    listCustomers(t, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined }),
+    listCustomers(t, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, ...filters }),
     getCustomerTiersRaw(t).then(normalizeTiersConfig),
   ]);
   return { total: page.total, rows: page.rows.map((r) => ({ ...r, tierId: (r.email && cfg.assignments[normEmail(r.email)]) || null })) };
+}
+
+/** Site üyeleri (sepet / son aktiflik) en son ne zaman çekildi. */
+export async function getSiteCustomersSyncedAt(): Promise<string | null> {
+  const t = await currentTenantId();
+  return t ? siteCustomersSyncedAt(t) : null;
+}
+
+/** "Siteleri şimdi tara": sitelerdeki üye/sepet bilgisini hemen çeker (normalde worker 30 dk'da bir). */
+export async function syncSiteCustomersNow(): Promise<{ ok: boolean; results: { site: string; ok: boolean; count: number; note?: string }[] }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, results: [] };
+  const out: { site: string; ok: boolean; count: number; note?: string }[] = [];
+  for (const ch of (await listOrderSyncChannels(t)).filter((c) => c.type === "woocommerce")) {
+    try { const r = await syncSiteCustomers(t, ch.id); out.push({ site: ch.name, ok: r.ok, count: r.count, note: r.note }); }
+    catch { out.push({ site: ch.name, ok: false, count: 0, note: "Siteye bağlanılamadı." }); }
+  }
+  return { ok: true, results: out };
 }
 
 export async function getCustomer(key: string) {
@@ -128,7 +153,7 @@ export async function getCustomerSiteInsights(key: string): Promise<CustomerSite
     const base: CustomerSiteInsight = { channelId: s.channelId, site: s.channelName, billing: null, shipping: null, orderNumber: null, supported: false, account: null, consent: null, cart: null };
     const c = await getChannelCredentials(t, s.channelId);
     if (!c) return { ...base, error: "Site bulunamadı." };
-    try {
+    if (s.latestOrderId) try {
       const r = await wooRequest(c, `/orders/${encodeURIComponent(s.latestOrderId)}`, { cache: "no-store" });
       if (r.ok) {
         const o = (await r.json()) as { number?: string; billing?: WooAddr; shipping?: WooAddr; meta_data?: { key: string; value: unknown }[] };
