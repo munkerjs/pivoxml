@@ -23,6 +23,8 @@ import {
 import { useRouter } from "next/navigation";
 import { updateMsc, mscAiFill, enableFeedDiscounts, getActivePriceRules, refreshFromSupplier, getFxRateAction, type AiFillOptions } from "../actions";
 import { applyPricingRules, ruleMatches, type PrRule } from "@/lib/msc/pricingRules";
+import { findSiteAdjustRule, siteAdjustEffect, siteAdjustPreview, type SiteAdjustMode } from "@/lib/msc/siteAdjust";
+import { saveSiteAdjust } from "./siteAdjustActions";
 import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPublications, syncPublishedPrices } from "./publishActions";
 import { updateMscFromSite } from "../../channels/[id]/reconcileActions";
 import { PublishModal } from "./PublishModal";
@@ -470,7 +472,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <PnlCard pricing={pricing} vatRate={f.vatRate} ruleAdjusted={ruleAdjusted} />
             {/* Adet artış miktarı 1'den büyükse ürün tek seferde o adetle satılır → sipariş başına gerçek tutarlar. */}
             {orderQty > 1 && <BulkSaleCard pricing={pricing} vatRate={f.vatRate} qty={orderQty} ruleAdjusted={ruleAdjusted} />}
-            <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
+            <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} vatRate={parseFloat(f.vatRate) || 0} channels={channels} mscId={msc.id} publishedChannelIds={pubs.filter((p) => p.status === "published").map((p) => p.channelId)} onRulesChanged={() => getActivePriceRules().then(setPriceRules).catch(() => {})} repriceActive={repriceActive} />
           </TabsContent>
 
           <TabsContent value="iskonto" className="space-y-4 pt-4">
@@ -494,7 +496,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                   <CostCard {...{ foreign: !!foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
                   <PnlCard pricing={pricing} vatRate={f.vatRate} ruleAdjusted={ruleAdjusted} />
                 </div>
-                <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
+                <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} vatRate={parseFloat(f.vatRate) || 0} channels={channels} mscId={msc.id} publishedChannelIds={pubs.filter((p) => p.status === "published").map((p) => p.channelId)} onRulesChanged={() => getActivePriceRules().then(setPriceRules).catch(() => {})} repriceActive={repriceActive} />
               </>
             )}
           </TabsContent>
@@ -777,38 +779,49 @@ function NextUpdateBadge({ at }: { at: string | null }) {
   );
 }
 
-function PriceRuleCard({ matched, ctx, base, netCost, vatRate, channels }: {
+function PriceRuleCard({ matched, ctx, base, netCost, vatRate, channels, mscId, publishedChannelIds = [], onRulesChanged, repriceActive }: {
   matched: PrRule[]; ctx: { sku: string; category: string; brand: string; name: string };
   base: number; netCost: number; vatRate: number; channels: Ch[];
+  mscId: string; publishedChannelIds?: string[]; onRulesChanged?: () => void; repriceActive?: boolean;
 }) {
   const chName = (id: string) => channels.find((c) => c.id === id)?.name ?? "Bir site";
   const scopeLabel = (ids: string[]) => ids.length === 0 ? "Tüm siteler" : ids.map(chName).join(", ");
-  const effVal = (r: PrRule) => r.effectType === "percent" ? `+%${Number(r.effectValue)}` : `+${fmtTRY(Number(r.effectValue))}`;
-  if (matched.length === 0) {
-    return <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">Bu ürünü kapsayan aktif fiyat kuralı yok — satış kartın kendi marjıyla hesaplanır.</div>;
-  }
+  const effVal = (r: PrRule) => {
+    const v = Number(r.effectValue);
+    return r.effectType === "percent" ? `${v < 0 ? "−" : "+"}%${Math.abs(v)}` : `${v < 0 ? "−" : "+"}${fmtTRY(Math.abs(v))}`;
+  };
+  const [editing, setEditing] = React.useState<string | null>(null);
   const g = applyPricingRules(base, ctx, matched); // yalnız global (channelId=null) kurallar
   const gInc = g.finalExVat * (1 + vatRate / 100);
   const gProfit = g.finalExVat - netCost; // kargo kâra karıştırılmaz (çok değişken)
   const hasGlobal = g.applied.length > 0;
-  // Siteye özel kuralı olan her site için: o sitedeki gerçek net kâr (global + siteye özel kurallar birlikte).
-  const siteIds = Array.from(new Set(matched.flatMap((r) => r.channelIds)));
+  // Siteye özel fiyat ayarı yalnız web sitelerinde (pazaryerleri kendi fiyat payıyla çalışır).
+  const isSite = (id: string) => { const t = channels.find((c) => c.id === id)?.type; return t === "woocommerce" || t === "smartstore"; };
+  // Siteye özel kuralı olan ya da ürünün yayında olduğu her site: o sitedeki gerçek fiyat ve net kâr.
+  const siteIds = Array.from(new Set([...publishedChannelIds.filter(isSite), ...matched.flatMap((r) => r.channelIds)]));
   const siteResults = siteIds.map((cid) => {
+    const adj = findSiteAdjustRule(matched, ctx.sku, cid);
     const finalExVat = applyPricingRules(base, ctx, matched, cid).finalExVat;
+    const beforeExVat = adj ? applyPricingRules(base, ctx, matched.filter((r) => r.id !== adj.id), cid).finalExVat : finalExVat;
     const profit = finalExVat - netCost;
-    return { channelId: cid, name: chName(cid), profit, inc: finalExVat * (1 + vatRate / 100) };
+    return { channelId: cid, name: chName(cid), profit, inc: finalExVat * (1 + vatRate / 100), beforeInc: beforeExVat * (1 + vatRate / 100), adj, editable: isSite(cid) };
   });
+  const cur = editing ? siteResults.find((s) => s.channelId === editing) ?? null : null;
   return (
     <div className="rounded-lg border p-4 text-sm">
       <p className="mb-2 font-medium">Fiyat Kuralı Etkisi <span className="text-xs font-normal text-muted-foreground">({matched.length} kural kapsıyor)</span></p>
-      <div className="space-y-1">
-        {matched.map((r) => (
-          <div key={r.id} className="flex items-center justify-between gap-2 text-xs">
-            <span className="truncate"><span className="font-medium text-foreground">{r.name}</span> · <span className="text-muted-foreground">{scopeLabel(r.channelIds)}</span></span>
-            <span className="shrink-0 tabular-nums text-primary">{effVal(r)}</span>
-          </div>
-        ))}
-      </div>
+      {matched.length === 0 ? (
+        <div className="text-xs text-muted-foreground">Bu ürünü kapsayan aktif fiyat kuralı yok — satış kartın kendi marjıyla hesaplanır.</div>
+      ) : (
+        <div className="space-y-1">
+          {matched.map((r) => (
+            <div key={r.id} className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate"><span className="font-medium text-foreground">{r.name}</span> · <span className="text-muted-foreground">{scopeLabel(r.channelIds)}</span></span>
+              <span className={`shrink-0 tabular-nums ${Number(r.effectValue) < 0 ? "text-destructive" : "text-primary"}`}>{effVal(r)}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {hasGlobal && (
         <>
           <div className="my-2 border-t" />
@@ -823,20 +836,102 @@ function PriceRuleCard({ matched, ctx, base, netCost, vatRate, channels }: {
       {siteResults.length > 0 && (
         <>
           <div className="my-2 border-t" />
-          <p className="mb-1 text-[11px] font-medium text-muted-foreground">Siteye özel kural sonrası net kâr (yalnız ilgili sitede geçerli):</p>
+          <p className="mb-1 text-[11px] font-medium text-muted-foreground">Sitelerdeki fiyat ve net kâr (siteye özel kurallar dahil):</p>
           {siteResults.map((s) => (
-            <div key={s.channelId} className={`flex items-center justify-between gap-2 ${s.profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>
-              <span className="min-w-0 truncate font-medium">{s.name} <span className="text-xs font-normal text-muted-foreground">→ {fmtTRY(s.inc)} KDV dahil</span></span>
+            <div key={s.channelId} className={`flex items-center justify-between gap-2 py-0.5 ${s.profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span className="font-medium">{s.name}</span>
+                <span className="text-xs font-normal text-muted-foreground">→ {fmtTRY(s.inc)} KDV dahil</span>
+                {s.adj && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">Ürüne özel {effVal(s.adj)}</Badge>}
+                {s.editable && (
+                  <button type="button" onClick={() => setEditing(s.channelId)}
+                    className="rounded border px-1.5 py-0.5 text-[11px] font-normal text-foreground hover:bg-muted">Düzenle</button>
+                )}
+              </span>
               <span className="shrink-0 tabular-nums font-medium">{fmtTRY(s.profit)}{netCost > 0 && <span className="text-xs font-normal"> (%{((s.profit / netCost) * 100).toFixed(1)})</span>}</span>
             </div>
           ))}
-          <p className="mt-1 text-[11px] text-muted-foreground">Bu kurallar kartın baz fiyatını değiştirmez; yukarıdaki &quot;Net Kâr&quot; kartın kendi marjıdır.</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">Bu kurallar kartın baz fiyatını değiştirmez; yukarıdaki &quot;Net Kâr&quot; kartın kendi marjıdır. &quot;Düzenle&quot; yalnız bu ürünün o sitedeki fiyatını değiştirir.</p>
         </>
       )}
-      {!hasGlobal && siteResults.length === 0 && (
-        <p className="mt-2 text-[11px] text-muted-foreground">Kapsayan kurallar etkisiz görünüyor.</p>
+      {cur && (
+        <SiteAdjustModal key={cur.channelId} site={cur.name} channelId={cur.channelId} mscId={mscId} sku={ctx.sku}
+          beforeInc={cur.beforeInc} netCost={netCost} vatRate={vatRate} current={cur.adj} repriceActive={repriceActive}
+          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onRulesChanged?.(); }} />
       )}
     </div>
+  );
+}
+
+/** Ürüne + siteye özel fiyat ayarı penceresi (yüzde / KDV dahil tutar / KDV dahil hedef fiyat). */
+function SiteAdjustModal({ site, channelId, mscId, sku, beforeInc, netCost, vatRate, current, repriceActive, onClose, onSaved }: {
+  site: string; channelId: string; mscId: string; sku: string; beforeInc: number; netCost: number; vatRate: number;
+  current: PrRule | null; repriceActive?: boolean; onClose: () => void; onSaved: () => void;
+}) {
+  const k = 1 + vatRate / 100;
+  const initMode: SiteAdjustMode = current?.effectType === "fixed" ? "amount" : "percent";
+  const initVal = current ? (current.effectType === "fixed" ? (Number(current.effectValue) * k).toFixed(2) : String(Number(current.effectValue))) : "";
+  const [mode, setMode] = React.useState<SiteAdjustMode>(initMode);
+  const [val, setVal] = React.useState(initVal);
+  const [busy, setBusy] = React.useState(false);
+  const num = parseFloat(val.replace(",", "."));
+  const effect = val.trim() === "" ? null : siteAdjustEffect(mode, num, beforeInc, vatRate);
+  const after = effect ? siteAdjustPreview(effect, beforeInc, vatRate) : beforeInc;
+  const profit = after / k - netCost;
+  const save = async (clear = false) => {
+    if (!clear && !effect) { toast.error("Geçerli bir değer girin."); return; }
+    setBusy(true);
+    try {
+      const r = await saveSiteAdjust({ mscId, channelId, effectType: effect?.effectType ?? "percent", effectValue: clear ? null : effect!.effectValue });
+      if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi."); return; }
+      toast.success(clear ? `${site} için özel fiyat kaldırıldı.` : `${site} fiyatı güncellendi${r.queued ? "; birkaç dakika içinde siteye gönderilir." : "."}`);
+      onSaved();
+    } catch { toast.error("Kaydedilemedi (bağlantı hatası). Sayfayı yenileyip tekrar deneyin."); }
+    finally { setBusy(false); }
+  };
+  const modes: { v: SiteAdjustMode; label: string; hint: string }[] = [
+    { v: "percent", label: "Yüzde (%)", hint: "İndirim için eksi yazın: -1,5" },
+    { v: "amount", label: "Tutar (₺)", hint: "KDV dahil fark. İndirim için eksi: -10" },
+    { v: "target", label: "Hedef fiyat", hint: "KDV dahil olması istenen satış fiyatı" },
+  ];
+  return (
+    <Modal open onClose={() => !busy && onClose()} title={`${site} — siteye özel fiyat`} className="max-w-md">
+      <div className="space-y-4 text-sm">
+        {repriceActive && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">Bu üründe rakip otomatik fiyatı açık: o açıkken fiyat kuralları (bu ayar dahil) uygulanmaz. Etkili olması için otomatik fiyatı kapatın.</p>}
+        <p className="text-xs text-muted-foreground">Yalnız bu ürünün ({sku}) <strong>{site}</strong> fiyatı değişir. Diğer siteler, marka kuralı ve kartın kâr marjı aynı kalır.</p>
+        <div className="flex items-center justify-between rounded-md bg-muted/50 px-3 py-2">
+          <span className="text-muted-foreground">Şu anki fiyat (özel ayar olmadan)</span>
+          <span className="tabular-nums font-medium">{fmtTRY(beforeInc)}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1 rounded-md border p-1">
+          {modes.map((m) => (
+            <button key={m.v} type="button" onClick={() => { setMode(m.v); setVal(""); }}
+              className={`rounded px-2 py-1.5 text-xs ${mode === m.v ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{m.label}</button>
+          ))}
+        </div>
+        <div>
+          <Input autoFocus inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } }}
+            placeholder={mode === "percent" ? "-1,5" : mode === "amount" ? "-10" : beforeInc.toFixed(2)} />
+          <p className="mt-1 text-[11px] text-muted-foreground">{modes.find((m) => m.v === mode)?.hint}</p>
+        </div>
+        <div className="space-y-1 rounded-md border px-3 py-2">
+          <div className="flex items-center justify-between"><span className="text-muted-foreground">Yeni fiyat (KDV dahil)</span><span className="tabular-nums text-base font-semibold">{fmtTRY(after)}</span></div>
+          <div className={`flex items-center justify-between ${profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+            <span>Net kâr</span><span className="tabular-nums">{fmtTRY(profit)}{netCost > 0 && <span className="text-xs"> (%{((profit / netCost) * 100).toFixed(1)})</span>}</span>
+          </div>
+          {profit < 0 && <p className="text-[11px] text-destructive">Bu fiyatla bu sitede zarar edersiniz.</p>}
+        </div>
+        {mode === "target" && <p className="text-[11px] text-muted-foreground">Hedef fiyat fark olarak saklanır: tedarikçi maliyeti değişirse fiyat aynı farkla birlikte değişir.</p>}
+        <div className="flex items-center justify-between gap-2 pt-1">
+          {current ? <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => save(true)} className="text-destructive">Özel fiyatı kaldır</Button> : <span />}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Vazgeç</Button>
+            <Button type="button" size="sm" disabled={busy || !effect} onClick={() => save()}>{busy && <Loader2 className="size-4 animate-spin" />} Kaydet</Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

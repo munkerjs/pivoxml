@@ -19,6 +19,7 @@ const ACTION_LABEL: Record<string, { label: string; variant: "default" | "second
   "msc.restore": { label: "Geri Alma", variant: "outline" },
   "msc.margin-bulk": { label: "Toplu Marj", variant: "secondary" },
   "msc.manual-stock": { label: "Manuel Ek Stok", variant: "secondary" },
+  "msc.site-price": { label: "Siteye Özel Fiyat", variant: "secondary" },
   "account.delete-request": { label: "Hesap Silme Talebi", variant: "destructive" },
 };
 
