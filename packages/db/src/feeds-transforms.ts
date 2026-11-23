@@ -61,7 +61,7 @@ export const PRODUCT_FIELDS = [
   { key: "currency", label: "Para Birimi" },
   { key: "vat", label: "KDV Oranı" },
   { key: "stock", label: "Stok Adedi" },
-  { key: "minOrder", label: "Min. Sipariş Adedi" },
+  { key: "minOrder", label: "Adet Artış Miktarı (Min. Sipariş Adedi)" },
   { key: "maxOrder", label: "Maks. Sipariş Adedi" },
   { key: "stockUnit", label: "Stok Birimi" },
   { key: "en", label: "En" },
