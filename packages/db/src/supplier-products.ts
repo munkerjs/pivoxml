@@ -65,6 +65,77 @@ export async function lookupProductByBarcode(tenantId: string, barcode: string):
 
 const norm = (v: string | null | undefined) => { const t = (v ?? "").trim(); return t === "" ? null : t; };
 
+/** Dükkân kartlarında KDV oranı bilinmiyorsa varsayılan (%). Kartta değiştirilebilir; senkron kartın oranını kullanır. */
+export const SHOP_DEFAULT_VAT = 20;
+
+/** Dükkân fiyatı → kartın KDV HARİÇ maliyeti (liste fiyatı). Dükkân "KDV Dahil" giriyorsa KDV ayrılır;
+ *  aksi halde fiyat olduğu gibi kalır. Fiyat motoru (computeMscPricing) KDV'yi satışta ekler. Saf. */
+export function shopCostExVat(price: string | number | null | undefined, vatMode: string | null | undefined, vatRate: number | null | undefined): string | null {
+  const p = typeof price === "number" ? price : parseFloat(String(price ?? "").trim());
+  if (!Number.isFinite(p) || p < 0) return null;
+  const vat = Number.isFinite(vatRate as number) && (vatRate as number) >= 0 ? (vatRate as number) : SHOP_DEFAULT_VAT;
+  const cost = vatMode === "excluded" ? p : p / (1 + vat / 100);
+  return (Math.round(cost * 10000) / 10000).toFixed(4);
+}
+
+/**
+ * Dükkânın güncel fiyat/stok/varsayılan kârını, dükkândan AÇILMIŞ satış kartlarına taşır ve değişen kartların
+ * yayınlarını senkron kuyruğuna işaretler (drain siteye gönderir). Yalnız kaynağı bu dükkân olan kartlar
+ * (supplier_id = dükkân, feed kaynağı YOK): barkodla mevcut bir feed kartına bağlanmış dükkân ürünü o kartın
+ * fiyat/stoğunu DEĞİŞTİRMEZ. Karta giden stok = dükkân stoğu − Güvenlik Payı (en az 0). Stok kilitliyse (lockedFields 'stock') stok yazılmaz. ids verilmezse dükkânın tümü.
+ */
+export async function syncShopProductsToMsc(tenantId: string, supplierId: string, ids?: string[]): Promise<number> {
+  if (ids && ids.length === 0) return 0;
+  return withTenant(tenantId, async (tx) => {
+    const idFilter = ids ? sql`and sp.id in (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})` : sql``;
+    const res = await tx.execute(sql`
+      with src as (
+        select m.id as msc_id,
+          coalesce(m.vat_rate, ${SHOP_DEFAULT_VAT})::numeric as vat,
+          sp.price::numeric as price, greatest(sp.stock - coalesce(cfg.safety_buffer, 0), 0) as stock,
+          coalesce(cfg.price_vat_mode, 'included') as mode,
+          s.default_profit_margin as sup_margin
+        from supplier_products sp
+        join master_stock_cards m on m.id = sp.msc_id
+        left join supplier_portal cfg on cfg.supplier_id = sp.supplier_id
+        left join suppliers s on s.id = sp.supplier_id
+        where sp.supplier_id = ${supplierId}::uuid and sp.status = 'linked' ${idFilter}
+          and m.supplier_id = sp.supplier_id and m.source_feed_product_id is null and m.deleted_at is null
+      ), calc as (
+        select msc_id, vat, stock, sup_margin,
+          case when price is null or price < 0 then null
+               when mode = 'excluded' then round(price, 4)
+               else round(price / (1 + vat / 100), 4) end as cost
+        from src
+      ), changed as (
+        update master_stock_cards m set
+          list_price = coalesce(c.cost, m.list_price),
+          vat_rate = c.vat,
+          stock = case when coalesce(m.locked_fields, '[]'::jsonb) ? 'stock' then m.stock else c.stock end,
+          supplier_margin = case when m.margin_type = 'percent' and c.sup_margin is not null then c.sup_margin else m.supplier_margin end,
+          updated_at = now()
+        from calc c
+        where m.id = c.msc_id and (
+          m.list_price is distinct from coalesce(c.cost, m.list_price)
+          or m.vat_rate is distinct from c.vat
+          or (not (coalesce(m.locked_fields, '[]'::jsonb) ? 'stock') and m.stock is distinct from c.stock)
+          or (m.margin_type = 'percent' and c.sup_margin is not null and m.supplier_margin is distinct from c.sup_margin)
+        )
+        returning m.id
+      ), pend as (
+        update msc_publications p set pending_at = now(), sync_attempts = 0, last_sync_attempt_at = null, updated_at = now()
+        from changed c
+        where p.msc_id = c.id and p.status <> 'removed'
+          and (p.woo_product_id is not null or coalesce(p.external_sku, '') <> '')
+        returning p.id
+      )
+      select (select count(*) from changed)::int as cards
+    `);
+    const rows = (res as unknown as { rows?: { cards: number }[] }).rows ?? (res as unknown as { cards: number }[]);
+    return Number((rows as { cards: number }[])[0]?.cards ?? 0);
+  });
+}
+
 /** Dükkânın ürün kaydı. Aynı barkod varsa günceller (limit'e saymaz); yeni ise limit kontrolü yapıp ekler.
  *  Barkod mevcut bir MSC ile eşleşirse status=linked+mscId, aksi halde status=pending. */
 export async function upsertSupplierProduct(
@@ -262,16 +333,29 @@ export async function takeIntoCatalog(tenantId: string, id: string): Promise<{ m
   let linkedExisting = false;
   if (hit) { mscId = hit.id; linkedExisting = true; }
   else {
+    // Maliyet KDV HARİÇ yazılır (dükkân "KDV Dahil" giriyorsa ayrılır), KDV oranı karta konur (satışta eklenir),
+    // kâr = dükkânın (tedarikçinin) "Varsayılan Kâr Marjı". Eskiden KDV dahil fiyat KDV'siz maliyet sayılıp
+    // kart %0 KDV ve 0 kârla açılıyordu.
+    const meta = await withTenant(tenantId, async (tx) => {
+      const [cfg] = await tx.select({ mode: schema.supplierPortal.priceVatMode }).from(schema.supplierPortal)
+        .where(eq(schema.supplierPortal.supplierId, row.supplierId)).limit(1);
+      const [sup] = await tx.select({ margin: schema.suppliers.defaultProfitMargin }).from(schema.suppliers)
+        .where(eq(schema.suppliers.id, row.supplierId)).limit(1);
+      return { mode: cfg?.mode ?? "included", margin: sup?.margin ?? null };
+    });
     const created = await createMasterStockCard(tenantId, {
       name: row.name, sku: row.sku, barcode: row.barcode, brand: row.brand, category: row.category,
-      shortDescription: row.description, listPrice: row.price, stock: row.stock, images: row.images,
-      supplierId: row.supplierId, published: true,
+      shortDescription: row.description, listPrice: shopCostExVat(row.price, meta.mode, SHOP_DEFAULT_VAT),
+      vatRate: String(SHOP_DEFAULT_VAT), marginType: "percent", supplierMargin: meta.margin,
+      stock: row.stock, images: row.images, supplierId: row.supplierId, published: true,
     });
     mscId = created.id;
   }
   await withTenant(tenantId, async (tx) => {
     await tx.update(sp).set({ status: "linked", mscId, updatedAt: new Date() }).where(eq(sp.id, id));
   });
+  // Güvenlik payı + kâr + KDV kuralları tek yerden (yeni kart; mevcut feed kartına bağlandıysa dokunmaz).
+  if (!linkedExisting) await syncShopProductsToMsc(tenantId, row.supplierId, [id]);
   return { mscId, linkedExisting };
 }
 

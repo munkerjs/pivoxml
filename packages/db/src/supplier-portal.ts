@@ -14,6 +14,8 @@ export interface ShopInput {
   productLimit: number;
   fulfillmentMode: "pickup" | "dropship";
   safetyBuffer: number;
+  /** Varsayılan kâr (%) — dükkân ürünlerinden açılan kartlara eklenir. */
+  profitMargin?: string | null;
 }
 
 export interface ShopRow {
@@ -28,6 +30,8 @@ export interface ShopRow {
   fulfillmentMode: string;
   safetyBuffer: number;
   priceVatMode: string;
+  /** Dükkân ürünlerine eklenen varsayılan kâr (%) — suppliers.default_profit_margin. */
+  profitMargin: string | null;
   status: string;
   userId: string | null;
   loginEmail: string | null;
@@ -50,6 +54,7 @@ export async function createShop(
       companyAddress: input.address ?? null,
       city: input.city ?? null, district: input.district ?? null,
       xmlIntegrationActive: false, // portal dükkânı XML tedarikçisi değil
+      defaultProfitMargin: input.profitMargin ?? null,
     }).returning({ id: schema.suppliers.id });
     await tx.insert(schema.supplierPortal).values({
       tenantId, supplierId: sup.id,
@@ -71,7 +76,7 @@ function shopSelect(tx: Parameters<Parameters<typeof withTenant>[1]>[0]) {
     supplierId: sp.supplierId, portalId: sp.id, name: s.name, email: s.email, address: s.companyAddress,
     city: s.city, district: s.district,
     productLimit: sp.productLimit, fulfillmentMode: sp.fulfillmentMode, safetyBuffer: sp.safetyBuffer,
-    priceVatMode: sp.priceVatMode, status: sp.status, userId: m.userId, loginEmail: u.email,
+    priceVatMode: sp.priceVatMode, profitMargin: s.defaultProfitMargin, status: sp.status, userId: m.userId, loginEmail: u.email,
     productCount: sql<number>`(select count(*)::int from ${prod} where ${prod.supplierId} = ${sp.supplierId})`,
   }).from(sp)
     .innerJoin(s, eq(s.id, sp.supplierId))
@@ -96,15 +101,16 @@ export async function getShop(tenantId: string, supplierId: string): Promise<Sho
 export async function updateShop(
   tenantId: string,
   supplierId: string,
-  patch: Partial<{ productLimit: number; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: number; status: "active" | "suspended"; address: string | null; city: string | null; district: string | null }>,
+  patch: Partial<{ productLimit: number; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: number; status: "active" | "suspended"; address: string | null; city: string | null; district: string | null; profitMargin: string | null }>,
 ): Promise<void> {
-  const { address, city, district, ...portalPatch } = patch;
+  const { address, city, district, profitMargin, ...portalPatch } = patch;
   await withTenant(tenantId, async (tx) => {
     if (Object.keys(portalPatch).length > 0)
       await tx.update(schema.supplierPortal).set({ ...portalPatch, updatedAt: new Date() })
         .where(eq(schema.supplierPortal.supplierId, supplierId));
-    if (address !== undefined || city !== undefined || district !== undefined)
+    if (address !== undefined || city !== undefined || district !== undefined || profitMargin !== undefined)
       await tx.update(schema.suppliers).set({
+        ...(profitMargin !== undefined ? { defaultProfitMargin: profitMargin } : {}),
         ...(address !== undefined ? { companyAddress: address } : {}),
         ...(city !== undefined ? { city } : {}),
         ...(district !== undefined ? { district } : {}),

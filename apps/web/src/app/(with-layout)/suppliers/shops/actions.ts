@@ -2,7 +2,7 @@
 // Tenant tarafı: dükkân (tedarikçi portalı) yönetimi — üyelik + limit kapılı.
 import { currentTenantId } from "@/lib/tenant";
 import {
-  listShops, createShop, updateShop, resetShopPassword, countShops,
+  listShops, createShop, updateShop, resetShopPassword, countShops, syncShopProductsToMsc,
   getTenantPortalAccess, type ShopRow, type ShopInput,
 } from "@velocity/db";
 import { hashPassword } from "@velocity/auth";
@@ -56,11 +56,17 @@ export async function createShopAction(
 
 export async function updateShopAction(
   supplierId: string,
-  patch: Partial<{ productLimit: number; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: number; status: "active" | "suspended"; address: string | null; city: string | null; district: string | null }>,
-): Promise<{ ok: boolean; error?: string }> {
+  patch: Partial<{ productLimit: number; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: number; status: "active" | "suspended"; address: string | null; city: string | null; district: string | null; profitMargin: string | null }>,
+): Promise<{ ok: boolean; error?: string; synced?: number }> {
   const t = await tid();
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
-  try { await updateShop(t, supplierId, patch); return { ok: true }; }
+  if (patch.profitMargin != null && !(Number(patch.profitMargin) >= 0 && Number(patch.profitMargin) <= 1000)) return { ok: false, error: "Kâr oranı 0–1000 arasında olmalı." };
+  try {
+    await updateShop(t, supplierId, patch);
+    // Kâr / güvenlik payı değişince satıştaki kartlar ve sitedeki fiyat-stok güncellenir.
+    const synced = await syncShopProductsToMsc(t, supplierId);
+    return { ok: true, synced };
+  }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

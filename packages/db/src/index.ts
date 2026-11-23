@@ -166,7 +166,7 @@ export {
 export type { ShopInput, ShopRow , ShopDashboardStats } from "./supplier-portal";
 export {
   upsertSupplierProduct, listSupplierProducts, getSupplierProduct, getSupplierProductByMsc, getSupplierProductFacets, updateSupplierProduct,
-  countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct,
+  countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct, syncShopProductsToMsc, shopCostExVat, SHOP_DEFAULT_VAT,
   setDiscoverable, listDiscoverProducts, listDiscoverCategories, getDiscoverDetail, getDiscoverProductForOrder,
   publishDiscoverListing, listDiscoverListings, removeDiscoverListing, getDiscoverCatalogForOrder, decrementDiscoverListingStock,
   lookupProductByBarcode, LIMIT_ERROR,

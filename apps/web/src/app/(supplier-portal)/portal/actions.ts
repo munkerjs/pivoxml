@@ -3,7 +3,7 @@
 import { currentSupplier } from "@/lib/tenant";
 import {
   listSupplierProducts, upsertSupplierProduct, updateSupplierProduct, getSupplierProduct,
-  getShop, getPortalConfig, setPriceVatMode, listShopCatalog, addShopCatalog, getSupplierProductFacets, lookupProductByBarcode,
+  getShop, getPortalConfig, setPriceVatMode, syncShopProductsToMsc, listShopCatalog, addShopCatalog, getSupplierProductFacets, lookupProductByBarcode,
   LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput, type SupplierProductFilter, type BarcodeLookup,
 } from "@velocity/db";
 import { saveUploadedImage } from "@/lib/uploads";
@@ -42,6 +42,8 @@ export async function setMyPriceVatMode(mode: "included" | "excluded"): Promise<
   const s = await currentSupplier();
   if (!s) return { ok: false };
   await setPriceVatMode(s.tenantId, s.supplierId, mode);
+  // KDV modu değişince satıştaki kartların maliyeti yeniden hesaplanır → sitelere gider.
+  await syncShopProductsToMsc(s.tenantId, s.supplierId).catch(() => {});
   return { ok: true };
 }
 
@@ -79,6 +81,8 @@ export async function saveMyProduct(input: SupplierProductInput): Promise<{ ok: 
   if (!input.supplyCommitment) return { ok: false, error: "Tedarik taahhüdünü onaylamalısınız." };
   try {
     const r = await upsertSupplierProduct(s.tenantId, s.supplierId, input);
+    // Aynı barkodla güncellenen, satışta olan ürün: yeni fiyat/stok karta + sitelere.
+    if (r.status === "linked") await syncShopProductsToMsc(s.tenantId, s.supplierId, [r.id]).catch(() => {});
     return { ok: true, status: r.status };
   } catch (e) {
     const msg = (e as Error).message === LIMIT_ERROR ? "Ürün limitiniz dolu — yeni ürün ekleyemezsiniz." : (e as Error).message;
@@ -91,6 +95,8 @@ export async function updateMyProduct(id: string, patch: Partial<SupplierProduct
   if (!s) return { ok: false, error: "Oturum bulunamadı." };
   try {
     await updateSupplierProduct(s.tenantId, s.supplierId, id, patch);
+    // Satıştaki üründe fiyat/stok değişikliği karta ve sitelere taşınır (değişmeyen kart yeniden gönderilmez).
+    await syncShopProductsToMsc(s.tenantId, s.supplierId, [id]).catch(() => {});
     return { ok: true };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

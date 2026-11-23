@@ -13,8 +13,8 @@ import { TR_PROVINCE_NAMES, districtsOf } from "@/lib/tr-geo";
 import { confirmDialog } from "@/lib/confirm";
 import { listShopsAction, createShopAction, updateShopAction, resetShopPasswordAction, portalStatusAction } from "./actions";
 
-type NewForm = { name: string; email: string; phone: string; address: string; city: string; district: string; loginEmail: string; password: string; productLimit: string; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: string };
-const EMPTY: NewForm = { name: "", email: "", phone: "", address: "", city: "", district: "", loginEmail: "", password: "", productLimit: "500", fulfillmentMode: "pickup", safetyBuffer: "1" };
+type NewForm = { name: string; email: string; phone: string; address: string; city: string; district: string; loginEmail: string; password: string; productLimit: string; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: string; profitMargin: string };
+const EMPTY: NewForm = { name: "", email: "", phone: "", address: "", city: "", district: "", loginEmail: "", password: "", productLimit: "500", fulfillmentMode: "pickup", safetyBuffer: "1", profitMargin: "" };
 
 export function ShopsClient() {
   const [shops, setShops] = React.useState<ShopRow[]>([]);
@@ -42,7 +42,7 @@ export function ShopsClient() {
     if (!f.loginEmail.trim()) { toast.error("Giriş e-postası gerekli."); return; }
     setBusy(true);
     const r = await createShopAction(
-      { name: f.name, email: f.email || null, phone: f.phone || null, address: f.address.trim() || null, city: f.city || null, district: f.district || null, productLimit: parseInt(f.productLimit, 10) || 500, fulfillmentMode: f.fulfillmentMode, safetyBuffer: parseInt(f.safetyBuffer, 10) || 0 },
+      { name: f.name, email: f.email || null, phone: f.phone || null, address: f.address.trim() || null, city: f.city || null, district: f.district || null, productLimit: parseInt(f.productLimit, 10) || 500, fulfillmentMode: f.fulfillmentMode, safetyBuffer: parseInt(f.safetyBuffer, 10) || 0, profitMargin: f.profitMargin.trim() ? f.profitMargin.trim().replace(",", ".") : null },
       { email: f.loginEmail, password: f.password || undefined },
     );
     setBusy(false);
@@ -58,10 +58,11 @@ export function ShopsClient() {
       productLimit: edit.productLimit, fulfillmentMode: edit.fulfillmentMode as "pickup" | "dropship",
       safetyBuffer: edit.safetyBuffer, status: edit.status as "active" | "suspended", address: edit.address ?? null,
       city: edit.city ?? null, district: edit.district ?? null,
+      profitMargin: edit.profitMargin != null && String(edit.profitMargin).trim() !== "" ? String(edit.profitMargin).trim().replace(",", ".") : null,
     });
     setBusy(false);
     if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
-    toast.success("Kaydedildi"); setEdit(null); void load();
+    toast.success(r.synced ? `Kaydedildi — ${r.synced} ürünün fiyat/stoğu güncellendi, sitelere gönderiliyor.` : "Kaydedildi"); setEdit(null); void load();
   };
 
   const resetPw = async (s: ShopRow) => {
@@ -148,6 +149,8 @@ export function ShopsClient() {
               <div><Label>Teslim</Label><SearchSelect value={f.fulfillmentMode} onChange={(v) => setF({ ...f, fulfillmentMode: (v as "pickup" | "dropship") || "pickup" })} options={[{ value: "pickup", label: "Sen teslim alırsın" }, { value: "dropship", label: "Dükkân kargolar" }]} /></div>
               <div><Label>Güvenlik Payı</Label><Input value={f.safetyBuffer} onChange={(e) => setF({ ...f, safetyBuffer: e.target.value })} inputMode="numeric" /></div>
             </div>
+            <div><Label>Kâr Oranı (%)</Label><Input value={f.profitMargin} onChange={(e) => setF({ ...f, profitMargin: e.target.value })} inputMode="decimal" placeholder="ör. 25" /></div>
+            <p className="text-[11px] text-muted-foreground">Kâr: dükkânın fiyatının (KDV hariç) üzerine eklenir, satış fiyatına KDV ayrıca eklenir. Güvenlik payı: dükkân stoğundan düşülür (ör. 1 → dükkânda 3 varsa sitede 2 görünür).</p>
             <div className="rounded-md border p-3 space-y-3">
               <p className="text-xs font-medium text-muted-foreground">Giriş Bilgileri (parolayı boş bırakırsanız otomatik üretilir)</p>
               <div className="grid grid-cols-2 gap-3">
@@ -171,6 +174,8 @@ export function ShopsClient() {
               <div><Label>Ürün Limiti</Label><Input value={String(edit.productLimit)} onChange={(e) => setEdit({ ...edit, productLimit: parseInt(e.target.value, 10) || 0 })} inputMode="numeric" /></div>
               <div><Label>Güvenlik Payı</Label><Input value={String(edit.safetyBuffer)} onChange={(e) => setEdit({ ...edit, safetyBuffer: parseInt(e.target.value, 10) || 0 })} inputMode="numeric" /></div>
             </div>
+            <div><Label>Kâr Oranı (%)</Label><Input value={edit.profitMargin ?? ""} onChange={(e) => setEdit({ ...edit, profitMargin: e.target.value })} inputMode="decimal" placeholder="ör. 25" /></div>
+            <p className="text-[11px] text-muted-foreground">Kâr: dükkânın fiyatının (KDV hariç) üzerine eklenir, satış fiyatına KDV ayrıca eklenir. Güvenlik payı: dükkân stoğundan düşülür (ör. 1 → dükkânda 3 varsa sitede 2 görünür).</p>
             <div><Label>Teslim Modu</Label><SearchSelect value={edit.fulfillmentMode} onChange={(v) => setEdit({ ...edit, fulfillmentMode: (v as string) || "pickup" })} options={[{ value: "pickup", label: "Sen teslim alırsın" }, { value: "dropship", label: "Dükkân kargolar" }]} /></div>
             <div><Label>Durum</Label><SearchSelect value={edit.status} onChange={(v) => setEdit({ ...edit, status: (v as string) || "active" })} options={[{ value: "active", label: "Aktif" }, { value: "suspended", label: "Askıya al" }]} /></div>
             <div className="grid grid-cols-2 gap-3">
