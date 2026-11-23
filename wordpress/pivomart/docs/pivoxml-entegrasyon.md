@@ -229,6 +229,10 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.42 (23.11.2026) — renk seçeneklerinde ürün görseli kırpılmaz
+Ürün sayfasındaki renk kutucukları artık kare kırpılmış küçük resmi değil, oranı korunan görseli kullanır; dikey
+ürünlerin (hesap makinesi vb.) tamamı kutuya sığar.
+
 ### 0.2.41 (07.11.2026) — robots.txt önbelleğe alınmaz
 
 - LiteSpeed `robots.txt`'yi artık önbelleklemez; güncellemeden önce kalmış eski kayıt ilk web isteğinde bir kez temizlenir (`pm_robots_nocache`). Kural değişiklikleri botlara gecikmeden ulaşır.

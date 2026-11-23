@@ -193,7 +193,9 @@ function pm_part_colors(): void {
 					$bg     = 2 === count( $sw ) ? 'linear-gradient(135deg,' . $sw[0] . ' 50%,' . $sw[1] . ' 50%)' : $sw[0];
 					$inner  = '<span class="pm-colors__dot' . ( 'transparent' === $sw[0] ? ' is-clear' : '' ) . '" style="background:' . esc_attr( $bg ) . '"></span>';
 				} elseif ( in_array( $style, array( 'photo', 'photo_round', 'photo_name' ), true ) && $p->get_image_id() ) {
-					$inner = wp_get_attachment_image( $p->get_image_id(), 'woocommerce_gallery_thumbnail', false, array( 'class' => 'pm-colors__img', 'alt' => '', 'loading' => 'eager' ) );
+					// 'medium' KIRPILMAZ (oranı korur); galeri küçük resmi kare kırpıldığı için dikey ürünlerin (hesap makinesi
+					// vb.) üstü/altı kesiliyordu. Kutuya object-fit: contain ile tamamı sığar.
+					$inner = wp_get_attachment_image( $p->get_image_id(), 'medium', false, array( 'class' => 'pm-colors__img', 'alt' => '', 'loading' => 'eager', 'sizes' => '56px' ) );
 				}
 				// Ad: "Yalnız ad", "Fotoğraf + ad" ya da görsel/renk bulunamayınca (kutucuk boş kalmasın).
 				$named = 'name' === $style || 'photo_name' === $style || '' === $inner;
