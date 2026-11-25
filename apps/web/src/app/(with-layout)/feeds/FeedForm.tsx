@@ -10,10 +10,11 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { Accordion } from "@/components/ui/Accordion";
-import { Network } from "lucide-react";
+import { Loader2, Network, Upload } from "lucide-react";
 import { saveFeed, previewNumberFormat, type NumberFormatPreview } from "./formActions";
 import { XmlExplorer } from "./XmlExplorer";
 import { ServerIpInfo } from "./ServerIpInfo";
+import { feedFileName, FEED_FILE_CHUNK_BYTES, FEED_FILE_MAX_BYTES } from "@/lib/feeds/feedFile";
 
 export interface FeedCatalogs {
   matchMethods: readonly { key: string; label: string }[];
@@ -35,6 +36,49 @@ function NativeSelect({ name, value, onChange, defaultValue, children }: { name:
       className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
       {children}
     </select>
+  );
+}
+
+/** XML adresi + "Dosyadan yükle" (parçalı yükleme → /api/feeds/upload; dönen adres alana yazılır, kaydedince geçerli olur). */
+function FeedSourceInput({ defaultValue }: { defaultValue: string }) {
+  const [url, setUrl] = useState(defaultValue);
+  const [progress, setProgress] = useState<number | null>(null);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const isFile = feedFileName(url) != null;
+  const upload = async (file: File) => {
+    if (!/\.xml$/i.test(file.name) && file.type !== "text/xml" && file.type !== "application/xml") { toast.error("Yalnız .xml dosyası yüklenebilir."); return; }
+    if (file.size > FEED_FILE_MAX_BYTES) { toast.error("Dosya en fazla 300 MB olabilir."); return; }
+    const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const total = Math.max(1, Math.ceil(file.size / FEED_FILE_CHUNK_BYTES));
+    setProgress(0);
+    try {
+      for (let i = 0; i < total; i++) {
+        const body = file.slice(i * FEED_FILE_CHUNK_BYTES, Math.min(file.size, (i + 1) * FEED_FILE_CHUNK_BYTES));
+        let r: Response | null = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          r = await fetch(`/api/feeds/upload?uploadId=${uploadId}&index=${i}&total=${total}&size=${file.size}`, { method: "POST", body }).catch(() => null);
+          if (r && (r.ok || r.status < 500)) break;
+        }
+        const j = (await r?.json().catch(() => null)) as { ok?: boolean; error?: string; url?: string } | null;
+        if (!r || !r.ok || !j?.ok) throw new Error(j?.error ?? "Yükleme başarısız; tekrar deneyin.");
+        setProgress(Math.round(((i + 1) / total) * 100));
+        if (j.url) { setUrl(j.url); toast.success("Dosya yüklendi. Kaydetmeyi unutmayın."); }
+      }
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setProgress(null); if (inputRef.current) inputRef.current.value = ""; }
+  };
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-2">
+        <Input name="xmlUrl" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://tedarikci.com/feed.xml" className="min-w-0 flex-1" />
+        <input ref={inputRef} type="file" accept=".xml,text/xml,application/xml" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
+        <Button type="button" variant="outline" disabled={progress != null} onClick={() => inputRef.current?.click()} className="shrink-0">
+          {progress != null ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+          {progress != null ? `Yükleniyor %${progress}` : isFile ? "Yeni dosya yükle" : "Dosyadan yükle"}
+        </Button>
+      </div>
+      {isFile && <p className="text-xs text-muted-foreground">Kaynak: yüklenen XML dosyası. Tedarikçi yeni dosya gönderdiğinde “Yeni dosya yükle” ile değiştirip kaydedin.</p>}
+    </div>
   );
 }
 
@@ -116,7 +160,11 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
                 {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </NativeSelect>
             </Field>
-            <div className="sm:col-span-2"><Field label="XML Kaynağı (URL)"><Input name="xmlUrl" defaultValue={feed?.xmlUrl} placeholder="https://tedarikci.com/feed.xml" /></Field></div>
+            <div className="sm:col-span-2">
+              <Field label="XML Kaynağı (URL veya dosya)" tip="Tedarikçi XML'i adresle değil DOSYA olarak paylaşıyorsa “Dosyadan yükle”yi kullanın. Dosya güncellendiğinde yeniden yükleyip kaydetmeniz yeterli; eski dosya silinir. Dosyadan gelen feed kendiliğinden güncellenmez — yeni dosya yüklenene kadar son yüklenen dosya kullanılır.">
+                <FeedSourceInput defaultValue={feed?.xmlUrl ?? ""} />
+              </Field>
+            </div>
             {/* Bazı tedarikçiler IP yetkisi ister → sunucunun çıkış IP'si (tıklayınca tembel yüklenir). */}
             <div className="sm:col-span-2">
               <Accordion defaultOpen="" items={[{

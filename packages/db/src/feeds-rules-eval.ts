@@ -49,7 +49,9 @@ const num = (v: string) => {
 
 /** Eksik/bozuk sayılar sıfır değildir. Adet/para için eşleme motorunun ayrıştırıcısı kullanılır. */
 function ruleNumber(value: string): number | null {
-  const cleaned = (value ?? "").trim().replace(/^(?:TRY|TRL|TL|USD|EUR|GBP|[₺$€£])\s*/i, "").replace(/\s*(?:TRY|TRL|TL|USD|EUR|GBP|[₺$€£])$/i, "").trim();
+  const cleaned = (value ?? "").trim().replace(/^(?:TRY|TRL|TL|USD|EUR|GBP|[₺$€£])\s*/i, "").replace(/\s*(?:TRY|TRL|TL|USD|EUR|GBP|[₺$€£])$/i, "").trim()
+    // Tedarikçi stok ifadeleri: "+500", "500+", ">500", "> 500" → 500 (en az 500 var demek).
+    .replace(/^(?:\+|>=?|≥)\s*/, "").replace(/\s*\+$/, "");
   if (!/^-?\d+(?:[.,]\d+)*$/.test(cleaned)) return null;
   const result = Number(combineValues([cleaned], "sum", "", true));
   return Number.isFinite(result) ? result : null;

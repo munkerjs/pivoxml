@@ -56,3 +56,12 @@ it('provides component diagnostics and retains calculated decimal precision', ()
   expect(evaluateRuleCondition(condition('A+B')[0], values({ A: '1.0020', B: '0.2320' }))).toMatchObject({ value: '1.234', matched: true });
   expect(evaluateRuleCondition(condition('A+B')[0], values({ A: '2' }))).toMatchObject({ matched: false, error: expect.stringContaining('B'), components: [{ numericValue: 2 }, { numericValue: null }] });
 });
+
+describe('stok ifadeleri (+500 / 500+ / >500)', () => {
+  it('sayı olarak karşılaştırılır', () => {
+    expect(evaluateOperator('+500', 'gt', '0')).toBe(true);
+    expect(evaluateOperator('500+', 'gte', '500')).toBe(true);
+    expect(evaluateOperator('> 500', 'lt', '100')).toBe(false);
+    expect(evaluateOperator('+0', 'gt', '0')).toBe(false);
+  });
+});

@@ -1,8 +1,9 @@
 "use server";
 import { redirect } from "next/navigation";
-import { createFeed, updateFeed, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, countFeeds, getFeedSampleCache, listMappings, mapProduct, numStrOrNull, detectNumberFormat, type MatchMethod, type FeedCurrency, type NumberFormat, type PField } from "@velocity/db";
+import { createFeed, updateFeed, getFeed, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, countFeeds, getFeedSampleCache, listMappings, mapProduct, numStrOrNull, detectNumberFormat, type MatchMethod, type FeedCurrency, type NumberFormat, type PField } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { limitBlock } from "@/lib/planLimits";
+import { feedFileName, FEED_FILE_DIR } from "@/lib/feeds/feedFile";
 
 /** Çıkış IP'si önbelleği — tespit dış servise gider, her açılışta çağrılmasın. */
 let ipCache: { ip: string; at: number } | null = null;
@@ -89,7 +90,17 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     },
   };
   if (id) {
+    const before = await getFeed(tid, id);
     await updateFeed(tid, id, data);
+    // Dosyadan feed: yeni dosya yüklenip adres değiştiyse eski yüklenen dosyayı sil (disk dolmasın).
+    const oldFile = feedFileName(before?.xmlUrl);
+    if (oldFile && oldFile !== feedFileName(data.xmlUrl)) {
+      try {
+        const { rm } = await import("node:fs/promises");
+        const path = await import("node:path");
+        await rm(path.join(process.cwd(), "public", "uploads", FEED_FILE_DIR, oldFile), { force: true });
+      } catch { /* silinemezse kalır; feed'i etkilemez */ }
+    }
     // "İskonto Kullan" ayarını mevcut MSC'lere de uygula (kapalı→temizle, açık→kaynaktan geri getir).
     await applyFeedDiscountSetting(tid, id, data.discountsEnabled ?? true);
     // "Varsayılan Kâr Marjı"nı bu feed'in MEVCUT saf ürünlerine de uygula (yeni girilen marj
