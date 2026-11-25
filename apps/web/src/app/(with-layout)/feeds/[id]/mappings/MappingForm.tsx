@@ -12,6 +12,13 @@ import { saveMapping } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
+/** Hedef alan seçilince altında gösterilen açıklama (sade Türkçe). Yalnız kafa karıştıran alanlar için. */
+const FIELD_HINTS: Record<string, string> = {
+  stock: "Tedarikçideki stok adedi. Ürün kartına ve sitelere stok olarak gider. \"+500\" / \"500+\" gibi değerler 500 sayılır.",
+  minOrder: "Ürünün tek seferde kaç adetle satıldığı (koli / paket şartı). Ürün kartındaki \"Adet Artış Miktarı\" buradan dolar; sitede müşteri bu adedin katları kadar alabilir. Örn. 12 → 12, 24, 36… Boşsa 1.",
+  maxOrder: "Tedarikçinin bir siparişte en fazla kaç adet verdiği (sipariş üst sınırı). YALNIZ bilgi amaçlıdır: ürün havuzunda ürün detayında görünür, ürün kartına ya da sitelere GİTMEZ. Stok alanı DEĞİLDİR — tedarikçinin stok etiketini (ör. \"Stok\", \"mevcut_stok\") buraya değil \"Stok Adedi\"na eşleyin.",
+};
+
 export function MappingForm({ feedId, targetFields, requiredKeys = [], strategies, transforms, combineModes, mapping, onDone }: {
   feedId: string;
   targetFields: readonly { key: string; label: string }[];
@@ -31,6 +38,7 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
   const [separator, setSeparator] = useState(initSep);
   const [combineMode, setCombineMode] = useState(mapping?.combineMode || "join");
   const [saving, setSaving] = useState(false);
+  const [target, setTarget] = useState<string>(mapping?.targetField ?? "");
 
   const paths = source.split(separator).map((s) => s.trim()).filter(Boolean);
   const multiple = paths.length > 1;
@@ -44,7 +52,7 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label className="flex items-center">Hedef Alan<InfoTip text="Verinin sistemimizdeki hangi ürün alanına yazılacağı (ör. Ürün Adı, Fiyat)." /></Label>
-          <select name="targetField" required defaultValue={mapping?.targetField ?? ""} className={sel}>
+          <select name="targetField" required defaultValue={mapping?.targetField ?? ""} onChange={(e) => setTarget(e.target.value)} className={sel}>
             <option value="">— Seçiniz —</option>
             {/* Sıralama: Zorunlu alanlar en üstte, özel (custom:) alanlar en altta, diğerleri ortada. */}
             {[...targetFields].sort((a, b) => {
@@ -53,6 +61,7 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
             }).map((f) => <option key={f.key} value={f.key}>{requiredKeys.includes(f.key) ? `[ZORUNLU] - ${f.label}` : f.key.startsWith("custom:") ? `⭐ ${f.label}` : f.label}</option>)}
           </select>
           {!editing && targetFields.length === 0 && <p className="text-xs text-muted-foreground">Tüm alanlar eşleştirildi.</p>}
+          {FIELD_HINTS[target] && <p className="rounded-md border border-sky-500/30 bg-sky-500/5 p-2 text-xs text-muted-foreground">{FIELD_HINTS[target]}</p>}
         </div>
         <div className="space-y-1.5">
           <Label className="flex items-center">Aynı Yolda Birden Fazla Değer<InfoTip text="TEK bir yolda tekrar eden düğümler gelirse nasıl indirgeneceği (ör. ilkini al, topla)." /></Label>

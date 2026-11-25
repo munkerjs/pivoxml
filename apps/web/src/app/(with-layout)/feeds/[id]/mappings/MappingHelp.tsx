@@ -30,6 +30,8 @@ export function MappingHelp() {
               <li>Fiyat/stok gibi <strong>sayısal alanlar</strong>: &quot;199,90 TL&quot; gibi biçimli değerler otomatik sayıya çevrilir — endişelenmeyin.</li>
               <li>Emin değilseniz <strong>İşlemler → Ürün Teşhis</strong> ile bir matchValue girip alanların doğru okunup okunmadığını, kurallardan geçip geçmediğini görün.</li>
               <li>Görselleri <code className="rounded bg-muted px-1">https</code> ile başlayan tam URL olarak eşleyin.</li>
+              <li><strong>Adet Artış Miktarı (Min. Sipariş Adedi)</strong>: ürünün kaçarlı satıldığı (koli/paket). Ürün kartındaki adet artışını ve sitede alınabilecek adetleri belirler.</li>
+              <li><strong>Maks. Sipariş Adedi</strong>: tedarikçinin bir siparişte verdiği en fazla adet. Yalnız bilgi amaçlıdır, karta ve sitelere gitmez. <strong>Stok değildir</strong> — stok etiketini “Stok Adedi”na eşleyin.</li>
             </ul>
           </div>
           <p className="text-xs">Eşleştirmeyi kaydettikten sonra <strong>İşlemler → Manuel Tetikleme</strong> ile bir çekim yapıp sonucu Ürün Havuzu&apos;nda görün.</p>
