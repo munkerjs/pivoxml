@@ -83,8 +83,19 @@ export const trendyolAdapter: MarketplaceAdapter = {
     const needle = trLower(q.trim());
     // Ürün yalnız YAPRAK kategoriye açılabilir → yaprakları öner.
     const leaves = flat.filter((x) => x.leaf);
-    const hits = needle ? leaves.filter((x) => trLower(x.path).includes(needle)) : leaves;
-    return hits.slice(0, 50);
+    if (!needle) return leaves.slice(0, 50);
+    // Önce tam ifade; yoksa kelime kelime puanla (tüm kelimeler > çoğu kelime; adda geçen yolda geçenden önce).
+    const exact = leaves.filter((x) => trLower(x.path).includes(needle));
+    if (exact.length) return exact.slice(0, 50);
+    const words = needle.split(/[\s>/,&›-]+/).filter((w) => w.length >= 2);
+    if (!words.length) return [];
+    const scored = leaves.map((x) => {
+      const path = trLower(x.path), name = trLower(x.name);
+      let sc = 0;
+      for (const w of words) { if (name.includes(w)) sc += 2; else if (path.includes(w)) sc += 1; }
+      return { x, sc };
+    }).filter((r) => r.sc > 0).sort((a, b) => b.sc - a.sc || a.x.path.length - b.x.path.length);
+    return scored.slice(0, 50).map((r) => r.x);
   },
 
   async listAllCategories(c) {

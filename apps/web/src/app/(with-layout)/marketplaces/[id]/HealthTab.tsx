@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { ExternalLink, HeartPulse, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
+import type { ColumnDef } from "@tanstack/react-table";
 import { HEALTH_META, type HealthIssue } from "@/lib/marketplace/productHealth";
 import { productHealthAction, type HealthItem, type HealthReport } from "./healthActions";
 
@@ -26,15 +27,32 @@ export function HealthTab({ channelId }: { channelId: string }) {
   }, [channelId]);
   React.useEffect(() => { void load(); }, [load]);
 
-  const rows = (rep?.items ?? []).filter((i) => !issue || i.issues.includes(issue));
-  const columns: SimpleColumn<HealthItem>[] = [
-    { id: "title", header: "Ürün", sortValue: (r) => r.title, cell: (r) => <div className="flex items-center gap-2">{r.image ? <img src={r.image} alt="" className="size-8 rounded object-cover" /> : <div className="size-8 rounded bg-muted" />}<div className="min-w-0"><div className="line-clamp-2">{r.title || "—"}</div><div className="font-mono text-[11px] text-muted-foreground">{r.barcode}</div></div></div> },
-    { id: "issues", header: "Sorunlar", sortValue: (r) => r.issues.length, cell: (r) => (
-      <div className="flex flex-wrap gap-1">{r.issues.map((x) => <span key={x} title={HEALTH_META[x].hint} className={cn("rounded px-1.5 py-0.5 text-[11px]", LEVEL_CLS[HEALTH_META[x].level])}>{HEALTH_META[x].label}</span>)}
+  const rows = React.useMemo(() => (rep?.items ?? []).filter((i) => !issue || i.issues.includes(issue)), [rep, issue]);
+  const [reloadKey, setReloadKey] = React.useState(0);
+  React.useEffect(() => { setReloadKey((k) => k + 1); }, [rows]);
+  const rowsRef = React.useRef(rows); rowsRef.current = rows;
+  // Yerel veri: arama/sıralama/sayfalama tarayıcıda (DataGrid standart sayfalama + gösterim sayısı).
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    let d = rowsRef.current;
+    const t = q.globalFilter.trim().toLocaleLowerCase("tr");
+    if (t) d = d.filter((r) => `${r.title} ${r.barcode}`.toLocaleLowerCase("tr").includes(t));
+    const s = q.sorting[0];
+    if (s) {
+      const v = (r: HealthItem): string | number => s.id === "title" ? r.title : s.id === "issues" ? r.issues.length : s.id === "price" ? r.salePrice ?? 0 : s.id === "qty" ? r.quantity : 0;
+      d = [...d].sort((x, y) => { const a = v(x), b = v(y); const c = a < b ? -1 : a > b ? 1 : 0; return s.desc ? -c : c; });
+    }
+    return { rows: d.slice(q.pageIndex * q.pageSize, (q.pageIndex + 1) * q.pageSize), total: d.length };
+  }, []);
+  const columns: ColumnDef<HealthItem>[] = [
+    { id: "title", header: "Ürün", enableSorting: true, cell: ({ row: { original: r } }) => (
+      <div className="flex min-w-[220px] max-w-[380px] items-center gap-2">{r.image ? <img src={r.image} alt="" className="size-9 shrink-0 rounded border bg-white object-contain" /> : <div className="size-9 shrink-0 rounded bg-muted" />}
+        <div className="min-w-0"><div className="line-clamp-2 whitespace-normal">{r.title || "—"}</div><div className="font-mono text-[11px] text-muted-foreground">{r.barcode}</div></div></div>) },
+    { id: "issues", header: "Sorunlar", enableSorting: true, cell: ({ row: { original: r } }) => (
+      <div className="flex min-w-[200px] max-w-[360px] flex-wrap gap-1 whitespace-normal">{r.issues.map((x) => <span key={x} title={HEALTH_META[x].hint} className={cn("rounded px-1.5 py-0.5 text-[11px]", LEVEL_CLS[HEALTH_META[x].level])}>{HEALTH_META[x].label}</span>)}
         {r.statusReason && <div className="w-full text-[11px] text-muted-foreground">{r.statusReason}</div>}</div>) },
-    { id: "price", header: "Fiyat (Trendyol / panel)", className: "text-right tabular-nums text-xs", sortValue: (r) => r.salePrice ?? 0, cell: (r) => <>{tl(r.salePrice)}<div className="text-muted-foreground">{tl(r.expectedPrice)}</div></> },
-    { id: "qty", header: "Stok (Trendyol / panel)", className: "text-right tabular-nums text-xs", sortValue: (r) => r.quantity, cell: (r) => <>{r.quantity}<div className="text-muted-foreground">{r.expectedQty ?? "—"}</div></> },
-    { id: "go", header: "", cell: (r) => <div className="flex gap-2 text-xs">{r.mscId && <Link href={`/msc/${r.mscId}`} className="text-primary hover:underline">Kart</Link>}{r.productUrl && <a href={r.productUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-primary hover:underline">Trendyol <ExternalLink className="size-3" /></a>}</div> },
+    { id: "price", header: "Fiyat (Trendyol / panel)", enableSorting: true, cell: ({ row: { original: r } }) => <div className="text-right text-xs tabular-nums">{tl(r.salePrice)}<div className="text-muted-foreground">{tl(r.expectedPrice)}</div></div> },
+    { id: "qty", header: "Stok (Trendyol / panel)", enableSorting: true, cell: ({ row: { original: r } }) => <div className="text-right text-xs tabular-nums">{r.quantity}<div className="text-muted-foreground">{r.expectedQty ?? "—"}</div></div> },
+    { id: "go", header: "", enableSorting: false, cell: ({ row: { original: r } }) => <div className="flex gap-2 text-xs">{r.mscId && <Link href={`/msc/${r.mscId}`} className="text-primary hover:underline">Kart</Link>}{r.productUrl && <a href={r.productUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-primary hover:underline">Trendyol <ExternalLink className="size-3" /></a>}</div> },
   ];
 
   return (
@@ -58,7 +76,7 @@ export function HealthTab({ channelId }: { channelId: string }) {
         </div>
       )}
       {issue && <p className="text-xs text-muted-foreground">{HEALTH_META[issue].hint}</p>}
-      {rep && <SimpleGrid columns={columns} rows={rows} getRowId={(r) => r.barcode} searchText={(r) => `${r.title} ${r.barcode}`} searchPlaceholder="Ürün ya da barkod ara…" emptyText="Bu sorunla ürün yok." />}
+      {rep && <DataGrid columns={columns} fetcher={fetcher} getRowId={(r) => r.barcode} reloadKey={reloadKey} searchPlaceholder="Ürün ya da barkod ara…" />}
     </div>
   );
 }

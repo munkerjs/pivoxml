@@ -130,11 +130,15 @@ export function DataGrid<T>({
   }, []);
   /** Filtre değişince 1. sayfaya dönülmeli: 4. sayfadayken filtre uygulanırsa eski offset
    *  (ör. 30) daralan sonucu aşar ve grid BOŞ görünürdü. */
+  // Uygula/Temizle her zaman yeniden yükler: 1. sayfadayken resetPage durum değiştirmez ve fetcher ref'te tutulduğu için
+  // yeni süzgeç kendiliğinden işlenmiyordu (2026-11-29). Ebeveynin süzgeç durumu aynı olayda güncellenir → sonraki render'da
+  // fetcherRef yeni süzgeçli fetcher'ı taşır, bu sayaç load etkisini tetikler.
+  const [filterTick, setFilterTick] = React.useState(0);
   const applyFilters = React.useCallback(() => {
-    resetPage(); onApplyFilters?.(); setFiltersOpen(false);
+    resetPage(); onApplyFilters?.(); setFiltersOpen(false); setFilterTick((t) => t + 1);
   }, [resetPage, onApplyFilters]);
   const clearFilters = React.useCallback(() => {
-    resetPage(); setSearch(""); onClearFilters?.(); setFiltersOpen(false);
+    resetPage(); setSearch(""); onClearFilters?.(); setFiltersOpen(false); setFilterTick((t) => t + 1);
   }, [resetPage, onClearFilters]);
 
   React.useEffect(() => {
@@ -353,7 +357,7 @@ export function DataGrid<T>({
   React.useEffect(() => {
     if (skipFirstLoad.current) { skipFirstLoad.current = false; return; }
     load();
-  }, [load, reloadKey]);
+  }, [load, reloadKey, filterTick]);
 
   const selectedIds = Object.keys(rowSelection).filter((k) => rowSelection[k]);
   React.useEffect(() => { onSelectionChange?.(selectedIds); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [rowSelection]);

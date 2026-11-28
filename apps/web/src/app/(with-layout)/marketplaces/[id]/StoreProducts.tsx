@@ -221,6 +221,10 @@ export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
     buybox: view.buybox || undefined,
   }), [applied, view]);
   const fetcher = React.useCallback((q: DataGridQuery) => listMpStoreGridAction(channelId, q, filter), [channelId, filter]);
+  // DataGrid fetcher değişince kendiliğinden yeniden yüklemez (ref'te tutar) → süzgeç değişince reloadKey ile tetikle.
+  const [filterTick, setFilterTick] = React.useState(0);
+  const firstFilter = React.useRef(true);
+  React.useEffect(() => { if (firstFilter.current) { firstFilter.current = false; return; } setFilterTick((t) => t + 1); }, [filter]);
   const s = store.ov?.summary;
   const hasBuybox = !!s && s.buyboxWon + s.buyboxLost + s.buyboxSingle > 0;
   const count = (k: Quick) => k === "all" ? s?.total : k === "problem" ? s?.problem : s?.byStatus[k as MpStoreStatus] ?? 0;
@@ -372,7 +376,7 @@ export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
             columns={columns}
             fetcher={fetcher}
             getRowId={(r) => r.barcode}
-            reloadKey={store.tick}
+            reloadKey={store.tick * 1000 + filterTick}
             defaultSort={[{ id: "modified", desc: true }]}
             searchPlaceholder="Ürün adı, barkod, stok kodu, marka ara…"
             enableColumnToggle

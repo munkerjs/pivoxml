@@ -264,11 +264,17 @@ function Tile({ label, value, tone }: { label: string; value: number; tone?: str
 }
 
 function CategoryGroup({ channelId, label, count, g, onCat, onVal, missing }: { channelId: string; label: string; count: number; g?: Group; onCat: (c: MpCategory) => void; onVal: (id: number, v: string) => void; missing: string[] }) {
-  const [q, setQ] = React.useState(label === NONE ? "" : label.split(/[>/]/).pop()!.trim());
-  const [hits, setHits] = React.useState<MpCategory[]>([]); const [busy, setBusy] = React.useState(false);
+  const [q, setQ] = React.useState(label === NONE ? "" : label.split(/[>/,›]/).map((x) => x.trim()).filter(Boolean).pop() ?? "");
+  const [hits, setHits] = React.useState<MpCategory[]>([]); const [busy, setBusy] = React.useState(false); const [searched, setSearched] = React.useState(false);
   const search = async () => {
-    if (!q.trim()) return; setBusy(true);
-    try { const r = await searchMpCategories(channelId, q); if (r.ok) setHits((r.items ?? []).filter((c) => c.leaf)); else toast.error(r.error ?? "Kategori araması hatası"); }
+    if (!q.trim()) { toast.info("Aranacak kategori adını yazın"); return; } setBusy(true); setSearched(false);
+    try {
+      const r = await searchMpCategories(channelId, q);
+      if (!r.ok) { toast.error(r.error ?? "Kategori araması hatası"); return; }
+      const items = (r.items ?? []).filter((c) => c.leaf);
+      setHits(items); setSearched(true);
+      if (!items.length) toast.info("Kategori bulunamadı — daha kısa ya da farklı bir kelimeyle arayın (ör. \"kalem\").");
+    }
     catch (e) { toast.error(`Kategori araması hatası: ${(e as Error).message}`); } finally { setBusy(false); }
   };
   const attrs = (g?.attrs ?? []).filter((a) => a.required || a.varianter);
@@ -280,6 +286,7 @@ function CategoryGroup({ channelId, label, count, g, onCat, onVal, missing }: { 
         {g?.cat && <span className="ml-auto max-w-full truncate rounded bg-muted px-2 py-0.5 text-xs" title={g.cat.path}>→ {g.cat.path}</span>}
       </div>
       <div className="flex gap-2"><Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="Pazaryeri kategorisi ara" className="max-w-sm" /><Button size="sm" variant="outline" onClick={search} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : "Ara"}</Button></div>
+      {searched && !hits.length && <p className="text-xs text-muted-foreground">Sonuç yok — farklı bir kelime deneyin.</p>}
       {hits.length > 0 && <div className="max-h-48 overflow-auto rounded-md border bg-background text-xs shadow-sm">{hits.map((c) => <button key={c.id} type="button" onClick={() => { onCat(c); setHits([]); }} className="block w-full border-b px-3 py-1.5 text-left last:border-0 hover:bg-muted">{c.path}</button>)}</div>}
       {g?.loading && <Loader2 className="size-4 animate-spin" />}
       {attrs.length > 0 && (
