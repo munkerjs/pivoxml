@@ -15,6 +15,7 @@ import { normalizeStatus } from "@/lib/orders/normalize";
 import { getMarketplaceAdapter } from "@/lib/marketplace/registry";
 import { bulkSetOrderStatus } from "../[id]/actions";
 import { fetchTrendyolOrderPackages, type TyPackageDetail } from "@/lib/marketplace/trendyol/orderDetail";
+import { checkInvoiceMeta, checkSplit, sendTrendyolInvoiceLink, splitTrendyolPackage, uploadTrendyolInvoiceFile } from "@/lib/marketplace/trendyol/orderOps";
 export type { TyPackageDetail };
 
 /** UI'dan gelen filtre (tarihler ISO string). */
@@ -195,4 +196,65 @@ export async function trendyolOrderDetailAction(orderId: string): Promise<{ ok: 
     const packages = await fetchTrendyolOrderPackages(c, o.orderNumber ?? o.externalOrderNo, o.orderDate ? new Date(o.orderDate) : null);
     return packages.length ? { ok: true, packages } : { ok: false, error: "Trendyol bu siparişi döndürmedi (çok eski olabilir)." };
   } catch (e) { return { ok: false, error: `Trendyol'a ulaşılamadı: ${(e as Error).message}` }; }
+}
+
+/** Trendyol sipariş işlemi bağlamı: paket bu siparişe ait mi (canlı doğrulama). */
+async function tyPackageCtx(orderId: string, packageId: string) {
+  const tid = await currentTenantId();
+  if (!tid) return { error: "Oturum yok" } as const;
+  const o = await getOrderWithItems(tid, orderId);
+  if (!o || o.source !== "trendyol" || !o.channelId) return { error: "Trendyol siparişi bulunamadı." } as const;
+  const c = await getChannelCredentials(tid, o.channelId);
+  if (!c) return { error: "Trendyol bağlantısı bulunamadı." } as const;
+  const pkgs = await fetchTrendyolOrderPackages(c, o.orderNumber ?? o.externalOrderNo, o.orderDate ? new Date(o.orderDate) : null);
+  const pkg = pkgs.find((p) => p.packageId === packageId);
+  if (!pkg) return { error: "Paket bu siparişte bulunamadı (bölünmüş ya da değişmiş olabilir; sayfayı yenileyin)." } as const;
+  return { c, pkg } as const;
+}
+const parseInvoiceDate = (s: string | undefined) => (s ? new Date(s + "T12:00:00+03:00") : undefined);
+
+/** Fatura linki gönder (e-Arşiv/e-Fatura bağlantısı). */
+export async function tyInvoiceLinkAction(orderId: string, packageId: string, link: string, invoiceNumber?: string, invoiceDate?: string): Promise<{ ok: boolean; error?: string }> {
+  const url = link.trim();
+  if (!/^https?:\/\/\S+$/i.test(url)) return { ok: false, error: "Geçerli bir fatura bağlantısı girin (https://…)." };
+  const no = invoiceNumber?.trim() || undefined, d = parseInvoiceDate(invoiceDate);
+  const bad = checkInvoiceMeta(no, d);
+  if (bad) return { ok: false, error: bad };
+  try {
+    const ctx = await tyPackageCtx(orderId, packageId);
+    if ("error" in ctx) return { ok: false, error: ctx.error };
+    await sendTrendyolInvoiceLink(ctx.c, packageId, url, { invoiceNumber: no, invoiceDate: d });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: `Trendyol faturayı kabul etmedi: ${(e as Error).message}` }; }
+}
+
+/** Fatura dosyası yükle (PDF/JPEG/PNG, ≤10 MB). FormData: orderId, packageId, file, invoiceNumber?, invoiceDate? */
+export async function tyInvoiceFileAction(fd: FormData): Promise<{ ok: boolean; error?: string }> {
+  const orderId = String(fd.get("orderId") ?? ""), packageId = String(fd.get("packageId") ?? "");
+  const file = fd.get("file");
+  if (!(file instanceof File) || !file.size) return { ok: false, error: "Fatura dosyası seçin." };
+  if (file.size > 10 * 1024 * 1024) return { ok: false, error: "Dosya en çok 10 MB olabilir." };
+  if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type)) return { ok: false, error: "Yalnız PDF, JPEG ya da PNG yüklenebilir." };
+  const no = String(fd.get("invoiceNumber") ?? "").trim() || undefined, d = parseInvoiceDate(String(fd.get("invoiceDate") ?? "") || undefined);
+  const bad = checkInvoiceMeta(no, d);
+  if (bad) return { ok: false, error: bad };
+  try {
+    const ctx = await tyPackageCtx(orderId, packageId);
+    if ("error" in ctx) return { ok: false, error: ctx.error };
+    await uploadTrendyolInvoiceFile(ctx.c, packageId, { name: file.name || "fatura.pdf", type: file.type, data: Buffer.from(await file.arrayBuffer()) }, { invoiceNumber: no, invoiceDate: d });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: `Trendyol faturayı kabul etmedi: ${(e as Error).message}` }; }
+}
+
+/** Seçilen kalemleri yeni pakete ayır. Geri alınamaz; eski paket no geçersizleşir. */
+export async function tySplitPackageAction(orderId: string, packageId: string, lineIds: number[]): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const ctx = await tyPackageCtx(orderId, packageId);
+    if ("error" in ctx) return { ok: false, error: ctx.error };
+    const all = ctx.pkg.lines.map((l) => l.lineId).filter((x): x is number => x != null);
+    const bad = checkSplit(lineIds, all, ctx.pkg.status);
+    if (bad) return { ok: false, error: bad };
+    await splitTrendyolPackage(ctx.c, packageId, [...new Set(lineIds)]);
+    return { ok: true };
+  } catch (e) { return { ok: false, error: `Trendyol paketi bölemedi: ${(e as Error).message}` }; }
 }

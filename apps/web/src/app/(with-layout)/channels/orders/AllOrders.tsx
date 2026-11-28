@@ -18,7 +18,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { shipDeadlineState, shipDeadlineText } from "@/lib/orders/shipDeadline";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
 import { fetchOrderProductSiteState } from "../[id]/actions";
-import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, saveOrdersViewAction, trendyolOrderDetailAction, type OrderGridFilters, type TyPackageDetail } from "./orderPoolActions";
+import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, saveOrdersViewAction, trendyolOrderDetailAction, tyInvoiceLinkAction, tyInvoiceFileAction, tySplitPackageAction, type OrderGridFilters, type TyPackageDetail } from "./orderPoolActions";
 
 // Havuzdan yönetilebilen Woo hedef durumları (Faz 2). Pazaryeri yönetimi henüz panelinden.
 const WOO_STATUS_OPTIONS: { v: string; label: string }[] = [
@@ -893,6 +893,7 @@ const fmtDt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR
 /** Trendyol siparişinin canlı ayrıntıları (paket başına): adresler, fatura, kalem indirimleri, kargo/teslimat, durum geçmişi. */
 function TrendyolDetails({ orderId, currency }: { orderId: string; currency: string }) {
   const [st, setSt] = useState<{ loading: boolean; error?: string; packages?: TyPackageDetail[] }>({ loading: true });
+  const [rev, setRev] = useState(0);
   useEffect(() => {
     let alive = true;
     setSt({ loading: true });
@@ -900,7 +901,7 @@ function TrendyolDetails({ orderId, currency }: { orderId: string; currency: str
       .then((r) => { if (alive) setSt({ loading: false, error: r.ok ? undefined : r.error, packages: r.packages }); })
       .catch(() => { if (alive) setSt({ loading: false, error: "Ayrıntılar alınamadı, tekrar deneyin." }); });
     return () => { alive = false; };
-  }, [orderId]);
+  }, [orderId, rev]);
   if (st.loading) return <div className="flex items-center gap-2 rounded-lg border p-3 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Trendyol&apos;dan ayrıntılar alınıyor…</div>;
   if (st.error) return <p className="rounded-lg border p-3 text-xs text-muted-foreground">Trendyol ayrıntıları: {st.error}</p>;
   return (
@@ -916,6 +917,7 @@ function TrendyolDetails({ orderId, currency }: { orderId: string; currency: str
             {p.micro && <Badge variant="outline">Mikro ihracat</Badge>}
             {p.giftBox && <Badge variant="outline">Hediye paketi</Badge>}
           </div>
+          <TyPackageActions orderId={orderId} p={p} onChanged={() => setRev((x) => x + 1)} />
 
           <div className="grid gap-2 sm:grid-cols-2">
             <AddressBox title="Teslimat adresi" a={p.shipment} />
@@ -970,6 +972,81 @@ function TrendyolDetails({ orderId, currency }: { orderId: string; currency: str
           )}
         </div>
       ))}
+    </div>
+  );
+}
+/** Trendyol paket işlemleri: etiket yazdır, fatura gönder (link/dosya), paketi böl — gönderimler onayla. */
+function TyPackageActions({ orderId, p, onChanged }: { orderId: string; p: TyPackageDetail; onChanged: () => void }) {
+  const [mode, setMode] = useState<"" | "invoice" | "split">("");
+  const [link, setLink] = useState(""); const [file, setFile] = useState<File | null>(null);
+  const [invNo, setInvNo] = useState(""); const [invDate, setInvDate] = useState("");
+  const [sel, setSel] = useState<number[]>([]); const [busy, setBusy] = useState(false);
+  const closed = ["Cancelled", "UnSupplied", "UnPacked", "Returned"].includes(p.status);
+  const canSplit = ["Created", "Picking", "Invoiced"].includes(p.status) && p.lines.filter((l) => l.lineId != null).length > 1;
+  const sendInvoice = async () => {
+    if (!link.trim() && !file) { toast.error("Fatura bağlantısı girin ya da dosya seçin"); return; }
+    const ok = await confirmDialog({ title: "Faturayı Trendyol'a gönder", text: `Paket ${p.packageId} için fatura gönderilecek. Trendyol bir pakete yalnız bir fatura kabul eder; yanlışsa Trendyol panelinden silmeniz gerekir.`, confirmText: "Gönder" });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      let r: { ok: boolean; error?: string };
+      if (file) {
+        const fd = new FormData();
+        fd.set("orderId", orderId); fd.set("packageId", p.packageId); fd.set("file", file);
+        if (invNo.trim()) fd.set("invoiceNumber", invNo.trim()); if (invDate) fd.set("invoiceDate", invDate);
+        r = await tyInvoiceFileAction(fd);
+      } else r = await tyInvoiceLinkAction(orderId, p.packageId, link, invNo || undefined, invDate || undefined);
+      if (!r.ok) { toast.error(r.error ?? "Gönderilemedi"); return; }
+      toast.success("Fatura Trendyol'a gönderildi"); setMode(""); onChanged();
+    } catch (e) { toast.error(`Gönderilemedi: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  };
+  const split = async () => {
+    const ok = await confirmDialog({ title: "Paketi böl", text: `Seçilen ${sel.length} kalem yeni bir pakete ayrılacak. Bu işlem geri alınamaz; mevcut paket numarası geçersiz olur ve yeni paketler birkaç saniye içinde oluşur.`, confirmText: "Böl", danger: true });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await tySplitPackageAction(orderId, p.packageId, sel);
+      if (!r.ok) { toast.error(r.error ?? "Bölünemedi"); return; }
+      toast.success("Paket bölündü; yeni paketler birkaç saniye içinde görünür"); setMode(""); setSel([]);
+      setTimeout(onChanged, 4000);
+    } catch (e) { toast.error(`Bölünemedi: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  };
+  if (closed) return null;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {p.trackingNumber && <Button asChild size="sm" variant="outline"><a href={`/channels/orders/ty-label/${orderId}?pkg=${p.packageId}`} target="_blank" rel="noopener noreferrer"><Printer className="size-3.5" /> Kargo etiketi yazdır</a></Button>}
+        {!p.invoiceLink && <Button size="sm" variant={mode === "invoice" ? "default" : "outline"} onClick={() => setMode(mode === "invoice" ? "" : "invoice")}>Fatura gönder</Button>}
+        {canSplit && <Button size="sm" variant={mode === "split" ? "default" : "outline"} onClick={() => setMode(mode === "split" ? "" : "split")}>Paketi böl</Button>}
+      </div>
+      {mode === "invoice" && (
+        <div className="space-y-2 rounded-md border bg-muted/20 p-2.5 text-xs">
+          <Input value={link} onChange={(e) => { setLink(e.target.value); if (e.target.value) setFile(null); }} placeholder="e-Arşiv / e-Fatura bağlantısı (https://…)" disabled={!!file} />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted-foreground">ya da dosya:</span>
+            <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => { setFile(e.target.files?.[0] ?? null); if (e.target.files?.[0]) setLink(""); }} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Input value={invNo} onChange={(e) => setInvNo(e.target.value)} placeholder="Fatura no (isteğe bağlı, 16 karakter)" />
+            <Input type="date" value={invDate} onChange={(e) => setInvDate(e.target.value)} />
+          </div>
+          <div className="flex justify-end"><Button size="sm" onClick={sendInvoice} disabled={busy}>{busy && <Loader2 className="size-3.5 animate-spin" />} Gönder</Button></div>
+        </div>
+      )}
+      {mode === "split" && (
+        <div className="space-y-2 rounded-md border bg-muted/20 p-2.5 text-xs">
+          <div className="text-muted-foreground">Yeni pakete gidecek kalemleri seçin (en az biri bu pakette kalmalı):</div>
+          {p.lines.filter((l) => l.lineId != null).map((l) => (
+            <label key={l.lineId} className="flex items-center gap-2">
+              <input type="checkbox" checked={sel.includes(l.lineId!)} onChange={(e) => setSel((s) => e.target.checked ? [...s, l.lineId!] : s.filter((x) => x !== l.lineId))} />
+              <span>{l.quantity} × {l.name}</span>
+            </label>
+          ))}
+          <div className="flex justify-end"><Button size="sm" variant="destructive" onClick={split} disabled={busy || !sel.length}>{busy && <Loader2 className="size-3.5 animate-spin" />} Böl</Button></div>
+        </div>
+      )}
     </div>
   );
 }

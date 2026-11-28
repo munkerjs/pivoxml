@@ -8,6 +8,8 @@ export interface TyAddress {
   neighborhood: string | null; postalCode: string | null; phone: string | null; taxOffice: string | null; taxNumber: string | null;
 }
 export interface TyLine {
+  /** Trendyol orderLineId (paket bölmede kullanılır). */
+  lineId: number | null;
   name: string; barcode: string | null; merchantSku: string | null; color: string | null; size: string | null; quantity: number;
   price: number | null; amount: number | null; discount: number | null; tyDiscount: number | null; vatRate: number | null; status: string | null;
 }
@@ -54,7 +56,7 @@ export function mapTrendyolPackage(o: any): TyPackageDetail {
     originShipmentDate: date(o?.originShipmentDate), lastModified: date(o?.lastModifiedDate),
     invoiceLink: str(o?.invoiceLink), giftBox: !!o?.giftBoxRequested, micro: !!o?.micro,
     lines: lines.map((l) => ({
-      name: String(l?.productName ?? ""), barcode: str(l?.barcode), merchantSku: str(l?.merchantSku), color: str(l?.productColor),
+      lineId: num(l?.id), name: String(l?.productName ?? ""), barcode: str(l?.barcode), merchantSku: str(l?.merchantSku), color: str(l?.productColor),
       size: str(l?.productSize), quantity: Number(l?.quantity ?? 0), price: num(l?.price), amount: num(l?.amount),
       discount: num(l?.discount), tyDiscount: num(l?.tyDiscount), vatRate: num(l?.vatRate),
       status: str(l?.orderLineItemStatusName),
