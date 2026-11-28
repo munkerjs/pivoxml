@@ -663,3 +663,25 @@ export async function listShipDeadlineOrders(withinHours = 6): Promise<{ tenantI
      order by (o.raw->>'shipBy')::timestamptz limit 2000`)) as unknown as { tenant_id: string; id: string; order_number: string | null; ship_by: string; channel_name: string | null }[];
   return rows.map((r) => ({ tenantId: r.tenant_id, id: r.id, orderNumber: r.order_number, shipBy: r.ship_by, channelName: r.channel_name }));
 }
+
+/** Hakediş mutabakatı: kanaldaki sipariş numaralarının panel kâr/komisyon/maliyet toplamı (paketler toplanır). */
+export async function listOrderPanelTotalsByNumbers(tenantId: string, channelId: string, orderNumbers: string[]): Promise<{ orderNumber: string; profit: number | null; commission: number | null; cost: number | null; status: string | null; id: string }[]> {
+  if (!orderNumbers.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const all: { order_number: string; id: string; status: string | null; profit: string | null; commission: string | null; cost: string | null }[] = [];
+    for (let i = 0; i < orderNumbers.length; i += 5000) {
+    const part = orderNumbers.slice(i, i + 5000);
+    const rows = (await tx.execute(sql`
+      select order_number, min(id::text) id, max(normalized_status) status,
+             case when bool_and(profit_total is not null) then sum(profit_total) end profit,
+             case when bool_and(commission_total is not null) then sum(commission_total) end commission,
+             case when bool_and(cost_total is not null) then sum(cost_total) end cost
+        from orders where channel_id = ${channelId} and order_number = any(array[${sql.join(part.map((x) => sql`${x}`), sql`, `)}]::text[])
+       group by order_number`)) as unknown as typeof all;
+    all.push(...rows);
+    }
+    const rows = all;
+    const n = (v: string | null) => (v == null ? null : Number(v));
+    return rows.map((r) => ({ orderNumber: r.order_number, id: r.id, status: r.status, profit: n(r.profit), commission: n(r.commission), cost: n(r.cost) }));
+  });
+}

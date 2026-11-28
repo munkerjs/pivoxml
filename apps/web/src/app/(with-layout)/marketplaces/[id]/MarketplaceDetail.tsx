@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store, MessageCircleQuestion } from "lucide-react";
+import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store, MessageCircleQuestion, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,6 +30,7 @@ import { MpStoreHeader, StoreProducts, pickToView, useMpStore, type MpStorePick,
 import { MpScheduleCard } from "./MpScheduleCard";
 import { MpBuyboxCard } from "./MpBuyboxCard";
 import { QnaTab } from "./QnaTab";
+import { SettlementsTab } from "./SettlementsTab";
 import { AllOrders } from "../../channels/orders/AllOrders";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
@@ -44,8 +45,8 @@ const MP_CRED_META: Record<string, { sellerIdLabel: string; keyLabel: string; se
 };
 
 
-type SectionId = "store" | "products" | "orders" | "questions" | "reconcile" | "commission" | "history" | "settings";
-const SECTIONS: SectionId[] = ["store", "products", "orders", "questions", "reconcile", "commission", "history", "settings"];
+type SectionId = "store" | "products" | "orders" | "questions" | "settlements" | "reconcile" | "commission" | "history" | "settings";
+const SECTIONS: SectionId[] = ["store", "products", "orders", "questions", "settlements", "reconcile", "commission", "history", "settings"];
 
 export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const mpLabel = MP_TYPE_LABEL[channel.type] ?? channel.type;
@@ -54,7 +55,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const [active, setActive] = React.useState<SectionId>(fallback);
   React.useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab") as SectionId | null;
-    if (t && SECTIONS.includes(t) && ((t !== "store" && t !== "questions") || hasStore)) setActive(t);
+    if (t && SECTIONS.includes(t) && ((t !== "store" && t !== "questions" && t !== "settlements") || hasStore)) setActive(t);
   }, [hasStore]);
   const go = (k: string) => {
     setActive(k as SectionId);
@@ -74,6 +75,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
     { label: "Sipariş & Kayıt", items: [
       { key: "orders", label: "Siparişler", icon: ClipboardList },
       ...(hasStore ? [{ key: "questions", label: "Müşteri Soruları", icon: MessageCircleQuestion }] : []),
+      ...(channel.type === "trendyol" ? [{ key: "settlements", label: "Hakediş", icon: Wallet, hint: "Trendyol'un kestiği komisyon ve indirimleri siparişlerle karşılaştırır" }] : []),
       { key: "history", label: "Gönderim Geçmişi", icon: HistoryIcon },
     ] },
     { label: "Yönetim", items: [{ key: "settings", label: "Ayarlar", icon: SettingsIcon }] },
@@ -105,6 +107,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
           {active === "products" && <ProductsTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "orders" && <AllOrders channels={[{ id: channel.id, name: channel.name, type: channel.type }]} lockedChannelId={channel.id} />}
           {active === "questions" && hasStore && <QnaTab channelId={channel.id} />}
+          {active === "settlements" && channel.type === "trendyol" && <SettlementsTab channelId={channel.id} />}
           {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
           {active === "commission" && <CommissionTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "history" && <HistoryTab channelId={channel.id} />}
