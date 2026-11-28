@@ -223,28 +223,55 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
   async updatePriceStock(c, items) {
     // Listing anahtarı merchantSku'dur (bizde externalSku=merchantSku, `barcode` alanında taşınır).
     // Fiyat/stok AYRI uçlardan (dedicated) — kargo zorunluluğu + kampanya kısıtı olmadan hızlı işlenir.
-    // Fiyat VİRGÜLLÜ string olmalı ("118,97"); nokta → InvalidPrice.
+    // Fiyat VİRGÜLLÜ string ("118,97"). Sıfır/negatif fiyat ASLA gönderilmez. Bekleyen yükleme sınırı (5) için tek istekte
+    // çok ürün (≤4000). Sonuç kontrolü için batchId = "hbl:p=<fiyat yükleme id>;s=<stok yükleme id>" (bkz. getBatchStatus).
     try {
       const mid = encodeURIComponent(hbMerchantId(c));
-      const uploadId = async (path: string, body: unknown[]): Promise<string | undefined> => {
-        if (body.length === 0) return undefined;
-        const res = await hbRequest(c, "listing", `/listings/merchantid/${mid}/${path}`, { method: "POST", body: JSON.stringify(body) });
-        if (!res.ok) throw new Error(await hbError(res));
-        const j = (await res.json().catch(() => ({}))) as { id?: string; Id?: string; data?: { id?: string } };
-        const id = j.id ?? j.Id ?? j.data?.id;
-        return id ? String(id) : undefined;
+      const uploadIds = async (path: string, body: unknown[]): Promise<string[]> => {
+        const ids: string[] = [];
+        for (let i = 0; i < body.length; i += 4000) {
+          const res = await hbRequest(c, "listing", `/listings/merchantid/${mid}/${path}`, { method: "POST", body: JSON.stringify(body.slice(i, i + 4000)) });
+          if (!res.ok) throw new Error(await hbError(res));
+          const j = (await res.json().catch(() => ({}))) as { id?: string; Id?: string; data?: { id?: string } };
+          const id = j.id ?? j.Id ?? j.data?.id;
+          if (id) ids.push(String(id));
+        }
+        return ids;
       };
-      const priceBody = items.filter((i) => i.salePrice !== undefined)
+      const priceBody = items.filter((i) => i.salePrice !== undefined && Number(i.salePrice) > 0)
         .map((i) => ({ merchantSku: i.barcode, price: Number(i.salePrice).toFixed(2).replace(".", ",") }));
       const stockBody = items.filter((i) => i.quantity !== undefined)
         .map((i) => ({ merchantSku: i.barcode, availableStock: Math.max(0, Math.round(Number(i.quantity))) }));
-      const priceId = await uploadId("price-uploads", priceBody);
-      const stockId = await uploadId("stock-uploads", stockBody);
-      return { ok: true, batchId: priceId ?? stockId };
+      if (!priceBody.length && !stockBody.length) return { ok: false, error: "Gönderilecek geçerli fiyat/stok yok (fiyat 0 olamaz)." };
+      const p = await uploadIds("price-uploads", priceBody);
+      const st = await uploadIds("stock-uploads", stockBody);
+      const parts = [...p.map((x) => `p=${x}`), ...st.map((x) => `s=${x}`)];
+      return { ok: true, batchId: parts.length ? `hbl:${parts.join(";")}` : undefined };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   },
 
-  async getBatchStatus(c, batchId): Promise<MpBatchResult> {
+  async getBatchStatus(c, batchId, opts): Promise<MpBatchResult> {
+    // Fiyat/stok yüklemesi (Listing API): GET /listings/merchantid/{mid}/price-uploads/id/{id} | stock-uploads/id/{id}
+    // → {status: "Ready"|"Done"…, errors: [{merchantSku, errors:["ListingNotFound"]}]} (SIT'te 2026-11-28 doğrulandı).
+    if (batchId.startsWith("hbl:")) {
+      const mid = encodeURIComponent(hbMerchantId(c));
+      const want = opts?.barcode?.trim();
+      let pending = false, failed = 0, total = 0;
+      const errors: string[] = [];
+      for (const part of batchId.slice(4).split(";").filter(Boolean)) {
+        const [kind, id] = part.split("=");
+        const path = kind === "p" ? "price-uploads" : "stock-uploads";
+        const res = await hbRequest(c, "listing", `/listings/merchantid/${mid}/${path}/id/${encodeURIComponent(id)}`);
+        if (!res.ok) throw new Error(await hbError(res));
+        const j = (await res.json()) as { status?: string; total?: number; errors?: { merchantSku?: string | null; hepsiburadaSku?: string | null; errors?: string[] }[] | null };
+        if (String(j.status ?? "").toLowerCase() !== "done") { pending = true; continue; }
+        const errs = (j.errors ?? []).filter((e) => !want || e.merchantSku === want || e.hepsiburadaSku === want);
+        total += want ? 1 : Number(j.total ?? 0);
+        failed += errs.length;
+        for (const e of errs) errors.push(`${kind === "p" ? "Fiyat" : "Stok"} ${e.merchantSku ?? e.hepsiburadaSku ?? ""}: ${(e.errors ?? []).join(", ")}`.trim());
+      }
+      return { status: pending ? "pending" : failed ? "failed" : "done", total, failed, errors: errors.slice(0, 10) };
+    }
     // Ürün Durumu Sorgulama (MPOP): /product/api/products/status/{trackingId}
     // data[] her ürün için importStatus (PROCESSING/SUCCESS/FAILED) + importMessages/validationResults/taskDetails.
     const res = await hbRequest(c, "mpop", `/product/api/products/status/${encodeURIComponent(batchId)}?version=1&page=0&size=1000`);

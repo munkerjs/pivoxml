@@ -63,7 +63,8 @@ export interface MarketplaceAdapter {
   publishProduct(c: ChannelCredentials, input: MpPublishInput): Promise<{ ok: boolean; batchId?: string; error?: string }>;
   /** Alanlar opsiyonel: yalnız gönderilen alan güncellenir (fiyat kapalıysa salePrice gönderme vb.). */
   updatePriceStock(c: ChannelCredentials, items: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number }[]): Promise<{ ok: boolean; batchId?: string; error?: string }>;
-  getBatchStatus(c: ChannelCredentials, batchId: string): Promise<MpBatchResult>;
+  /** opts.barcode: toplu gönderimde (bir batch'te çok ürün) yalnız bu barkodun sonucuna bakılır. */
+  getBatchStatus(c: ChannelCredentials, batchId: string, opts?: { barcode?: string }): Promise<MpBatchResult>;
   /** Sipariş paketinin durumunu satıcı olarak günceller (ör. Created→Picking→Invoiced).
    *  OPSİYONEL — desteklemeyen sağlayıcıda tanımsız. CANLI sipariş durumunu değiştirir (geri alınamaz). */
   updateOrderStatus?(c: ChannelCredentials, input: { packageId: string; status: string }): Promise<{ ok: boolean; error?: string }>;

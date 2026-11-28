@@ -203,33 +203,63 @@ export const trendyolAdapter: MarketplaceAdapter = {
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   },
 
+  // Stok ve Fiyat Güncelleme (docs/stok-ve-fiyat-güncelleme-updatepriceandinventory): POST /inventory/sellers/{id}/products/price-and-inventory
+  // (eski /product/… yolu 2026-11-28 canlıda 404). İstek başına ≤1000 ürün; aynı gövde 15 dk içinde tekrarlanırsa hata döner
+  // ("15 dakika boyunca aynı isteği…") → değer zaten gönderilmiş demektir, başarı sayılır. Sıfır/negatif fiyat ASLA gönderilmez.
   async updatePriceStock(c, items) {
     try {
-      const res = await tyRequest(c, `/product/sellers/${tySellerId(c)}/products/price-and-inventory`, {
-        method: "POST",
-        body: JSON.stringify({ items }),
-      });
-      if (!res.ok) return { ok: false, error: await tyError(res) };
-      const j = (await res.json()) as { batchRequestId?: string };
-      return { ok: true, batchId: j.batchRequestId ? String(j.batchRequestId) : undefined };
+      const clean = items.map((i) => {
+        const o: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: i.barcode };
+        if (i.quantity !== undefined) o.quantity = Math.min(20000, Math.max(0, Math.round(Number(i.quantity))));
+        if (i.salePrice !== undefined && Number(i.salePrice) > 0) {
+          o.salePrice = Number(Number(i.salePrice).toFixed(2));
+          o.listPrice = Number(Math.max(Number(i.listPrice ?? 0), o.salePrice).toFixed(2));
+        }
+        return o;
+      }).filter((o) => o.quantity !== undefined || o.salePrice !== undefined);
+      if (!clean.length) return { ok: false, error: "Gönderilecek geçerli fiyat/stok yok (fiyat 0 olamaz)." };
+      const ids: string[] = [];
+      for (let i = 0; i < clean.length; i += 1000) {
+        const res = await tyRequest(c, `/inventory/sellers/${tySellerId(c)}/products/price-and-inventory`, {
+          method: "POST",
+          body: JSON.stringify({ items: clean.slice(i, i + 1000) }),
+        });
+        if (!res.ok) {
+          const err = await tyError(res);
+          if (/15 dakika/i.test(err)) continue; // aynı istek yakın zamanda gönderilmiş → değer zaten yolda
+          return { ok: false, error: err };
+        }
+        const j = (await res.json()) as { batchRequestId?: string };
+        if (j.batchRequestId) ids.push(String(j.batchRequestId));
+      }
+      return { ok: true, batchId: ids.length ? ids.join("|") : undefined };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   },
 
-  async getBatchStatus(c, batchId): Promise<MpBatchResult> {
-    const res = await tyRequest(c, `/product/sellers/${tySellerId(c)}/products/batch-requests/${encodeURIComponent(batchId)}`);
-    if (!res.ok) throw new Error(await tyError(res));
-    const j = (await res.json()) as { status?: string; items?: any[]; itemCount?: number };
-    const items = j.items ?? [];
-    const failed = items.filter((i: any) => String(i.status).toUpperCase() === "FAILED");
-    const pending = items.some((i: any) => ["PROCESSING", "WAITING"].includes(String(i.status).toUpperCase()))
-      || String(j.status ?? "").toUpperCase() === "PROCESSING";
-    const errors = failed.flatMap((i: any) => (i.failureReasons ?? []).map((r: any) => String(r?.message ?? r))).slice(0, 10);
-    return {
-      status: pending ? "pending" : failed.length ? "failed" : "done",
-      total: Number(j.itemCount ?? items.length),
-      failed: failed.length,
-      errors,
-    };
+  // Toplu İşlem Kontrolü (docs/toplu-işlem-kontrolü-getbatchrequestresult): batch status IN_PROGRESS|COMPLETED, öğe
+  // SUCCESS|FAILED (|IN_PROGRESS). Fiyat/stok batch'inde batch status DÖNMEZ → öğe bazlı bakılır; öğe yoksa henüz işlenmemiştir.
+  // Sonuçlar 4 saat saklanır. batchId birden çok parçaysa "|" ile birleşiktir; opts.barcode → yalnız o ürünün öğesi.
+  async getBatchStatus(c, batchId, opts): Promise<MpBatchResult> {
+    let total = 0, failedN = 0, pending = false, matched = 0;
+    const errors: string[] = [];
+    const want = opts?.barcode?.trim();
+    for (const id of batchId.split("|").filter(Boolean)) {
+      const res = await tyRequest(c, `/product/sellers/${tySellerId(c)}/products/batch-requests/${encodeURIComponent(id)}`);
+      if (!res.ok) throw new Error(await tyError(res));
+      const j = (await res.json()) as { status?: string; items?: any[]; itemCount?: number };
+      const all = j.items ?? [];
+      const items = want ? all.filter((i: any) => String(i?.requestItem?.barcode ?? i?.requestItem?.product?.barcode ?? "") === want) : all;
+      matched += items.length;
+      total += want ? items.length : Number(j.itemCount ?? all.length);
+      const st = (i: any) => String(i?.status ?? "").toUpperCase();
+      if (String(j.status ?? "").toUpperCase() === "IN_PROGRESS" || items.some((i: any) => st(i) === "IN_PROGRESS" || st(i) === "PROCESSING")) pending = true;
+      if (!want && all.length === 0 && String(j.status ?? "").toUpperCase() !== "COMPLETED") pending = true;
+      const failed = items.filter((i: any) => st(i) === "FAILED");
+      failedN += failed.length;
+      for (const f of failed) for (const r of (f.failureReasons ?? [])) errors.push(String(r?.message ?? r));
+    }
+    if (want && matched === 0) pending = true; // ürünün öğesi henüz görünmüyor
+    return { status: pending ? "pending" : failedN ? "failed" : "done", total, failed: failedN, errors: errors.slice(0, 10) };
   },
 
   // Satıcı-kaynaklı sipariş durumu geçişleri (kargo entegrasyonu Shipped'i kendi yürütür).

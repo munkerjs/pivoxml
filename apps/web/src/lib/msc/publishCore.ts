@@ -259,6 +259,42 @@ async function purgeChannelPost(c: ChannelCredentials, channelId: string, postId
   } catch { /* eklenti yok/erişilemez */ }
 }
 
+export type MpSendResult = { ok: boolean; batchId?: string; error?: string };
+type MpItem = { barcode: string; quantity?: number; salePrice?: number; listPrice?: number };
+/** Pazaryeri fiyat/stok toplu gönderimi: kanal başına biriktirir, flush'ta tek istekte (≤500 ürün) gönderir.
+ *  Toplu istek bütünüyle reddedilirse (tek bozuk ürün tüm isteği düşürebilir) ürünler tek tek yeniden denenir.
+ *  Her ürünün kayıt işlemleri (CAS'li pending temizliği, batchId, log, izleme) kendi done() geri çağrısında yapılır. */
+export class MpBatchCollector {
+  private q = new Map<string, { c: ChannelCredentials; rows: { item: MpItem; done: (r: MpSendResult) => Promise<{ ok: boolean; changed: boolean }> }[] }>();
+  add(channelId: string, c: ChannelCredentials, item: MpItem, done: (r: MpSendResult) => Promise<{ ok: boolean; changed: boolean }>): void {
+    const e = this.q.get(channelId) ?? { c, rows: [] };
+    e.rows.push({ item, done });
+    this.q.set(channelId, e);
+  }
+  get size(): number { let n = 0; for (const e of this.q.values()) n += e.rows.length; return n; }
+  async flush(): Promise<{ updated: number; failed: number; changed: number }> {
+    let updated = 0, failed = 0, changed = 0;
+    const tally = (x: { ok: boolean; changed: boolean }) => { if (x.ok) { updated++; if (x.changed) changed++; } else failed++; };
+    const entries = [...this.q.values()];
+    this.q.clear();
+    for (const { c, rows } of entries) {
+      const adapter = getMarketplaceAdapter(c.type);
+      for (let i = 0; i < rows.length; i += 500) {
+        const chunk = rows.slice(i, i + 500);
+        let r: MpSendResult;
+        try { r = await adapter.updatePriceStock(c, chunk.map((x) => x.item)); } catch (e) { r = { ok: false, error: (e as Error).message }; }
+        if (r.ok || chunk.length === 1) { for (const x of chunk) tally(await x.done(r)); continue; }
+        for (const x of chunk) {
+          let one: MpSendResult;
+          try { one = await adapter.updatePriceStock(c, [x.item]); } catch (e) { one = { ok: false, error: (e as Error).message }; }
+          tally(await x.done(one));
+        }
+      }
+    }
+    return { updated, failed, changed };
+  }
+}
+
 /** Bir MSC'nin yayında olduğu tüm sitelerde FİYAT + STOK'u yeniden hesaplayıp gönderir (hızlı canlı senkron).
  *  - Yalnız "fiyat"/"stok" seçili alanlar gönderilir (updateFields null = ikisi de).
  *  - Ürün sitede yoksa (404) yayından otomatik düşürülür (reconcile).
@@ -266,7 +302,9 @@ async function purgeChannelPost(c: ChannelCredentials, channelId: string, postId
 export async function syncPublishedPricesFor(tid: string, mscId: string, source: SyncLogSource = "feed-sync", channelId?: string, observation?: SyncObservation,
   /** Yalnız bu alanlar gönderilsin (ör. gridde stok düzenleme → yalnız stok; sitedeki fiyat ezilmez). Yayında bekleyen
    *  başka bir değişiklik (pending) varsa daraltma YAPILMAZ — aksi halde bekleyen fiyat işi gönderilmeden temizlenirdi. */
-  onlyFields?: ("price" | "stock")[]): Promise<SyncResult> {
+  onlyFields?: ("price" | "stock")[],
+  /** Toplu gönderim (syncManyPublished): pazaryeri fiyat/stok isteği hemen atılmaz, kanala göre biriktirilip tek istekte gider. */
+  mpCollector?: MpBatchCollector): Promise<SyncResult> {
   let msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, updated: 0, failed: 0, checked: 0, error: "Ürün yok." };
   const productName = msc.name ?? null; // ilerleme panelinde "şu an işlenen ürün"
@@ -283,6 +321,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
   for (const pubSnap of pubs) {
     const beforeUpdated = updated, beforeFailed = failed;
     let observationFailure = 0;
+    let deferred = false; // pazaryeri isteği toplu gönderime bırakıldı → izleme kaydını toplayıcı yazar
     let detail: Partial<MonitorRunItem> = {};
     let previousPub = pubSnap;
     const beginSending = async (price: number | null, stock: number | null, body: Record<string, unknown> = {}) => {
@@ -353,24 +392,43 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       // Değer kanalda zaten doğru → istek atmadan işareti temizle (dedup pending'i kapatır).
       if (!force && !changed) { await clearDead(); continue; }
       await beginSending(item.salePrice ?? null, item.quantity ?? null);
-      try {
-        const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
+      // Gönderim sonucu (tekil ya da toplu): true = kabul edildi.
+      const onResult = async (r: MpSendResult): Promise<boolean> => {
         if (r.ok) {
-          updated++;
           // r.ok = batch KABUL edildi (2xx + batchId); fiyat/stok UYGULAMASI asenkron olup sonra FAILED
           // olabilir (ürün pasif/arşiv, fiyat-bandı/buybox ihlali, format hatası). Optimistik olarak last_synced
           // yazıp pending temizliyoruz (drain aynı değeri tekrar POST edip batch SELİ üretmesin) AMA:
           //  • keepAttempts: syncAttempts'i SIFIRLAMA — reconcile-fail +1'leri birikip backoff büyüsün (kalıcı-
           //    hatalı üründe her ~15 dk'da bir sonsuz resend olmasın; done olunca markPublicationBatchDone 0'lar).
-          //  • batchId + batchAt KAYDET → worker reconcile getBatchStatus ile sonucu doğrular (yaz-doğrula'nın
+          //  • batchId + batchAt KAYDET → worker reconcile getBatchStatus(barkod) ile sonucu doğrular (yaz-doğrula'nın
           //    pazaryeri karşılığı): done→teyit, failed→sıfırla+yeniden-kuyruk, uzun-pending→yaş sınırıyla düş.
           await completePublicationSync(tid, pub.id, pend, item.salePrice ?? null, item.quantity ?? null, { keepAttempts: true }).catch(() => {});
           if (r.batchId) await setPublicationResult(tid, pub.id, { mpBatchId: r.batchId, mpBatchAt: new Date() }).catch(() => {});
-          // Manuel yeniden gönderim değişmese de gerçek gönderim zamanı kaydedilir.
-          if (changed) changedCount++;
-          await writeLog([{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {});
-        } else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); }
-      } catch { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); }
+          await writeLog([{ channelId: pub.channelId, mscId, sku: item.barcode, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {});
+          return true;
+        }
+        await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {});
+        await writeLog([{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? "", action: "error", source, note: `Pazaryeri fiyat/stok gönderilemedi: ${(r.error ?? "bilinmeyen hata").slice(0, 220)}` }]).catch(() => {});
+        return false;
+      };
+      if (mpCollector) {
+        deferred = true;
+        const chId = pubSnap.channelId, snapStatus = pubSnap.status;
+        mpCollector.add(pub.channelId, c, item, async (r) => {
+          const ok = await onResult(r).catch(() => false);
+          if (snapStatus !== "removed") {
+            observation?.record(chId, [{ id: mscId, name: msc?.name ?? productName ?? "", sku: msc?.sku ?? null, at: Date.now(), ...detail,
+              state: ok ? (detail.state ?? "sent") : "error", note: ok ? (detail.note ?? "Pazaryerine gönderildi.") : (detail.note ?? "Gönderim tamamlanamadı; yeniden deneme bekleniyor.") }]);
+            await observation?.settled(chId, 1, ok ? 1 : 0, ok ? 0 : 1);
+          }
+          return { ok, changed: ok && changed };
+        });
+        continue;
+      }
+      try {
+        const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
+        if (await onResult(r)) { updated++; if (changed) changedCount++; } else failed++;
+      } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await writeLog([{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
       continue;
     }
     if (!pub.wooProductId && c.type !== "smartstore") { await clearDead(); continue; } // site yayını ama ürün bağlı değil
@@ -635,12 +693,12 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       detail = { ...detail, state: "error", note: (error as Error).message };
       throw error;
     } finally {
-      if (pubSnap.status !== "removed") observation?.record(pubSnap.channelId, [{
+      if (!deferred && pubSnap.status !== "removed") observation?.record(pubSnap.channelId, [{
         id: mscId, name: msc?.name ?? productName ?? "", sku: msc?.sku ?? null, at: Date.now(),
         ...detail, state: failed - beforeFailed + observationFailure > 0 ? "error" : detail.state ?? (updated > beforeUpdated ? "sent" : "skipped"),
         note: detail.note ?? (failed - beforeFailed + observationFailure > 0 ? "Gönderim tamamlanamadı; yeniden deneme bekleniyor." : updated > beforeUpdated ? "Siteye gönderildi." : "Mevcut değerler veya yayın ayarları nedeniyle gönderim yapılmadı."),
       }]);
-      if (pubSnap.status !== "removed") await observation?.settled(pubSnap.channelId, 1, updated - beforeUpdated, failed - beforeFailed + observationFailure);
+      if (!deferred && pubSnap.status !== "removed") await observation?.settled(pubSnap.channelId, 1, updated - beforeUpdated, failed - beforeFailed + observationFailure);
     }
   }
   return { ok: true, updated, failed, checked: pubs.length, changed: changedCount, name: productName };
@@ -954,9 +1012,15 @@ export async function syncManyPublished(
       }
     }
     // 3) Batch'lenemeyenler (içerik/SmartStore/pazaryeri) → mevcut, DOKUNULMAMIŞ per-ürün yol. Deadline'da atla (pending kalır).
+    // Pazaryeri fiyat/stok istekleri pencere boyunca biriktirilir, pencere sonunda kanal başına toplu gider.
+    const mpCollector = new MpBatchCollector();
     if (!stop) for (const mscId of fallback) {
-      try { const r = await syncPublishedPricesFor(tid, mscId, source, channelId, observation); updated += r.updated; failed += r.failed; changed += r.changed ?? 0; lastName = r.name ?? lastName; }
+      try { const r = await syncPublishedPricesFor(tid, mscId, source, channelId, observation, undefined, mpCollector); updated += r.updated; failed += r.failed; changed += r.changed ?? 0; lastName = r.name ?? lastName; }
       catch (e) { failed++; console.error(`[sync-many] ${mscId}: ${(e as Error).message}`); }
+    }
+    if (mpCollector.size) {
+      try { const fr = await mpCollector.flush(); updated += fr.updated; failed += fr.failed; changed += fr.changed; }
+      catch (e) { console.error(`[sync-many] pazaryeri toplu gönderim: ${(e as Error).message}`); }
     }
     if (onProgress) { try { await onProgress({ done, total, updated, failed, changed, currentName: lastName }); } catch { /* best-effort */ } }
     if (stop) break;
@@ -984,7 +1048,7 @@ export async function reconcileMarketplaceBatches(
     // Kanal çözülemedi/pazaryeri değil/pasif → izlemeyi bırak (CAS'li), aksi hâlde sonsuz seçilir.
     if (!c || !isMarketplace(c.type)) { await markPublicationBatchDone(tid, row.pubId, row.mpBatchId).catch(() => {}); continue; }
     let res: { status: "pending" | "done" | "failed"; total: number; failed: number; errors: string[] } | null = null;
-    try { res = await getMarketplaceAdapter(c.type).getBatchStatus(c, row.mpBatchId); }
+    try { res = await getMarketplaceAdapter(c.type).getBatchStatus(c, row.mpBatchId, { barcode: row.externalSku ?? undefined }); }
     catch { res = null; } // geçici sorgu hatası → pending gibi ele al (yaş sınırı yine de uygulanır)
     // "Çözüldü" = pending değil (done ya da failed). BAŞARISIZLIK sinyali res.failed>0 (öğe düzeyi) YA DA
     // status="failed" (tüm-görev reddi) — sağlayıcılar farklı kodluyor: Trendyol/HB failed>0'ı status:"failed"
