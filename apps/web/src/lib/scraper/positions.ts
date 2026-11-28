@@ -15,9 +15,10 @@ export const PLATFORM_LABEL: Record<string, string> = { site: "Rakip siteler", a
 /** Site başına konum kapsamı (0203). */
 export const siteScope = (channelId: string) => `site:${channelId}`;
 
-export async function evaluatePositions(tenantId: string, mscIds: string[], opts: { targetId?: string } = {}): Promise<{ lost: number; won: number }> {
+/** dryRun: yalnız hesaplar (kayıt/etkinlik/bildirim YOK) — Sıralama ekranı açılırken güncel fiyatlarla konum göstermek için. */
+export async function evaluatePositions(tenantId: string, mscIds: string[], opts: { targetId?: string; dryRun?: boolean } = {}): Promise<{ lost: number; won: number; states: PositionInput[] }> {
   const ids = [...new Set(mscIds)];
-  if (!ids.length) return { lost: 0, won: 0 };
+  if (!ids.length) return { lost: 0, won: 0, states: [] };
   const [cards, links, pubs, prRows, prev, rules] = await Promise.all([
     listMscsByIdsOrSkus(tenantId, ids, []), listRepriceLinks(tenantId, ids), listSitePublicationsForMscs(tenantId, ids),
     listActivePricingRules(tenantId), listCompetitorPositions(tenantId, ids), listActiveRepricingRules(tenantId),
@@ -79,6 +80,7 @@ export async function evaluatePositions(tenantId: string, mscIds: string[], opts
         leaderPrice: parseFloat(p.leaderPrice ?? "") || null, ourPrice: parseFloat(p.ourPrice ?? "") || null,
       } : null;
       writes.push({ mscId: msc.id, ...s });
+      if (opts.dryRun) continue;
       const kind = classifyChange(prevState, s);
       if (!kind) continue;
       const change: PositionChange = { mscId: msc.id, name: msc.name ?? "", platform, prev: prevState, next: s };
@@ -103,10 +105,11 @@ export async function evaluatePositions(tenantId: string, mscIds: string[], opts
     }
   }
 
+  if (opts.dryRun) return { lost: 0, won: 0, states: writes };
   await upsertCompetitorPositions(tenantId, writes);
   const d = lostDigest(lost, noRule.length
     ? `${noRule.length} üründe otomatik fiyat kuralı yok — kârınızı koruyarak birinci olmak için Otomatik Fiyatlama'dan kural ekleyebilirsiniz.`
     : "Otomatik fiyat kuralı olan ürünlerde fiyat, kâr tabanınızın altına inmeden ayarlanır.");
   if (d) await createNotification(tenantId, { level: "warning", source: "system", title: d.title, body: d.body, link: "/pricing-rules/competitors?tab=positions" });
-  return { lost: lost.length, won };
+  return { lost: lost.length, won, states: writes };
 }

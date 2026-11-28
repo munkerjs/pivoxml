@@ -15,6 +15,7 @@ import { computeMscPricing, type MarginType } from "../msc/pricing";
 import { computeDesi } from "../shipping/desi";
 import { wooLineExcelAttribution, wooToOrder, mpToOrder, type WooOrderInput, type NormalizedOrder } from "./normalize";
 import { runAutomationsForNewOrders, type AutomationEntry } from "./run-automations";
+import { dateWindows } from "./dateWindows";
 
 const num = (v: string | null | undefined): number => parseFloat(v ?? "") || 0;
 /** MSC kartından KDV-hariç net TRY birim maliyet. */
@@ -244,12 +245,17 @@ export async function syncChannelOrders(tenantId: string, channel: { id: string;
       // SAYFALAMA: eskiden yalnız ilk sayfa (50) çekiliyordu → yoğun mağazada sipariş SESSİZCE
       // kaçıyordu (upsert/bildirim/otomasyon hiç çalışmıyordu). items.length < size olana kadar
       // sonraki sayfalar; MAX_PAGES güvenlik tavanı (2000 sipariş/tur, sonsuz döngüyü engeller).
-      const endDate = new Date(); const PAGE_SIZE = 100, MAX_PAGES = 20;
+      // TARİH PARÇALARI: Trendyol aralığı en çok 2 hafta kabul eder (uzununda yalnız ilk 2 haftayı döner) → 14 günlük
+      // parçalar, yeniden eskiye. Parça sınırında iki kez gelen paket id ile tekilleştirilir.
+      const PAGE_SIZE = 100, MAX_PAGES = 20;
       const items: Awaited<ReturnType<typeof adapter.fetchOrders>>["items"] = [];
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const res = await adapter.fetchOrders(c, { startDate: since, endDate, page, size: PAGE_SIZE });
-        items.push(...res.items);
-        if (res.items.length < PAGE_SIZE) break;
+      const seen = new Set<string>();
+      for (const w of dateWindows(since, new Date())) {
+        for (let page = 0; page < MAX_PAGES; page++) {
+          const res = await adapter.fetchOrders(c, { startDate: w.start, endDate: w.end, page, size: PAGE_SIZE });
+          for (const it of res.items) { const k = it.id || it.orderNumber; if (k && seen.has(k)) continue; if (k) seen.add(k); items.push(it); }
+          if (res.items.length < PAGE_SIZE) break;
+        }
       }
       normalized = items.map((it) => mpToOrder(channel.type as OrderSourceKind, it));
       await applyMpCosts(tenantId, normalized, channel.type);

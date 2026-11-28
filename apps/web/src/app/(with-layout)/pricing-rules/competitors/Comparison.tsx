@@ -1,6 +1,6 @@
 "use client";
-// Fiyat Karşılaştırma: ürün × bizim site başına bir satır (o sitenin fiyatı ↔ o siteye bağlı en ucuz rakip, sıra, eğilim, kural),
-// açılınca o sitenin rakip linkleri;
+// Fiyat Karşılaştırma: ürün başına bir satır. Her sitemiz o siteye bağlı rakiplerle ayrı kıyaslanır; satırda EN AVANTAJLI site
+// gösterilir (en az bir sitede ucuzsak "ucuz"), "Bizim site" seçilince o sitenin kıyası. Açılınca rakip linkleri;
 // ürüne tıklayınca fiyat geçmişi grafiği + hızlı işlemler panelde.
 import React from "react";
 import Link from "next/link";
@@ -24,6 +24,18 @@ import { Pill, Sparkline, STATUS, ago, effectText, pct, ruleFor, tl } from "./ui
 
 const selCls = "h-(--control-h) w-full rounded-md border border-input bg-transparent px-3 text-sm";
 type LinkCtx = { linkId: string; mscId: string | null; productName: string; targetName: string; url: string; channelIds: string[] };
+/** "Bizim site" süzgeci seçiliyse satırı o sitenin kıyasıyla göster (yoksa en avantajlı site). */
+function viewFor(p: CompProduct, siteId: string): CompProduct {
+  if (!siteId || !p.mscId) return p;
+  const sc = p.sites.find((x) => x.channelId === siteId);
+  if (!sc) return p;
+  return {
+    ...p, channelId: sc.channelId, siteName: sc.name, ourPrice: sc.price, basePrice: sc.base, repriced: sc.repriced,
+    diff: sc.diff, diffPct: sc.diffPct, rank: sc.rank, competitors: sc.competitors, best: p.offers.find((o) => o.linkId === sc.bestLinkId) ?? null,
+    status: sc.status === "nodata" ? (p.offers.some((o) => o.lastError) ? "error" : "nodata") : sc.status,
+    ourUnitPrice: sc.price / Math.max(1, p.ourPack),
+  };
+}
 const linkCtx = (p: CompProduct, o: CompOffer): LinkCtx => ({ linkId: o.linkId, mscId: p.mscId, productName: p.name, targetName: o.targetName, url: o.url, channelIds: o.channelIds });
 const FILTERS: { key: string; label: string }[] = [
   { key: "all", label: "Tümü" }, { key: "expensive", label: "Pahalıyız" }, { key: "cheaper", label: "En ucuz / eşit" },
@@ -44,10 +56,11 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
 
   const matchStatus = (p: CompProduct) => status === "all" ? true : status === "cheaper" ? p.status === "cheaper" || p.status === "equal"
     : status === "auto" ? p.repriced : p.status === status;
-  const counts = Object.fromEntries(FILTERS.map((f) => [f.key, data.products.filter((p) => (f.key === "all" ? true : f.key === "cheaper" ? p.status === "cheaper" || p.status === "equal" : f.key === "auto" ? p.repriced : p.status === f.key)).length]));
+  const base = data.products.filter((p) => !ourSite || !p.mscId || p.sites.some((x) => x.channelId === ourSite)).map((p) => viewFor(p, ourSite));
+  const counts = Object.fromEntries(FILTERS.map((f) => [f.key, base.filter((p) => (f.key === "all" ? true : f.key === "cheaper" ? p.status === "cheaper" || p.status === "equal" : f.key === "auto" ? p.repriced : p.status === f.key)).length]));
   const s = q.trim().toLocaleLowerCase("tr");
-  const rows = data.products
-    .filter((p) => matchStatus(p) && (!site || p.offers.some((o) => o.targetId === site)) && (!ourSite || p.channelId === ourSite)
+  const rows = base
+    .filter((p) => matchStatus(p) && (!site || p.offers.some((o) => o.targetId === site))
       && (!s || [p.name, p.sku, p.brand, ...p.offers.map((o) => o.targetName)].some((v) => (v ?? "").toLocaleLowerCase("tr").includes(s))))
     .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "tr")
       : sort === "checked" ? (Date.parse(b.offers[0]?.lastScrapedAt ?? "") || 0) - (Date.parse(a.offers[0]?.lastScrapedAt ?? "") || 0)
@@ -85,7 +98,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
           <Input type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün, SKU, marka, rakip…" className="pl-8" />
         </div>
         {data.stores.length > 1 && (
-          <select aria-label="Bizim site" value={ourSite} onChange={(e) => setOurSite(e.target.value)} className="h-(--control-h) rounded-md border border-input bg-card px-2.5 text-sm">
+          <select aria-label="Bizim site" title="Bir site seçince her ürün o sitedeki fiyatınızla gösterilir" value={ourSite} onChange={(e) => setOurSite(e.target.value)} className="h-(--control-h) rounded-md border border-input bg-card px-2.5 text-sm">
             <option value="">Tüm sitelerim</option>
             {data.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
@@ -129,7 +142,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
                             : <span className="grid size-9 shrink-0 place-items-center rounded border bg-muted"><Boxes className="size-4 text-muted-foreground" /></span>}
                           <span className="min-w-0">
                             <span className="line-clamp-1 font-medium hover:underline">{p.name}</span>
-                            {p.mscId && <span className="block truncate text-[11px] font-medium text-foreground/80">{p.siteName ?? "Yayında değil (tahmini)"}</span>}
+                            {p.mscId && <span className="block truncate text-[11px] font-medium text-foreground/80">{p.siteName ?? "Yayında değil (tahmini)"}{!ourSite && p.siteSummary ? ` · ${p.siteSummary}` : ""}</span>}
                             <span className="block truncate text-[11px] text-muted-foreground">{[p.sku, p.brand].filter(Boolean).join(" · ") || (p.mscId ? "—" : "Bize ait değil")} · {p.competitors} rakip</span>
                           </span>
                         </button>
@@ -177,7 +190,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
                         </td>
                         <td />
                         <td className="px-3 py-1.5 text-right tabular-nums">{tl(o.scaledPrice ?? o.price)}<PackNote o={o} ourPack={p.ourPack} />{o.stock && <div className="text-[11px] text-muted-foreground">{o.stock}</div>}</td>
-                        <td className="px-3 py-1.5 text-right tabular-nums text-[11px]">{p.ourPrice != null && o.scaledPrice != null ? pct(((p.ourPrice - o.scaledPrice) / o.scaledPrice) * 100) : "—"}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums text-[11px]">{p.ourPrice != null && o.scaledPrice != null && (!p.mscId || !p.channelId || o.channelIds.length === 0 || o.channelIds.includes(p.channelId)) ? pct(((p.ourPrice - o.scaledPrice) / o.scaledPrice) * 100) : "—"}</td>
                         <td className="px-3 py-1.5"><Sparkline values={o.history} width={72} height={20} /></td>
                         <td className="px-3 py-1.5 text-[11px] text-muted-foreground" colSpan={2}>Son kontrol: {ago(o.lastScrapedAt)}</td>
                         <td className="px-3 py-1.5 text-right whitespace-nowrap">
@@ -194,9 +207,9 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
           </table>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">Her satır bir ürünün bir sitenizdeki fiyatıdır; o sitenin fiyatı yalnız o siteye bağlı rakiplerle kıyaslanır. Fiyatlar KDV dahildir; otomatik fiyat uygulanan sitede sitede geçen fiyat gösterilir, kural öncesi fiyat üstü çizilidir. “Sıra” o sitedeki fiyatımızın rakipler arasındaki sırasıdır (1 = en ucuz).</p>
+      <p className="text-xs text-muted-foreground">Her sitenizin fiyatı yalnız o siteye bağlı rakiplerle kıyaslanır. Satırda en avantajlı siteniz görünür (en az bir sitede en ucuzsanız “ucuz”); tüm siteler “Ayrıntı”da. Fiyatlar KDV dahildir; otomatik fiyat uygulanan sitede sitede geçen fiyat gösterilir, kural öncesi fiyat üstü çizilidir. “Sıra” o sitedeki fiyatımızın rakipler arasındaki sırasıdır (1 = en ucuz).</p>
 
-      <ProductDrawerHost product={detail} data={data} reload={reload} onClose={() => setDetail(null)} />
+      <ProductDrawerHost product={detail} data={data} reload={reload} onClose={() => setDetail(null)} siteId={ourSite} />
       <Modal overlayClassName="z-[170]" open={ruleFor_ !== null} onClose={() => setRuleFor(null)} title="Otomatik fiyat kuralı" className="max-w-4xl">
         {ruleFor_ && <QuickRule ctx={ruleFor_} onDone={(ok) => { setRuleFor(null); if (ok) reload(); }} />}
       </Modal>
@@ -212,7 +225,7 @@ export function Comparison({ data, reload, status, onStatus }: { data: Competito
 
 /** Ürün paneli + panelden açılan pencereler (kural, rakip ekle/düzenle, sil) — hangi sekmedeysen orada açılır
  *  (Fiyat Karşılaştırma ve Otomatik Fiyatlama ortak kullanır). */
-export function ProductDrawerHost({ product, data, reload, onClose }: { product: CompProduct | null; data: CompetitorDashboard; reload: () => void; onClose: () => void }) {
+export function ProductDrawerHost({ product, data, reload, onClose, siteId = "" }: { product: CompProduct | null; data: CompetitorDashboard; reload: () => void; onClose: () => void; siteId?: string }) {
   const [ruleCtx, setRuleCtx] = React.useState<QuickRuleCtx | null>(null);
   const [editRow, setEditRow] = React.useState<LinkCtx | null>(null);
   const [adding, setAdding] = React.useState<AddPreset | null>(null);
@@ -221,7 +234,8 @@ export function ProductDrawerHost({ product, data, reload, onClose }: { product:
     if ((await removeTrackingLink(o.linkId)).ok) { toast.success("Takip kaldırıldı"); reload(); }
   };
   // Yenilemeden sonra panel güncel veriyi göstersin (aynı ürünün yeni satırı).
-  const live = product ? data.products.find((p) => p.key === product.key) ?? product : null;
+  const found = product ? data.products.find((p) => p.key === product.key) ?? product : null;
+  const live = found ? viewFor(found, siteId) : null;
   return (
     <>
       <ProductDrawer product={live} data={data} onClose={onClose}
@@ -274,22 +288,38 @@ function ProductDrawer({ product: p, data, onClose, onRule, onAdd, onEdit, onRem
       ) : undefined}>
       <div className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-4">
-          <Mini label="Bizim fiyat" value={tl(p.ourPrice)} sub={p.repriced ? `Otomatik · normalde ${tl(p.basePrice)}` : p.siteName ? `${p.siteName} fiyatı` : "Yayında değil (tahmini)"} />
+          <Mini label="Bizim fiyat" value={tl(p.ourPrice)} sub={p.siteName ? `${p.siteName}${p.repriced && p.basePrice != null && Math.abs(p.basePrice - (p.ourPrice ?? 0)) > 0.005 ? ` · otomatik, normalde ${tl(p.basePrice)}` : ""}` : "Yayında değil (tahmini)"} />
           <Mini label="En ucuz rakip" value={tl(p.best?.scaledPrice ?? p.best?.price)} sub={p.best ? `${p.best.targetName}${p.best.normalized ? ` · ${p.best.pack > 1 ? `${p.best.pack}'li` : "tekli"} ${tl(p.best.price)} → senin paketine` : ""}` : "—"} />
           <Mini label="Fark" value={pct(p.diffPct)} sub={p.diff == null ? "—" : `${p.diff > 0 ? "+" : "−"}${tl(Math.abs(p.diff))}`} tone={p.diff == null ? undefined : p.diff > 0.005 ? "bad" : "good"} />
           <Mini label="Sıramız" value={p.rank != null ? `${p.rank} / ${p.competitors + 1}` : "—"} sub="1 = en ucuz" />
         </div>
-        {p.sites.length > 1 && (
+        {p.mscId && p.sites.length > 0 && (
           <section className="rounded-xl border p-3 text-sm">
-            <h4 className="mb-2 text-sm font-semibold">Sitelerdeki fiyatımız <span className="font-normal text-muted-foreground">(KDV dahil · fiyat kuralları ve otomatik fiyat dahil)</span></h4>
-            <ul className="grid gap-1.5 sm:grid-cols-2">
-              {p.sites.map((x) => (
-                <li key={x.name} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5">
-                  <span className="truncate">{x.name}</span>
-                  <span className="shrink-0 tabular-nums"><b>{tl(x.price)}</b>{Math.abs(x.price - x.base) > 0.005 && <span className="ml-1.5 text-[11px] text-muted-foreground line-through">{tl(x.base)}</span>}</span>
-                </li>
-              ))}
-            </ul>
+            <h4 className="mb-2 text-sm font-semibold">Site site durum <span className="font-normal text-muted-foreground">(KDV dahil · her site yalnız kendisine bağlı rakiplerle kıyaslanır)</span></h4>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead className="text-left text-[11px] text-muted-foreground"><tr>
+                  <th className="py-1 pr-2 font-medium">Sitemiz</th><th className="px-2 py-1 text-right font-medium">Fiyatımız</th><th className="px-2 py-1 font-medium">En ucuz rakip</th>
+                  <th className="px-2 py-1 text-right font-medium">Fark</th><th className="px-2 py-1 font-medium">Sıra</th><th className="py-1 pl-2 font-medium">Durum</th>
+                </tr></thead>
+                <tbody className="divide-y">
+                  {p.sites.map((x) => {
+                    const b = p.offers.find((o) => o.linkId === x.bestLinkId);
+                    const st = STATUS[x.status];
+                    return (
+                      <tr key={x.channelId || x.name} className={cn(x.channelId && x.channelId === p.channelId && "bg-muted/40")}>
+                        <td className="py-1.5 pr-2"><div className="font-medium">{x.name}</div>{x.repriced && <div className="text-[11px] text-[var(--brand)]">Otomatik fiyat · normalde {tl(x.base)}</div>}</td>
+                        <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{tl(x.price)}</td>
+                        <td className="px-2 py-1.5"><div className="tabular-nums">{tl(x.bestPrice)}</div><div className="max-w-40 truncate text-[11px] text-muted-foreground">{b?.targetName ?? (x.competitors ? "okunamadı" : "bu siteye bağlı rakip yok")}</div></td>
+                        <td className={cn("px-2 py-1.5 text-right tabular-nums", x.diff != null && x.diff > 0.005 ? "text-[var(--sev-critical)]" : x.diff != null && x.diff < -0.005 ? "text-[var(--sev-success)]" : "")}>{x.diff == null ? "—" : <>{pct(x.diffPct)}<div className="text-[11px] text-muted-foreground">{x.diff > 0 ? "+" : x.diff < 0 ? "−" : ""}{tl(Math.abs(x.diff))}</div></>}</td>
+                        <td className="px-2 py-1.5 tabular-nums">{x.rank != null ? `${x.rank} / ${x.competitors + 1}` : "—"}</td>
+                        <td className="py-1.5 pl-2"><Pill tone={st.tone}>{st.label}</Pill></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
         <section className="rounded-xl border p-3">
@@ -304,7 +334,7 @@ function ProductDrawer({ product: p, data, onClose, onRule, onAdd, onEdit, onRem
           {closeRule && closeRule.effectType === "close_on_removal" && <p className="mt-1 text-xs text-muted-foreground"><PackageX className="mr-1 inline size-3.5" /> “{closeRule.name}”: rakip ürünü kaldırırsa bu ürün satışa kapatılır.</p>}
         </section>
         <section>
-          <h4 className="mb-2 text-sm font-semibold">{p.siteName ? `${p.siteName} ile kıyaslanan rakipler` : "Rakipler"} ({p.offers.length})</h4>
+          <h4 className="mb-2 text-sm font-semibold">Rakipler ({p.offers.length})</h4>
           <ul className="divide-y rounded-xl border">
             {[...p.offers].sort((a, b) => (a.scaledPrice ?? 1e12) - (b.scaledPrice ?? 1e12)).map((o, i) => (
               <li key={o.linkId} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">

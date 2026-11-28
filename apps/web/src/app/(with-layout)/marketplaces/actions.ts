@@ -10,6 +10,7 @@ import {
   type ChannelPublicationRow, type ChannelPubFilter, type ChannelPubFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { dateWindows } from "@/lib/orders/dateWindows";
 import { limitBlock } from "@/lib/planLimits";
 import { marketplaceExVatPrice, marketplaceSalePrice, marketplaceQuantity, mscPricingOf } from "@/lib/msc/publishCore";
 import { pdfToText } from "@/lib/pdf";
@@ -141,8 +142,26 @@ export async function fetchMpOrders(channelId: string, opts: { days: number; sta
   try {
     const end = new Date();
     const start = new Date(end.getTime() - Math.max(1, Math.min(90, opts.days)) * 86_400_000);
-    const r = await getMarketplaceAdapter(m.type).fetchOrders(m.c, { startDate: start, endDate: end, status: opts.status, page: opts.page ?? 0, size: 50 });
-    return { ok: true, ...r };
+    const adapter = getMarketplaceAdapter(m.type);
+    const windows = dateWindows(start, end);
+    if (windows.length <= 1) {
+      const r = await adapter.fetchOrders(m.c, { startDate: start, endDate: end, status: opts.status, page: opts.page ?? 0, size: 50 });
+      return { ok: true, ...r };
+    }
+    // Trendyol aralığı en çok 2 hafta kabul eder (uzununda yalnız İLK 2 haftayı döner) → 14 günlük parçaları topla,
+    // yeniden eskiye sırala, burada sayfala (en çok 2000 sipariş).
+    const all: MpOrder[] = [];
+    const seen = new Set<string>();
+    for (const w of windows) {
+      for (let page = 0; page < 10 && all.length < 2000; page++) {
+        const r = await adapter.fetchOrders(m.c, { startDate: w.start, endDate: w.end, status: opts.status, page, size: 100 });
+        for (const it of r.items) { const k = it.id || it.orderNumber; if (k && seen.has(k)) continue; if (k) seen.add(k); all.push(it); }
+        if (r.items.length < 100) break;
+      }
+    }
+    all.sort((a, b) => (b.orderDate?.getTime() ?? 0) - (a.orderDate?.getTime() ?? 0));
+    const pg = opts.page ?? 0;
+    return { ok: true, items: all.slice(pg * 50, pg * 50 + 50), total: all.length };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

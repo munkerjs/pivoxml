@@ -21,6 +21,8 @@ import { parsePageProduct } from "@/lib/scraper/discoverParse";
 import { akakcePosition, isAkakceProductUrl, ourSellerSet, parseAkakcePage } from "@/lib/scraper/akakce";
 import { listOurStoreHints, listCompetitorPositions } from "@velocity/db";
 import { linkAppliesToSite } from "@/lib/scraper/sites";
+import { compareSites, siteSummary, type SiteComp } from "@/lib/scraper/siteCompare";
+import { evaluatePositions } from "@/lib/scraper/positions";
 
 export async function getTargets(): Promise<ScrapeTargetRow[]> { const t = await currentTenantId(); return t ? listScrapeTargets(t) : []; }
 export async function saveTarget(id: string | null, input: ScrapeTargetInput & { name: string }): Promise<{ ok: boolean; error?: string }> {
@@ -245,14 +247,14 @@ export interface CompOffer {
   /** 0203: kıyaslandığı mağaza siteleri (boş = tüm siteler) ve okunur adları. */
   channelIds: string[]; siteLabel: string;
 }
-/** 0203: Fiyat Karşılaştırma satırı = ürün × bizim site (o sitenin fiyatı ↔ o siteye bağlı rakipler). Yayında olmayan / katalog dışı
- *  ürün tek satırdır (channelId null). */
+/** Fiyat Karşılaştırma satırı = ürün (katalog dışı link = tek satır). 0203: her site o siteye bağlı rakiplerle ayrı kıyaslanır (`sites`);
+ *  satırın fiyat/fark/durumu EN AVANTAJLI siteden (en az bir sitede ucuzsak "ucuz") — channelId/siteName o site. */
 export interface CompProduct {
   key: string; mscId: string | null; channelId: string | null; siteName: string | null; name: string; sku: string | null; image: string | null; brand: string | null; category: string | null;
-  /** KDV dahil: sitede geçen fiyat (otomatik fiyat varsa o), baz fiyat (kural öncesi). */
+  /** KDV dahil: gösterilen sitede geçen fiyat (otomatik fiyat varsa o), otomatik fiyat olmasaydı fiyat. repriced = en az bir sitede otomatik fiyat etkin. */
   ourPrice: number | null; basePrice: number | null; repriced: boolean;
-  /** Site site KDV dahil fiyat (otomatik fiyat dahil) ve otomatik fiyat olmasaydı fiyat. published=false → yayında değil (tahmini). */
-  sites: { name: string; price: number; base: number; published: boolean }[]; repriceRuleId: string | null; repriceUpdatedAt: string | null;
+  /** Site site döküm (KDV dahil; published=false → yayında değil, tahmini). */
+  sites: SiteComp[]; siteSummary: string | null; repriceRuleId: string | null; repriceUpdatedAt: string | null;
   offers: CompOffer[]; best: CompOffer | null; diff: number | null; diffPct: number | null;
   status: "expensive" | "cheaper" | "equal" | "nodata" | "external" | "error"; rank: number | null; competitors: number;
   /** Bizim paket adedi (kart adından) ve adet fiyatımız; kartın adet artış miktarı (min. satış). */
@@ -289,57 +291,58 @@ export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
   const pubsBy = groupPubs(pubs);
   for (const c of cards) sitesBy.set(c.id, sitePricesOf(c, prRules, pubsBy.get(c.id) ?? []));
 
-  // 0203 SİTE BAZLI: kart her yayında olduğu site için ayrı satır; satırın rakipleri yalnız o siteye bağlı linkler (boş = tüm siteler).
+  // Ürün başına tek satır; her site o siteye bağlı rakiplerle (channel_ids boş = tüm siteler) ayrı kıyaslanır (lib/scraper/siteCompare).
   const groups = new Map<string, CompProduct>();
+  const vatOf = new Map<string, number>();
   for (const l of links) {
     const vat = parseFloat(l.vatRate ?? "") || 0;
     const raw = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
     const toInc = (v: number) => (l.mscId && !l.pricesVatIncluded ? v * (1 + vat / 100) : v);
-    const offer = (): CompOffer => ({
+    const key = l.mscId ?? `ext:${l.linkId}`;
+    let g = groups.get(key);
+    if (!g) {
+      vatOf.set(key, vat);
+      g = {
+        key, mscId: l.mscId, channelId: null, siteName: null, name: l.productName, sku: l.sku, image: l.image, brand: l.brand, category: l.category,
+        ourPrice: null, basePrice: null, sites: [], siteSummary: null, repriced: false, repriceRuleId: l.repriceRuleId, repriceUpdatedAt: l.repriceUpdatedAt?.toISOString() ?? null,
+        offers: [], best: null, diff: null, diffPct: null, status: "nodata", rank: null, competitors: 0,
+        ourPack: l.mscId ? namePack(l.productName) : 1, ourUnitPrice: null, minQty: Math.max(1, l.orderIncrement ?? 1),
+      };
+      groups.set(key, g);
+    }
+    g.offers.push({
       linkId: l.linkId, targetId: l.targetId, targetName: l.targetKind === "akakce" && l.leaderName ? `${l.targetName} · ${l.leaderName}` : l.targetName, url: l.url, price: raw > 0 ? toInc(raw) : null, stock: l.lastStock,
       lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError, history: (hist.get(l.linkId) ?? []).map(toInc),
       pack: compPackOf(l), unitPrice: null, scaledPrice: null, normalized: false, channelIds: l.channelIds ?? [], siteLabel: siteLabel(l.channelIds ?? []),
     });
-    const allSites = l.mscId ? sitesBy.get(l.mscId) ?? [] : [];
-    // Satır siteleri: yayındaysa linkin bağlı olduğu siteler; yayında değilse tek "tahmini" satır (channelId "").
-    const rowSites = allSites.filter((x) => !x.channelId || linkAppliesToSite(l.channelIds, x.channelId));
-    if (l.mscId && !rowSites.length) continue; // link yalnız kartın yayında olmadığı sitelere bağlı → kıyas yok
-    for (const site of l.mscId ? rowSites : [null]) {
-      const key = l.mscId ? `${l.mscId}|${site?.channelId || "-"}` : `ext:${l.linkId}`;
-      let g = groups.get(key);
-      if (!g) {
-        const inc = (v: number) => v * (1 + vat / 100);
-        g = {
-          key, mscId: l.mscId, channelId: site?.channelId || null, siteName: site ? site.name : null, name: l.productName, sku: l.sku, image: l.image, brand: l.brand, category: l.category,
-          ourPrice: site ? inc(site.exVat) : null, basePrice: site ? inc(site.baseExVat) : null,
-          sites: allSites.map((x) => ({ name: x.name, price: inc(x.exVat), base: inc(x.baseExVat), published: !!x.channelId })),
-          // "Otomatik fiyat uygulanıyor" yalnız BU sitenin fiyatı gerçekten değiştiyse (tavan, zaten ucuz sitede etkisizdir).
-          repriced: !!site && Math.abs(site.exVat - site.baseExVat) > 0.004, repriceRuleId: l.repriceRuleId, repriceUpdatedAt: l.repriceUpdatedAt?.toISOString() ?? null,
-          offers: [], best: null, diff: null, diffPct: null, status: "nodata", rank: null, competitors: 0,
-          ourPack: l.mscId ? namePack(l.productName) : 1, ourUnitPrice: null, minQty: Math.max(1, l.orderIncrement ?? 1),
-        };
-        groups.set(key, g);
-      }
-      g.offers.push(offer());
-    }
   }
   for (const g of groups.values()) {
     g.competitors = g.offers.length;
+    if (!g.mscId) {
+      g.status = "external";
+      for (const o of g.offers) o.scaledPrice = o.price;
+      g.best = g.offers.find((o) => o.price != null) ?? null;
+      continue;
+    }
+    const inc = (v: number) => v * (1 + (vatOf.get(g.key) ?? 0) / 100);
+    const siteIn = (sitesBy.get(g.mscId) ?? []).map((x) => ({ channelId: x.channelId, name: x.name, price: inc(x.exVat), base: inc(x.baseExVat) }));
+    const cmp = compareSites(siteIn, g.offers.map((o) => ({ linkId: o.linkId, channelIds: o.channelIds, price: o.price, pack: o.pack })), g.ourPack);
+    g.sites = cmp.perSite;
+    g.siteSummary = siteSummary(cmp.perSite);
+    g.repriced = cmp.perSite.some((x) => x.repriced);
+    const pick = cmp.pick;
+    g.channelId = pick?.channelId || null; g.siteName = pick?.published ? pick.name : null;
+    g.ourPrice = pick?.price ?? null; g.basePrice = pick?.base ?? null;
     g.ourUnitPrice = g.ourPrice != null ? g.ourPrice / Math.max(1, g.ourPack) : null;
-    // Birim fiyat kıyası: her teklif bizim paket ölçeğine çevrilir (rakip tekli ₺4, biz 6'lı → ₺24); sıralama/fark bununla.
+    // Teklifler gösterilen sitenin fiyat ölçeğinde bizim pakete çevrilir (paket şüphesi kontrolü bu fiyata göre).
     for (const o of g.offers) {
       if (o.price == null) continue;
       const sc = scaleToOurPack(o.price, o.pack, g.ourPack, g.ourPrice);
       o.scaledPrice = sc.price; o.unitPrice = sc.unit; o.normalized = sc.normalized;
     }
-    const priced = g.offers.filter((o) => o.scaledPrice != null).sort((a, b) => a.scaledPrice! - b.scaledPrice!);
-    g.best = priced[0] ?? null;
-    if (!g.mscId) { g.status = "external"; continue; }
-    if (!g.best || g.ourPrice == null) { g.status = g.offers.some((o) => o.lastError) ? "error" : "nodata"; continue; }
-    g.diff = g.ourPrice - g.best.scaledPrice!;
-    g.diffPct = g.best.scaledPrice! > 0 ? (g.diff / g.best.scaledPrice!) * 100 : null;
-    g.status = Math.abs(g.diff) < 0.01 ? "equal" : g.diff > 0 ? "expensive" : "cheaper";
-    g.rank = 1 + priced.filter((o) => o.scaledPrice! < g!.ourPrice! - 0.005).length;
+    g.best = pick?.bestLinkId ? g.offers.find((o) => o.linkId === pick.bestLinkId) ?? null : null;
+    if (!pick || pick.status === "nodata") { g.status = g.offers.some((o) => o.lastError) ? "error" : "nodata"; g.competitors = pick?.competitors ?? 0; continue; }
+    g.diff = pick.diff; g.diffPct = pick.diffPct; g.status = pick.status; g.rank = pick.rank; g.competitors = pick.competitors;
   }
   const now = new Date();
   const linkCount = new Map<string, number>();
@@ -591,8 +594,24 @@ export interface PositionRowView {
 /** Sıralama sekmesi: kart × (bizim site | platform) birincilik durumu (son değerlendirme). Fiyatlar KDV dahil. */
 export async function getPositions(): Promise<PositionRowView[]> {
   const t = await currentTenantId(); if (!t) return [];
-  const [pos, links, stores] = await Promise.all([listCompetitorPositions(t), listCompetitorLinksForTenant(t), storeSitesOf(t)]);
+  const [stored, links, stores] = await Promise.all([listCompetitorPositions(t), listCompetitorLinksForTenant(t), storeSitesOf(t)]);
   const storeName = new Map(stores.map((x) => [x.id, x.name]));
+  // Konumu CANLI hesapla (güncel site fiyatımız + son okunan rakip fiyatları). Kayıtlı satırlar yalnız rakip okunduğunda
+  // yazıldığı için fiyatımız (kural/otomatik fiyat) değişince eskide kalıyordu. Kayıt/bildirim yok; "değişti" zamanı kayıttan.
+  const storedBy = new Map(stored.map((p) => [`${p.mscId}|${p.scope}`, p]));
+  const mscIds = [...new Set(links.map((l) => l.mscId).filter((x): x is string => !!x))];
+  const live = await evaluatePositions(t, mscIds, { dryRun: true }).then((r) => r.states).catch(() => null);
+  const nowIso = new Date().toISOString();
+  const pos = live
+    ? live.map((s) => {
+        const old = storedBy.get(`${s.mscId}|${s.scope}`);
+        return {
+          ...s, leaderPrice: s.leaderPrice != null ? String(s.leaderPrice) : null, ourPrice: s.ourPrice != null ? String(s.ourPrice) : null,
+          changedAt: old && old.isFirst === s.isFirst ? old.changedAt.toISOString() : nowIso,
+          updatedAt: old?.updatedAt.toISOString() ?? nowIso,
+        };
+      })
+    : stored.map((p) => ({ ...p, changedAt: p.changedAt.toISOString(), updatedAt: p.updatedAt.toISOString() }));
   const linkBy = new Map(links.map((l) => [l.linkId, l]));
   const cardBy = new Map<string, (typeof links)[number]>();
   for (const l of links) if (l.mscId && !cardBy.has(l.mscId)) cardBy.set(l.mscId, l);
@@ -615,7 +634,7 @@ export async function getPositions(): Promise<PositionRowView[]> {
       linkId: link?.linkId ?? null, url: link?.url ?? null,
       isFirst: p.isFirst, rank: p.rank, sellerCount: link?.sellerCount ?? null, leaderName: p.leaderName, leaderPrice: leader, ourPrice: our,
       gapPct: leader && our ? ((our - leader) / leader) * 100 : null,
-      changedAt: p.changedAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
+      changedAt: p.changedAt, updatedAt: p.updatedAt,
       repriced: card.repriceByChannel ? (siteId ? !!rp : Object.keys(card.repriceByChannel).length > 0) : !!card.repricePrice && parseFloat(card.repricePrice) > 0,
       sellers: link?.offers ? link.offers.map((o) => ({ seller: o.seller, price: o.price, ship: o.ship, us: o.us })) : null,
     });
