@@ -29,6 +29,8 @@ export interface MpStoreRow extends Omit<MpStoreProductInput, "modifiedAt"> {
   /** Bağlı değilse önerilen kart (barkod/SKU eşleşmesi ya da ad benzerliği). */
   suggestion: { mscId: string; name: string; sku: string | null; barcode: string | null; kind: MpMatchKind; score: number | null; published: boolean } | null;
   buyboxOrder: number | null; buyboxPrice: number | null; buyboxSecond: number | null; buyboxMulti: boolean | null; buyboxAt: string | null;
+  /** 0204: buybox otomatik fiyatı (KDV dahil) + son kararın açıklaması. */
+  autoPrice: number | null; autoNote: string | null;
 }
 
 export type MpBuyboxFilter = "won" | "lost" | "single" | "unknown";
@@ -154,7 +156,7 @@ const PROBLEM: MpStoreStatus[] = ["locked", "blacklisted", "rejected"];
 const base = (tenantId: string, channelId: string) => sql`
   WITH pubs AS (
     SELECT DISTINCT ON (p.external_sku) p.external_sku, p.msc_id, p.status::text AS pub_status, m.name AS msc_name,
-      p.last_synced_price, p.last_synced_stock,
+      p.last_synced_price, p.last_synced_stock, p.mp_auto_price, p.mp_auto_note,
       (SELECT CASE WHEN l.action = 'error' THEN l.note END FROM channel_sync_logs l
         WHERE l.channel_id = p.channel_id AND l.msc_id = p.msc_id AND l.action IN ('price-stock', 'error', 'publish') AND l.created_at > now() - interval '7 days'
         ORDER BY l.created_at DESC LIMIT 1) AS last_error
@@ -162,7 +164,7 @@ const base = (tenantId: string, channelId: string) => sql`
     WHERE p.channel_id = ${channelId}::uuid AND p.external_sku IS NOT NULL AND p.external_sku <> ''
     ORDER BY p.external_sku, (p.status = 'published') DESC, p.updated_at DESC
   ), x AS (
-    SELECT s.*, pb.msc_id AS pub_msc, pb.msc_name, pb.pub_status, pb.last_synced_price, pb.last_synced_stock, pb.last_error,
+    SELECT s.*, pb.msc_id AS pub_msc, pb.msc_name, pb.pub_status, pb.last_synced_price, pb.last_synced_stock, pb.last_error, pb.mp_auto_price, pb.mp_auto_note,
       CASE WHEN pb.msc_id IS NULL THEN (
         -- OR yerine UNION ALL: her kol (tenant_id, barcode|sku) indeksini kullanır (0202). Barkod eşleşmesi önce, sonra yayındaki kart.
         SELECT c.id FROM (
@@ -258,6 +260,7 @@ export async function listMpStoreGrid(tenantId: string, channelId: string, q: {
         suggestion: r.sg_id ? { mscId: r.sg_id, name: r.sg_name, sku: r.sg_sku ?? null, barcode: r.sg_barcode ?? null, kind: r.sg_kind, score: n(r.sg_score), published: !!r.sg_published } : null,
         buyboxOrder: n(r.buybox_order), buyboxPrice: n(r.buybox_price), buyboxSecond: n(r.buybox_second), buyboxMulti: r.buybox_multi ?? null,
         buyboxAt: r.buybox_at ? new Date(r.buybox_at).toISOString() : null,
+        autoPrice: n(r.mp_auto_price), autoNote: r.mp_auto_note ?? null,
       })),
     };
   });
@@ -307,5 +310,67 @@ export async function getMpStoreSummary(tenantId: string, channelId: string): Pr
       brands: ((s.brands ?? []) as string[]).sort((a, b) => a.localeCompare(b, "tr")),
       categories: ((s.categories ?? []) as string[]).sort((a, b) => a.localeCompare(b, "tr")),
     };
+  });
+}
+
+// ————————————————————————— Buybox'a göre otomatik fiyat (0204) —————————————————————————
+
+export interface MpBuyboxCandidate {
+  pubId: string; mscId: string; barcode: string; mpMarkupPct: string | null; autoPrice: number | null;
+  commission: number | null; order: number | null; buyboxPrice: number | null; second: number | null; multi: boolean | null;
+}
+
+/** Kanalda yayında (eşleşmiş) ve aynada buybox bilgisi olan ürünler. */
+export async function listMpBuyboxCandidates(tenantId: string, channelId: string): Promise<MpBuyboxCandidate[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`
+      SELECT p.id AS pub_id, p.msc_id, p.external_sku, p.mp_markup_pct, p.mp_auto_price,
+        s.commission, s.buybox_order, s.buybox_price, s.buybox_second, s.buybox_multi
+      FROM msc_publications p
+      JOIN master_stock_cards m ON m.id = p.msc_id AND m.deleted_at IS NULL
+      JOIN mp_store_products s ON s.channel_id = p.channel_id AND s.barcode = p.external_sku
+      WHERE p.channel_id = ${channelId}::uuid AND p.status = 'published' AND p.external_sku IS NOT NULL AND p.external_sku <> ''`)) as any[];
+    const n = (v: any) => (v == null ? null : Number(v));
+    return rows.map((r) => ({
+      pubId: r.pub_id, mscId: r.msc_id, barcode: r.external_sku, mpMarkupPct: r.mp_markup_pct ?? null, autoPrice: n(r.mp_auto_price),
+      commission: n(r.commission), order: n(r.buybox_order), buyboxPrice: n(r.buybox_price), second: n(r.buybox_second), multi: r.buybox_multi ?? null,
+    }));
+  });
+}
+
+/** Otomatik fiyatları yazar (null = normal fiyata dön); değişen yayın senkron bekliyor işaretlenir. */
+export async function setMpAutoPrices(tenantId: string, rows: { pubId: string; price: number | null; note: string }[]): Promise<void> {
+  if (!rows.length) return;
+  await withTenant(tenantId, async (tx) => {
+    for (const r of rows) {
+      await tx.execute(sql`UPDATE msc_publications SET mp_auto_price = ${r.price}, mp_auto_price_at = now(), mp_auto_note = ${r.note},
+        pending_at = coalesce(pending_at, now()), updated_at = now() WHERE id = ${r.pubId}::uuid`);
+    }
+  });
+}
+
+/** Yalnız açıklamayı tazeler (fiyat değişmedi). */
+export async function touchMpAutoNotes(tenantId: string, rows: { pubId: string; note: string }[]): Promise<void> {
+  if (!rows.length) return;
+  await withTenant(tenantId, async (tx) => {
+    for (const r of rows) await tx.execute(sql`UPDATE msc_publications SET mp_auto_note = ${r.note}, mp_auto_price_at = now() WHERE id = ${r.pubId}::uuid`);
+  });
+}
+
+/** Özellik kapatılınca: kanaldaki tüm otomatik fiyatları temizler (normal fiyat geri gider). Etkilenen kart id'leri döner. */
+export async function clearMpAutoPrices(tenantId: string, channelId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`UPDATE msc_publications SET mp_auto_price = NULL, mp_auto_price_at = now(), mp_auto_note = NULL,
+      pending_at = coalesce(pending_at, now()), updated_at = now()
+      WHERE channel_id = ${channelId}::uuid AND mp_auto_price IS NOT NULL RETURNING msc_id`)) as any[];
+    return rows.map((r) => String(r.msc_id));
+  });
+}
+
+export async function countMpAutoPrices(tenantId: string, channelId: string): Promise<{ active: number; lastAt: string | null }> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`SELECT count(*) FILTER (WHERE mp_auto_price IS NOT NULL)::int AS n, max(mp_auto_price_at) AS at
+      FROM msc_publications WHERE channel_id = ${channelId}::uuid`)) as any[];
+    return { active: Number(r?.n ?? 0), lastAt: r?.at ? new Date(r.at).toISOString() : null };
   });
 }

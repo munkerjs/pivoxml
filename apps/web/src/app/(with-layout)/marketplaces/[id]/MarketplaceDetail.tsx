@@ -28,6 +28,7 @@ import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";
 import { SiteNav, type SiteNavGroup } from "../../channels/[id]/SiteNav";
 import { MpStoreHeader, StoreProducts, pickToView, useMpStore, type MpStorePick, type MpStoreView } from "./StoreProducts";
 import { MpScheduleCard } from "./MpScheduleCard";
+import { MpBuyboxCard } from "./MpBuyboxCard";
 import { AllOrders } from "../../channels/orders/AllOrders";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
@@ -104,7 +105,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
           {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
           {active === "commission" && <CommissionTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "history" && <HistoryTab channelId={channel.id} />}
-          {active === "settings" && <div className="space-y-6"><MpScheduleCard channelId={channel.id} mpLabel={mpLabel} /><SettingsTab channel={channel} /></div>}
+          {active === "settings" && <div className="space-y-6"><MpScheduleCard channelId={channel.id} mpLabel={mpLabel} />{channel.type === "trendyol" && <MpBuyboxCard channelId={channel.id} />}<SettingsTab channel={channel} /></div>}
         </div>
       </div>
     </div>
@@ -603,7 +604,7 @@ function FilterField({ label, children }: { label: string; children: React.React
 // ————————————————————————— Siparişler —————————————————————————
 // ————————————————————————— Geçmiş (senkron kayıtları — DataGrid) —————————————————————————
 const ACTION_LABEL: Record<string, string> = {
-  "price-stock": "Fiyat/Stok", publish: "Yayınlama", "stock-zero": "Stok Sıfırlama", unpublish: "Yayından Kaldırma", link: "Ürüne Bağlama", error: "Hata",
+  "price-stock": "Fiyat/Stok", publish: "Yayınlama", "stock-zero": "Stok Sıfırlama", unpublish: "Yayından Kaldırma", link: "Ürüne Bağlama", error: "Hata", "auto-price": "Otomatik Fiyat",
 };
 const SOURCE_LABEL: Record<string, string> = { "feed-sync": "XML Senkronu", manual: "Manuel", publish: "Yayınlama", adopt: "Devralma", reprice: "Repricing" };
 const ACTION_OPTS = Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }));

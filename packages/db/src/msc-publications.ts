@@ -566,6 +566,8 @@ export interface PublicationRow {
   externalSku: string | null; quantityUnitId: number | null; taxCategoryId: number | null; updateFields: string[] | null;
   mpAttributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[] | null;
   mpBatchId: string | null; cargoCompanyId: number | null; mpShipmentTemplate: string | null; mpMaxStock: number | null; mpMarkupPct: string | null;
+  /** 0204: buybox'a göre otomatik fiyat (KDV dahil); null = normal fiyat. */
+  mpAutoPrice: string | null; mpAutoPriceAt: Date | null; mpAutoNote: string | null;
   manualStock: number; featured: boolean; saleEnabled: boolean; salePercent: string | null;
   saleFrom: Date | null; saleTo: Date | null; status: PublicationStatus; mediaIds: number[]; videosHash: string | null;
   lastSyncedPrice: string | null; lastSyncedStock: number | null;

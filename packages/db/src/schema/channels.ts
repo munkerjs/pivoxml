@@ -79,6 +79,9 @@ export const mscPublications = pgTable("msc_publications", {
   cargoCompanyId: integer("cargo_company_id"),
   mpShipmentTemplate: text("mp_shipment_template"), // n11: satıcı panelindeki teslimat şablonu ADI (kargo id yerine)
   mpMaxStock: integer("mp_max_stock"), // pazaryerine gönderilecek maksimum stok (Trendyol 20000 limiti; null=sınırsız→hard cap)
+  mpAutoPrice: numeric("mp_auto_price", { precision: 12, scale: 2 }), // 0204: buybox'a göre otomatik fiyat (KDV dahil); NULL = normal fiyat
+  mpAutoPriceAt: timestamp("mp_auto_price_at", { withTimezone: true }),
+  mpAutoNote: text("mp_auto_note"),
   mpMarkupPct: numeric("mp_markup_pct", { precision: 6, scale: 2 }), // pazaryerine özel kâr marjı %: satış fiyatı = kart fiyatı × (1+%)
   status: publicationStatus("status").notNull().default("draft"),
   mediaIds: jsonb("media_ids").$type<number[]>().notNull().default([]),

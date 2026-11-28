@@ -283,6 +283,7 @@ export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
       return (
         <div className="text-right tabular-nums">
           <div className="font-medium">{money(r.salePrice)}</div>
+          {r.autoPrice != null && <div className="text-[11px] text-[var(--brand)]" title={r.autoNote ?? undefined}>Otomatik: {money(r.autoPrice)}</div>}
           {r.listPrice != null && r.salePrice != null && r.listPrice > r.salePrice && <div className="text-xs text-muted-foreground line-through">{money(r.listPrice)}</div>}
         </div>
       );

@@ -3,12 +3,14 @@
 import {
   getMpStoreSync, getMpStoreSummary, listMpStoreGrid, getMpStoreProduct, listMpStoreStrongSuggestions, getMasterStockCard, getPublication,
   findPublicationByExternalSku, upsertPublication, setPublicationResult, deletePublication, insertSyncLogs, listMscPublishTargets,
-  getChannel, setChannelSettings, countChannelPendingSync, listPendingMscIdsForChannel,
+  getChannel, setChannelSettings, countChannelPendingSync, listPendingMscIdsForChannel, countMpAutoPrices,
   type MpStoreFilter, type MpStoreRow, type MpStoreSummary, type MpStoreSyncState, type MscPublishTarget,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { refreshMpStore } from "@/lib/marketplace/storeMirror";
 import { getMpStoreProgress, type MpStoreProgress } from "@/lib/marketplace/storeProgress";
+import { normalizeBuybox, type BuyboxSettings } from "@/lib/marketplace/buyboxPricing";
+import { runBuyboxPricing } from "@/lib/marketplace/buyboxRun";
 import { isMarketplace } from "@/lib/marketplace/registry";
 import { marketplaceQuantity, marketplaceSalePrice, syncManyPublished, syncPublishedPricesFor } from "@/lib/msc/publishCore";
 import { mpScheduleNext, normalizeMpSchedule, type MpSchedule } from "@/lib/marketplace/schedule";
@@ -180,4 +182,26 @@ export async function sendMpPendingNow(channelId: string): Promise<{ ok: boolean
     for (let i = 0; i < ids.length; i += 500) await syncManyPublished(m.tid, ids.slice(i, i + 500), "manual", undefined, channelId, "mp-send-now").catch(() => {});
   })();
   return { ok: true, count: ids.length };
+}
+
+// ————————————————————————————————— Buybox otomatik fiyat (0204) —————————————————————————————————
+
+export interface MpBuyboxView { settings: BuyboxSettings; active: number; lastAt: string | null }
+
+export async function getMpBuyboxAction(channelId: string): Promise<MpBuyboxView | null> {
+  const m = await mpChannel(channelId);
+  if (!m) return null;
+  const st = await countMpAutoPrices(m.tid, channelId).catch(() => ({ active: 0, lastAt: null }));
+  return { settings: normalizeBuybox((m.ch.settings as { mpBuybox?: unknown } | null)?.mpBuybox), ...st };
+}
+
+/** Ayarı kaydeder ve turu HEMEN arka planda çalıştırır (açıldıysa fiyatlar hesaplanır, kapatıldıysa normal fiyata dönülür). */
+export async function saveMpBuyboxAction(channelId: string, input: BuyboxSettings): Promise<{ ok: boolean; error?: string; view?: MpBuyboxView }> {
+  const m = await mpChannel(channelId);
+  if (!m) return { ok: false, error: "Pazaryeri bulunamadı." };
+  if (m.ch.type !== "trendyol") return { ok: false, error: "Buybox otomatik fiyatı yalnız Trendyol'da var." };
+  const s = normalizeBuybox(input);
+  await setChannelSettings(m.tid, channelId, { mpBuybox: s });
+  void runBuyboxPricing(m.tid, channelId).catch(() => {});
+  return { ok: true, view: (await getMpBuyboxAction(channelId)) ?? undefined };
 }

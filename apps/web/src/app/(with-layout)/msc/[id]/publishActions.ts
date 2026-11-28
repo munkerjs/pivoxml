@@ -12,7 +12,7 @@ import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
 import { customFieldMeta } from "@/lib/msc/customFieldMeta";
 import {
-  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, smartAdditionalShipping, marketplaceExVatPrice, marketplaceSalePrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf, toAbsoluteImage,
+  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, smartAdditionalShipping, marketplaceExVatPrice, marketplaceSalePrice, mpPublicationSalePrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf, toAbsoluteImage,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -439,7 +439,7 @@ export async function resyncPublishedFull(mscId: string, forceContent = false, u
       // Kullanıcı-tetikli güncelleme (kaydet / tedarikçiden güncelle): stok DAİMA gönderilir.
       // UI sözü: "Fiyat & Stok otomatik güncellenir." Feed/worker senkronu ayrı (updateFields'e saygılı) kalır.
       const wantStock = oneOffFields ? oneOffFields.includes("stock") : updateFieldsOverride ? updateFieldsOverride.includes("stock") : true;
-      const sale = marketplaceSalePrice(mpMsc, pub.mpMarkupPct); // KDV dahil + pazaryeri kâr marjı
+      const sale = mpPublicationSalePrice(mpMsc, pub); // KDV dahil: buybox otomatik fiyatı ya da kart × pazaryeri marjı
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
       if (wantStock) item.quantity = marketplaceQuantity(mpMsc, pub.manualStock, pub.mpMaxStock);

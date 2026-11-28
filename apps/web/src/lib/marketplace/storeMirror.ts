@@ -5,6 +5,7 @@ import { claimMpStoreSync, finishMpStoreSync, getChannelCredentials, setMpStoreB
 import { tyError, tyRequest, tySellerId } from "./trendyol/client";
 import { hbListListings, type HbListing } from "./hepsiburada/listings";
 import { setMpStoreProgress } from "./storeProgress";
+import { runBuyboxPricing } from "./buyboxRun";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -151,6 +152,8 @@ export async function refreshMpStore(tenantId: string, channelId: string): Promi
       await setMpStoreProgress(channelId, { phase: "buybox", done: 0, total: onSale.length });
       await trendyolBuybox(tenantId, channelId, c, onSale).catch((e) => console.warn("[mp-store] buybox", (e as Error).message));
     }
+    // Buybox'a göre otomatik fiyat (kanal ayarında açıksa; kapalıysa eski otomatik fiyatları temizler).
+    if (c.type === "trendyol") await runBuyboxPricing(tenantId, channelId).catch((e) => console.warn("[mp-store] buybox fiyat", (e as Error).message));
     await setMpStoreProgress(channelId, { phase: "done", done: seen, total: seen });
     return { ok: true, seen };
   } catch (e) {

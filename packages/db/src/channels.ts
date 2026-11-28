@@ -29,6 +29,8 @@ export interface ChannelSettings {
   mpSchedule?: MpScheduleSetting;
   /** Zamanlanmış son gönderim turu (ISO). */
   mpScheduleLastRun?: string;
+  /** 0204: Trendyol buybox otomatik fiyat ayarı (normalize: apps/web lib/marketplace/buyboxPricing.ts). */
+  mpBuybox?: { enabled?: boolean; minMarginPct?: number; stepType?: "amount" | "percent"; step?: number; maxUpPct?: number; defaultCommissionPct?: number; shippingFee?: number };
   /** Panel listelerinde site kimliği; sitenin temasını değiştirmez. */
   panelIdentity?: { logoUrl?: string | null };
   orders?: { enabled?: boolean };

@@ -195,6 +195,12 @@ export function marketplaceSalePrice(msc: MscRow, markupPct: number | string | n
   return Number((base * (1 + (isFinite(m) ? m : 0) / 100)).toFixed(2));
 }
 
+/** Yayına giden pazaryeri fiyatı: buybox otomatik fiyatı (0204, varsa) yoksa kart fiyatı × (1 + pazaryeri marjı). KDV dahil. */
+export function mpPublicationSalePrice(msc: MscRow, pub: { mpMarkupPct: string | null; mpAutoPrice?: string | null }): number {
+  const auto = parseFloat(pub.mpAutoPrice ?? "");
+  return auto > 0 ? Number(auto.toFixed(2)) : marketplaceSalePrice(msc, pub.mpMarkupPct);
+}
+
 /** Siteye giden toplam stok = MSC/XML stoğu + yayına özel manuel stok. */
 export const channelStock = (msc: MscRow, manualStock: number | null | undefined) => (msc.stock ?? 0) + (manualStock || 0);
 
@@ -402,7 +408,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       // Gönderim zamanlaması: otomatik senkron (feed/drain/reprice) zamanlanmış kanalda bekler — işaret (pending) KORUNUR,
       // worker'ın zamanlama turu pencereyi açınca gider. Elle işlemler (manual/publish/adopt) her zaman hemen gider.
       if ((source === "feed-sync" || source === "reprice") && mpShouldHold(await mpScheduleFor(tid, pub.channelId), pub.channelId)) continue;
-      const sale = marketplaceSalePrice(msc, pub.mpMarkupPct); // pazaryeri kâr marjı dahil (fiyat güncellenince buna göre gider)
+      const sale = mpPublicationSalePrice(msc, pub); // buybox otomatik fiyatı ya da pazaryeri kâr marjı dahil kart fiyatı
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
       if (wantStock) item.quantity = marketplaceQuantity(msc, pub.manualStock, pub.mpMaxStock);

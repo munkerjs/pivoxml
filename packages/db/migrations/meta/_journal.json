@@ -1429,6 +1429,13 @@
 			"when": 1792329600000,
 			"tag": "0203_competitor_sites",
 			"breakpoints": true
+		},
+		{
+			"idx": 204,
+			"version": "7",
+			"when": 1792416000000,
+			"tag": "0204_mp_buybox_price",
+			"breakpoints": true
 		}
 	]
 }
