@@ -29,7 +29,7 @@ import { PublishedProductsGrid } from "./PublishedProductsGrid";
 import type { HbListing } from "@/lib/marketplace/hepsiburada/listings";
 import { confirmDialog } from "@/lib/confirm";
 import type { MpChannelView } from "./MarketplaceDetail";
-import { SiteNav, type SiteNavGroup } from "../../channels/[id]/SiteNav";
+import { MpTopNav, type MpNavGroup } from "./MpTopNav";
 import { MpStoreHeader, StoreProducts, pickToView, useMpStore, type MpStorePick, type MpStoreView } from "./StoreProducts";
 import { MpScheduleCard } from "./MpScheduleCard";
 
@@ -53,19 +53,21 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
   const [view, setView] = React.useState<MpStoreView>({ quick: "all", link: "", buybox: "" });
   const pick = (k: MpStorePick) => { setView(pickToView(k)); go("store"); };
   const total = store.ov?.summary.total;
-  const groups: SiteNavGroup[] = [
-    { label: "Ürün", items: [
-      { key: "store", label: "Hepsiburada'daki Ürünler", icon: Store, badge: total ? <span className="text-xs tabular-nums text-muted-foreground">{total.toLocaleString("tr-TR")}</span> : undefined },
+  const groups: MpNavGroup[] = [
+    { key: "products", label: "Ürünler", icon: Boxes, items: [
+      { key: "store", label: "Hepsiburada'daki Ürünler", icon: Store, badge: total ? total.toLocaleString("tr-TR") : undefined },
       { key: "catalog", label: "Katalog / Gönderilenler", icon: Boxes },
       { key: "listings", label: "Fiyat / Stok Düzenle", icon: ListTree },
       { key: "adopt", label: "Devralma", icon: GitMerge },
     ] },
-    { label: "Satış", items: [
+    { key: "orders", label: "Siparişler", icon: ClipboardList, items: [
       { key: "orders", label: "Siparişler", icon: ClipboardList },
       { key: "campaigns", label: "Kampanyalar", icon: Megaphone },
     ] },
-    { label: "Yönetim", items: [
+    { key: "finance", label: "Finans", icon: Calculator, items: [
       { key: "commission", label: "Komisyon", icon: Calculator },
+    ] },
+    { key: "ops", label: "İşlemler", icon: SettingsIcon, items: [
       { key: "settings", label: "Ayarlar", icon: SettingsIcon },
     ] },
   ];
@@ -88,8 +90,8 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
 
       <MpStoreHeader store={store} mpLabel="Hepsiburada" onPick={pick} />
 
-      <div className="grid gap-6 md:grid-cols-[220px_1fr]">
-        <SiteNav groups={groups} value={active} onChange={go} hrefFor={(k) => `?tab=${k}`} ariaLabel="Hepsiburada bölümleri" className="md:sticky md:top-4 md:self-start" />
+      <div className="space-y-4">
+        <MpTopNav groups={groups} value={active} onChange={go} ariaLabel="Hepsiburada bölümleri" />
         <div className="min-w-0">
           {active === "store" && <StoreProducts channelId={channel.id} mpLabel="Hepsiburada" store={store} view={view} setView={setView} />}
           {active === "catalog" && <CatalogTab channelId={channel.id} />}

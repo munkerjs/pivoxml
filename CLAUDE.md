@@ -606,6 +606,11 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   Buybox otomatik fiyat (0204). Siparişler: kargo son tarihi `raw.shipBy` (Trendyol agreedDeliveryDate) → rozet/süzgeç + worker özet bildirimi
   (`listShipDeadlineOrders`, Redis `ship-deadline:<id>:<durum>`); Trendyol paketinde etiket (`/channels/orders/ty-label/<orderId>`), fatura linki/dosyası,
   paketi böl (`trendyol/orderOps.ts`, uç yolları developers.trendyol.com v2/v3).
+- **Pazaryeri detayı üst menü** (2026-11-29, `marketplaces/[id]/MpTopNav.tsx`): sol menü yerine üstte gruplar (Ürünler / Siparişler / Finans / İşlemler) +
+  etkin grubun sayfaları; `?tab=` anahtarları DEĞİŞMEDİ. Trendyol Devralma = `MpAdoptTab` (aynadan; 1 birebir bağla, 2 ad önerisi, 3 panelde olmayanı
+  kart olarak al `adoptMpStoreAsManual`: kart fiyatı = Trendyol satış fiyatı KDV ayrılarak, marj 0, last_synced = Trendyol değeri → hiçbir şey gönderilmez);
+  HB/N11 eski `ReconcileTab`. Hakediş kargo: `fetchTrendyolCargoCharges` (otherfinancials DeductionInvoices "Kargo Fatura" → `cargo-invoice/{seri}/items`
+  sipariş başına tutar/desi; fatura siparişten günler sonra kesilir → aralık sonu +21 gün taranır); gerçek kâra KDV hariç düşülür.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

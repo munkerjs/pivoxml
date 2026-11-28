@@ -115,3 +115,62 @@ export async function fetchTrendyolSettlements(c: ChannelCredentials, from: Date
   }
   return { rows, truncated: false };
 }
+
+// ————————————————————————— Kargo faturaları (sipariş başına gerçek kargo bedeli) —————————————————————————
+// Trendyol kargo bedelini birkaç günde bir "Kargo Fatura" (otherfinancials DeductionInvoices) olarak keser; faturanın kalemleri
+// (cargo-invoice/{seri}/items) sipariş numarası + tutar + desi verir. Fatura toplamı = kalemler toplamı (canlıda doğrulandı, 2026-11-29).
+
+export interface TyCargoItem { orderNumber: string; type: string; amount: number; desi: number | null }
+export interface CargoCharge { orderNumber: string; shipping: number; returns: number; total: number; desi: number | null; parcels: number }
+
+export function mapCargoItem(r: any): TyCargoItem | null {
+  if (r?.orderNumber == null) return null;
+  return { orderNumber: String(r.orderNumber), type: String(r.shipmentPackageType ?? ""), amount: num(r.amount), desi: r.desi != null ? num(r.desi) : null };
+}
+
+/** Kalemleri sipariş başına toplar. "İade Kargo Bedeli" ayrı tutulur; desi gönderi kalemlerinin en büyüğü. */
+export function summarizeCargo(items: TyCargoItem[]): Map<string, CargoCharge> {
+  const m = new Map<string, CargoCharge>();
+  for (const it of items) {
+    const o = m.get(it.orderNumber) ?? { orderNumber: it.orderNumber, shipping: 0, returns: 0, total: 0, desi: null, parcels: 0 };
+    if (it.type.toLocaleLowerCase("tr").includes("iade")) o.returns += it.amount;
+    else { o.shipping += it.amount; o.parcels++; if (it.desi != null) o.desi = Math.max(o.desi ?? 0, it.desi); }
+    o.total += it.amount;
+    m.set(it.orderNumber, o);
+  }
+  for (const o of m.values()) { o.shipping = round2(o.shipping); o.returns = round2(o.returns); o.total = round2(o.total); }
+  return m;
+}
+
+/** Kargo faturası KDV dahildir; panel kârı KDV hariç olduğundan kâra KDV hariç tutar yansıtılır (%20). */
+export const CARGO_VAT = 20;
+export const cargoExVat = (amount: number) => round2(amount / (1 + CARGO_VAT / 100));
+
+/** [from, to] siparişlerinin kargo faturaları: fatura siparişten sonra kesildiği için `to`'dan sonraki 21 gün de taranır. */
+export async function fetchTrendyolCargoCharges(c: ChannelCredentials, from: Date, to: Date): Promise<{ charges: Map<string, CargoCharge>; invoices: number; lastInvoiceAt: string | null }> {
+  const sid = tySellerId(c);
+  const until = new Date(Math.min(Date.now(), to.getTime() + 21 * 86_400_000));
+  const invoices: { id: string; at: number }[] = [];
+  for (const w of windows15(from, until)) {
+    for (let page = 0; page < 20; page++) {
+      const res = await tyRequest(c, `/finance/che/sellers/${sid}/otherfinancials?startDate=${w.start}&endDate=${w.end}&transactionType=DeductionInvoices&page=${page}&size=500`);
+      if (!res.ok) throw new Error(await tyError(res));
+      const j = (await res.json()) as { content?: any[]; totalPages?: number };
+      for (const r of j.content ?? []) if (/kargo/i.test(String(r?.transactionType ?? "")) && r?.id) invoices.push({ id: String(r.id), at: num(r.transactionDate) });
+      if (!j.content?.length || page + 1 >= Number(j.totalPages ?? 1)) break;
+    }
+  }
+  const uniq = [...new Map(invoices.map((i) => [i.id, i])).values()];
+  const items: TyCargoItem[] = [];
+  for (const inv of uniq) {
+    for (let page = 0; page < 50; page++) {
+      const res = await tyRequest(c, `/finance/che/sellers/${sid}/cargo-invoice/${encodeURIComponent(inv.id)}/items?page=${page}&size=500`);
+      if (!res.ok) throw new Error(await tyError(res));
+      const j = (await res.json()) as { content?: any[]; totalPages?: number };
+      for (const r of j.content ?? []) { const it = mapCargoItem(r); if (it) items.push(it); }
+      if (!j.content?.length || page + 1 >= Number(j.totalPages ?? 1)) break;
+    }
+  }
+  const last = uniq.reduce((a, i) => Math.max(a, i.at), 0);
+  return { charges: summarizeCargo(items), invoices: uniq.length, lastInvoiceAt: last > 0 ? new Date(last).toISOString() : null };
+}

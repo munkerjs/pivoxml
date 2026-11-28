@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store, MessageCircleQuestion, Wallet, Undo2, PackagePlus, Megaphone, HeartPulse } from "lucide-react";
+import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store, MessageCircleQuestion, Wallet, Undo2, PackagePlus, Megaphone, HeartPulse, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,7 +25,8 @@ import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";
-import { SiteNav, type SiteNavGroup } from "../../channels/[id]/SiteNav";
+import { MpTopNav, type MpNavGroup } from "./MpTopNav";
+import { MpAdoptTab } from "./MpAdoptTab";
 import { MpStoreHeader, StoreProducts, pickToView, useMpStore, type MpStorePick, type MpStoreView } from "./StoreProducts";
 import { MpScheduleCard } from "./MpScheduleCard";
 import { MpBuyboxCard } from "./MpBuyboxCard";
@@ -70,24 +71,29 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const [view, setView] = React.useState<MpStoreView>({ quick: "all", link: "", buybox: "" });
   const pick = (k: MpStorePick) => { setView(pickToView(k)); go("store"); };
   const total = store.ov?.summary.total;
-  const groups: SiteNavGroup[] = [
-    { label: "Katalog", items: [
-      ...(hasStore ? [{ key: "store", label: `${mpLabel}'daki Ürünler`, icon: Store, badge: total ? <span className="text-xs tabular-nums text-muted-foreground">{total.toLocaleString("tr-TR")}</span> : undefined }] : []),
+  const openStore = (v: MpStoreView) => { setView(v); go("store"); };
+  const groups: MpNavGroup[] = [
+    { key: "products", label: "Ürünler", icon: Boxes, items: [
+      ...(hasStore ? [{ key: "store", label: `${mpLabel}'daki Ürünler`, icon: Store, badge: total ? total.toLocaleString("tr-TR") : undefined }] : []),
       ...(hasStore ? [{ key: "health", label: "Ürün Sağlığı", icon: HeartPulse, hint: "Ret, stok/fiyat uyuşmazlığı, zararına satış, eksik görsel" }] : []),
+      { key: "products", label: "Panelden Gönderilenler", icon: Send },
       ...(hasStore ? [{ key: "create", label: "Toplu Ürün Aç", icon: PackagePlus, hint: `${mpLabel}'da olmayan kartları kategori/marka eşleyerek toplu açar` }] : []),
-      { key: "products", label: "Panelden Gönderilenler", icon: Boxes },
-      { key: "reconcile", label: "Devralma", icon: GitMerge, hint: "Pazaryerindeki ürünleri paneldeki kartlarla eşleştirip bağla" },
+      { key: "reconcile", label: "Devralma", icon: GitMerge, hint: `${mpLabel}'daki ürünleri panel kartlarına bağla ya da kart olarak al` },
+    ] },
+    { key: "orders", label: "Siparişler", icon: ClipboardList, items: [
+      { key: "orders", label: "Siparişler", icon: ClipboardList },
+      ...(hasStore ? [{ key: "claims", label: "İade Talepleri", icon: Undo2 }] : []),
+      ...(hasStore ? [{ key: "questions", label: "Müşteri Soruları", icon: MessageCircleQuestion }] : []),
+    ] },
+    { key: "finance", label: "Finans", icon: Wallet, items: [
+      ...(channel.type === "trendyol" ? [{ key: "settlements", label: "Hakediş", icon: Wallet, hint: "Trendyol'un kestiği komisyon, indirim ve kargo bedellerini siparişlerle karşılaştırır" }] : []),
       { key: "commission", label: "Komisyon Hesabı", icon: Calculator },
       ...(hasStore ? [{ key: "campaign", label: "Kampanya Hesabı", icon: Megaphone, hint: "Kampanya koşullarında hangi ürünler kârda kalır" }] : []),
     ] },
-    { label: "Sipariş & Kayıt", items: [
-      { key: "orders", label: "Siparişler", icon: ClipboardList },
-      ...(hasStore ? [{ key: "questions", label: "Müşteri Soruları", icon: MessageCircleQuestion }] : []),
-      ...(hasStore ? [{ key: "claims", label: "İade Talepleri", icon: Undo2 }] : []),
-      ...(channel.type === "trendyol" ? [{ key: "settlements", label: "Hakediş", icon: Wallet, hint: "Trendyol'un kestiği komisyon ve indirimleri siparişlerle karşılaştırır" }] : []),
+    { key: "ops", label: "İşlemler", icon: SettingsIcon, items: [
       { key: "history", label: "Gönderim Geçmişi", icon: HistoryIcon },
+      { key: "settings", label: "Ayarlar", icon: SettingsIcon },
     ] },
-    { label: "Yönetim", items: [{ key: "settings", label: "Ayarlar", icon: SettingsIcon }] },
   ];
 
   return (
@@ -109,8 +115,8 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
 
       {hasStore && <MpStoreHeader store={store} mpLabel={mpLabel} onPick={pick} />}
 
-      <div className="grid gap-6 md:grid-cols-[220px_1fr]">
-        <SiteNav groups={groups} value={active} onChange={go} hrefFor={(k) => `?tab=${k}`} ariaLabel={`${mpLabel} bölümleri`} className="md:sticky md:top-4 md:self-start" />
+      <div className="space-y-4">
+        <MpTopNav groups={groups} value={active} onChange={go} ariaLabel={`${mpLabel} bölümleri`} />
         <div className="min-w-0">
           {active === "store" && hasStore && <StoreProducts channelId={channel.id} mpLabel={mpLabel} store={store} view={view} setView={setView} />}
           {active === "health" && hasStore && <HealthTab channelId={channel.id} />}
@@ -120,7 +126,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
           {active === "questions" && hasStore && <QnaTab channelId={channel.id} />}
           {active === "claims" && hasStore && <ClaimsTab channelId={channel.id} />}
           {active === "settlements" && channel.type === "trendyol" && <SettlementsTab channelId={channel.id} />}
-          {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
+          {active === "reconcile" && (hasStore ? <MpAdoptTab channelId={channel.id} mpLabel={mpLabel} store={store} openStore={openStore} /> : <ReconcileTab channelId={channel.id} />)}
           {active === "campaign" && hasStore && <CampaignTab channelId={channel.id} />}
           {active === "commission" && <CommissionTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "history" && <HistoryTab channelId={channel.id} />}

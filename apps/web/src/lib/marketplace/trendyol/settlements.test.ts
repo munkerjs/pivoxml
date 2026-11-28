@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapSettlement, realProfit, summarizeSettlements, windows15 } from "./settlements";
+import { cargoExVat, mapCargoItem, mapSettlement, realProfit, summarizeCargo, summarizeSettlements, windows15 } from "./settlements";
 
 const sale = mapSettlement({ id: 1, credit: 89, debt: 0, commissionAmount: 16.91, sellerRevenue: 72.09, orderNumber: "A", paymentOrderId: null, commissionRate: 19 }, "Sale");
 const disc = mapSettlement({ id: 2, credit: 0, debt: 16.99, commissionAmount: 1.58, sellerRevenue: 15.41, orderNumber: "A", paymentOrderId: null }, "Discount");
@@ -28,3 +28,20 @@ describe("settlements", () => {
   });
 });
 const round = (n: number) => Math.round(n * 100) / 100;
+
+describe("kargo faturası", () => {
+  it("siparişe göre toplar, iadeyi ayırır, desi en büyük", () => {
+    const items = [
+      { shipmentPackageType: "Gönderi Kargo Bedeli", orderNumber: 11, amount: 57.99, desi: 1 },
+      { shipmentPackageType: "Gönderi Kargo Bedeli", orderNumber: "11", amount: 106.76, desi: 3 },
+      { shipmentPackageType: "İade Kargo Bedeli", orderNumber: "11", amount: 57.99, desi: 1 },
+      { shipmentPackageType: "Gönderi Kargo Bedeli", orderNumber: "22", amount: 40, desi: null },
+      { shipmentPackageType: "Gönderi Kargo Bedeli", amount: 9 },
+    ].map(mapCargoItem).filter((x) => x != null);
+    const m = summarizeCargo(items);
+    expect(m.size).toBe(2);
+    expect(m.get("11")).toEqual({ orderNumber: "11", shipping: 164.75, returns: 57.99, total: 222.74, desi: 3, parcels: 2 });
+    expect(m.get("22")?.desi).toBeNull();
+  });
+  it("KDV hariç", () => { expect(cargoExVat(120)).toBe(100); expect(cargoExVat(57.99)).toBe(48.33); });
+});

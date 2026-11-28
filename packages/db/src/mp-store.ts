@@ -455,3 +455,62 @@ export async function listMpHealthRows(tenantId: string, channelId: string): Pro
     }));
   });
 }
+
+// ————————————————————————— Devralma: panelde olmayan pazaryeri ürünlerini kart olarak al —————————————————————————
+
+export interface MpAdoptFilter { brand?: string; category?: string; inStock?: boolean; onSale?: boolean }
+
+const adoptWhere = (f: MpAdoptFilter) => sql.join([
+  sql`x.pub_msc IS NULL AND x.pool_msc IS NULL AND coalesce(trim(x.title), '') <> ''`,
+  ...(f.brand ? [sql`x.brand = ${f.brand}`] : []),
+  ...(f.category ? [sql`x.category = ${f.category}`] : []),
+  ...(f.inStock ? [sql`x.quantity > 0`] : []),
+  ...(f.onSale ? [sql`x.status = 'on_sale'`] : []),
+], sql` AND `);
+
+/** Devralınabilecek (panelde ne yayını ne aynı barkodlu/SKU'lu kartı olan) ürün sayısı — süzgece göre. */
+export async function countMpAdoptable(tenantId: string, channelId: string, f: MpAdoptFilter = {}): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = (await tx.execute(sql`${base(tenantId, channelId)} SELECT count(*)::int n FROM x WHERE ${adoptWhere(f)}`)) as any[];
+    return Number(r?.n ?? 0);
+  });
+}
+
+/** Pazaryerindeki ürünü MANUEL (feed'siz) karta çevirir + bu kanala barkodla bağlar. Pazaryerine HİÇBİR ŞEY GÖNDERMEZ:
+ *  kart fiyatı = pazaryerindeki satış fiyatı (KDV ayrılır, marj sabit 0), stok = pazaryeri stoğu; yayına son gönderilen
+ *  fiyat/stok aynı değerle yazılır → sonraki senkron fark görmez. Parti parti (limit). */
+export async function adoptMpStoreAsManual(tenantId: string, channelId: string, f: MpAdoptFilter & { barcodes?: string[]; limit?: number }): Promise<{ created: number; remaining: number }> {
+  const limit = Math.min(Math.max(f.limit ?? 100, 1), 300);
+  let created = 0;
+  await withTenant(tenantId, async (tx) => {
+    // Aynı kanalda aynı anda iki devralma çalışmasın (çift kart).
+    await tx.execute(sql`SELECT id FROM channels WHERE id = ${channelId}::uuid FOR UPDATE`);
+    const rows = (await tx.execute(sql`${base(tenantId, channelId)}
+      SELECT x.barcode, x.title, x.stock_code, x.brand, x.category, x.image, x.sale_price, x.vat_rate, x.quantity FROM x
+      WHERE ${adoptWhere(f)} ${f.barcodes?.length ? sql`AND x.barcode = ANY(${f.barcodes}::text[])` : sql``}
+      ORDER BY x.quantity DESC, x.title LIMIT ${limit}`)) as any[];
+    for (const r of rows) {
+      const vat = r.vat_rate != null && Number.isFinite(Number(r.vat_rate)) ? Number(r.vat_rate) : 20;
+      const sale = r.sale_price != null ? Number(r.sale_price) : null;
+      const list = sale != null && sale > 0 ? sale / (1 + vat / 100) : null;
+      const qty = Math.max(0, Number(r.quantity ?? 0));
+      const [ins] = (await tx.execute(sql`
+        INSERT INTO master_stock_cards
+          (tenant_id, name, sku, barcode, min_stock, max_stock, brand, category, vat_rate, list_price, cost_currency, sale_currency, fx_rate,
+           margin_type, margin_value, supplier_margin, stock, images, published)
+        VALUES (${tenantId}::uuid, ${String(r.title).trim()}, ${r.stock_code || null}, ${String(r.barcode)}, 1, ${qty > 0 ? qty : 1},
+           ${r.brand || null}, ${r.category || null}, ${vat}, ${list == null ? null : list.toFixed(4)}, 'TRY', 'TRY', 1,
+           'fixed'::msc_margin_type, 0, 0, ${qty}, ${JSON.stringify(r.image ? [r.image] : [])}::jsonb, true)
+        RETURNING id`)) as any[];
+      await tx.execute(sql`
+        INSERT INTO msc_publications (tenant_id, msc_id, channel_id, external_sku, status, update_fields, manual_stock, last_synced_price, last_synced_stock, last_published_at)
+        VALUES (${tenantId}::uuid, ${ins.id}::uuid, ${channelId}::uuid, ${String(r.barcode)}, 'published', null, 0, ${sale}, ${qty}, now())
+        ON CONFLICT (msc_id, channel_id) DO NOTHING`);
+      await tx.execute(sql`INSERT INTO channel_sync_logs (tenant_id, channel_id, msc_id, sku, action, source, note)
+        VALUES (${tenantId}::uuid, ${channelId}::uuid, ${ins.id}::uuid, ${String(r.barcode)}, 'link', 'adopt', ${"Devralındı — yeni kart: " + String(r.title).slice(0, 80)})`);
+      created++;
+    }
+  });
+  const remaining = f.barcodes?.length ? 0 : await countMpAdoptable(tenantId, channelId, f);
+  return { created, remaining };
+}
