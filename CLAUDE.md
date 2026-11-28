@@ -598,6 +598,14 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   `channels.settings.mpSchedule` {instant|interval|times|manual} (saf `lib/marketplace/schedule.ts`, Ayarlar > `MpScheduleCard`): instant dışı
   kanalda OTOMATİK kaynaklar (feed-sync/reprice) bekletilir (pending kalır), drain (`listPendingSitePublications`) bu kanalları atlar; worker
   60 sn'de bir zamanı gelen kanalda `withMpWindow` içinde bekleyenleri gönderir. Elle işlemler (eşleştirme, "Şimdi gönder") hemen gider.
+- **Trendyol detay ek bölümleri** (2026-11-28, pazaryeri detayı `marketplaces/[id]`): Ürün Sağlığı (`productHealth.ts` saf, aynadan; pazaryerine istek ATMAZ),
+  Toplu Ürün Aç (`listMpCreateCandidates` → kategori/nitelik/marka grup başına bir kez → kart kart `publishToMarketplace`), Müşteri Soruları (`trendyol/qna.ts`),
+  İade Talepleri (`trendyol/claims.ts`; onay/ret yalnız kullanıcı onayıyla, ret uç multipart'ı elle kurulur), Hakediş (`trendyol/settlements.ts`, finance/che
+  15 günlük pencere × tür; gerçek kâr ≈ panel kârı + panel komisyonu − gerçek kesinti), Kampanya Hesabı (`campaign.ts`; Trendyol kampanya API'si YOK → CSV).
+  Ayarlar: Komisyona göre fiyat (`commissionPricing*.ts`, `settings.mpCommissionPricing` → yayının `mp_markup_pct`'sine yazar; ayna turunda buybox'tan ÖNCE),
+  Buybox otomatik fiyat (0204). Siparişler: kargo son tarihi `raw.shipBy` (Trendyol agreedDeliveryDate) → rozet/süzgeç + worker özet bildirimi
+  (`listShipDeadlineOrders`, Redis `ship-deadline:<id>:<durum>`); Trendyol paketinde etiket (`/channels/orders/ty-label/<orderId>`), fatura linki/dosyası,
+  paketi böl (`trendyol/orderOps.ts`, uç yolları developers.trendyol.com v2/v3).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

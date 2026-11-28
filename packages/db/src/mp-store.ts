@@ -431,3 +431,27 @@ export async function listMpMatchedPrices(tenantId: string, channelId: string): 
     return rows.map((r) => ({ mscId: r.msc_id, barcode: r.barcode, title: r.title, image: r.image ?? null, salePrice: n(r.sale_price), commission: n(r.commission), quantity: Number(r.quantity ?? 0), category: r.category ?? null }));
   });
 }
+
+export interface MpHealthRow {
+  barcode: string; title: string; image: string | null; productUrl: string | null; status: MpStoreStatus; statusReason: string | null;
+  salePrice: number | null; quantity: number; commission: number | null; buyboxOrder: number | null; buyboxMulti: boolean | null;
+  pubId: string | null; mscId: string | null; manualStock: number | null; maxStock: number | null; markupPct: string | null; autoPrice: string | null; pending: boolean;
+}
+/** Ürün sağlığı: mağaza aynasının tamamı + eşleşmiş yayın bilgisi (beklenen fiyat/stok TS'de hesaplanır). */
+export async function listMpHealthRows(tenantId: string, channelId: string): Promise<MpHealthRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`
+      SELECT s.barcode, s.title, s.image, s.product_url, s.status, s.status_reason, s.sale_price, s.quantity, s.commission, s.buybox_order, s.buybox_multi,
+        p.id AS pub_id, p.msc_id, p.manual_stock, p.mp_max_stock, p.mp_markup_pct, p.mp_auto_price, p.pending_at IS NOT NULL AS pending
+      FROM mp_store_products s
+      LEFT JOIN msc_publications p ON p.channel_id = s.channel_id AND p.external_sku = s.barcode AND p.status = 'published'
+      WHERE s.channel_id = ${channelId}::uuid AND s.status <> 'archived'`)) as any[];
+    const n = (v: any) => (v == null ? null : Number(v));
+    return rows.map((r) => ({
+      barcode: r.barcode, title: r.title ?? "", image: r.image ?? null, productUrl: r.product_url ?? null, status: r.status, statusReason: r.status_reason ?? null,
+      salePrice: n(r.sale_price), quantity: Number(r.quantity ?? 0), commission: n(r.commission), buyboxOrder: n(r.buybox_order), buyboxMulti: r.buybox_multi ?? null,
+      pubId: r.pub_id ?? null, mscId: r.msc_id ?? null, manualStock: n(r.manual_stock), maxStock: n(r.mp_max_stock),
+      markupPct: r.mp_markup_pct != null ? String(r.mp_markup_pct) : null, autoPrice: r.mp_auto_price != null ? String(r.mp_auto_price) : null, pending: !!r.pending,
+    }));
+  });
+}
