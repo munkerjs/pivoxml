@@ -25,6 +25,8 @@ export interface MpOrder {
   id: string; orderNumber: string; status: string; orderDate: Date | null;
   customer: string; totalPrice: number; currency: string;
   cargoTrackingNumber: string | null; cargoProvider: string | null;
+  /** Kargoya teslim son tarihi (ISO; Trendyol agreedDeliveryDate). Raw'da saklanır → kargo gecikme uyarısı. */
+  shipBy?: string | null;
   lines: MpOrderLine[];
 }
 

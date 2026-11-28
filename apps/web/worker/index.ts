@@ -11,6 +11,7 @@ import * as cron from "cron-parser";
 import { expireExcelOffers, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, listWatchTargets, setTargetLastWatch, listTargetsNeedingVerify, claimTargetsNeedingDiscovery, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
+import { SHIP_SOON_HOURS } from "../src/lib/orders/shipDeadline";
 import { sendTemplateMail } from "../src/lib/mail-send";
 import { runAutoProcurement } from "../src/lib/purchasing/autoRun";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
@@ -47,7 +48,7 @@ import { mpScheduleDue, normalizeMpSchedule, withMpWindow } from "../src/lib/mar
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
 import { AUTOPILOT_QUEUE, enqueueAutopilot, type AutopilotJob } from "../src/lib/affiliate/autopilotQueue";
 import { runAutopilot } from "../src/lib/affiliate/autopilotRun";
-import { getCompetitionSettings, listCompetitionTenantSettings, listProductWatchEvents, createNotification } from "@velocity/db";
+import { getCompetitionSettings, listCompetitionTenantSettings, listProductWatchEvents, createNotification, listShipDeadlineOrders } from "@velocity/db";
 import { buildWatchDigests } from "../src/lib/productWatch/digest";
 
 import {GROWTH_QUEUE,scheduleGrowth,type GrowthJob} from "../src/lib/growth/queue";
@@ -547,6 +548,29 @@ setInterval(async () => {
         }
         if (channels.length) console.log(`[order-sync] ${channels.length} kanal, ${total} sipariş upsert`);
       } catch (e) { console.error("[order-sync]", (e as Error).message); }
+      // Kargo gecikme uyarısı: kargolanmamış pazaryeri siparişinin teslim son tarihi 6 saatten az kaldıysa / geçtiyse
+      // tenant başına TEK özet bildirim. Sipariş + durum başına bir kez (Redis SET NX, 4 gün).
+      try {
+        const due = await listShipDeadlineOrders(SHIP_SOON_HOURS);
+        const per = new Map<string, { late: string[]; soon: string[] }>();
+        for (const d of due) {
+          const state = new Date(d.shipBy).getTime() < Date.now() ? "late" : "soon";
+          const fresh = await connection.set(`ship-deadline:${d.id}:${state}`, "1", "EX", 4 * 86_400, "NX");
+          if (fresh !== "OK") continue;
+          const g = per.get(d.tenantId) ?? { late: [], soon: [] };
+          g[state].push(`${d.orderNumber ?? "—"}${d.channelName ? ` (${d.channelName})` : ""}`);
+          per.set(d.tenantId, g);
+        }
+        for (const [tenantId, g] of per) {
+          const parts = [g.late.length ? `${g.late.length} siparişin kargo süresi GEÇTİ` : "", g.soon.length ? `${g.soon.length} siparişin kargo süresi ${SHIP_SOON_HOURS} saat içinde doluyor` : ""].filter(Boolean);
+          const list = [...g.late, ...g.soon];
+          await createNotification(tenantId, {
+            title: parts.join(", "), level: g.late.length ? "error" : "warning", link: "/channels/orders",
+            body: `Kargoya verilmesi gereken siparişler: ${list.slice(0, 10).join(", ")}${list.length > 10 ? ` ve ${list.length - 10} sipariş daha` : ""}. Geç kargo pazaryerinde ceza ve puan kaybına yol açabilir.`,
+          });
+        }
+        if (per.size) console.log(`[ship-deadline] ${per.size} hesaba uyarı`);
+      } catch (e) { console.error("[ship-deadline]", (e as Error).message); }
     }
 
     // Abonelik mailleri (6 saatte bir): son 7 günde yenileme hatırlatması + süre dolunca grace uyarısı.

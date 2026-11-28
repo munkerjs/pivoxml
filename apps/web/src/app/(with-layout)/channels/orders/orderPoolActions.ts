@@ -25,6 +25,7 @@ export interface OrderGridFilters {
   orderNumber?: string; onlyProfit?: boolean; excludePoolProfit?: boolean; origin?: string;
   /** Ayarlar: varsayılan olarak gizlenen kaynaklar (Kaynak/Kanal süzgeci seçilince yok sayılır). */
   excludeSources?: OrderSourceKind[];
+  shipDeadline?: "late" | "risk";
 }
 function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
   return {
@@ -37,6 +38,7 @@ function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
     customerName: f.customerName, customerEmail: f.customerEmail, customerPhone: f.customerPhone, customerTaxId: f.customerTaxId,
     orderNumber: f.orderNumber, hasProfit: f.onlyProfit || undefined, excludePoolProfit: f.excludePoolProfit || undefined,
     origin: f.origin, search: search || undefined, excludeSources: f.excludeSources?.length ? f.excludeSources : undefined,
+    shipDeadline: f.shipDeadline === "late" || f.shipDeadline === "risk" ? f.shipDeadline : undefined,
   };
 }
 

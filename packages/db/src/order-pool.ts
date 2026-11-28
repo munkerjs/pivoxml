@@ -52,6 +52,8 @@ export interface OrderPoolRow {
   freeShippingCost?: string | null;
   /** Site siparişinde tek çekim POS komisyonu (₺); komisyon tanımsız/pazaryeri → null. */
   posCommission?: string | null;
+  /** Pazaryeri siparişinde kargoya teslim son tarihi (ISO, raw.shipBy); yoksa null. */
+  shipBy?: string | null;
   shopMatch?: boolean; // kalemlerinden biri (barkod/sku) aktif bir dükkânın ürünüyle eşleşiyor mu (portal açıksa hesaplanır)
 }
 export interface OrderPoolItemRow {
@@ -72,6 +74,8 @@ export interface OrderPoolFilters {
   excludePoolProfit?: boolean;
   /** Siparişler ekranı ayarı: varsayılan olarak GÖSTERİLMEYEN kaynaklar (açık "Kaynak"/"Kanal" süzgeci seçiliyse yok sayılır). */
   excludeSources?: OrderSourceKind[];
+  /** Kargo süresi: "late" = son tarih geçti, "risk" = geçti ya da 6 saatten az kaldı (yalnız kargolanmamış). */
+  shipDeadline?: "late" | "risk";
 }
 const str = (n: number | null): string | null => (n == null ? null : String(n));
 
@@ -195,6 +199,12 @@ function filterConds(o: typeof schema.orders, f: OrderPoolFilters): SQL[] {
   else if (f.excludeSources?.length && !f.channelId) c.push(notInArray(o.source, f.excludeSources));
   if (f.normalizedStatus) c.push(eq(o.normalizedStatus, f.normalizedStatus));
   if (f.channelId) c.push(eq(o.channelId, f.channelId));
+  if (f.shipDeadline) {
+    c.push(sql`${o.normalizedStatus} in ('pending','processing') and ${o.raw}->>'shipBy' is not null`);
+    c.push(f.shipDeadline === "late"
+      ? sql`(${o.raw}->>'shipBy')::timestamptz < now()`
+      : sql`(${o.raw}->>'shipBy')::timestamptz < now() + interval '6 hours'`);
+  }
   if (f.from) c.push(gte(o.orderDate, f.from));
   if (f.to) c.push(lte(o.orderDate, f.to));
   if (f.minAmount != null) c.push(gte(o.totalAmount, String(f.minAmount)));
@@ -267,6 +277,7 @@ const LIST_COLS = {
   freeShipping: freeShippingExpr,
   freeShippingCost: freeShippingCostExpr,
   posCommission: posCommissionExpr,
+  shipBy: sql<string | null>`${schema.orders.raw}->>'shipBy'`,
 } as const;
 
 const SORT_COLS = {
@@ -636,4 +647,19 @@ export async function setOrdersViewSettings(tenantId: string, value: OrdersViewS
       .set({ settings: sql`jsonb_set(coalesce(${schema.tenants.settings}, '{}'::jsonb), '{ordersView}', ${JSON.stringify(value)}::jsonb, true)`, updatedAt: new Date() })
       .where(eq(schema.tenants.id, tenantId));
   });
+}
+
+/** Kargo gecikme uyarısı (worker, RLS-bypass): kargolanmamış, son tarihi geçmiş ya da `withinHours` içinde dolacak
+ *  pazaryeri siparişleri (son 10 günün siparişleri). Bildirimi çağıran yazar. */
+export async function listShipDeadlineOrders(withinHours = 6): Promise<{ tenantId: string; id: string; orderNumber: string | null; shipBy: string; channelName: string | null }[]> {
+  const db = getDb();
+  const rows = (await db.execute(sql`
+    select o.tenant_id::text tenant_id, o.id::text id, coalesce(o.order_number, o.external_order_no) order_number,
+           o.raw->>'shipBy' ship_by, c.name channel_name
+      from orders o left join channels c on c.id = o.channel_id
+     where o.normalized_status in ('pending','processing') and o.order_date > now() - interval '10 days'
+       and o.raw->>'shipBy' is not null
+       and (o.raw->>'shipBy')::timestamptz < now() + make_interval(hours => ${withinHours})
+     order by (o.raw->>'shipBy')::timestamptz limit 2000`)) as unknown as { tenant_id: string; id: string; order_number: string | null; ship_by: string; channel_name: string | null }[];
+  return rows.map((r) => ({ tenantId: r.tenant_id, id: r.id, orderNumber: r.order_number, shipBy: r.ship_by, channelName: r.channel_name }));
 }

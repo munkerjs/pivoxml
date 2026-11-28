@@ -163,6 +163,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
       currency: String(o.currencyCode ?? "TRY"),
       cargoTrackingNumber: o.cargoTrackingNumber != null ? String(o.cargoTrackingNumber) : null,
       cargoProvider: o.cargoProviderName ? String(o.cargoProviderName) : null,
+      shipBy: Number(o.agreedDeliveryDate) > 0 ? new Date(Number(o.agreedDeliveryDate)).toISOString() : null,
       lines: ((o.lines ?? []) as any[]).map((l) => ({
         productName: String(l.productName ?? ""),
         barcode: l.barcode ? String(l.barcode) : null,

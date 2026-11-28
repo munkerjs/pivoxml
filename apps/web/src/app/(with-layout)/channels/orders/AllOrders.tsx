@@ -15,6 +15,7 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { Modal } from "@/components/ui/Modal";
 import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind, OrderDailyPoint } from "@velocity/db";
 import { confirmDialog } from "@/lib/confirm";
+import { shipDeadlineState, shipDeadlineText } from "@/lib/orders/shipDeadline";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
 import { fetchOrderProductSiteState } from "../[id]/actions";
 import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, saveOrdersViewAction, trendyolOrderDetailAction, type OrderGridFilters, type TyPackageDetail } from "./orderPoolActions";
@@ -106,10 +107,10 @@ const PAGE_SIZE = 25;
 
 interface Filters {
   source: string; status: string; channelId: string; min: string; max: string; from: string; to: string; search: string;
-  customer: string; email: string; phone: string; taxId: string; orderNo: string; origin: string; onlyProfit: boolean; poolProfit: boolean;
+  customer: string; email: string; phone: string; taxId: string; orderNo: string; origin: string; onlyProfit: boolean; poolProfit: boolean; ship: string;
 }
 // poolProfit varsayılan AÇIK: bekleme havuzu eşleşmeleri de kâra sayılır.
-const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", origin: "", onlyProfit: false, poolProfit: true };
+const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", origin: "", onlyProfit: false, poolProfit: true, ship: "" };
 
 export function AllOrders({ channels, portalEnabled = false, hiddenSources: initialHidden = [], lockedChannelId }: {
   channels: Channel[]; portalEnabled?: boolean; hiddenSources?: string[];
@@ -180,7 +181,8 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
     orderNumber: f.orderNo || undefined, onlyProfit: f.onlyProfit || undefined,
     excludePoolProfit: f.poolProfit ? undefined : true, origin: f.origin || undefined,
     excludeSources: hidden.length ? (hidden as OrderSourceKind[]) : undefined,
-  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.origin, f.onlyProfit, f.poolProfit, hidden]);
+    shipDeadline: (f.ship || undefined) as OrderGridFilters["shipDeadline"],
+  }), [f.ship, f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.origin, f.onlyProfit, f.poolProfit, hidden]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -248,7 +250,7 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
     setBulkStatus(""); load();
   };
 
-  const activeCount = (["source", "status", ...(locked ? [] : ["channelId"]), "min", "max", "customer", "email", "phone", "taxId", "orderNo", "origin", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length + (f.poolProfit ? 0 : 1);
+  const activeCount = (["source", "status", ...(locked ? [] : ["channelId"]), "min", "max", "customer", "email", "phone", "taxId", "orderNo", "origin", "onlyProfit", "ship"] as (keyof Filters)[]).filter((k) => !!f[k]).length + (f.poolProfit ? 0 : 1);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const cmp = previousRange(f.from, f.to, rangePreset);
 
@@ -328,6 +330,7 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
             {!locked && <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>}
             <Field label="Menşe (trafik kaynağı)"><Input value={f.origin} onChange={(e) => set("origin", e.target.value)} placeholder="google, cpc, organic, doğrudan…" /></Field>
             <Field label="Durum"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={STATUS_KEYS.map((s) => ({ value: s, label: STATUS[s].label }))} /></Field>
+            <Field label="Kargo süresi (pazaryeri)"><SearchSelect value={f.ship} onChange={(v) => set("ship", v)} options={[{ value: "risk", label: "Doluyor ya da geçti" }, { value: "late", label: "Süresi geçti" }]} /></Field>
           </div>
           {!locked && <Field label="Kanal (Site / Pazaryeri)"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>}
 
@@ -430,7 +433,7 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
                     <div>{o.customerName || "—"}</div>
                     {o.customerEmail && <div className="text-xs text-muted-foreground">{o.customerEmail}</div>}
                   </td>
-                  <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge></td>
+                  <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge><ShipDeadlineBadge shipBy={o.shipBy} status={o.normalizedStatus} /></td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
                     {shipCut > 0
                       ? <div title={`Gösterimde kargo düşüldü: ${fmtMoney(o.totalAmount, o.currency)} − ${fmtMoney(shipCut, o.currency)}`}>{fmtMoney((parseFloat(o.totalAmount ?? "0") || 0) - shipCut, o.currency)}</div>
@@ -986,4 +989,16 @@ function AddressBox({ title, a }: { title: string; a: TyPackageDetail["shipment"
 }
 function KV({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="min-w-0 rounded-md bg-muted/30 px-2 py-1.5"><div className="text-[11px] text-muted-foreground">{k}</div><div className="truncate font-medium">{v}</div></div>;
+}
+
+/** Pazaryeri siparişinde kargoya teslim son tarihi yaklaştı/geçtiyse küçük uyarı (kargolanmamış siparişlerde). */
+function ShipDeadlineBadge({ shipBy, status }: { shipBy?: string | null; status: string }) {
+  const state = shipDeadlineState(shipBy, status);
+  if (!shipBy || !state || state === "ok") return null;
+  return (
+    <span title={`Kargoya teslim son tarihi: ${new Date(shipBy).toLocaleString("tr-TR")}`}
+      className={`ml-1 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${state === "late" ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"}`}>
+      <Truck className="size-3" /> {shipDeadlineText(shipBy)}
+    </span>
+  );
 }
