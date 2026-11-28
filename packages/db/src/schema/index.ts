@@ -19,6 +19,7 @@ export * from "./sync-logs";
 export * from "./smtp";
 export * from "./purchasing";
 export * from "./marketplace-commissions";
+export * from "./mp-store";
 export * from "./supplier-portal";
 export * from "./export-feeds";
 export * from "./orders";

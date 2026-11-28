@@ -1408,6 +1408,13 @@
 			"when": 1792070400000,
 			"tag": "0200_competitor_platforms",
 			"breakpoints": true
+		},
+		{
+			"idx": 201,
+			"version": "7",
+			"when": 1792156800000,
+			"tag": "0201_mp_store_products",
+			"breakpoints": true
 		}
 	]
 }

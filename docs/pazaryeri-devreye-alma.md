@@ -22,6 +22,7 @@ Hepsiburada resmi portal (403 → Wayback arşivi, 2025–Mayıs 2026; küçük 
 
 ## Faz planı
 - **Faz 1 (S/M):** TY fiyat/stok yolu + toplu gönderim + 429 bekleme; HB toplu inventory upload + sonuç doğrulama. Gerçek kimlikle 1 üründe deneme.
+  + Mağaza aynası (0201): pazaryerindeki tüm ürünler panelde (Trendyol 2.489 ürün, 25 istek ≈ 6 sn), 30 dk'da bir tazelenir; pazaryeri detay sayfası yeniden düzenlendi.
 - **Faz 2 (M):** TY siparişler v2 (14 günlük pencereler, alan eşlemesi); HB siparişleri gruplama + paket/kargo/teslim/iptal okumaları.
 - **Faz 3 (L):** TY ürün açma V2 + onay takibi (ret nedenleri panelde); HB productStatus + variantAttributes + kategori sayfalama.
 - **Faz 4 (M):** Sipariş işlemleri (TY Picking→Invoiced+fatura no/link; HB paketle, fatura linki, iptal).

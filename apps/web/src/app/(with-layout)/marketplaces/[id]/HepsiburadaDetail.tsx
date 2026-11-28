@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Save, Trash2, PlugZap, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown, ChevronLeft, ChevronRight, GitMerge, RefreshCw, Download } from "lucide-react";
+import { ArrowLeft, Loader2, Save, Trash2, PlugZap, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, Store, ChevronLeft, ChevronRight, GitMerge, RefreshCw, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,80 +29,72 @@ import { PublishedProductsGrid } from "./PublishedProductsGrid";
 import type { HbListing } from "@/lib/marketplace/hepsiburada/listings";
 import { confirmDialog } from "@/lib/confirm";
 import type { MpChannelView } from "./MarketplaceDetail";
+import { SiteNav, type SiteNavGroup } from "../../channels/[id]/SiteNav";
+import { MpStoreHeader, StoreProducts, useMpStore, type MpStoreQuick } from "./StoreProducts";
 
 const money = (n: number | string, currency = "TRY") =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency }).format(typeof n === "string" ? parseFloat(n) || 0 : n);
 
-type SectionId = "catalog" | "listings" | "adopt" | "orders" | "campaigns" | "commission" | "settings";
-const NAV: { group: string; items: { id: SectionId; label: string; icon: typeof Boxes }[] }[] = [
-  { group: "Ürün", items: [
-    { id: "catalog", label: "Katalog / Ürünler", icon: Boxes },
-    { id: "listings", label: "Listeler (Fiyat/Stok)", icon: ListTree },
-    { id: "adopt", label: "Devralma", icon: GitMerge },
-  ] },
-  { group: "Satış", items: [
-    { id: "orders", label: "Siparişler", icon: ClipboardList },
-    { id: "campaigns", label: "Kampanyalar", icon: Megaphone },
-  ] },
-  { group: "Yönetim", items: [
-    { id: "commission", label: "Komisyon", icon: Calculator },
-    { id: "settings", label: "Ayarlar", icon: SettingsIcon },
-  ] },
-];
+type SectionId = "store" | "catalog" | "listings" | "adopt" | "orders" | "campaigns" | "commission" | "settings";
+const SECTIONS: SectionId[] = ["store", "catalog", "listings", "adopt", "orders", "campaigns", "commission", "settings"];
 
 export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
-  const [active, setActive] = React.useState<SectionId>("catalog");
+  const [active, setActive] = React.useState<SectionId>("store");
+  React.useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab") as SectionId | null;
+    if (t && SECTIONS.includes(t)) setActive(t);
+  }, []);
+  const go = (k: string) => {
+    setActive(k as SectionId);
+    const u = new URL(window.location.href); u.searchParams.set("tab", k); window.history.replaceState(null, "", u);
+  };
+  const store = useMpStore(channel.id);
+  const [quick, setQuick] = React.useState<MpStoreQuick>("all");
+  const [link, setLink] = React.useState<"linked" | "pool" | "none" | "unlinked" | "">("");
+  const pick = (k: MpStoreQuick | "linked" | "unlinked") => {
+    if (k === "linked" || k === "unlinked") { setQuick("all"); setLink(k); } else { setQuick(k); setLink(""); }
+    go("store");
+  };
+  const total = store.ov?.summary.total;
+  const groups: SiteNavGroup[] = [
+    { label: "Ürün", items: [
+      { key: "store", label: "Hepsiburada'daki Ürünler", icon: Store, badge: total ? <span className="text-xs tabular-nums text-muted-foreground">{total.toLocaleString("tr-TR")}</span> : undefined },
+      { key: "catalog", label: "Katalog / Gönderilenler", icon: Boxes },
+      { key: "listings", label: "Fiyat / Stok Düzenle", icon: ListTree },
+      { key: "adopt", label: "Devralma", icon: GitMerge },
+    ] },
+    { label: "Satış", items: [
+      { key: "orders", label: "Siparişler", icon: ClipboardList },
+      { key: "campaigns", label: "Kampanyalar", icon: Megaphone },
+    ] },
+    { label: "Yönetim", items: [
+      { key: "commission", label: "Komisyon", icon: Calculator },
+      { key: "settings", label: "Ayarlar", icon: SettingsIcon },
+    ] },
+  ];
   return (
-    <div className="mx-auto max-w-7xl">
-      <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
-        <Link href="/marketplaces"><ArrowLeft className="size-4" /> Pazaryerlerim&apos;e Dön</Link>
-      </Button>
-      <div className="mb-4">
-        <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
-          <Badge variant="secondary">Hepsiburada</Badge>
-          {channel.testMode && <Badge variant="outline">SIT (Test)</Badge>}
-          {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
-          <span className="font-mono text-xs text-muted-foreground">Mağaza ID: {channel.sellerId ?? "—"}</span>
+    <div className="mx-auto max-w-[1400px] space-y-5">
+      <div>
+        <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2 text-muted-foreground">
+          <Link href="/marketplaces"><ArrowLeft className="size-4" /> Pazaryerlerim</Link>
+        </Button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {channel.name !== "Hepsiburada" && <Badge variant="secondary">Hepsiburada</Badge>}
+            {channel.testMode && <Badge variant="outline">Test ortamı (SIT)</Badge>}
+            {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
+            <span className="font-mono text-xs text-muted-foreground">Mağaza no: {channel.sellerId ?? "—"}</span>
+          </div>
         </div>
       </div>
 
-      {/* Mobil: yatay sekme şeridi */}
-      <nav className="mb-4 -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
-        {NAV.flatMap((g) => g.items).map((it) => {
-          const Icon = it.icon;
-          return (
-            <button key={it.id} onClick={() => setActive(it.id)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${active === it.id ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-accent"}`}>
-              <Icon className="size-4" /> {it.label}
-            </button>
-          );
-        })}
-      </nav>
+      <MpStoreHeader store={store} mpLabel="Hepsiburada" onPick={pick} />
 
-      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-        <nav className="hidden space-y-2 lg:block">
-          {NAV.map((g) => (
-            <details key={g.group} open className="rounded-lg border bg-card">
-              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {g.group}<ChevronDown className="size-3.5" />
-              </summary>
-              <div className="space-y-0.5 px-1.5 pb-1.5">
-                {g.items.map((it) => {
-                  const Icon = it.icon;
-                  return (
-                    <button key={it.id} onClick={() => setActive(it.id)}
-                      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${active === it.id ? "bg-primary/10 font-medium text-primary" : "text-foreground hover:bg-accent"}`}>
-                      <Icon className="size-4" /> {it.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </details>
-          ))}
-        </nav>
-
+      <div className="grid gap-6 md:grid-cols-[220px_1fr]">
+        <SiteNav groups={groups} value={active} onChange={go} hrefFor={(k) => `?tab=${k}`} ariaLabel="Hepsiburada bölümleri" className="md:sticky md:top-4 md:self-start" />
         <div className="min-w-0">
+          {active === "store" && <StoreProducts channelId={channel.id} mpLabel="Hepsiburada" store={store} quick={quick} setQuick={setQuick} link={link} setLink={(l) => setLink(l ?? "")} />}
           {active === "catalog" && <CatalogTab channelId={channel.id} />}
           {active === "listings" && <ListingsTab channelId={channel.id} />}
           {active === "adopt" && <AdoptTab channelId={channel.id} />}

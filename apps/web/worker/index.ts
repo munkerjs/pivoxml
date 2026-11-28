@@ -41,7 +41,8 @@ import { runCompetition } from "../src/lib/competition/run";
 import { COMPAT_AI_QUEUE, enqueueCompatAi, type CompatAiJob } from "../src/lib/compat/aiQueue";
 import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
-import { listAffiliateRefreshTenants, listDueAutopilots } from "@velocity/db";
+import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels } from "@velocity/db";
+import { refreshMpStore } from "../src/lib/marketplace/storeMirror";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
 import { AUTOPILOT_QUEUE, enqueueAutopilot, type AutopilotJob } from "../src/lib/affiliate/autopilotQueue";
 import { runAutopilot } from "../src/lib/affiliate/autopilotRun";
@@ -333,6 +334,21 @@ setInterval(async () => {
   } catch (e) { console.error("[affiliate-refresh]", (e as Error).message); }
   finally { affRefreshRunning = false; }
 }, 10 * 60_000);
+
+// Pazaryeri mağaza aynası (Trendyol/Hepsiburada tüm ürünler): 30 dk'dan eski kanallar sırayla tazelenir. Yalnız OKUR,
+// pazaryerine yazmaz; kuyruksuz + tekrar-güvenli (yarıda kalan tur 15 dk sonra yeniden alınır) → deploy'u bekletmez.
+let mpStoreRunning = false;
+setInterval(async () => {
+  if (mpStoreRunning) return;
+  mpStoreRunning = true;
+  try {
+    for (const ch of await listDueMpStoreChannels(30 * 60_000)) {
+      const r = await refreshMpStore(ch.tenantId, ch.channelId);
+      if (!r.ok && !("busy" in r && r.busy)) console.warn(`[mp-store] ${ch.channelId}`, r.error);
+    }
+  } catch (e) { console.error("[mp-store]", (e as Error).message); }
+  finally { mpStoreRunning = false; }
+}, 5 * 60_000);
 
 // Affiliate Otopilot: vadesi gelen otomasyonlar kuyruğa alınır. Her ürün kaldığı aşamadan sürer → tekrar-güvenli (maxStalledCount 1, deploy'u bekletmez).
 const autopilotWorker = new Worker<AutopilotJob>(AUTOPILOT_QUEUE, async (job) => { await runAutopilot(job.data); },

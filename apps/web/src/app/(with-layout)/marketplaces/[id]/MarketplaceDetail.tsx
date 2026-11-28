@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, ChevronDown } from "lucide-react";
+import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,6 +25,8 @@ import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";
+import { SiteNav, type SiteNavGroup } from "../../channels/[id]/SiteNav";
+import { MpStoreHeader, StoreProducts, useMpStore, type MpStoreQuick } from "./StoreProducts";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
 
@@ -45,78 +47,68 @@ const statusTone = (s: string): "success" | "secondary" | "destructive" | "outli
   s === "Delivered" ? "success" : ["Cancelled", "UnDelivered", "Returned", "UnSupplied"].includes(s) ? "destructive" : ["Created", "Picking"].includes(s) ? "outline" : "secondary";
 const statusLabel = (s: string) => STATUS_OPTS.find((o) => o.value === s)?.label ?? s;
 
-type SectionId = "products" | "orders" | "reconcile" | "commission" | "history" | "settings";
-const NAV: { group: string; items: { id: SectionId; label: string; icon: typeof Boxes }[] }[] = [
-  { group: "Katalog", items: [
-    { id: "products", label: "Ürünler", icon: Boxes },
-    { id: "reconcile", label: "Devralma", icon: GitMerge },
-    { id: "commission", label: "Komisyon Hesabı", icon: Calculator },
-  ] },
-  { group: "Sipariş & Kayıt", items: [
-    { id: "orders", label: "Siparişler", icon: ClipboardList },
-    { id: "history", label: "Geçmiş", icon: HistoryIcon },
-  ] },
-  { group: "Yönetim", items: [
-    { id: "settings", label: "Ayarlar", icon: SettingsIcon },
-  ] },
-];
+type SectionId = "store" | "products" | "orders" | "reconcile" | "commission" | "history" | "settings";
+const SECTIONS: SectionId[] = ["store", "products", "orders", "reconcile", "commission", "history", "settings"];
 
 export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
-  const [active, setActive] = React.useState<SectionId>("products");
   const mpLabel = MP_TYPE_LABEL[channel.type] ?? channel.type;
+  const hasStore = channel.type === "trendyol";
+  const fallback: SectionId = hasStore ? "store" : "products";
+  const [active, setActive] = React.useState<SectionId>(fallback);
+  React.useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab") as SectionId | null;
+    if (t && SECTIONS.includes(t) && (t !== "store" || hasStore)) setActive(t);
+  }, [hasStore]);
+  const go = (k: string) => {
+    setActive(k as SectionId);
+    const u = new URL(window.location.href); u.searchParams.set("tab", k); window.history.replaceState(null, "", u);
+  };
+  const store = useMpStore(channel.id);
+  const [quick, setQuick] = React.useState<MpStoreQuick>("all");
+  const [link, setLink] = React.useState<"linked" | "pool" | "none" | "unlinked" | "">("");
+  const pick = (k: MpStoreQuick | "linked" | "unlinked") => {
+    if (k === "linked" || k === "unlinked") { setQuick("all"); setLink(k); }
+    else { setQuick(k); setLink(""); }
+    go("store");
+  };
+  const total = store.ov?.summary.total;
+  const groups: SiteNavGroup[] = [
+    { label: "Katalog", items: [
+      ...(hasStore ? [{ key: "store", label: `${mpLabel}'daki Ürünler`, icon: Store, badge: total ? <span className="text-xs tabular-nums text-muted-foreground">{total.toLocaleString("tr-TR")}</span> : undefined }] : []),
+      { key: "products", label: "Panelden Gönderilenler", icon: Boxes },
+      { key: "reconcile", label: "Devralma", icon: GitMerge, hint: "Pazaryerindeki ürünleri paneldeki kartlarla eşleştirip bağla" },
+      { key: "commission", label: "Komisyon Hesabı", icon: Calculator },
+    ] },
+    { label: "Sipariş & Kayıt", items: [
+      { key: "orders", label: "Siparişler", icon: ClipboardList },
+      { key: "history", label: "Gönderim Geçmişi", icon: HistoryIcon },
+    ] },
+    { label: "Yönetim", items: [{ key: "settings", label: "Ayarlar", icon: SettingsIcon }] },
+  ];
+
   return (
-    <div className="mx-auto max-w-7xl">
-      <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
-        <Link href="/marketplaces"><ArrowLeft className="size-4" /> Pazaryerlerim&apos;e Dön</Link>
-      </Button>
-      <div className="mb-4">
-        <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
-          <Badge variant="secondary">{MP_TYPE_LABEL[channel.type] ?? channel.type}</Badge>
-          {channel.testMode && <Badge variant="outline">Test</Badge>}
-          {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
-          <span className="font-mono text-xs text-muted-foreground">Satıcı ID: {channel.sellerId ?? "—"}</span>
+    <div className="mx-auto max-w-[1400px] space-y-5">
+      <div>
+        <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2 text-muted-foreground">
+          <Link href="/marketplaces"><ArrowLeft className="size-4" /> Pazaryerlerim</Link>
+        </Button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {channel.name !== mpLabel && <Badge variant="secondary">{mpLabel}</Badge>}
+            {channel.testMode && <Badge variant="outline">Test ortamı</Badge>}
+            {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
+            <span className="font-mono text-xs text-muted-foreground">Satıcı no: {channel.sellerId ?? "—"}</span>
+          </div>
         </div>
       </div>
 
-      {/* Mobil: yatay kaydırmalı sekme şeridi (accordion dikeyde çok yer kaplıyor) */}
-      <nav className="mb-4 -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
-        {NAV.flatMap((g) => g.items).map((it) => {
-          const Icon = it.icon;
-          return (
-            <button key={it.id} onClick={() => setActive(it.id)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${active === it.id ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-accent"}`}>
-              <Icon className="size-4" /> {it.label}
-            </button>
-          );
-        })}
-      </nav>
+      {hasStore && <MpStoreHeader store={store} mpLabel={mpLabel} onPick={pick} />}
 
-      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-        {/* Masaüstü: sol accordion menü */}
-        <nav className="hidden space-y-2 lg:block">
-          {NAV.map((g) => (
-            <details key={g.group} open className="rounded-lg border bg-card">
-              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {g.group}<ChevronDown className="size-3.5" />
-              </summary>
-              <div className="space-y-0.5 px-1.5 pb-1.5">
-                {g.items.map((it) => {
-                  const Icon = it.icon;
-                  return (
-                    <button key={it.id} onClick={() => setActive(it.id)}
-                      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${active === it.id ? "bg-primary/10 font-medium text-primary" : "text-foreground hover:bg-accent"}`}>
-                      <Icon className="size-4" /> {it.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </details>
-          ))}
-        </nav>
-
-        {/* Sağ içerik */}
+      <div className="grid gap-6 md:grid-cols-[220px_1fr]">
+        <SiteNav groups={groups} value={active} onChange={go} hrefFor={(k) => `?tab=${k}`} ariaLabel={`${mpLabel} bölümleri`} className="md:sticky md:top-4 md:self-start" />
         <div className="min-w-0">
+          {active === "store" && hasStore && <StoreProducts channelId={channel.id} mpLabel={mpLabel} store={store} quick={quick} setQuick={setQuick} link={link} setLink={(l) => setLink(l ?? "")} />}
           {active === "products" && <ProductsTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "orders" && <OrdersTab channelId={channel.id} />}
           {active === "reconcile" && <ReconcileTab channelId={channel.id} />}

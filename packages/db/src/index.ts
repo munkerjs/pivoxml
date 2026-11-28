@@ -332,3 +332,5 @@ export type { GoogleAdsView, GoogleAdsConfig, SocialPlatform, SocialAppView, Soc
 export { capitalizeWordsTR, titleWordTR, alignNameToBrand, applyNameWordFixes, suggestIFix } from "./feeds-name-case";
 export { listNameCaseSuggestions, applyNameCaseFixes, ignoreNameCaseWords, unignoreNameCaseWords, getNameCaseSettings, buildNameCaseSuggestions, type NameCaseSuggestion, type NameCaseSettings } from "./name-case";
 export * from "./sales-analytics";
+export { claimMpStoreSync, upsertMpStoreProducts, finishMpStoreSync, getMpStoreSync, listDueMpStoreChannels, listMpStoreGrid, getMpStoreSummary } from "./mp-store";
+export type { MpStoreStatus, MpStoreProductInput, MpStoreSyncState, MpStoreLink, MpStoreRow, MpStoreFilter, MpStoreSummary } from "./mp-store";
