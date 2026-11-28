@@ -17,7 +17,7 @@ import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind
 import { confirmDialog } from "@/lib/confirm";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
 import { fetchOrderProductSiteState } from "../[id]/actions";
-import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, saveOrdersViewAction, type OrderGridFilters } from "./orderPoolActions";
+import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, saveOrdersViewAction, trendyolOrderDetailAction, type OrderGridFilters, type TyPackageDetail } from "./orderPoolActions";
 
 // Havuzdan yönetilebilen Woo hedef durumları (Faz 2). Pazaryeri yönetimi henüz panelinden.
 const WOO_STATUS_OPTIONS: { v: string; label: string }[] = [
@@ -111,8 +111,13 @@ interface Filters {
 // poolProfit varsayılan AÇIK: bekleme havuzu eşleşmeleri de kâra sayılır.
 const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", origin: "", onlyProfit: false, poolProfit: true };
 
-export function AllOrders({ channels, portalEnabled = false, hiddenSources: initialHidden = [] }: { channels: Channel[]; portalEnabled?: boolean; hiddenSources?: string[] }) {
-  const [hidden, setHidden] = useState<string[]>(initialHidden);
+export function AllOrders({ channels, portalEnabled = false, hiddenSources: initialHidden = [], lockedChannelId }: {
+  channels: Channel[]; portalEnabled?: boolean; hiddenSources?: string[];
+  /** Pazaryeri/site detayına gömülü kullanım: yalnız bu kanalın siparişleri (Kanal/Kaynak süzgeci ve Ayarlar gizli). */
+  lockedChannelId?: string;
+}) {
+  const locked = !!lockedChannelId;
+  const [hidden, setHidden] = useState<string[]>(locked ? [] : initialHidden);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const sourceKinds = useMemo(() => [...new Set([...channels.map((c) => c.type), ...(portalEnabled ? ["shop"] : [])])], [channels, portalEnabled]);
   const channelColors = useMemo(() => new Map([...channels].sort((a,b) => a.id.localeCompare(b.id)).map((c,i) => [c.id, i])), [channels]);
@@ -145,7 +150,7 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   // Varsayılan "Bugün": günün siparişleri, cirosu ve kârı ilk bakışta.
-  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("today") }));
+  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("today"), channelId: lockedChannelId ?? "" }));
   const [rangePreset, setRangePreset] = useState<RangePreset>("today");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showChart, setShowChart] = useState(false);
@@ -162,7 +167,7 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
   const toggleSort = (key: SortKey) => { setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false })); setPage(0); };
   const applyPreset = (p: Preset) => { setF((prev) => ({ ...prev, ...presetRange(p) })); setRangePreset(p); setPage(0); };
   const setDate = (k: "from" | "to", v: string) => { set(k, v); setRangePreset("custom"); };
-  const clearFilters = () => { setF((p) => ({ ...EMPTY, from: p.from, to: p.to })); setPage(0); };
+  const clearFilters = () => { setF((p) => ({ ...EMPTY, from: p.from, to: p.to, channelId: lockedChannelId ?? "" })); setPage(0); };
 
   const gridFilters: OrderGridFilters = useMemo(() => ({
     source: (f.source || undefined) as OrderSourceKind | undefined,
@@ -243,7 +248,7 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
     setBulkStatus(""); load();
   };
 
-  const activeCount = (["source", "status", "channelId", "min", "max", "customer", "email", "phone", "taxId", "orderNo", "origin", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length + (f.poolProfit ? 0 : 1);
+  const activeCount = (["source", "status", ...(locked ? [] : ["channelId"]), "min", "max", "customer", "email", "phone", "taxId", "orderNo", "origin", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length + (f.poolProfit ? 0 : 1);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const cmp = previousRange(f.from, f.to, rangePreset);
 
@@ -295,14 +300,14 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
           title="Yalnız gösterim: site siparişlerinde sitenin tek çekim POS komisyonu (Site > Ayarlar, %) kârdan düşülür (siparişler değişmez).">
           <Percent className="size-4" /> Komisyonu Düş{deductPos && <span className="ml-0.5 rounded bg-emerald-600 px-1 text-[10px] font-semibold text-white">AÇIK</span>}
         </Button>
-        <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)} title="Varsayılan olarak hangi kaynakların siparişleri görünsün">
+        {!locked && <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)} title="Varsayılan olarak hangi kaynakların siparişleri görünsün">
           <Settings className="size-4" /> Ayarlar
-        </Button>
+        </Button>}
         <Button size="sm" onClick={syncNow} disabled={syncing}>{syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Şimdi Senkronla</Button>
         <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} sipariş</span>
       </div>
 
-      {hidden.length > 0 && !f.source && !f.channelId && (
+      {!locked && hidden.length > 0 && !f.source && !f.channelId && (
         <p className="text-xs text-muted-foreground">
           Gizli kaynaklar: {hidden.map((s) => SRC[s] ?? s).join(", ")} — bu siparişler listede ve özetlerde yok. Görmek için Filtreler &gt; Kaynak&apos;tan seçin ya da{" "}
           <button type="button" className="text-primary hover:underline" onClick={() => setSettingsOpen(true)}>Ayarlar</button>&apos;ı değiştirin.
@@ -320,11 +325,11 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
         </div>}>
         <div className="grid grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
+            {!locked && <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>}
             <Field label="Menşe (trafik kaynağı)"><Input value={f.origin} onChange={(e) => set("origin", e.target.value)} placeholder="google, cpc, organic, doğrudan…" /></Field>
             <Field label="Durum"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={STATUS_KEYS.map((s) => ({ value: s, label: STATUS[s].label }))} /></Field>
           </div>
-          <Field label="Kanal (Site / Pazaryeri)"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>
+          {!locked && <Field label="Kanal (Site / Pazaryeri)"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>}
 
           <div className="border-t pt-3"><p className="mb-2 text-xs font-medium text-muted-foreground">Müşteri Bilgileri</p>
             <div className="grid grid-cols-2 gap-3">
@@ -764,6 +769,7 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
               </tbody>
             </table>
           </div>
+          {detail.source === "trendyol" && <TrendyolDetails orderId={detail.id} currency={detail.currency} />}
           {isMpOrder && mpStatuses.length === 0 && <p className="text-xs text-muted-foreground">Bu pazaryeri için havuzdan durum yönetimi henüz yok; siparişi pazaryeri panelinden yönetin.</p>}
         </div>
       )}
@@ -871,4 +877,113 @@ function OrdersSettingsModal({ open, onClose, kinds, hidden, onSaved }: { open: 
       </div>
     </Modal>
   );
+}
+
+const TY_STATUS: Record<string, string> = {
+  Awaiting: "Ödeme onayı bekleniyor", Created: "Yeni", Picking: "Hazırlanıyor", Invoiced: "Faturalandı", ReadyToShip: "Kargoya hazır",
+  Shipped: "Kargoda", AtCollectionPoint: "Teslim noktasında", Delivered: "Teslim edildi", UnDelivered: "Teslim edilemedi",
+  Cancelled: "İptal", UnPacked: "Paket bölündü", Returned: "İade", UnSupplied: "Tedarik edilemedi", Repack: "Yeniden paketlendi",
+};
+const tyStatus = (s: string) => TY_STATUS[s] ?? s;
+const fmtDt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
+
+/** Trendyol siparişinin canlı ayrıntıları (paket başına): adresler, fatura, kalem indirimleri, kargo/teslimat, durum geçmişi. */
+function TrendyolDetails({ orderId, currency }: { orderId: string; currency: string }) {
+  const [st, setSt] = useState<{ loading: boolean; error?: string; packages?: TyPackageDetail[] }>({ loading: true });
+  useEffect(() => {
+    let alive = true;
+    setSt({ loading: true });
+    trendyolOrderDetailAction(orderId)
+      .then((r) => { if (alive) setSt({ loading: false, error: r.ok ? undefined : r.error, packages: r.packages }); })
+      .catch(() => { if (alive) setSt({ loading: false, error: "Ayrıntılar alınamadı, tekrar deneyin." }); });
+    return () => { alive = false; };
+  }, [orderId]);
+  if (st.loading) return <div className="flex items-center gap-2 rounded-lg border p-3 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Trendyol&apos;dan ayrıntılar alınıyor…</div>;
+  if (st.error) return <p className="rounded-lg border p-3 text-xs text-muted-foreground">Trendyol ayrıntıları: {st.error}</p>;
+  return (
+    <div className="space-y-3">
+      {(st.packages ?? []).map((p) => (
+        <div key={p.packageId} className="space-y-3 rounded-lg border p-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold">Trendyol ayrıntıları</span>
+            <Badge variant="outline">Paket {p.packageId}</Badge>
+            <Badge variant="secondary">{tyStatus(p.status)}</Badge>
+            {p.commercial && <Badge variant="outline">Kurumsal fatura</Badge>}
+            {p.fastDelivery && <Badge variant="outline">Hızlı teslimat</Badge>}
+            {p.micro && <Badge variant="outline">Mikro ihracat</Badge>}
+            {p.giftBox && <Badge variant="outline">Hediye paketi</Badge>}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <AddressBox title="Teslimat adresi" a={p.shipment} />
+            <AddressBox title="Fatura adresi" a={p.invoice} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            <KV k="Brüt tutar" v={fmtMoney(p.grossAmount, currency)} />
+            <KV k="Satıcı indirimi" v={p.totalDiscount ? `− ${fmtMoney(p.totalDiscount, currency)}` : "—"} />
+            <KV k="Trendyol indirimi" v={p.totalTyDiscount ? `− ${fmtMoney(p.totalTyDiscount, currency)}` : "—"} />
+            <KV k="Ödenen" v={fmtMoney(p.totalPrice, currency)} />
+            <KV k="Kargo" v={p.cargoProvider ?? "—"} />
+            <KV k="Takip no" v={p.trackingLink ? <a href={p.trackingLink} target="_blank" rel="noopener noreferrer" className="font-mono text-primary hover:underline">{p.trackingNumber ?? "Takip"}</a> : <span className="font-mono">{p.trackingNumber ?? "—"}</span>} />
+            <KV k="Desi" v={p.cargoDeci != null ? String(p.cargoDeci) : "—"} />
+            <KV k="Sipariş tarihi" v={fmtDt(p.orderDate)} />
+            <KV k="Son kargoya veriş" v={fmtDt(p.agreedDeliveryDate)} />
+            <KV k="Tahmini teslim" v={p.estimatedDelivery.start || p.estimatedDelivery.end ? `${fmtDt(p.estimatedDelivery.start)} – ${fmtDt(p.estimatedDelivery.end)}` : "—"} />
+            <KV k="Son değişiklik" v={fmtDt(p.lastModified)} />
+            {p.customerEmail && <KV k="E-posta" v={p.customerEmail} />}
+            {p.identityNumber && <KV k="T.C. kimlik" v={p.identityNumber} />}
+            {p.invoiceLink && <KV k="Fatura" v={<a href={p.invoiceLink} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Faturayı aç</a>} />}
+          </div>
+
+          <div className="overflow-x-auto rounded-md border">
+            <table className="w-full min-w-[560px] text-xs">
+              <thead className="bg-muted/40 text-left text-muted-foreground">
+                <tr><th className="px-2 py-1.5 font-medium">Ürün</th><th className="px-2 py-1.5 font-medium">Barkod / Stok kodu</th><th className="px-2 py-1.5 text-right font-medium">Adet</th><th className="px-2 py-1.5 text-right font-medium">Fiyat</th><th className="px-2 py-1.5 text-right font-medium">İndirim</th><th className="px-2 py-1.5 text-right font-medium">Ödenen</th><th className="px-2 py-1.5 font-medium">Durum</th></tr>
+              </thead>
+              <tbody>
+                {p.lines.map((l, i) => (
+                  <tr key={i} className="border-t align-top">
+                    <td className="px-2 py-1.5">{l.name}{(l.color || l.size) && <div className="text-muted-foreground">{[l.color, l.size].filter(Boolean).join(" · ")}</div>}</td>
+                    <td className="px-2 py-1.5 font-mono text-muted-foreground">{l.barcode ?? "—"}{l.merchantSku && l.merchantSku !== l.barcode ? <div>{l.merchantSku}</div> : null}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{l.quantity}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{fmtMoney(l.price, currency)}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{(l.discount ?? 0) + (l.tyDiscount ?? 0) > 0 ? `− ${fmtMoney((l.discount ?? 0) + (l.tyDiscount ?? 0), currency)}` : "—"}{l.tyDiscount ? <div className="text-muted-foreground">Trendyol: {fmtMoney(l.tyDiscount, currency)}</div> : null}</td>
+                    <td className="px-2 py-1.5 text-right font-medium tabular-nums">{fmtMoney(l.amount ?? l.price, currency)}</td>
+                    <td className="px-2 py-1.5">{l.status ? tyStatus(l.status) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {p.history.length > 0 && (
+            <div>
+              <div className="mb-1 text-xs font-medium text-muted-foreground">Durum geçmişi</div>
+              <ol className="space-y-1 border-l pl-3 text-xs">
+                {p.history.map((h, i) => <li key={i} className="flex gap-2"><span className="w-28 shrink-0 tabular-nums text-muted-foreground">{fmtDt(h.at)}</span><span>{tyStatus(h.status)}</span></li>)}
+              </ol>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+function AddressBox({ title, a }: { title: string; a: TyPackageDetail["shipment"] }) {
+  return (
+    <div className="space-y-0.5 rounded-md border bg-muted/20 p-2.5 text-xs">
+      <div className="font-medium text-muted-foreground">{title}</div>
+      {!a ? <div>—</div> : <>
+        <div className="font-medium text-foreground">{a.name ?? "—"}{a.company ? ` · ${a.company}` : ""}</div>
+        {a.address && <div>{a.address}</div>}
+        <div>{[a.neighborhood, a.district, a.city, a.postalCode].filter(Boolean).join(" / ")}</div>
+        {a.phone && <div className="text-muted-foreground">Tel: {a.phone}</div>}
+        {(a.taxOffice || a.taxNumber) && <div className="text-muted-foreground">Vergi: {[a.taxOffice, a.taxNumber].filter(Boolean).join(" · ")}</div>}
+      </>}
+    </div>
+  );
+}
+function KV({ k, v }: { k: string; v: React.ReactNode }) {
+  return <div className="min-w-0 rounded-md bg-muted/30 px-2 py-1.5"><div className="text-[11px] text-muted-foreground">{k}</div><div className="truncate font-medium">{v}</div></div>;
 }

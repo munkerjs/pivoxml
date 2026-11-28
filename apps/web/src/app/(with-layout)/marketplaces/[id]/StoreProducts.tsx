@@ -1,25 +1,25 @@
 "use client";
-// Pazaryerindeki TÜM ürünler (mağaza aynası). Liste 30 dk'da bir arka planda tazelenir; sayfa açılınca eskiyse
-// kendiliğinden yenilenir, "Yenile" anında çeker. Her ürünün panel bağlantısı (bağlı / öneri / yok) ve buybox durumu gösterilir;
+// Pazaryerindeki TÜM ürünler (mağaza aynası). Liste worker'da 30 dk'da bir tazelenir; sayfa YALNIZ veritabanından okur (hızlı),
+// "Yenile" ilerleme çubuklu pencerede pazaryerinden çeker. Her ürünün panel bağlantısı (bağlı / öneri / yok) ve buybox durumu gösterilir;
 // eşleştirince paneldeki fiyat/stok o ürüne gider.
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MpBuyboxFilter, MpStoreFilter, MpStoreRow, MpStoreStatus, MscPublishTarget } from "@velocity/db";
-import { AlertTriangle, ArrowRight, Crown, ExternalLink, Link2, Loader2, PackageCheck, RefreshCw, Search, Sparkles, Unlink } from "lucide-react";
+import { AlertTriangle, ArrowRight, Crown, Loader2, PackageCheck, RefreshCw, Search, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { Pill, ago } from "../../pricing-rules/competitors/ui";
 import {
-  getMpStoreOverview, listMpStoreGridAction, matchMpStoreProduct, matchStrongSuggestions, previewMpMatch, refreshMpStoreAction, searchMatchCards,
-  unlinkMpStoreProduct, type MpMatchPreview, type MpStoreOverview,
+  getMpStoreOverview, getMpStoreProgressAction, listMpStoreGridAction, matchMpStoreProduct, matchStrongSuggestions, previewMpMatch, refreshMpStoreAction, searchMatchCards,
+  unlinkMpStoreProduct, type MpMatchPreview, type MpStoreOverview, type MpStoreProgress,
 } from "./storeActions";
 
 const money = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₺");
@@ -44,12 +44,12 @@ const QUICK: { key: Quick; label: string }[] = [
 ];
 export type MpStorePick = Quick | "linked" | "unlinked" | "pool" | "bb_won" | "bb_lost";
 
-/** Üst özet + tazeleme durumu (MarketplaceDetail başlığı ile ürün listesi aynı veriyi paylaşır). */
+/** Üst özet + yenileme durumu (MarketplaceDetail başlığı ile ürün listesi aynı veriyi paylaşır).
+ *  Açılışta YALNIZ veritabanındaki ayna okunur (hızlı); pazaryerinden okuma worker'da 30 dk'da bir ya da "Yenile" ile. */
 export function useMpStore(channelId: string, enabled = true) {
   const [ov, setOv] = React.useState<MpStoreOverview | null>(null);
-  const [refreshing, setRefreshing] = React.useState(false);
+  const [dialog, setDialog] = React.useState(false);
   const [tick, setTick] = React.useState(0); // grid'i yeniden yükle
-  const startedRef = React.useRef<number | null>(null);
 
   const load = React.useCallback(async () => {
     const o = await getMpStoreOverview(channelId).catch(() => null);
@@ -57,33 +57,79 @@ export function useMpStore(channelId: string, enabled = true) {
     return o;
   }, [channelId]);
 
-  const refresh = React.useCallback(async (force: boolean) => {
-    const r = await refreshMpStoreAction(channelId, force).catch(() => null);
-    if (r?.started || (force && r?.ok)) { startedRef.current = Date.now(); setRefreshing(true); }
+  React.useEffect(() => { if (enabled) load(); }, [load, enabled]);
+
+  const refresh = React.useCallback(async () => {
+    setDialog(true);
+    await refreshMpStoreAction(channelId, true).catch(() => null);
   }, [channelId]);
 
-  // Açılışta yükle; liste hiç yoksa ya da 30 dk'dan eskiyse kendiliğinden tazele.
-  React.useEffect(() => {
-    if (!enabled) return;
-    load().then((o) => { if (o?.sync?.runningSince) { startedRef.current = Date.now(); setRefreshing(true); } else refresh(false); });
-  }, [load, refresh, enabled]);
-
-  // Tazelenirken 3 sn'de bir durum; bitince (yeni zaman damgası, çalışmıyor) grid'i yenile.
-  React.useEffect(() => {
-    if (!refreshing) return;
-    const t = setInterval(async () => {
-      const o = await load();
-      const since = startedRef.current ?? 0;
-      const done = o && !o.sync?.runningSince && ((o.sync?.syncedAt && Date.parse(o.sync.syncedAt) >= since - 5000) || (o.sync?.errorAt && Date.parse(o.sync.errorAt) >= since - 5000));
-      if (done || Date.now() - since > 10 * 60_000) { setRefreshing(false); setTick((x) => x + 1); }
-      else if (o?.sync?.runningSince) setTick((x) => x + 1); // sayfa sayfa yazıldıkça liste dolsun
-    }, 3000);
-    return () => clearInterval(t);
-  }, [refreshing, load]);
-
-  return { ov, refreshing, refresh: () => refresh(true), tick, reload: () => { load(); setTick((x) => x + 1); } };
+  const refreshing = !!ov?.sync?.runningSince && Date.now() - Date.parse(ov.sync.runningSince) < 15 * 60_000;
+  return {
+    ov, refreshing, refresh, tick, dialog, channelId,
+    openDialog: () => setDialog(true), closeDialog: () => setDialog(false),
+    reload: () => { load(); setTick((x) => x + 1); },
+  };
 }
 type Store = ReturnType<typeof useMpStore>;
+
+const PHASE_LABEL: Record<string, string> = { products: "Ürünler okunuyor", buybox: "Buybox bilgileri okunuyor", done: "Tamamlandı", error: "Hata" };
+
+/** "Yenile" penceresi: pazaryerinden okuma ilerlemesi (çubuk). Kapatılırsa arka planda sürer. */
+function RefreshDialog({ store, mpLabel }: { store: Store; mpLabel: string }) {
+  const [st, setSt] = React.useState<{ progress: MpStoreProgress | null; sync: MpStoreOverview["sync"] } | null>(null);
+  const openedAt = React.useRef(Date.now());
+  const finished = React.useRef(false);
+  React.useEffect(() => {
+    if (!store.dialog) return;
+    openedAt.current = Date.now(); finished.current = false; setSt(null);
+    let alive = true;
+    const tickFn = async () => {
+      const r = await getMpStoreProgressAction(store.channelId).catch(() => null);
+      if (!alive || !r) return;
+      setSt(r);
+      const fresh = r.progress && r.progress.at >= openedAt.current - 2000;
+      if (fresh && (r.progress!.phase === "done" || r.progress!.phase === "error") && !finished.current) { finished.current = true; store.reload(); }
+    };
+    tickFn();
+    const t = setInterval(tickFn, 1500);
+    return () => { alive = false; clearInterval(t); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.dialog, store.channelId]);
+
+  const p = st?.progress && st.progress.at >= openedAt.current - 2000 ? st.progress : null;
+  const busyElsewhere = !p && !!st?.sync?.runningSince;
+  const pct = p ? (p.phase === "done" ? 100 : p.total ? Math.min(99, Math.round((p.done / p.total) * 100)) : null) : null;
+  const ended = p?.phase === "done" || p?.phase === "error";
+  return (
+    <Modal open={store.dialog} onClose={store.closeDialog} title={`${mpLabel} ürünlerini yenile`} className="max-w-md">
+      <div className="space-y-4 text-sm">
+        <p className="text-muted-foreground">{mpLabel}&apos;daki tüm ürünleriniz, fiyat/stok ve buybox bilgileriyle yeniden okunuyor. {mpLabel}&apos;a hiçbir şey yazılmaz.</p>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              {!ended && <Loader2 className="size-3.5 animate-spin" />}
+              {p ? PHASE_LABEL[p.phase] : busyElsewhere ? "Yenileme zaten sürüyor" : "Başlatılıyor…"}
+            </span>
+            <span className="tabular-nums text-muted-foreground">
+              {p && p.phase !== "error" ? `${p.done.toLocaleString("tr-TR")}${p.total ? ` / ${p.total.toLocaleString("tr-TR")}` : ""}` : ""}
+            </span>
+          </div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+            <div className={cn("h-full rounded-full bg-primary transition-all duration-500", pct == null && "w-1/3 animate-pulse", p?.phase === "error" && "bg-destructive")}
+              style={pct != null ? { width: `${pct}%` } : undefined} />
+          </div>
+          {p?.phase === "buybox" && <p className="text-[11px] text-muted-foreground">Ürün listesi güncellendi; buybox bilgileri 10&apos;arlı okunuyor (birkaç dakika sürebilir).</p>}
+        </div>
+        {p?.phase === "error" && <p className="text-[var(--sev-critical-fg)]">Yenileme tamamlanamadı: {p.error}</p>}
+        {p?.phase === "done" && <p className="text-[var(--sev-success-fg)]">{p.done.toLocaleString("tr-TR")} ürün güncellendi.</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant={ended ? "default" : "outline"} onClick={store.closeDialog}>{ended ? "Kapat" : "Arka planda devam etsin"}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 export function MpStoreHeader({ store, mpLabel, onPick }: { store: Store; mpLabel: string; onPick?: (q: MpStorePick) => void }) {
   const s = store.ov?.summary, sync = store.ov?.sync;
@@ -103,21 +149,22 @@ export function MpStoreHeader({ store, mpLabel, onPick }: { store: Store; mpLabe
   ];
   return (
     <div className="space-y-2">
+      <RefreshDialog store={store} mpLabel={mpLabel} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9">
         {tiles.map((t) => (
           <button key={t.key} type="button" onClick={() => onPick?.(t.key)} disabled={!onPick} title={t.hint}
             className="rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted/40 disabled:hover:bg-card">
             <div className="truncate text-[11px] text-muted-foreground">{t.label}</div>
-            <div className={cn("text-xl font-semibold tabular-nums", t.tone)}>{t.value == null ? <span className="text-muted-foreground">—</span> : t.value.toLocaleString("tr-TR")}</div>
+            <div className={cn("text-xl font-semibold tabular-nums", t.tone)}>{t.value == null ? <span className="vt-skel inline-block h-6 w-12 rounded" /> : t.value.toLocaleString("tr-TR")}</div>
           </button>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {store.refreshing
-          ? <span className="inline-flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" /> {mpLabel}&apos;dan ürünler okunuyor…{s?.total ? ` (${s.total.toLocaleString("tr-TR")})` : ""}</span>
+          ? <button type="button" onClick={store.openDialog} className="inline-flex items-center gap-1.5 hover:text-foreground"><Loader2 className="size-3.5 animate-spin" /> {mpLabel}&apos;dan ürünler okunuyor — ilerlemeyi gör</button>
           : <span>{sync?.syncedAt ? `Son güncelleme ${ago(sync.syncedAt)} · 30 dakikada bir kendiliğinden yenilenir` : "Liste henüz okunmadı"}</span>}
         {sync?.error && !store.refreshing && <span className="inline-flex items-center gap-1 text-[var(--sev-critical-fg)]" title={sync.error}><AlertTriangle className="size-3.5" /> Son yenileme hatalı: {sync.error.slice(0, 120)}</span>}
-        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" disabled={store.refreshing} onClick={store.refresh}>
+        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={store.refreshing ? store.openDialog : store.refresh}>
           <RefreshCw className={cn("size-3.5", store.refreshing && "animate-spin")} /> Yenile
         </Button>
       </div>
@@ -126,6 +173,7 @@ export function MpStoreHeader({ store, mpLabel, onPick }: { store: Store; mpLabe
 }
 
 export interface MpStoreView { quick: Quick; link: MpStoreFilter["link"] | ""; buybox: MpBuyboxFilter | "" }
+const EMPTY_VIEW: MpStoreView = { quick: "all", link: "", buybox: "" };
 /** Üst kutucuk tıklaması → liste görünümü. */
 export function pickToView(k: MpStorePick): MpStoreView {
   if (k === "linked" || k === "unlinked" || k === "pool") return { quick: "all", link: k, buybox: "" };
@@ -134,13 +182,40 @@ export function pickToView(k: MpStorePick): MpStoreView {
   return { quick: k, link: "", buybox: "" };
 }
 
+/** Satırın panel eşleşmesi — kısa metin; işlemler "…" menüsünde. */
+function PanelCell({ r }: { r: MpStoreRow }) {
+  if (r.link === "linked") {
+    const off = r.salePrice != null && r.panelPrice != null && Math.abs(r.panelPrice - r.salePrice) > 0.01;
+    return (
+      <div className="max-w-[220px] text-xs">
+        <Link href={`/msc/${r.mscId}`} className="inline-flex max-w-full items-center gap-1 font-medium text-[var(--link)] hover:underline" title={r.mscName ?? ""}>
+          <PackageCheck className="size-3.5 shrink-0" /><span className="truncate">{r.mscName ?? "Kart"}</span>
+        </Link>
+        {r.lastError
+          ? <div className="truncate text-[var(--sev-critical-fg)]" title={r.lastError}>Gönderim hatalı</div>
+          : r.panelPrice == null ? <div className="text-muted-foreground">Gönderim bekliyor</div>
+          : off ? <div className="text-[var(--sev-warning-fg)]" title="Panelden en son gönderilen fiyat">Gönderilen {money(r.panelPrice)}</div> : null}
+      </div>
+    );
+  }
+  if (r.suggestion) return (
+    <div className="max-w-[220px] text-xs" title={`Öneri (${MATCH_KIND[r.suggestion.kind]}): ${r.suggestion.name}`}>
+      <span className="inline-flex items-center gap-1 text-[var(--sev-notice-fg)]"><Sparkles className="size-3.5" /> Öneri var</span>
+      <div className="truncate text-muted-foreground">{r.suggestion.name}</div>
+    </div>
+  );
+  return <span className="text-xs text-muted-foreground">Eşleşmemiş</span>;
+}
+
 export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
   channelId: string; mpLabel: string; store: Store; view: MpStoreView; setView: (v: MpStoreView) => void;
 }) {
   const [draft, setDraft] = React.useState<MpStoreFilter>({});
+  const [draftView, setDraftView] = React.useState<MpStoreView>(view);
   const [applied, setApplied] = React.useState<MpStoreFilter>({});
   const [match, setMatch] = React.useState<{ row: MpStoreRow; mscId?: string } | null>(null);
   const [bulkBusy, setBulkBusy] = React.useState(false);
+  React.useEffect(() => { setDraftView(view); }, [view]);
   const filter = React.useMemo<MpStoreFilter>(() => ({
     ...applied, status: view.quick === "all" ? undefined : view.quick, link: view.link || undefined,
     buybox: view.buybox || undefined,
@@ -149,7 +224,8 @@ export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
   const s = store.ov?.summary;
   const hasBuybox = !!s && s.buyboxWon + s.buyboxLost + s.buyboxSingle > 0;
   const count = (k: Quick) => k === "all" ? s?.total : k === "problem" ? s?.problem : s?.byStatus[k as MpStoreStatus] ?? 0;
-  const activeCount = (applied.brand ? 1 : 0) + (applied.category ? 1 : 0) + (applied.minPrice != null ? 1 : 0) + (applied.maxPrice != null ? 1 : 0) + (applied.minStock != null ? 1 : 0) + (applied.maxStock != null ? 1 : 0);
+  const activeCount = (applied.brand ? 1 : 0) + (applied.category ? 1 : 0) + (applied.minPrice != null ? 1 : 0) + (applied.maxPrice != null ? 1 : 0) + (applied.minStock != null ? 1 : 0) + (applied.maxStock != null ? 1 : 0)
+    + (view.quick !== "all" ? 1 : 0) + (view.link ? 1 : 0) + (view.buybox ? 1 : 0);
 
   const unlink = React.useCallback(async (r: MpStoreRow) => {
     if (!(await confirmDialog({ text: `“${r.title || r.barcode}” ile paneldeki kartın eşleşmesi kaldırılsın mı? ${mpLabel}'daki ürüne dokunulmaz; yalnızca panelden fiyat/stok gönderimi durur.`, confirmText: "Eşleşmeyi kaldır" }))) return;
@@ -175,20 +251,30 @@ export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
     } catch { toast.error(failMsg); } finally { setBulkBusy(false); }
   };
 
+  const rowActions = React.useCallback((r: MpStoreRow): RowAction[] => {
+    const out: RowAction[] = [];
+    if (r.link === "linked") {
+      out.push({ label: "Paneldeki kartı aç", onClick: () => { window.open(`/msc/${r.mscId}`, "_blank"); } });
+      out.push({ label: "Başka kartla eşleştir", onClick: () => setMatch({ row: r }) });
+      out.push({ label: "Eşleşmeyi kaldır", danger: true, onClick: () => unlink(r) });
+    } else {
+      if (r.suggestion) out.push({ label: `Önerilen kartla eşleştir (${MATCH_KIND[r.suggestion.kind]})`, onClick: () => setMatch({ row: r, mscId: r.suggestion!.mscId }) });
+      out.push({ label: r.suggestion ? "Başka kart seç" : "Kart seçip eşleştir", onClick: () => setMatch({ row: r }) });
+    }
+    if (r.productUrl) out.push({ label: `${mpLabel}'da aç`, onClick: () => { window.open(r.productUrl!, "_blank", "noopener"); } });
+    return out;
+  }, [mpLabel, unlink]);
+
   const columns = React.useMemo<ColumnDef<MpStoreRow, unknown>[]>(() => [
     { id: "image", header: "", enableSorting: false, cell: ({ row }) => row.original.image
       // eslint-disable-next-line @next/next/no-img-element
-      ? <img src={row.original.image} alt="" loading="lazy" className="size-11 rounded border bg-white object-contain" /> : <div className="size-11 rounded border bg-muted" /> },
+      ? <img src={row.original.image} alt="" loading="lazy" className="size-10 rounded border bg-white object-contain" /> : <div className="size-10 rounded border bg-muted" /> },
     { id: "title", accessorKey: "title", header: "Ürün", cell: ({ row }) => {
       const r = row.original;
       return (
-        <div className="max-w-[380px] min-w-[220px]">
-          <div className="flex items-center gap-1">
-            <span className="truncate font-medium" title={r.title || r.mscName || ""}>{r.title || r.mscName || "—"}</span>
-            {r.productUrl && <a href={r.productUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 text-muted-foreground hover:text-foreground" title={`${mpLabel}'da aç`}><ExternalLink className="size-3.5" /></a>}
-          </div>
-          <div className="truncate text-xs text-muted-foreground">{[r.brand, r.category].filter(Boolean).join(" · ") || " "}</div>
-          <div className="truncate font-mono text-[11px] text-muted-foreground">{r.barcode}{r.stockCode ? ` · ${r.stockCode}` : ""}</div>
+        <div className="max-w-[360px] min-w-[220px]">
+          <div className="truncate font-medium" title={r.title || r.mscName || ""}>{r.title || r.mscName || "—"}</div>
+          <div className="truncate text-xs text-muted-foreground"><span className="font-mono">{r.barcode}</span>{r.brand ? ` · ${r.brand}` : ""}</div>
         </div>
       );
     } },
@@ -203,48 +289,42 @@ export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
     } },
     { id: "stock", header: "Stok", cell: ({ row }) => <span className={cn("tabular-nums", row.original.quantity === 0 && "text-[var(--sev-warning-fg)]")}>{row.original.quantity.toLocaleString("tr-TR")}</span> },
     { id: "buybox", header: "Buybox", cell: ({ row }) => <BuyboxCell r={row.original} /> },
-    { id: "commission", header: "Komisyon", cell: ({ row }) => <span className="tabular-nums text-xs">{row.original.commission != null ? `%${row.original.commission.toLocaleString("tr-TR")}` : "—"}</span> },
     { id: "status", header: "Durum", enableSorting: false, cell: ({ row }) => {
       const st = MP_STATUS[row.original.status] ?? { label: row.original.status, tone: "neutral" };
-      return <div className="space-y-0.5"><Pill tone={st.tone} title={row.original.statusReason ?? undefined}>{st.label}</Pill>
-        {row.original.statusReason && <div className="max-w-[170px] truncate text-[11px] text-muted-foreground" title={row.original.statusReason}>{row.original.statusReason}</div>}</div>;
+      return <Pill tone={st.tone} title={row.original.statusReason ?? undefined}>{st.label}</Pill>;
     } },
-    { id: "panel", header: "Panel eşleşmesi", enableSorting: false, cell: ({ row }) => {
-      const r = row.original;
-      if (r.link === "linked") return (
-        <div className="min-w-[200px] space-y-0.5 text-xs">
-          <div className="flex items-center gap-1.5">
-            <Link href={`/msc/${r.mscId}`} className="inline-flex min-w-0 items-center gap-1 font-medium text-[var(--link)] hover:underline" title={r.mscName ?? ""}><PackageCheck className="size-3.5 shrink-0" /><span className="truncate">{r.mscName ?? "Kart"}</span></Link>
-            <button type="button" onClick={() => unlink(r)} className="shrink-0 text-muted-foreground hover:text-[var(--sev-critical-fg)]" title="Eşleşmeyi kaldır"><Unlink className="size-3.5" /></button>
-          </div>
-          {r.lastError
-            ? <div className="max-w-[240px] truncate text-[var(--sev-critical-fg)]" title={r.lastError}>Son gönderim hatalı: {r.lastError}</div>
-            : r.panelPrice != null
-              ? <div className={cn("text-muted-foreground", r.salePrice != null && Math.abs(r.panelPrice - r.salePrice) > 0.01 && "text-[var(--sev-warning-fg)]")} title="Panelden en son gönderilen fiyat / stok">Gönderilen: {money(r.panelPrice)} · {r.panelStock ?? "—"} adet</div>
-              : <div className="text-muted-foreground">Gönderim bekliyor</div>}
-        </div>
-      );
-      if (r.suggestion) {
-        const sg = r.suggestion;
-        return (
-          <div className="min-w-[220px] space-y-1 text-xs">
-            <div className="flex items-center gap-1 text-[var(--sev-notice-fg)]"><Sparkles className="size-3.5 shrink-0" /><span className="truncate font-medium" title={sg.name}>{sg.name}</span></div>
-            <div className="text-muted-foreground">Öneri: {MATCH_KIND[sg.kind]}{sg.kind === "name" && sg.score != null ? ` (%${Math.round(sg.score * 100)})` : ""}{!sg.published && " · işlem bekleyen kart"}</div>
-            <div className="flex gap-1.5">
-              <Button type="button" size="sm" className="h-7 px-2 text-xs" onClick={() => setMatch({ row: r, mscId: sg.mscId })}><Link2 className="size-3.5" /> Eşleştir</Button>
-              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setMatch({ row: r })}>Başka kart</Button>
-            </div>
-          </div>
-        );
-      }
-      return <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setMatch({ row: r })}><Search className="size-3.5" /> Kart seç</Button>;
-    } },
+    { id: "panel", header: "Panel kartı", enableSorting: false, cell: ({ row }) => <PanelCell r={row.original} /> },
     { id: "modified", header: "Son değişiklik", cell: ({ row }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{row.original.modifiedAt ? new Date(row.original.modifiedAt).toLocaleDateString("tr-TR") : "—"}</span> },
-  ], [mpLabel, unlink]);
+  ], []);
 
   const facets = store.ov?.summary;
   const filtersSlot = (
     <>
+      <FilterField label="Durum">
+        <select className={SEL} value={draftView.quick} onChange={(e) => setDraftView((v) => ({ ...v, quick: e.target.value as Quick }))}>
+          {QUICK.map((q) => <option key={q.key} value={q.key}>{q.label}{count(q.key) != null ? ` (${(count(q.key) ?? 0).toLocaleString("tr-TR")})` : ""}</option>)}
+        </select>
+      </FilterField>
+      <FilterField label="Panel eşleşmesi">
+        <select className={SEL} value={draftView.link ?? ""} onChange={(e) => setDraftView((v) => ({ ...v, link: (e.target.value || "") as MpStoreView["link"] }))}>
+          <option value="">Tümü</option>
+          <option value="linked">Panelle eşleşmiş</option>
+          <option value="unlinked">Eşleşmemiş</option>
+          <option value="pool">Eşleştirme önerisi var (barkod/SKU)</option>
+          <option value="none">Panelde karşılığı bulunamadı</option>
+        </select>
+      </FilterField>
+      {hasBuybox && (
+        <FilterField label="Buybox">
+          <select className={SEL} value={draftView.buybox} onChange={(e) => setDraftView((v) => ({ ...v, buybox: (e.target.value || "") as MpStoreView["buybox"] }))}>
+            <option value="">Tümü</option>
+            <option value="won">Buybox bizde (rakipli)</option>
+            <option value="single">Tek satıcı bizsek</option>
+            <option value="lost">Buybox rakipte</option>
+            <option value="unknown">Buybox bilgisi yok</option>
+          </select>
+        </FilterField>
+      )}
       <FilterField label="Marka"><SearchSelect value={draft.brand ?? ""} onChange={(v) => setDraft((d) => ({ ...d, brand: v || undefined }))} allLabel="Tümü" options={(facets?.brands ?? []).map((b) => ({ value: b, label: b }))} /></FilterField>
       <FilterField label="Kategori"><SearchSelect value={draft.category ?? ""} onChange={(v) => setDraft((d) => ({ ...d, category: v || undefined }))} allLabel="Tümü" options={(facets?.categories ?? []).map((c) => ({ value: c, label: c }))} /></FilterField>
       <div className="grid grid-cols-2 gap-3">
@@ -256,48 +336,36 @@ export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
   );
 
   const empty = store.ov && !store.ov.summary.total;
-  const sel = "h-9 rounded-md border border-input bg-transparent px-3 text-sm";
+  const viewLabel = [
+    view.quick !== "all" ? QUICK.find((q) => q.key === view.quick)?.label : null,
+    view.link ? ({ linked: "Panelle eşleşmiş", unlinked: "Eşleşmemiş", pool: "Öneri var", none: "Karşılığı yok" } as Record<string, string>)[view.link] : null,
+    view.buybox ? ({ won: "Buybox bizde", single: "Tek satıcı", lost: "Buybox rakipte", unknown: "Buybox bilgisi yok" } as Record<string, string>)[view.buybox] : null,
+  ].filter(Boolean);
   return (
     <div className="space-y-3">
       <Modal open={!!match} onClose={() => setMatch(null)} title="Panel kartıyla eşleştir" className="max-w-2xl">
         {match && <MatchDialog channelId={channelId} mpLabel={mpLabel} row={match.row} initialMscId={match.mscId}
           onDone={(ok) => { setMatch(null); if (ok) store.reload(); }} />}
       </Modal>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap rounded-md border p-0.5 text-sm">
-          {QUICK.filter((q) => q.key === "all" || q.key === view.quick || (count(q.key) ?? 0) > 0).map((q) => (
-            <button key={q.key} type="button" onClick={() => setView({ ...view, quick: q.key })}
-              className={cn("rounded px-2.5 py-1", view.quick === q.key ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>
-              {q.label}{count(q.key) != null && <span className="ml-1 text-xs tabular-nums text-muted-foreground">{(count(q.key) ?? 0).toLocaleString("tr-TR")}</span>}
-            </button>
-          ))}
+      {(!!s?.pool || viewLabel.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {viewLabel.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1 text-xs">
+              Gösterilen: {viewLabel.join(" · ")}
+              <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => setView(EMPTY_VIEW)} aria-label="Görünümü temizle"><X className="size-3.5" /></button>
+            </span>
+          )}
+          {!!s?.pool && (
+            <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={bulkBusy} onClick={bulkStrong}>
+              {bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Barkodu tutan {s.pool.toLocaleString("tr-TR")} öneriyi eşleştir
+            </Button>
+          )}
         </div>
-        <select className={sel} value={view.link ?? ""} onChange={(e) => setView({ ...view, link: (e.target.value || "") as MpStoreView["link"] })}>
-          <option value="">Eşleşme: tümü</option>
-          <option value="linked">Panelle eşleşmiş</option>
-          <option value="unlinked">Eşleşmemiş</option>
-          <option value="pool">Eşleştirme önerisi var (barkod/SKU)</option>
-          <option value="none">Panelde karşılığı bulunamadı</option>
-        </select>
-        {hasBuybox && (
-          <select className={sel} value={view.buybox} onChange={(e) => setView({ ...view, buybox: (e.target.value || "") as MpStoreView["buybox"] })}>
-            <option value="">Buybox: tümü</option>
-            <option value="won">Buybox bizde (rakipli)</option>
-            <option value="single">Tek satıcı bizsek</option>
-            <option value="lost">Buybox rakipte</option>
-            <option value="unknown">Buybox bilgisi yok</option>
-          </select>
-        )}
-        {!!s?.pool && (
-          <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={bulkBusy} onClick={bulkStrong}>
-            {bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Barkodu tutan {s.pool.toLocaleString("tr-TR")} öneriyi eşleştir
-          </Button>
-        )}
-      </div>
+      )}
       {empty && !store.refreshing
         ? <div className="rounded-xl border border-dashed px-6 py-12 text-center text-sm text-muted-foreground">
-            {store.ov?.sync?.error ? `${mpLabel} ürünleri okunamadı: ${store.ov.sync.error}` : `${mpLabel} mağazanızda ürün bulunamadı.`}
-            <div className="mt-3"><Button size="sm" variant="outline" onClick={store.refresh}><RefreshCw className="size-4" /> Yeniden dene</Button></div>
+            {store.ov?.sync?.error ? `${mpLabel} ürünleri okunamadı: ${store.ov.sync.error}` : `${mpLabel} mağazanızdan henüz ürün okunmadı.`}
+            <div className="mt-3"><Button size="sm" variant="outline" onClick={store.refresh}><RefreshCw className="size-4" /> Ürünleri oku</Button></div>
           </div>
         : <DataGrid<MpStoreRow>
             columns={columns}
@@ -307,14 +375,17 @@ export function StoreProducts({ channelId, mpLabel, store, view, setView }: {
             defaultSort={[{ id: "modified", desc: true }]}
             searchPlaceholder="Ürün adı, barkod, stok kodu, marka ara…"
             enableColumnToggle
+            rowActions={rowActions}
             filtersSlot={filtersSlot}
             activeFilterCount={activeCount}
-            onApplyFilters={() => setApplied(draft)}
-            onClearFilters={() => { setDraft({}); setApplied({}); }}
+            onApplyFilters={() => { setApplied(draft); setView(draftView); }}
+            onClearFilters={() => { setDraft({}); setApplied({}); setDraftView(EMPTY_VIEW); setView(EMPTY_VIEW); }}
           />}
     </div>
   );
 }
+
+const SEL = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 
 function BuyboxCell({ r }: { r: MpStoreRow }) {
   if (r.buyboxOrder == null) return <span className="text-xs text-muted-foreground">—</span>;

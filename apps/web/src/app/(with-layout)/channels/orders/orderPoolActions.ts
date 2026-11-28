@@ -14,6 +14,8 @@ import { syncTenantOrders } from "@/lib/orders/sync";
 import { normalizeStatus } from "@/lib/orders/normalize";
 import { getMarketplaceAdapter } from "@/lib/marketplace/registry";
 import { bulkSetOrderStatus } from "../[id]/actions";
+import { fetchTrendyolOrderPackages, type TyPackageDetail } from "@/lib/marketplace/trendyol/orderDetail";
+export type { TyPackageDetail };
 
 /** UI'dan gelen filtre (tarihler ISO string). */
 export interface OrderGridFilters {
@@ -177,4 +179,18 @@ export async function shipOrderAction(orderId: string, carrierId: string, desi?:
 export async function listOrderShipmentsAction(orderId: string): Promise<OrderShipmentRow[]> {
   const tid = await currentTenantId();
   return tid ? listOrderShipments(tid, orderId) : [];
+}
+
+/** Trendyol siparişinin TÜM ayrıntıları — canlı (adresler, fatura, kalem indirimleri, kargo, durum geçmişi). Yalnız okur. */
+export async function trendyolOrderDetailAction(orderId: string): Promise<{ ok: boolean; error?: string; packages?: TyPackageDetail[] }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok" };
+  const o = await getOrderWithItems(tid, orderId);
+  if (!o || o.source !== "trendyol" || !o.channelId) return { ok: false, error: "Trendyol siparişi bulunamadı." };
+  const c = await getChannelCredentials(tid, o.channelId);
+  if (!c) return { ok: false, error: "Trendyol bağlantısı bulunamadı." };
+  try {
+    const packages = await fetchTrendyolOrderPackages(c, o.orderNumber ?? o.externalOrderNo, o.orderDate ? new Date(o.orderDate) : null);
+    return packages.length ? { ok: true, packages } : { ok: false, error: "Trendyol bu siparişi döndürmedi (çok eski olabilir)." };
+  } catch (e) { return { ok: false, error: `Trendyol'a ulaşılamadı: ${(e as Error).message}` }; }
 }

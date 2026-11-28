@@ -582,7 +582,10 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - **Pazaryeri mağaza aynası** (0201 `mp_store_products` + `mp_store_sync`, 2026-11-28): satıcının Trendyol/Hepsiburada'daki TÜM ürünleri
   (panelden gönderilmeyenler dahil). `lib/marketplace/storeMirror.ts` (worker-güvenli; Trendyol v2 `products/approved|unapproved` 100'lük
   sayfa, 10.000 sonrası `nextPageToken`; HB listing'ler, anahtar merchantSku) → yalnız OKUR. Worker 5 dk'da bir 30 dk'dan eski AKTİF kanalı
-  tazeler (kuyruksuz, deploy'u bekletmez); panel açılışta eskiyse + "Yenile" (`storeActions.ts`, arka planda). Tur 0 ürün ya da öncekinin
+  tazeler (kuyruksuz, deploy'u bekletmez); panel açılışta YALNIZ DB'den okur (pazaryerine istek atmaz), "Yenile" ilerleme çubuklu pencere
+(`storeActions.ts` arka planda; ilerleme `lib/marketplace/storeProgress.ts`, Redis `mp-store:progress:<kanal>` + süreç içi yedek). Ürün grid'i: işlemler
+satır sonu "…" menüsünde, durum/eşleşme/buybox Filtreler'de. Siparişler sekmesi = genel Siparişler ekranı (`AllOrders lockedChannelId`, havuzdan);
+Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/orderDetail.ts`, `trendyolOrderDetailAction`; yalnız okur). Tur 0 ürün ya da öncekinin
   yarısından az görürse eski satırlar SİLİNMEZ. Panel bağlantısı okuma anında: `msc_publications.external_sku` = barkod → bağlı; aynı
   barkod/SKU'lu kart → "panelde var". Ekran: Pazaryeri detayı > "<Pazaryeri>'daki Ürünler" (`StoreProducts.tsx`, üst özet `MpStoreHeader`);
   menü `SiteNav` + `?tab=` (store|products|reconcile|commission|orders|history|settings; HB: store|catalog|listings|adopt|…).

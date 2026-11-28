@@ -4,6 +4,7 @@
 import { claimMpStoreSync, finishMpStoreSync, getChannelCredentials, setMpStoreBuybox, upsertMpStoreProducts, type ChannelCredentials, type MpStoreBuyboxInput, type MpStoreProductInput, type MpStoreStatus } from "@velocity/db";
 import { tyError, tyRequest, tySellerId } from "./trendyol/client";
 import { hbListListings, type HbListing } from "./hepsiburada/listings";
+import { setMpStoreProgress } from "./storeProgress";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -66,7 +67,8 @@ const TY_PAGE = 100;
 const MAX_PAGES = 400; // 40.000 ürün emniyet sınırı
 
 /** Trendyol v2 listesini sayfa sayfa okur (approved + unapproved). 10.000'i aşan listede nextPageToken'a geçer. */
-async function* trendyolPages(c: ChannelCredentials): AsyncGenerator<MpStoreProductInput[]> {
+async function* trendyolPages(c: ChannelCredentials, onTotal?: (n: number) => void): AsyncGenerator<MpStoreProductInput[]> {
+  let known = 0;
   const sid = tySellerId(c);
   for (const kind of ["approved", "unapproved"] as const) {
     let page = 0; let token: string | null = null;
@@ -77,6 +79,7 @@ async function* trendyolPages(c: ChannelCredentials): AsyncGenerator<MpStoreProd
       if (!res.ok) throw new Error(`Trendyol ${kind} ürün listesi: ${await tyError(res)}`);
       const j = (await res.json()) as any;
       const content: any[] = Array.isArray(j?.content) ? j.content : [];
+      if (n === 0 && Number(j?.totalElements) > 0) { known += Number(j.totalElements); onTotal?.(known); }
       yield content.flatMap((p) => mapTrendyolContent(p, kind === "unapproved"));
       const totalPages = Number(j?.totalPages ?? 0);
       if (!content.length) break;
@@ -88,9 +91,10 @@ async function* trendyolPages(c: ChannelCredentials): AsyncGenerator<MpStoreProd
   }
 }
 
-async function* hepsiburadaPages(c: ChannelCredentials): AsyncGenerator<MpStoreProductInput[]> {
+async function* hepsiburadaPages(c: ChannelCredentials, onTotal?: (n: number) => void): AsyncGenerator<MpStoreProductInput[]> {
   for (let n = 0, offset = 0; n < MAX_PAGES; n++) {
     const r = await hbListListings(c, offset, 100);
+    if (n === 0 && r.total) onTotal?.(r.total);
     yield r.items.map(mapHbListing);
     offset += r.items.length;
     if (r.items.length < 100 || (r.total && offset >= r.total)) break;
@@ -115,6 +119,7 @@ async function trendyolBuybox(tenantId: string, channelId: string, c: ChannelCre
     if (!res.ok) { console.warn("[mp-store] buybox", res.status, (await tyError(res)).slice(0, 160)); break; }
     buf.push(...mapTrendyolBuybox(await res.json().catch(() => ({}))));
     if (buf.length >= 200) { await setMpStoreBuybox(tenantId, channelId, buf); buf = []; }
+    if (i % 100 === 0) await setMpStoreProgress(channelId, { phase: "buybox", done: Math.min(i + 10, barcodes.length), total: barcodes.length });
   }
   if (buf.length) await setMpStoreBuybox(tenantId, channelId, buf);
 }
@@ -129,19 +134,28 @@ export async function refreshMpStore(tenantId: string, channelId: string): Promi
   const startedAt = await claimMpStoreSync(tenantId, channelId);
   if (!startedAt) return { ok: false, error: "Liste zaten yenileniyor.", busy: true };
   let seen = 0;
+  let total: number | null = null;
   try {
-    const pages = c.type === "trendyol" ? trendyolPages(c) : hepsiburadaPages(c);
+    await setMpStoreProgress(channelId, { phase: "products", done: 0, total: null });
+    const onTotal = (n: number) => { total = n; };
+    const pages = c.type === "trendyol" ? trendyolPages(c, onTotal) : hepsiburadaPages(c, onTotal);
     const onSale: string[] = [];
     for await (const rows of pages) {
       await upsertMpStoreProducts(tenantId, channelId, rows); seen += rows.length;
       for (const r of rows) if (r.status === "on_sale" || r.status === "out_of_stock") onSale.push(r.barcode);
+      await setMpStoreProgress(channelId, { phase: "products", done: seen, total: total != null ? Math.max(total, seen) : null });
     }
     await finishMpStoreSync(tenantId, channelId, startedAt, { ok: true, seen });
     // Buybox liste tamamlandıktan SONRA (liste hemen görünsün); yalnız Trendyol (HB'nin buybox ucu ayrı, ileride).
-    if (c.type === "trendyol" && onSale.length) await trendyolBuybox(tenantId, channelId, c, onSale).catch((e) => console.warn("[mp-store] buybox", (e as Error).message));
+    if (c.type === "trendyol" && onSale.length) {
+      await setMpStoreProgress(channelId, { phase: "buybox", done: 0, total: onSale.length });
+      await trendyolBuybox(tenantId, channelId, c, onSale).catch((e) => console.warn("[mp-store] buybox", (e as Error).message));
+    }
+    await setMpStoreProgress(channelId, { phase: "done", done: seen, total: seen });
     return { ok: true, seen };
   } catch (e) {
     const error = (e as Error).message || "Bilinmeyen hata";
+    await setMpStoreProgress(channelId, { phase: "error", done: seen, total, error }).catch(() => {});
     await finishMpStoreSync(tenantId, channelId, startedAt, { ok: false, error }).catch(() => {});
     return { ok: false, error };
   }

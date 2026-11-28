@@ -8,6 +8,7 @@ import {
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { refreshMpStore } from "@/lib/marketplace/storeMirror";
+import { getMpStoreProgress, type MpStoreProgress } from "@/lib/marketplace/storeProgress";
 import { isMarketplace } from "@/lib/marketplace/registry";
 import { marketplaceQuantity, marketplaceSalePrice, syncManyPublished, syncPublishedPricesFor } from "@/lib/msc/publishCore";
 import { mpScheduleNext, normalizeMpSchedule, type MpSchedule } from "@/lib/marketplace/schedule";
@@ -16,6 +17,15 @@ import type { DataGridQuery } from "@/components/Common/DataGrid";
 const STALE_MS = 30 * 60_000;
 
 export interface MpStoreOverview { sync: MpStoreSyncState | null; summary: MpStoreSummary & { brands: string[]; categories: string[] } }
+export type { MpStoreProgress };
+
+/** Yenileme ilerlemesi (pencere 1,5 sn'de bir sorar — hafif: yalnız Redis + tek satır). */
+export async function getMpStoreProgressAction(channelId: string): Promise<{ progress: MpStoreProgress | null; sync: MpStoreSyncState | null }> {
+  const tid = await currentTenantId();
+  if (!tid) return { progress: null, sync: null };
+  const [progress, sync] = await Promise.all([getMpStoreProgress(channelId), getMpStoreSync(tid, channelId)]);
+  return { progress, sync };
+}
 
 export async function getMpStoreOverview(channelId: string): Promise<MpStoreOverview | null> {
   const tid = await currentTenantId();
