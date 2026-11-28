@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChannelIdentity } from "@/components/channels/ChannelIdentity";
 import { toast } from "sonner";
-import { Percent, ArrowDownRight, ArrowUpRight, Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink, Maximize2, Truck, Printer } from "lucide-react";
+import { Percent, ArrowDownRight, ArrowUpRight, Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink, Maximize2, Truck, Printer, Settings } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind
 import { confirmDialog } from "@/lib/confirm";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
 import { fetchOrderProductSiteState } from "../[id]/actions";
-import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, type OrderGridFilters } from "./orderPoolActions";
+import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, saveOrdersViewAction, type OrderGridFilters } from "./orderPoolActions";
 
 // Havuzdan yönetilebilen Woo hedef durumları (Faz 2). Pazaryeri yönetimi henüz panelinden.
 const WOO_STATUS_OPTIONS: { v: string; label: string }[] = [
@@ -111,7 +111,10 @@ interface Filters {
 // poolProfit varsayılan AÇIK: bekleme havuzu eşleşmeleri de kâra sayılır.
 const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", origin: "", onlyProfit: false, poolProfit: true };
 
-export function AllOrders({ channels, portalEnabled = false }: { channels: Channel[]; portalEnabled?: boolean }) {
+export function AllOrders({ channels, portalEnabled = false, hiddenSources: initialHidden = [] }: { channels: Channel[]; portalEnabled?: boolean; hiddenSources?: string[] }) {
+  const [hidden, setHidden] = useState<string[]>(initialHidden);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const sourceKinds = useMemo(() => [...new Set([...channels.map((c) => c.type), ...(portalEnabled ? ["shop"] : [])])], [channels, portalEnabled]);
   const channelColors = useMemo(() => new Map([...channels].sort((a,b) => a.id.localeCompare(b.id)).map((c,i) => [c.id, i])), [channels]);
   const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const [rows, setRows] = useState<OrderPoolRow[]>([]);
@@ -171,7 +174,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
     customerPhone: f.phone || undefined, customerTaxId: f.taxId || undefined,
     orderNumber: f.orderNo || undefined, onlyProfit: f.onlyProfit || undefined,
     excludePoolProfit: f.poolProfit ? undefined : true, origin: f.origin || undefined,
-  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.origin, f.onlyProfit, f.poolProfit]);
+    excludeSources: hidden.length ? (hidden as OrderSourceKind[]) : undefined,
+  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.origin, f.onlyProfit, f.poolProfit, hidden]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -291,9 +295,21 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
           title="Yalnız gösterim: site siparişlerinde sitenin tek çekim POS komisyonu (Site > Ayarlar, %) kârdan düşülür (siparişler değişmez).">
           <Percent className="size-4" /> Komisyonu Düş{deductPos && <span className="ml-0.5 rounded bg-emerald-600 px-1 text-[10px] font-semibold text-white">AÇIK</span>}
         </Button>
+        <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)} title="Varsayılan olarak hangi kaynakların siparişleri görünsün">
+          <Settings className="size-4" /> Ayarlar
+        </Button>
         <Button size="sm" onClick={syncNow} disabled={syncing}>{syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Şimdi Senkronla</Button>
         <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} sipariş</span>
       </div>
+
+      {hidden.length > 0 && !f.source && !f.channelId && (
+        <p className="text-xs text-muted-foreground">
+          Gizli kaynaklar: {hidden.map((s) => SRC[s] ?? s).join(", ")} — bu siparişler listede ve özetlerde yok. Görmek için Filtreler &gt; Kaynak&apos;tan seçin ya da{" "}
+          <button type="button" className="text-primary hover:underline" onClick={() => setSettingsOpen(true)}>Ayarlar</button>&apos;ı değiştirin.
+        </p>
+      )}
+      <OrdersSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} kinds={sourceKinds} hidden={hidden}
+        onSaved={(h) => { setHidden(h); setPage(0); }} />
 
       {showChart && <OrdersChart daily={daily} metric={chartMetric} onMetric={setChartMetric} />}
 
@@ -816,5 +832,43 @@ function Th({ k, sort, onSort, align, children }: { k: SortKey; sort: { key: Sor
         {active ? (sort.desc ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />) : <ChevronsUpDown className="size-3.5 opacity-40" />}
       </button>
     </th>
+  );
+}
+
+/** Siparişler ayarları: varsayılan olarak hangi kaynakların siparişleri görünsün (hesap geneli, kaydedilir). */
+function OrdersSettingsModal({ open, onClose, kinds, hidden, onSaved }: { open: boolean; onClose: () => void; kinds: string[]; hidden: string[]; onSaved: (hidden: string[]) => void }) {
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (open) setSel(new Set(kinds.filter((k) => !hidden.includes(k)))); }, [open, kinds, hidden]);
+  const save = async () => {
+    if (sel.size === 0) { toast.error("En az bir kaynak seçin."); return; }
+    setSaving(true);
+    try {
+      const next = kinds.filter((k) => !sel.has(k));
+      const r = await saveOrdersViewAction(next);
+      if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi"); return; }
+      onSaved(next); toast.success("Ayarlar kaydedildi"); onClose();
+    } catch { toast.error("Kaydedilemedi, sayfayı yenileyip tekrar deneyin."); }
+    finally { setSaving(false); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Siparişler Ayarları" className="max-w-md">
+      <div className="space-y-3 text-sm">
+        <p className="text-muted-foreground">Sayfa açıldığında hangi kaynakların siparişleri görünsün? İşareti kaldırılan kaynağın siparişleri listede ve özet kartlarında (ciro, kâr) görünmez. Filtreler &gt; Kaynak&apos;tan o kaynağı seçerseniz yine görürsünüz.</p>
+        <div className="space-y-2">
+          {kinds.map((k) => (
+            <label key={k} className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 hover:bg-muted/40">
+              <input type="checkbox" className="size-4" checked={sel.has(k)}
+                onChange={(e) => setSel((p) => { const n = new Set(p); if (e.target.checked) n.add(k); else n.delete(k); return n; })} />
+              <span className="font-medium">{SRC[k] ?? k}</span>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" size="sm" onClick={onClose}>Vazgeç</Button>
+          <Button size="sm" onClick={save} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />} Kaydet</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

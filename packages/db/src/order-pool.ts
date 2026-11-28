@@ -1,7 +1,7 @@
 // Sipariş Havuzu (Faz 1) veri katmanı: senkron upsert + birleşik liste/detay/özet.
 // Kâr, senkron anında web katmanında hesaplanıp burada saklanır (donmuş maliyet).
 // NOT: "orders.ts" ödeme siparişleri modülü — bu havuz ayrı (order-pool).
-import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Database } from "./client";
 import * as schema from "./schema";
 import { lockOrderManualStocks, debitOrderManualStocks } from "./manual-stock";
@@ -70,6 +70,8 @@ export interface OrderPoolFilters {
   orderNumber?: string; minProfit?: number; hasProfit?: boolean; origin?: string;
   /** true → bekleme-havuzu kaynaklı kâr sayılmaz (kâr toplamı + "kârlı" yalnız MSC eşleşmesi). */
   excludePoolProfit?: boolean;
+  /** Siparişler ekranı ayarı: varsayılan olarak GÖSTERİLMEYEN kaynaklar (açık "Kaynak"/"Kanal" süzgeci seçiliyse yok sayılır). */
+  excludeSources?: OrderSourceKind[];
 }
 const str = (n: number | null): string | null => (n == null ? null : String(n));
 
@@ -190,6 +192,7 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
 function filterConds(o: typeof schema.orders, f: OrderPoolFilters): SQL[] {
   const c: SQL[] = [];
   if (f.source) c.push(eq(o.source, f.source));
+  else if (f.excludeSources?.length && !f.channelId) c.push(notInArray(o.source, f.excludeSources));
   if (f.normalizedStatus) c.push(eq(o.normalizedStatus, f.normalizedStatus));
   if (f.channelId) c.push(eq(o.channelId, f.channelId));
   if (f.from) c.push(gte(o.orderDate, f.from));
@@ -615,5 +618,22 @@ export async function findMscsByExactNames(tenantId: string, names: string[]): P
     const out: Record<string, { id: string; sku: string | null; image: string | null }> = {};
     for (const r of rows) { const k = (r.name ?? "").toLowerCase(); if (!out[k]) out[k] = { id: r.id, sku: r.sku, image: r.image }; }
     return out;
+  });
+}
+
+/** Siparişler ekranı ayarları (tenants.settings.ordersView; migration gerekmez). */
+export interface OrdersViewSettings { hiddenSources: OrderSourceKind[] }
+export async function getOrdersViewSettings(tenantId: string): Promise<OrdersViewSettings> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select({ v: sql<unknown>`${schema.tenants.settings}->'ordersView'` }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+    const v = (row?.v ?? {}) as { hiddenSources?: unknown };
+    return { hiddenSources: Array.isArray(v.hiddenSources) ? v.hiddenSources.filter((x): x is OrderSourceKind => typeof x === "string") : [] };
+  });
+}
+export async function setOrdersViewSettings(tenantId: string, value: OrdersViewSettings): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.tenants)
+      .set({ settings: sql`jsonb_set(coalesce(${schema.tenants.settings}, '{}'::jsonb), '{ordersView}', ${JSON.stringify(value)}::jsonb, true)`, updatedAt: new Date() })
+      .where(eq(schema.tenants.id, tenantId));
   });
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, listOrderSyncChannels,
   getOrdersByIds, setOrderPoolStatus, getChannelCredentials, getTenantPortalAccess,
-  listShippingEnabledCarriers, listOrderShipments,
+  listShippingEnabledCarriers, listOrderShipments, setOrdersViewSettings,
   type OrderPoolRow, type OrderPoolDetailRow, type OrderPoolFilters, type OrderSourceKind, type OrderStatusKind, type OrderDailyPoint,
   type ShippingCarrierOption, type OrderShipmentRow,
 } from "@velocity/db";
@@ -21,6 +21,8 @@ export interface OrderGridFilters {
   from?: string; to?: string; minAmount?: string; maxAmount?: string;
   customerName?: string; customerEmail?: string; customerPhone?: string; customerTaxId?: string;
   orderNumber?: string; onlyProfit?: boolean; excludePoolProfit?: boolean; origin?: string;
+  /** Ayarlar: varsayılan olarak gizlenen kaynaklar (Kaynak/Kanal süzgeci seçilince yok sayılır). */
+  excludeSources?: OrderSourceKind[];
 }
 function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
   return {
@@ -32,8 +34,18 @@ function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
     maxAmount: f.maxAmount ? parseFloat(f.maxAmount) : undefined,
     customerName: f.customerName, customerEmail: f.customerEmail, customerPhone: f.customerPhone, customerTaxId: f.customerTaxId,
     orderNumber: f.orderNumber, hasProfit: f.onlyProfit || undefined, excludePoolProfit: f.excludePoolProfit || undefined,
-    origin: f.origin, search: search || undefined,
+    origin: f.origin, search: search || undefined, excludeSources: f.excludeSources?.length ? f.excludeSources : undefined,
   };
+}
+
+/** Siparişler ekranı ayarı: varsayılan olarak gösterilmeyen kaynaklar. */
+export async function saveOrdersViewAction(hiddenSources: string[]): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok" };
+  const allowed = new Set(["woocommerce", "trendyol", "hepsiburada", "n11", "shop"]);
+  await setOrdersViewSettings(tid, { hiddenSources: [...new Set(hiddenSources)].filter((s) => allowed.has(s)) as OrderSourceKind[] });
+  revalidatePath("/channels/orders");
+  return { ok: true };
 }
 
 /** DataGrid fetcher — havuz sayfalı liste. */
