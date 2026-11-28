@@ -32,10 +32,14 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
   const geminiKeys = [...keys.geminiKeys];
   const askGeminiAny = async (text: string) => {
     let last: Error | null = null;
+    let waits = 0;
     while (geminiKeys.length) {
       try { return await askGemini(geminiKeys[0].key, GEMINI_MODEL, text); }
       catch (e) {
         last = e as Error;
+        // Ücretsiz katman dakikalık sınırı (429): anahtarı bırakma, bekleyip tekrar dene (15/30/60 sn).
+        if (geminiKeys[0].free && /\b429\b/.test(last.message) && waits < 3) { await new Promise((r) => setTimeout(r, 15_000 * 2 ** waits)); waits++; continue; }
+        waits = 0;
         if (/\b(402|403|429|401)\b|quota|credits|billing|permission/i.test(last.message) && geminiKeys.length > 1) { geminiKeys.shift(); continue; }
         throw last;
       }
@@ -51,6 +55,7 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
       const g = (agg[engine] ??= { m: 0, c: 0, n: 0 });
       g.n++;
       try {
+        if (engine === "gemini" && geminiKeys[0]?.free && g.n > 1) await new Promise((r) => setTimeout(r, 6_000)); // ücretsiz katman: ~10 istek/dk
         const res = engine === "perplexity" ? await askPerplexity(keys.perplexity!, p.text) : await askGeminiAny(p.text);
         if (res.usage) void logAiUsage({ tenantId, feature: "ai_visibility", provider: engine, modelId: engine === "perplexity" ? "sonar" : GEMINI_MODEL, inputTokens: res.usage.input, outputTokens: res.usage.output }).catch(() => {});
         const a = analyzeResponse(res, target.brandAliases, target.domain);
