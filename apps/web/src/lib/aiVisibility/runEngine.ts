@@ -57,8 +57,11 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
   for (const [e, g] of Object.entries(agg)) perEngine[e] = { presence: g.n ? (g.m / g.n) * 100 : 0, citation: g.n ? (g.c / g.n) * 100 : 0 };
   if (okCount === 0) {
     // Tüm sağlayıcı çağrıları hata aldıysa koşuyu 'success + %0' saymak yanıltıcı — 'error' işaretle (L22).
-    await finishVisibilityRun(tenantId, runId, { status: "error", errorMessage: "tüm sağlayıcı çağrıları başarısız", presenceRate: presence, citationRate: citation, perEngine });
-    return { ok: false, error: "tüm sağlayıcı çağrıları başarısız", runId };
+    // İlk hatanın kısa metni de yazılır → ekran nedeni (kredi bitti / anahtar reddedildi / kota) gösterebilir.
+    const first = results.find((r) => r.excerpt.startsWith("HATA: "))?.excerpt.slice(6).replace(/\s+/g, " ").slice(0, 300) ?? "";
+    const errorMessage = `tüm sağlayıcı çağrıları başarısız${first ? ` — ${first}` : ""}`;
+    await finishVisibilityRun(tenantId, runId, { status: "error", errorMessage, presenceRate: presence, citationRate: citation, perEngine });
+    return { ok: false, error: errorMessage, runId };
   }
   await finishVisibilityRun(tenantId, runId, { status: "success", presenceRate: presence, citationRate: citation, perEngine });
   return { ok: true, runId, presence, citation };

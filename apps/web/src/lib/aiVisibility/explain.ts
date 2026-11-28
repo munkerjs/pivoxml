@@ -7,6 +7,12 @@ export function explainRunError(msg: string | null | undefined): { title: string
     return { title: "Ölçülecek soru yok", fix: "Sayfadaki \"Soru Ekle\" ile en az birkaç soru ekleyin (AI ile otomatik önerebilir) ya da kapalı soruları açın." };
   }
   if (m.includes("tüm sorular kapalı")) return { title: "Tüm sorular kapalı", fix: "Soru listesinde en az bir sorunun anahtarını açın." };
+  if (m.includes("402") || m.includes("credits are depleted") || m.includes("billing") || m.includes("insufficient") || m.includes("balance")) {
+    const who = m.includes("perplexity") ? "Perplexity" : "Gemini";
+    return { title: `${who} hesabınızın kredisi bitmiş`, fix: who === "Gemini"
+      ? "Google AI Studio'da (ai.studio → Projeler → Faturalandırma) ön ödemeli krediniz tükenmiş. Bakiye yükleyin ya da Araçlar → Entegrasyonlar'dan başka bir Gemini/Perplexity anahtarı girin, sonra \"Şimdi Çalıştır\"a basın."
+      : "Perplexity hesabınızın bakiyesi tükenmiş. Perplexity API ayarlarından kredi yükleyin, sonra \"Şimdi Çalıştır\"a basın." };
+  }
   if (m.includes("anahtar")) {
     return { title: "Gemini veya Perplexity anahtarı yok", fix: "Araçlar → Entegrasyonlar'dan bir Gemini (ücretsiz katmanı var) ya da Perplexity API anahtarı ekleyin." };
   }

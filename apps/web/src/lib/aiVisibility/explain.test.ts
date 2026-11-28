@@ -34,3 +34,10 @@ describe("pickCategoryNames", () => {
     ], 4)).toEqual(["Boya", "Etiketleme Ürünleri", "Kalem", "Oyuncak"]);
   });
 });
+
+describe("kredi bitti", () => {
+  it("Gemini 402", () => {
+    const r = explainRunError('tüm sağlayıcı çağrıları başarısız — Gemini 402: { "error": { "code": 402, "message": "Your prepayment credits are depleted." } }');
+    expect(r.title).toBe("Gemini hesabınızın kredisi bitmiş");
+  });
+});
