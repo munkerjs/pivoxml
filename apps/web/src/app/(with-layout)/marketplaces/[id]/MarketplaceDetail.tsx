@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store, MessageCircleQuestion, Wallet, Undo2 } from "lucide-react";
+import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store, MessageCircleQuestion, Wallet, Undo2, PackagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,6 +32,7 @@ import { MpBuyboxCard } from "./MpBuyboxCard";
 import { QnaTab } from "./QnaTab";
 import { SettlementsTab } from "./SettlementsTab";
 import { ClaimsTab } from "./ClaimsTab";
+import { BulkCreateTab } from "./BulkCreateTab";
 import { AllOrders } from "../../channels/orders/AllOrders";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
@@ -46,8 +47,8 @@ const MP_CRED_META: Record<string, { sellerIdLabel: string; keyLabel: string; se
 };
 
 
-type SectionId = "store" | "products" | "orders" | "questions" | "claims" | "settlements" | "reconcile" | "commission" | "history" | "settings";
-const SECTIONS: SectionId[] = ["store", "products", "orders", "questions", "claims", "settlements", "reconcile", "commission", "history", "settings"];
+type SectionId = "store" | "create" | "products" | "orders" | "questions" | "claims" | "settlements" | "reconcile" | "commission" | "history" | "settings";
+const SECTIONS: SectionId[] = ["store", "create", "products", "orders", "questions", "claims", "settlements", "reconcile", "commission", "history", "settings"];
 
 export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const mpLabel = MP_TYPE_LABEL[channel.type] ?? channel.type;
@@ -56,7 +57,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const [active, setActive] = React.useState<SectionId>(fallback);
   React.useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab") as SectionId | null;
-    if (t && SECTIONS.includes(t) && ((t !== "store" && t !== "questions" && t !== "claims" && t !== "settlements") || hasStore)) setActive(t);
+    if (t && SECTIONS.includes(t) && ((t !== "store" && t !== "create" && t !== "questions" && t !== "claims" && t !== "settlements") || hasStore)) setActive(t);
   }, [hasStore]);
   const go = (k: string) => {
     setActive(k as SectionId);
@@ -69,6 +70,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const groups: SiteNavGroup[] = [
     { label: "Katalog", items: [
       ...(hasStore ? [{ key: "store", label: `${mpLabel}'daki Ürünler`, icon: Store, badge: total ? <span className="text-xs tabular-nums text-muted-foreground">{total.toLocaleString("tr-TR")}</span> : undefined }] : []),
+      ...(hasStore ? [{ key: "create", label: "Toplu Ürün Aç", icon: PackagePlus, hint: `${mpLabel}'da olmayan kartları kategori/marka eşleyerek toplu açar` }] : []),
       { key: "products", label: "Panelden Gönderilenler", icon: Boxes },
       { key: "reconcile", label: "Devralma", icon: GitMerge, hint: "Pazaryerindeki ürünleri paneldeki kartlarla eşleştirip bağla" },
       { key: "commission", label: "Komisyon Hesabı", icon: Calculator },
@@ -106,6 +108,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
         <SiteNav groups={groups} value={active} onChange={go} hrefFor={(k) => `?tab=${k}`} ariaLabel={`${mpLabel} bölümleri`} className="md:sticky md:top-4 md:self-start" />
         <div className="min-w-0">
           {active === "store" && hasStore && <StoreProducts channelId={channel.id} mpLabel={mpLabel} store={store} view={view} setView={setView} />}
+          {active === "create" && hasStore && <BulkCreateTab channelId={channel.id} mpLabel={mpLabel} />}
           {active === "products" && <ProductsTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "orders" && <AllOrders channels={[{ id: channel.id, name: channel.name, type: channel.type }]} lockedChannelId={channel.id} />}
           {active === "questions" && hasStore && <QnaTab channelId={channel.id} />}

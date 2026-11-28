@@ -385,3 +385,23 @@ export async function findMpStoreMscByTitle(tenantId: string, channelId: string,
     return rows[0]?.msc_id ? String(rows[0].msc_id) : null;
   });
 }
+
+export interface MpCreateCandidate { id: string; name: string; barcode: string; sku: string | null; brand: string | null; category: string | null; stock: number; image: string | null; images: number }
+/** Toplu ürün açma adayları: barkodlu + görselli, bu kanala yayını olmayan ve pazaryeri mağazasında (ayna) aynı barkodu bulunmayan kartlar. */
+export async function listMpCreateCandidates(tenantId: string, channelId: string, f: { q?: string; category?: string; brand?: string; inStock?: boolean; limit?: number } = {}): Promise<{ rows: MpCreateCandidate[]; total: number }> {
+  const q = (f.q ?? "").trim();
+  return withTenant(tenantId, async (tx) => {
+    const where = sql`m.deleted_at IS NULL AND coalesce(trim(m.barcode), '') <> '' AND jsonb_array_length(m.images) > 0
+      AND NOT EXISTS (SELECT 1 FROM msc_publications p WHERE p.msc_id = m.id AND p.channel_id = ${channelId}::uuid AND p.status <> 'removed')
+      AND NOT EXISTS (SELECT 1 FROM mp_store_products s WHERE s.channel_id = ${channelId}::uuid AND s.barcode = trim(m.barcode))
+      ${q ? sql`AND (m.name ILIKE ${"%" + q + "%"} OR m.barcode = ${q} OR m.sku = ${q})` : sql``}
+      ${f.category ? sql`AND m.category = ${f.category}` : sql``}
+      ${f.brand ? sql`AND m.brand = ${f.brand}` : sql``}
+      ${f.inStock ? sql`AND m.stock > 0` : sql``}`;
+    const rows = (await tx.execute(sql`SELECT m.id::text id, m.name, trim(m.barcode) barcode, m.sku, m.brand, m.category, m.stock,
+        m.images->>0 image, jsonb_array_length(m.images) images
+      FROM master_stock_cards m WHERE ${where} ORDER BY m.stock DESC, m.name LIMIT ${Math.min(f.limit ?? 300, 1000)}`)) as any[];
+    const [cnt] = (await tx.execute(sql`SELECT count(*)::int n FROM master_stock_cards m WHERE ${where}`)) as any[];
+    return { rows: rows.map((r) => ({ id: r.id, name: r.name, barcode: r.barcode, sku: r.sku, brand: r.brand, category: r.category, stock: Number(r.stock), image: r.image, images: Number(r.images) })), total: Number(cnt?.n ?? 0) };
+  });
+}
