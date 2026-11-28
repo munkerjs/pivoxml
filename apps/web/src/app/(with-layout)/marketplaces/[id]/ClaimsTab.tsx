@@ -9,9 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
 import { confirmDialog } from "@/lib/confirm";
-import { CLAIM_STATUS_LABEL } from "@/lib/marketplace/trendyol/claims";
 import { approveClaimAction, claimReasonsAction, listClaimsAction, rejectClaimAction, type TyClaim, type TyClaimStatus } from "./claimActions";
 
+const CLAIM_STATUS_LABEL: Record<string, string> = {
+  Created: "Oluşturuldu", WaitingInAction: "Aksiyon bekliyor", InAnalysis: "Analizde", Accepted: "Onaylandı", Rejected: "Reddedildi",
+  Cancelled: "İptal", Unresolved: "İhtilaflı", WaitingFraudCheck: "Kontrol bekliyor",
+};
 const TABS: { v: TyClaimStatus | ""; label: string }[] = [
   { v: "WaitingInAction", label: "Aksiyon bekleyen" }, { v: "Created", label: "Yeni" }, { v: "InAnalysis", label: "Analizde" },
   { v: "Unresolved", label: "İhtilaflı" }, { v: "Accepted", label: "Onaylanan" }, { v: "Rejected", label: "Reddedilen" }, { v: "", label: "Tümü" },
