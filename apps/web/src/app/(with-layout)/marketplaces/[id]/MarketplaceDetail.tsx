@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store, MessageCircleQuestion, Wallet, Undo2, PackagePlus } from "lucide-react";
+import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, Store, MessageCircleQuestion, Wallet, Undo2, PackagePlus, Megaphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,6 +34,7 @@ import { SettlementsTab } from "./SettlementsTab";
 import { ClaimsTab } from "./ClaimsTab";
 import { BulkCreateTab } from "./BulkCreateTab";
 import { MpCommissionPricingCard } from "./MpCommissionPricingCard";
+import { CampaignTab } from "./CampaignTab";
 import { AllOrders } from "../../channels/orders/AllOrders";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
@@ -48,8 +49,8 @@ const MP_CRED_META: Record<string, { sellerIdLabel: string; keyLabel: string; se
 };
 
 
-type SectionId = "store" | "create" | "products" | "orders" | "questions" | "claims" | "settlements" | "reconcile" | "commission" | "history" | "settings";
-const SECTIONS: SectionId[] = ["store", "create", "products", "orders", "questions", "claims", "settlements", "reconcile", "commission", "history", "settings"];
+type SectionId = "store" | "create" | "products" | "orders" | "questions" | "claims" | "settlements" | "campaign" | "reconcile" | "commission" | "history" | "settings";
+const SECTIONS: SectionId[] = ["store", "create", "products", "orders", "questions", "claims", "settlements", "campaign", "reconcile", "commission", "history", "settings"];
 
 export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const mpLabel = MP_TYPE_LABEL[channel.type] ?? channel.type;
@@ -58,7 +59,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const [active, setActive] = React.useState<SectionId>(fallback);
   React.useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab") as SectionId | null;
-    if (t && SECTIONS.includes(t) && ((t !== "store" && t !== "create" && t !== "questions" && t !== "claims" && t !== "settlements") || hasStore)) setActive(t);
+    if (t && SECTIONS.includes(t) && ((t !== "store" && t !== "create" && t !== "questions" && t !== "claims" && t !== "settlements" && t !== "campaign") || hasStore)) setActive(t);
   }, [hasStore]);
   const go = (k: string) => {
     setActive(k as SectionId);
@@ -75,6 +76,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
       { key: "products", label: "Panelden Gönderilenler", icon: Boxes },
       { key: "reconcile", label: "Devralma", icon: GitMerge, hint: "Pazaryerindeki ürünleri paneldeki kartlarla eşleştirip bağla" },
       { key: "commission", label: "Komisyon Hesabı", icon: Calculator },
+      ...(hasStore ? [{ key: "campaign", label: "Kampanya Hesabı", icon: Megaphone, hint: "Kampanya koşullarında hangi ürünler kârda kalır" }] : []),
     ] },
     { label: "Sipariş & Kayıt", items: [
       { key: "orders", label: "Siparişler", icon: ClipboardList },
@@ -116,6 +118,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
           {active === "claims" && hasStore && <ClaimsTab channelId={channel.id} />}
           {active === "settlements" && channel.type === "trendyol" && <SettlementsTab channelId={channel.id} />}
           {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
+          {active === "campaign" && hasStore && <CampaignTab channelId={channel.id} />}
           {active === "commission" && <CommissionTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "history" && <HistoryTab channelId={channel.id} />}
           {active === "settings" && <div className="space-y-6"><MpScheduleCard channelId={channel.id} mpLabel={mpLabel} />{channel.type === "trendyol" && <MpCommissionPricingCard channelId={channel.id} />}{channel.type === "trendyol" && <MpBuyboxCard channelId={channel.id} />}<SettingsTab channel={channel} /></div>}

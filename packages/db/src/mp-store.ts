@@ -416,3 +416,18 @@ export async function setMpMarkups(tenantId: string, rows: { pubId: string; mark
     }
   });
 }
+
+export interface MpMatchedPrice { mscId: string; barcode: string; title: string; image: string | null; salePrice: number | null; commission: number | null; quantity: number; category: string | null }
+/** Kampanya hesabı: panel kartına eşleşmiş, satıştaki pazaryeri ürünleri (aynadaki güncel fiyat + komisyon). */
+export async function listMpMatchedPrices(tenantId: string, channelId: string): Promise<MpMatchedPrice[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`
+      SELECT p.msc_id, s.barcode, s.title, s.image, s.sale_price, s.commission, s.quantity, s.category
+      FROM msc_publications p
+      JOIN master_stock_cards m ON m.id = p.msc_id AND m.deleted_at IS NULL
+      JOIN mp_store_products s ON s.channel_id = p.channel_id AND s.barcode = p.external_sku
+      WHERE p.channel_id = ${channelId}::uuid AND p.status = 'published' AND s.quantity > 0`)) as any[];
+    const n = (v: any) => (v == null ? null : Number(v));
+    return rows.map((r) => ({ mscId: r.msc_id, barcode: r.barcode, title: r.title, image: r.image ?? null, salePrice: n(r.sale_price), commission: n(r.commission), quantity: Number(r.quantity ?? 0), category: r.category ?? null }));
+  });
+}
