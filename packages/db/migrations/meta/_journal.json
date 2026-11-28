@@ -1401,6 +1401,13 @@
 			"when": 1791984000000,
 			"tag": "0199_site_customers",
 			"breakpoints": true
+		},
+		{
+			"idx": 200,
+			"version": "7",
+			"when": 1792070400000,
+			"tag": "0200_competitor_platforms",
+			"breakpoints": true
 		}
 	]
 }

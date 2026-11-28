@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/Modal";
 import { confirmDialog } from "@/lib/confirm";
 import { getTargets, saveTarget, removeTarget, runTargetNow, getTargetEvents, testTargetSelectors, testSavedTarget, startDiscovery, getSuggestionCounts, type CompetitorDashboard, type SelectorTestResult } from "./actions";
 import { DiscoveryProfile, discoveryOf } from "./Discovery";
+import { AkakceForm } from "./AkakceForm";
 import { Pill, ago, cronLabel, domainOf, until } from "./ui";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
@@ -32,6 +33,7 @@ const FIELDS: { key: string; label: string; vat?: boolean }[] = [
 export function Targets({ summary, reload, onSuggestions }: { summary: CompetitorDashboard["targets"]; reload: () => void; onSuggestions?: (targetId: string) => void }) {
   const [rows, setRows] = React.useState<ScrapeTargetRow[] | null>(null);
   const [edit, setEdit] = React.useState<ScrapeTargetRow | null | "new">(null);
+  const [akakce, setAkakce] = React.useState<ScrapeTargetRow | null | "new">(null);
   const [logFor, setLogFor] = React.useState<ScrapeTargetRow | null>(null);
   const [testFor, setTestFor] = React.useState<ScrapeTargetRow | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -69,7 +71,10 @@ export function Targets({ summary, reload, onSuggestions }: { summary: Competito
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">Fiyatını izlediğiniz siteler. Her site için ürün sayfasındaki fiyatın nerede yazdığını (seçici) bir kez tanımlarsınız.</p>
-        <Button size="sm" onClick={() => setEdit("new")}><Plus className="size-4" /> Rakip site ekle</Button>
+        <div className="flex gap-2">
+          {!(rows ?? []).some((t) => t.kind === "akakce") && <Button size="sm" variant="outline" onClick={() => setAkakce("new")}><Plus className="size-4" /> Akakçe ekle</Button>}
+          <Button size="sm" onClick={() => setEdit("new")}><Plus className="size-4" /> Rakip site ekle</Button>
+        </div>
       </div>
       {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed px-6 py-12 text-center">
@@ -84,12 +89,13 @@ export function Targets({ summary, reload, onSuggestions }: { summary: Competito
             const x = sum.get(t.id);
             const failing = t.health === "failing";
             const scheduled = t.cron && t.cron !== "manual" && t.scheduleActive;
+            const isPlatform = t.kind === "akakce";
             return (
               <div key={t.id} className={`flex flex-col rounded-xl border bg-card p-4 ${failing ? "border-[color-mix(in_srgb,var(--sev-critical)_45%,var(--border))]" : ""}`}>
                 <div className="flex items-start gap-3">
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-base font-bold uppercase">{t.name.charAt(0)}</span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2"><span className="truncate font-semibold">{t.name}</span>
+                    <div className="flex items-center gap-2"><span className="truncate font-semibold">{t.name}</span>{isPlatform && <Pill tone="notice">Fiyat karşılaştırma</Pill>}
                       {failing ? <Pill tone="critical"><XCircle className="size-3" /> Sorunlu</Pill> : <Pill tone="success"><CheckCircle2 className="size-3" /> Çalışıyor</Pill>}
                     </div>
                     {t.baseUrl ? <a href={t.baseUrl} target="_blank" rel="noopener noreferrer" className="truncate text-xs text-[var(--link)] hover:underline">{domainOf(t.baseUrl)}</a> : <span className="text-xs text-muted-foreground">Adres girilmemiş</span>}
@@ -101,18 +107,18 @@ export function Targets({ summary, reload, onSuggestions }: { summary: Competito
                   <div><dt className="text-muted-foreground">Son çekim</dt><dd className="font-semibold">{ago(t.lastRunAt ? new Date(t.lastRunAt).toISOString() : null)}</dd></div>
                   <div><dt className="text-muted-foreground">Sıradaki</dt><dd className="flex items-center gap-1 font-semibold">{scheduled && x?.nextRunAt ? <><Clock className="size-3.5 text-muted-foreground" />{until(x.nextRunAt)}</> : "—"}</dd></div>
                 </dl>
-                <DiscoveryLine t={t} counts={counts.get(t.id)} onProfile={() => setProfileFor(t)} onSuggestions={onSuggestions ? () => onSuggestions(t.id) : undefined} />
-                {failing && <p className="mt-2 flex items-start gap-1.5 rounded-md bg-[var(--sev-critical-soft)] px-2 py-1.5 text-[11px] text-[var(--sev-critical-fg)]"><AlertTriangle className="mt-px size-3.5 shrink-0" /> Son çekimde hiçbir fiyat okunamadı. Seçicileri “Test et” ile kontrol edin.</p>}
+                {isPlatform ? <p className="mt-3 text-xs text-muted-foreground">Ürünlerinize Akakçe sayfa adresini “Fiyat Karşılaştırma” sekmesinden bağlayın. Sıranız “Sıralama” sekmesinde görünür.</p> : <DiscoveryLine t={t} counts={counts.get(t.id)} onProfile={() => setProfileFor(t)} onSuggestions={onSuggestions ? () => onSuggestions(t.id) : undefined} />}
+                {failing && <p className="mt-2 flex items-start gap-1.5 rounded-md bg-[var(--sev-critical-soft)] px-2 py-1.5 text-[11px] text-[var(--sev-critical-fg)]"><AlertTriangle className="mt-px size-3.5 shrink-0" /> {isPlatform ? "Son kontrolde hiçbir Akakçe sayfası okunamadı. Olaylar'dan nedenine bakın." : "Son çekimde hiçbir fiyat okunamadı. Seçicileri “Test et” ile kontrol edin."}</p>}
                 <div className="mt-auto flex flex-wrap items-center gap-1 border-t pt-3 mt-3">
                   <Button size="sm" variant="outline" disabled={busy === t.id || !(x?.links)} onClick={() => run(t)} title={x?.links ? "Bu sitedeki fiyatları şimdi çek" : "Önce bu siteye ürün linki ekleyin"}>
                     {busy === t.id ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Şimdi çek
                   </Button>
-                  <Button size="sm" variant="outline" disabled={busy === t.id || ["queued", "running"].includes(String(discoveryOf(t).state ?? ""))} onClick={() => discover(t)} title="Sitemap, robots.txt ve llms.txt'ten rakibin ürünlerini bul, ürünlerinle eşleştir">
+                  {!isPlatform && <Button size="sm" variant="outline" disabled={busy === t.id || ["queued", "running"].includes(String(discoveryOf(t).state ?? ""))} onClick={() => discover(t)} title="Sitemap, robots.txt ve llms.txt'ten rakibin ürünlerini bul, ürünlerinle eşleştir">
                     <Search className="size-4" /> Ürünleri bul
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setTestFor(t)}><FlaskConical className="size-4" /> Test et</Button>
+                  </Button>}
+                  {!isPlatform && <Button size="sm" variant="ghost" onClick={() => setTestFor(t)}><FlaskConical className="size-4" /> Test et</Button>}
                   <Button size="sm" variant="ghost" onClick={() => setLogFor(t)} title="Olaylar"><ScrollText className="size-4" /></Button>
-                  <Button size="sm" variant="ghost" onClick={() => setEdit(t)} title="Düzenle"><Pencil className="size-4" /></Button>
+                  <Button size="sm" variant="ghost" onClick={() => (isPlatform ? setAkakce(t) : setEdit(t))} title="Düzenle"><Pencil className="size-4" /></Button>
                   <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground hover:text-destructive" disabled={busy === t.id} onClick={() => del(t)} title="Sil"><Trash2 className="size-4" /></Button>
                 </div>
               </div>
@@ -122,6 +128,9 @@ export function Targets({ summary, reload, onSuggestions }: { summary: Competito
       )}
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Rakip site ekle" : "Rakip siteyi düzenle"} className="max-w-2xl">
         {edit !== null && <TargetForm row={edit === "new" ? null : edit} onDone={(saved) => { setEdit(null); if (saved) refresh(); }} />}
+      </Modal>
+      <Modal open={akakce !== null} onClose={() => setAkakce(null)} title={akakce === "new" ? "Akakçe ekle" : "Akakçe ayarları"} className="max-w-2xl">
+        {akakce !== null && <AkakceForm row={akakce === "new" ? null : akakce} onDone={(saved) => { setAkakce(null); if (saved) refresh(); }} />}
       </Modal>
       <Modal open={logFor !== null} onClose={() => setLogFor(null)} title={logFor ? `Olaylar · ${logFor.name}` : "Olaylar"} className="max-w-2xl">
         {logFor && <EventsLog targetId={logFor.id} />}
@@ -199,6 +208,8 @@ const KIND_META: Record<string, { label: string; cls: string }> = {
   price_change: { label: "Fiyat değişimi", cls: "bg-blue-500/15 text-blue-600" },
   repriced: { label: "Yeniden fiyatlandı", cls: "bg-emerald-500/15 text-emerald-600" },
   run_summary: { label: "Çalıştırma özeti", cls: "bg-muted text-muted-foreground" },
+  position_lost: { label: "Rakip öne geçti", cls: "bg-red-500/15 text-red-600" },
+  position_won: { label: "Birinciliği aldık", cls: "bg-emerald-500/15 text-emerald-600" },
 };
 
 function EventsLog({ targetId }: { targetId: string }) {

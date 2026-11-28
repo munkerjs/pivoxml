@@ -475,7 +475,7 @@ function AddLinkForm({ onDone, preset }: { onDone: () => void; preset?: { mscId:
           </>
         )}
       </div>
-      <div className="space-y-1.5"><Label>Rakip ürün sayfası</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://rakip.com/urun/..." /></div>
+      <div className="space-y-1.5"><Label>Rakip ürün sayfası</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://rakip.com/urun/... ya da Akakçe ürün sayfası" /></div>
       <div className="space-y-1.5">
         <Label>Rakip site</Label>
         <select className={selCls} value={targetId} onChange={(e) => setTargetId(e.target.value)}>

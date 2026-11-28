@@ -58,6 +58,8 @@ export interface CompetitorCompareLink {
   repricePrice: string | null; repriceRuleId: string | null; repriceUpdatedAt: Date | null; createdAt: Date;
   /** Rakip ürün adı + paket adedi (birim fiyat kıyası); kartın adet artış miktarı (min. satış). */
   compName: string | null; compPack: number | null; orderIncrement: number | null;
+  /** 0200 platform (Akakçe) alanları. */
+  targetKind: string; offers: (typeof schema.competitorLinks.$inferSelect)["offers"]; ourRank: number | null; sellerCount: number | null; leaderName: string | null;
 }
 /** Tenant genelinde tüm rakip linkleri + ürün/hedef bilgisi (Takip Edilen Ürünler grid'i için).
  *  MSC'siz (bize ait olmayan) linkler de gelir; adı `title`'dan alınır. */
@@ -74,6 +76,8 @@ export async function listCompetitorLinksForTenant(tenantId: string): Promise<Co
     repricePrice: schema.masterStockCards.repricePrice, repriceRuleId: schema.masterStockCards.repriceRuleId,
     repriceUpdatedAt: schema.masterStockCards.repriceUpdatedAt, createdAt: schema.competitorLinks.createdAt,
     compName: schema.competitorLinks.compName, compPack: schema.competitorLinks.compPack, orderIncrement: schema.masterStockCards.orderIncrement,
+    targetKind: schema.scrapeTargets.kind, offers: schema.competitorLinks.offers, ourRank: schema.competitorLinks.ourRank,
+    sellerCount: schema.competitorLinks.sellerCount, leaderName: schema.competitorLinks.leaderName,
   }).from(schema.competitorLinks)
     .leftJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.competitorLinks.mscId))
     .innerJoin(schema.scrapeTargets, eq(schema.scrapeTargets.id, schema.competitorLinks.targetId))

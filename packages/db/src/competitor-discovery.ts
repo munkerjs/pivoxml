@@ -136,7 +136,7 @@ export async function suggestionCounts(tenantId: string): Promise<{ targetId: st
 
 /** Worker (RLS-dışı): sitemap izlemesi açık aktif hedefler. */
 export async function listWatchTargets(): Promise<{ id: string; tenantId: string; lastWatchAt: Date | null; discoveredAt: string | null }[]> {
-  const rows = (await getDb().execute(sql`select id, tenant_id, last_watch_at, discovery->>'at' disc_at from scrape_targets where active and sitemap_watch`)) as unknown as Record<string, unknown>[];
+  const rows = (await getDb().execute(sql`select id, tenant_id, last_watch_at, discovery->>'at' disc_at from scrape_targets where active and sitemap_watch and kind = 'site'`)) as unknown as Record<string, unknown>[];
   return rows.map((r) => ({ id: String(r.id), tenantId: String(r.tenant_id), lastWatchAt: r.last_watch_at ? new Date(r.last_watch_at as string) : null, discoveredAt: (r.disc_at as string) ?? null }));
 }
 /** Worker (RLS-dışı): keşif gereken aktif hedefler — hiç keşfedilmemiş ya da son keşfi 7 günden eski; sırada/çalışan hariç
@@ -144,7 +144,7 @@ export async function listWatchTargets(): Promise<{ id: string; tenantId: string
  *  aynı sorguda "queued" işaretlenir (çift kuyruğa girmesin). */
 export async function claimTargetsNeedingDiscovery(): Promise<{ id: string; tenantId: string }[]> {
   const rows = (await getDb().execute(sql`update scrape_targets t set discovery = t.discovery || jsonb_build_object('state', 'queued', 'phase', 'Sırada', 'queuedAt', now()::text)
-    where t.active and (coalesce(t.base_url, '') <> '' or t.sitemap_url is not null)
+    where t.active and t.kind = 'site' and (coalesce(t.base_url, '') <> '' or t.sitemap_url is not null)
       and (coalesce(t.discovery->>'state', '') not in ('queued', 'running') or coalesce((t.discovery->>'queuedAt')::timestamptz, 'epoch') < now() - interval '3 hours')
       and (t.discovery->>'at' is null or (t.discovery->>'at')::timestamptz < now() - interval '7 days')
       and not (coalesce(t.discovery->>'state', '') = 'error' and coalesce((t.discovery->>'errorAt')::timestamptz, 'epoch') > now() - interval '1 day')

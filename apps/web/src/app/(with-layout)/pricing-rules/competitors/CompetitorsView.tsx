@@ -12,12 +12,13 @@ import { Rules } from "./Rules";
 import { Schedule } from "./Schedule";
 import { Suggestions } from "./Suggestions";
 import { Orders } from "./Orders";
+import { Positions } from "./Positions";
 import { getSuggestionCounts } from "./actions";
 import { pct } from "./ui";
 
-type Tab = "compare" | "suggestions" | "targets" | "rules" | "orders" | "activity";
+type Tab = "compare" | "positions" | "suggestions" | "targets" | "rules" | "orders" | "activity";
 
-const TAB_KEYS: Tab[] = ["compare", "suggestions", "targets", "rules", "orders", "activity"];
+const TAB_KEYS: Tab[] = ["compare", "positions", "suggestions", "targets", "rules", "orders", "activity"];
 export function CompetitorsView({ initialTab }: { initialTab?: string }) {
   const [data, setData] = React.useState<CompetitorDashboard | null>(null);
   // ?tab=suggestions vb. (Günlük Görevler bağlantıları)
@@ -69,6 +70,7 @@ export function CompetitorsView({ initialTab }: { initialTab?: string }) {
 
   const TABS: { key: Tab; label: string; count?: number; alert?: boolean }[] = [
     { key: "compare", label: "Fiyat Karşılaştırma", count: data.products.length },
+    { key: "positions", label: "Sıralama" },
     { key: "suggestions", label: "Ürün Önerileri", count: sugCount || undefined },
     { key: "targets", label: "Rakip Siteler", count: data.targets.length, alert: failing > 0 },
     { key: "rules", label: "Otomatik Fiyatlama", count: data.rules.filter((r) => r.isActive).length },
@@ -113,6 +115,7 @@ export function CompetitorsView({ initialTab }: { initialTab?: string }) {
       </div>
 
       {tab === "compare" && <Comparison data={data} reload={load} status={statusFilter} onStatus={setStatusFilter} />}
+      {tab === "positions" && <Positions />}
       {tab === "suggestions" && <Suggestions key={sugTarget ?? "all"} initialTargetId={sugTarget} onChanged={load} />}
       {tab === "targets" && <Targets summary={data.targets} reload={load} onSuggestions={(id) => { setSugTarget(id); setTab("suggestions"); }} />}
       {tab === "rules" && <Rules data={data} reload={load} />}

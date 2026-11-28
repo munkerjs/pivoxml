@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index, uniqueIndex, jsonb, primaryKey } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { masterStockCards } from "./feeds";
 
@@ -34,6 +34,10 @@ export const scrapeTargets = pgTable("scrape_targets", {
   sitemapUrl: text("sitemap_url"),
   discovery: jsonb("discovery").$type<Record<string, unknown>>().notNull().default({}),
   sitemapWatch: boolean("sitemap_watch").notNull().default(false),
+  /** 0200: 'site' (seçicili rakip site) | 'akakce' (fiyat karşılaştırma: bir sayfada çok satıcı). */
+  kind: text("kind").$type<"site" | "akakce">().notNull().default("site"),
+  /** Platformdaki bizim mağaza adlarımız (virgülle); boşsa sitelerimizin alan adlarından tanınır. */
+  ourSellers: text("our_sellers"),
   lastWatchAt: timestamp("last_watch_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -57,6 +61,13 @@ export const competitorLinks = pgTable("competitor_links", {
   /** Rakip ürün adı (sayfadan okunan / öneriden) ve paket adedi ("50 Li") — birim fiyat kıyası için (0173). */
   compName: text("comp_name"),
   compPack: integer("comp_pack"),
+  /** 0200 platform linki (Akakçe): son okumadaki satıcılar, sıramız, satıcı sayısı, platformdaki fiyatımız, birinci rakip.
+   *  lastPrice = bizim DIŞIMIZDAKİ en ucuz satıcı (otomatik fiyat motoru platformu sıradan rakip gibi görür). */
+  offers: jsonb("offers").$type<{ seller: string; price: number; ship: number | null; stock: number | null; badge: string | null; us: boolean }[]>(),
+  ourRank: integer("our_rank"),
+  sellerCount: integer("seller_count"),
+  ourPlatformPrice: numeric("our_platform_price", { precision: 14, scale: 4 }),
+  leaderName: text("leader_name"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   mscIdx: index("competitor_links_msc_idx").on(t.mscId),
@@ -74,7 +85,7 @@ export const competitorObservations = pgTable("competitor_observations", {
   scrapedAt: timestamp("scraped_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ linkIdx: index("competitor_observations_link_idx").on(t.linkId, t.scrapedAt) }));
 
-export const scrapeEventKind = pgEnum("scrape_event_kind", ["fetch_error", "selector_miss", "price_change", "repriced", "run_summary"]);
+export const scrapeEventKind = pgEnum("scrape_event_kind", ["fetch_error", "selector_miss", "price_change", "repriced", "run_summary", "position_lost", "position_won"]);
 
 export const scrapeEvents = pgTable("scrape_events", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -140,3 +151,17 @@ export const competitorSuggestions = pgTable("competitor_suggestions", {
   uniq: uniqueIndex("competitor_suggestions_uniq").on(t.targetId, t.mscId, t.url),
   tenantIdx: index("competitor_suggestions_tenant_idx").on(t.tenantId, t.status),
 }));
+
+/** 0200: kart × kapsam ('sites' = tüm rakip siteler, ya da platform link id'si) birincilik durumu — "rakip öne geçti" geçişi buradan. */
+export const competitorPositions = pgTable("competitor_positions", {
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  mscId: uuid("msc_id").notNull().references(() => masterStockCards.id, { onDelete: "cascade" }),
+  scope: text("scope").notNull(),
+  isFirst: boolean("is_first").notNull(),
+  rank: integer("rank"),
+  leaderName: text("leader_name"),
+  leaderPrice: numeric("leader_price", { precision: 14, scale: 4 }),
+  ourPrice: numeric("our_price", { precision: 14, scale: 4 }),
+  changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ pk: primaryKey({ columns: [t.tenantId, t.mscId, t.scope] }) }));

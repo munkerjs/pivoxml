@@ -1,7 +1,9 @@
 import {
   getScrapeTarget, listLinksForTargetAdmin, recordObservation, setTargetHealth,
-  listActiveRepricingRules, getMasterStockCard, createNotification, logScrapeEvent,
+  listActiveRepricingRules, getMasterStockCard, createNotification, logScrapeEvent, recordPlatformSnapshot, listOurStoreHints,
 } from "@velocity/db";
+import { akakcePosition, ourSellerSet, parseAkakcePage } from "./akakce";
+import { evaluatePositions } from "./positions";
 import { userAgentFor, fetchHtml, fetchHtmlHeadless } from "./fetch";
 import { extract, type Selectors } from "./extract";
 import { compPackOf, namePack } from "./pack";
@@ -23,6 +25,7 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
   const sels = selectorsOf(t);
   const only = opts.linkIds ? new Set(opts.linkIds) : null;
   const links = (await listLinksForTargetAdmin(targetId)).filter((l) => l.tenantId === tenantId && (!only || only.has(l.id)));
+  if (t.kind === "akakce") return runAkakceTarget(tenantId, t, links, ua);
   const rules = await listActiveRepricingRules(tenantId);
 
   let scraped = 0, failed = 0;
@@ -67,6 +70,8 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
   // fiyatla (fiyat kuralları dahil) yeniden hesap → değişeni sitelere gönderir (bkz. repriceRun.recomputeReprices).
   let repriced = 0;
   if (offersByMsc.size) repriced = (await recomputeReprices(tenantId, [...offersByMsc.keys()], { targetId })).repriced;
+  // "Rakip öne geçti": otomatik fiyattan SONRA (fiyatımız kuralla zaten indiyse kayıp sayılmaz).
+  if (offersByMsc.size) await evaluatePositions(tenantId, [...offersByMsc.keys()], { targetId }).catch((e) => console.error("[positions]", (e as Error).message));
 
   // "Sistemden kaldırırsa kapat": rakip sayfası 404 olan ürünlerde close_on_removal kuralı varsa ürünü kapat (stok 0).
   for (const mscId of removed404) {
@@ -82,5 +87,57 @@ export async function runScrapeTarget(tenantId: string, targetId: string, opts: 
   await setTargetHealth(tenantId, targetId, failed > 0 && scraped === 0 ? "failing" : "ok");
   await logScrapeEvent(tenantId, { targetId, kind: "run_summary", message: `Çekildi: ${scraped} · fiyat güncellendi: ${repriced} · başarısız: ${failed}` });
   if (failed > 0) await createNotification(tenantId, { level: "warning", source: "system", title: `Rakip çekimi: ${failed} link başarısız — ${t.name}`, body: "Selector'lar veya erişim kontrol edilmeli. Rakip Fiyat Takibi." });
+  return { scraped, repriced, failed };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Akakçe: her link bir ürün sayfası, sayfada tüm satıcılar. last_price = bizim dışımızdaki en ucuz satıcı (otomatik fiyat bunu görür);
+ *  satıcı listesi + sıramız ayrıca saklanır. Sayfalar arası 1,5 sn beklenir; engel/yapı değişikliğinde zorlamayız (yalnız hata kaydı). */
+async function runAkakceTarget(
+  tenantId: string, t: NonNullable<Awaited<ReturnType<typeof getScrapeTarget>>>,
+  links: Awaited<ReturnType<typeof listLinksForTargetAdmin>>, ua: string,
+): Promise<{ scraped: number; repriced: number; failed: number }> {
+  const ours = ourSellerSet([t.ourSellers, ...(await listOurStoreHints(tenantId))]);
+  let scraped = 0, failed = 0, blocked = false;
+  const touched = new Set<string>();
+  for (const [i, l] of links.entries()) {
+    if (i > 0) await sleep(1500);
+    const res = await fetchHtml(l.url, ua);
+    const parsed = res.ok && res.html ? parseAkakcePage(res.html, ours) : null;
+    if (!parsed || !parsed.offers.length) {
+      failed++;
+      const reason = !res.ok ? (res.error ?? "erişim hatası") : !parsed ? "Akakçe sayfası okunamadı (sayfa yapısı değişmiş ya da erişim engellendi)" : "sayfada satıcı yok";
+      if (res.error === "HTTP 403" || res.error === "HTTP 429") blocked = true;
+      await recordObservation(tenantId, l.id, { price: null, salePrice: null, stock: null, brand: null, category: null, sku: null, error: reason });
+      await logScrapeEvent(tenantId, { targetId: t.id, linkId: l.id, mscId: l.mscId, kind: "fetch_error", message: `${l.url} — ${reason}` });
+      if (blocked) break; // engel → bu turu bırak (bot korumasını aşmaya çalışmayız)
+      continue;
+    }
+    scraped++;
+    const pos = akakcePosition(parsed);
+    const leaderPrice = pos.leader?.price ?? null;
+    await recordObservation(tenantId, l.id, {
+      price: leaderPrice, salePrice: null, stock: pos.leader?.stock != null ? String(pos.leader.stock) : null,
+      brand: null, category: parsed.category, sku: null, name: parsed.name, pack: parsed.name ? namePack(parsed.name) : null,
+    });
+    await recordPlatformSnapshot(tenantId, l.id, {
+      offers: parsed.offers.map((o) => ({ seller: o.seller, price: o.price, ship: o.ship, stock: o.stock, badge: o.badge, us: o.us })),
+      ourRank: pos.ourRank, sellerCount: pos.sellerCount, ourPlatformPrice: pos.ourPrice, leaderName: pos.leader?.seller ?? null,
+    });
+    const prevEff = parseFloat(l.lastPrice ?? "") || 0;
+    if (leaderPrice != null && prevEff > 0 && Math.abs(prevEff - leaderPrice) >= 0.01) {
+      await logScrapeEvent(tenantId, { targetId: t.id, linkId: l.id, mscId: l.mscId, kind: "price_change", oldValue: prevEff, newValue: leaderPrice, message: `Akakçe en ucuz rakip (${pos.leader?.seller ?? "?"}) — ${l.url}` });
+    }
+    if (l.mscId) touched.add(l.mscId);
+  }
+  let repriced = 0;
+  if (touched.size) {
+    repriced = (await recomputeReprices(tenantId, [...touched], { targetId: t.id })).repriced;
+    await evaluatePositions(tenantId, [...touched], { targetId: t.id }).catch((e) => console.error("[positions]", (e as Error).message));
+  }
+  await setTargetHealth(tenantId, t.id, failed > 0 && scraped === 0 ? "failing" : "ok");
+  await logScrapeEvent(tenantId, { targetId: t.id, kind: "run_summary", message: `Akakçe — okundu: ${scraped} · fiyat güncellendi: ${repriced} · başarısız: ${failed}${blocked ? " · Akakçe erişimi engelledi, tur durduruldu" : ""}` });
+  if (blocked) await createNotification(tenantId, { level: "warning", source: "system", title: "Akakçe erişimi geçici olarak engelledi", body: "Tur durduruldu; bir sonraki zamanlı çalışmada yeniden denenecek. Çok sık çalıştırıyorsanız sıklığı azaltın.", link: "/pricing-rules/competitors?tab=targets" });
   return { scraped, repriced, failed };
 }

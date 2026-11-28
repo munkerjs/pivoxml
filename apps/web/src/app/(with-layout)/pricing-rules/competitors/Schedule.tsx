@@ -15,6 +15,8 @@ const KIND: Record<string, { label: string; tone: string }> = {
   fetch_error: { label: "Sayfa açılamadı", tone: "critical" },
   selector_miss: { label: "Fiyat okunamadı", tone: "warning" },
   run_summary: { label: "Çekim özeti", tone: "neutral" },
+  position_lost: { label: "Rakip öne geçti", tone: "critical" },
+  position_won: { label: "Birinciliği aldık", tone: "success" },
 };
 const PAGE = 50;
 

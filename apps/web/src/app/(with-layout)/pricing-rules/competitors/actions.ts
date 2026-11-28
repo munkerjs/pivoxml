@@ -18,6 +18,8 @@ import { fetchHtml, userAgentFor } from "@/lib/scraper/fetchBasic";
 import { extract, type Selectors } from "@/lib/scraper/extract";
 import { compPackOf, namePack, scaleToOurPack } from "@/lib/scraper/pack";
 import { parsePageProduct } from "@/lib/scraper/discoverParse";
+import { akakcePosition, isAkakceProductUrl, ourSellerSet, parseAkakcePage } from "@/lib/scraper/akakce";
+import { listOurStoreHints, listCompetitorPositions } from "@velocity/db";
 
 export async function getTargets(): Promise<ScrapeTargetRow[]> { const t = await currentTenantId(); return t ? listScrapeTargets(t) : []; }
 export async function saveTarget(id: string | null, input: ScrapeTargetInput & { name: string }): Promise<{ ok: boolean; error?: string }> {
@@ -107,6 +109,8 @@ export async function addTrackingLink(mscId: string | null, title: string | null
   if (!t) return { ok: false, error: "Oturum yok." };
   if (!targetId || !url.trim()) return { ok: false, error: "Rakip site ve URL gerekli." };
   if (!mscId && !(title ?? "").trim()) return { ok: false, error: "Bir ürün seçin ya da takip adı girin." };
+  const target = await getScrapeTarget(t, targetId);
+  if (target?.kind === "akakce" && !isAkakceProductUrl(url.trim())) return { ok: false, error: "Akakçe ürün sayfası adresi girin (ör. https://www.akakce.com/…-fiyati,123456.html)." };
   const limitErr = await checkTrackLimit(t, mscId);
   if (limitErr) return { ok: false, error: limitErr };
   await addCompetitorLink(t, { mscId, targetId, url: url.trim(), title: mscId ? null : (title ?? "").trim() });
@@ -293,7 +297,7 @@ export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
     const raw = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
     const toInc = (v: number) => (l.mscId && !l.pricesVatIncluded ? v * (1 + vat / 100) : v);
     const offer: CompOffer = {
-      linkId: l.linkId, targetId: l.targetId, targetName: l.targetName, url: l.url, price: raw > 0 ? toInc(raw) : null, stock: l.lastStock,
+      linkId: l.linkId, targetId: l.targetId, targetName: l.targetKind === "akakce" && l.leaderName ? `${l.targetName} · ${l.leaderName}` : l.targetName, url: l.url, price: raw > 0 ? toInc(raw) : null, stock: l.lastStock,
       lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError, history: (hist.get(l.linkId) ?? []).map(toInc),
       pack: compPackOf(l), unitPrice: null, scaledPrice: null, normalized: false,
     };
@@ -424,6 +428,7 @@ export async function startDiscovery(targetId: string): Promise<{ ok: boolean; e
   if (!t) return { ok: false, error: "Oturum yok." };
   const target = await getScrapeTarget(t, targetId);
   if (!target) return { ok: false, error: "Rakip site bulunamadı." };
+  if (target.kind !== "site") return { ok: false, error: "Platformlarda ürün keşfi yok — ürün sayfası adresini elle bağlayın." };
   if (!target.baseUrl && !target.sitemapUrl) return { ok: false, error: "Önce sitenin adresini (Base URL) girin." };
   await patchTargetDiscovery(t, targetId, { state: "queued", phase: "Sırada", queuedAt: new Date().toISOString() });
   await enqueueScrape({ tenantId: t, targetId, trigger: "manual", kind: "discover" });
@@ -545,4 +550,61 @@ export async function rejectSuggestions(ids: string[]): Promise<{ ok: boolean; c
 export async function getRepricedOrders(): Promise<RepricedOrderRow[]> {
   const t = await currentTenantId(); if (!t) return [];
   return listRepricedOrders(t, 90);
+}
+
+// ————— Platformlar (Akakçe) —————
+/** Akakçe platformunu ekle/güncelle: seçici yok; mağaza adlarımız + sıklık. Fiyatlar KDV dahil yayınlanır. */
+export async function saveAkakceTarget(id: string | null, input: { ourSellers: string; cron: string }): Promise<{ ok: boolean; error?: string }> {
+  const t = await currentTenantId(); if (!t) return { ok: false, error: "Oturum yok." };
+  const cronExpr = input.cron || "0 */6 * * *";
+  const patch = { ourSellers: input.ourSellers.trim() || null, cron: cronExpr, scheduleActive: cronExpr !== "manual" };
+  if (id) { await updateScrapeTarget(t, id, patch); return { ok: true }; }
+  if ((await listScrapeTargets(t)).some((x) => x.kind === "akakce")) return { ok: false, error: "Akakçe zaten ekli." };
+  await createScrapeTarget(t, { name: "Akakçe", kind: "akakce", baseUrl: "https://www.akakce.com", pricesVatIncluded: true, ...patch });
+  return { ok: true };
+}
+/** Panelde dene: bir Akakçe ürün sayfasındaki satıcılar + bizim tanınıp tanınmadığımız. */
+export async function testAkakce(url: string, ourSellers: string): Promise<{ ok: boolean; error?: string; name?: string | null; ourRank?: number | null; sellers?: { seller: string; price: number; ship: number | null; us: boolean }[] }> {
+  const t = await currentTenantId(); if (!t) return { ok: false, error: "Oturum yok." };
+  if (!isAkakceProductUrl(url.trim())) return { ok: false, error: "Akakçe ürün sayfası adresi girin (…-fiyati,123456.html)." };
+  const res = await fetchHtml(url.trim(), userAgentFor("chrome", null));
+  if (!res.ok || !res.html) return { ok: false, error: `Sayfa açılamadı (${res.error ?? "erişim hatası"}).` };
+  const p = parseAkakcePage(res.html, ourSellerSet([ourSellers, ...(await listOurStoreHints(t))]));
+  if (!p) return { ok: false, error: "Sayfada satıcı listesi bulunamadı (sayfa yapısı değişmiş olabilir)." };
+  return { ok: true, name: p.name, ourRank: akakcePosition(p).ourRank, sellers: p.offers.map((o) => ({ seller: o.seller, price: o.price, ship: o.ship, us: o.us })) };
+}
+
+export interface PositionRowView {
+  mscId: string; name: string; sku: string | null; image: string | null;
+  platform: string; scopeKind: "sites" | "akakce"; linkId: string | null; url: string | null;
+  isFirst: boolean; rank: number | null; sellerCount: number | null; leaderName: string | null; leaderPrice: number | null; ourPrice: number | null;
+  gapPct: number | null; changedAt: string; updatedAt: string; repriced: boolean;
+  sellers: { seller: string; price: number; ship: number | null; us: boolean }[] | null;
+}
+/** Sıralama sekmesi: kart × platform birincilik durumu (son değerlendirme). Fiyatlar KDV dahil. */
+export async function getPositions(): Promise<PositionRowView[]> {
+  const t = await currentTenantId(); if (!t) return [];
+  const [pos, links] = await Promise.all([listCompetitorPositions(t), listCompetitorLinksForTenant(t)]);
+  const linkBy = new Map(links.map((l) => [l.linkId, l]));
+  const cardBy = new Map<string, (typeof links)[number]>();
+  for (const l of links) if (l.mscId && !cardBy.has(l.mscId)) cardBy.set(l.mscId, l);
+  const out: PositionRowView[] = [];
+  for (const p of pos) {
+    const card = cardBy.get(p.mscId);
+    if (!card) continue; // kartın takibi kalmamış
+    const link = p.scope === "sites" ? null : linkBy.get(p.scope);
+    if (p.scope !== "sites" && !link) continue;
+    const leader = parseFloat(p.leaderPrice ?? "") || null;
+    const our = parseFloat(p.ourPrice ?? "") || null;
+    out.push({
+      mscId: p.mscId, name: card.productName, sku: card.sku, image: card.image,
+      platform: p.scope === "sites" ? "Rakip siteler" : link!.targetName, scopeKind: p.scope === "sites" ? "sites" : "akakce",
+      linkId: link?.linkId ?? null, url: link?.url ?? null,
+      isFirst: p.isFirst, rank: p.rank, sellerCount: link?.sellerCount ?? null, leaderName: p.leaderName, leaderPrice: leader, ourPrice: our,
+      gapPct: leader && our ? ((our - leader) / leader) * 100 : null,
+      changedAt: p.changedAt.toISOString(), updatedAt: p.updatedAt.toISOString(), repriced: !!card.repricePrice && parseFloat(card.repricePrice) > 0,
+      sellers: link?.offers ? link.offers.map((o) => ({ seller: o.seller, price: o.price, ship: o.ship, us: o.us })) : null,
+    });
+  }
+  return out;
 }

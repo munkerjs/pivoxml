@@ -116,6 +116,8 @@ export { normalizeBlogTitle, listBlogPlans, getBlogPlan, createBlogPlan, updateB
 export type { BlogPlanRow, BlogPlanInput, BlogPlanAdminRow } from "./blog-plans";
 export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant, countTrackedProducts, isMscTracked, listRecentObservations } from "./competitor-links";
 export type { CompetitorLinkRow, CompetitorCompareLink } from "./competitor-links";
+export { recordPlatformSnapshot, listOurStoreHints, listCompetitorPositions, upsertCompetitorPositions, pruneCompetitorPositions } from "./competitor-positions";
+export type { CompetitorPositionRow, PlatformOffer, PositionInput } from "./competitor-positions";
 export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, setMscReprice, listTrackedMscIds, listRepriceLinks, listSitePublicationsForMscs } from "./repricing-rules";
 export type { RepricingRuleRow, RepricingRuleInput, RepriceLinkRow, SitePubRow } from "./repricing-rules";
 export { logScrapeEvent, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents } from "./scrape-events";

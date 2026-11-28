@@ -244,6 +244,17 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   Birim fiyat kıyası (0173): rakip paket adedi `competitor_links.comp_pack` (sayfadan okunan ad / öneri / URL), bizimki kart adından;
   `lib/scraper/pack.ts scaleToOurPack` rakip fiyatını BİZİM paket ölçeğine çevirir (paket bilgisi şüpheliyse — ham fiyat bizimkine daha
   yakınsa — çevirmez). Fiyat Karşılaştırma, Raporlar, ürün detayı ve OTOMATİK FİYATLAMA (engine) bununla çalışır.
+- **Rakip platformları + "rakip öne geçti"** (0200, 2026-11-28): `scrape_targets.kind` 'site' | 'akakce' (+`our_sellers`). Akakçe = seçicisiz
+  hedef; link = Akakçe ürün sayfası, `lib/scraper/akakce.ts` (SAF) sayfadaki Astro `PgViewContent` props JSON'undan tüm satıcıları okur
+  (robots ürün sayfasına izin verir; /r/ /c/ /click/ yollarına GİDİLMEZ, 403/429'da tur durur — bot korumasını AŞMA). `last_price` = bizim
+  DIŞIMIZDAKİ en ucuz satıcı → otomatik fiyat motoru Akakçe'yi sıradan rakip gibi görür; satıcılar/sıramız `competitor_links.offers/our_rank/…`.
+  Bizi tanıma: `our_sellers` + mağaza sitelerimizin adres/adları (`normalizeSeller`). Her çekim turundan sonra (otomatik fiyattan SONRA)
+  `lib/scraper/positions.ts evaluatePositions` → `competitor_positions` (kart × kapsam: 'sites' ya da platform link id) ; yalnız birincilik
+  GEÇİŞİ bildirilir (tur başına tek özet, saf `positionsCore.ts`), olay `position_lost/won`. Ekran: Rakip Fiyat Takibi > "Sıralama" sekmesi
+  (`?tab=positions`), Rakip Siteler > "Akakçe ekle". Keşif/sitemap izleme yalnız kind='site'. Pazaryerleri (2026-11-28 denendi): Trendyol
+  resmi buybox ucu var (`POST /product/sellers/{id}/products/buybox-information`, ≤10 barkod) ama prod sunucu Trendyol'dan Cloudflare 403 alıyor
+  (normal ürün uçları da) → IP izni gerekli; Hepsiburada `GET listing-external …/buybox-orders/merchantid/{id}?skuList=` 200 `{"variants":[]}`
+  (satışta ürün yok, biçim doğrulanmadı); N11'de böyle uç YOK.
 - Rakip önerisi doğrulama (0175): keşif yalnız eşleştirir, `mergeTargetSuggestions` ile birleştirir (doğrulanmış sayfa verisi korunur,
   lastmod değişince yeniden doğrulanır); sayfalar worker'da `runVerifyBatch` (5 dk'da bir, hedef başına tekil `verify` işi, 150 sayfa,
   0,8 sn arayla). Bambaşka ürün / 404 → `auto_rejected`. Yeni/7 günden eski siteler `claimTargetsNeedingDiscovery` ile otomatik keşfedilir.

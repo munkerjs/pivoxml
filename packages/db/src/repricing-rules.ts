@@ -85,6 +85,8 @@ export interface RepriceLinkRow {
   linkId: string; mscId: string; targetId: string; targetName: string; pricesVatIncluded: boolean;
   lastPrice: string | null; lastSalePrice: string | null; lastError: string | null; lastScrapedAt: Date | null;
   compName: string | null; compPack: number | null;
+  /** 0200 platform (Akakçe) alanları: hedef türü, sıramız, birinci rakip, platformdaki fiyatımız. */
+  targetKind: string; ourRank: number | null; leaderName: string | null; ourPlatformPrice: string | null; sellerCount: number | null;
 }
 export async function listRepriceLinks(tenantId: string, mscIds: string[]): Promise<RepriceLinkRow[]> {
   if (!mscIds.length) return [];
@@ -94,6 +96,8 @@ export async function listRepriceLinks(tenantId: string, mscIds: string[]): Prom
     lastPrice: schema.competitorLinks.lastPrice, lastSalePrice: schema.competitorLinks.lastSalePrice,
     lastError: schema.competitorLinks.lastError, lastScrapedAt: schema.competitorLinks.lastScrapedAt,
     compName: schema.competitorLinks.compName, compPack: schema.competitorLinks.compPack,
+    targetKind: schema.scrapeTargets.kind, ourRank: schema.competitorLinks.ourRank, leaderName: schema.competitorLinks.leaderName,
+    ourPlatformPrice: schema.competitorLinks.ourPlatformPrice, sellerCount: schema.competitorLinks.sellerCount,
   }).from(schema.competitorLinks)
     .innerJoin(schema.scrapeTargets, eq(schema.scrapeTargets.id, schema.competitorLinks.targetId))
     .where(inArray(schema.competitorLinks.mscId, mscIds)));
