@@ -22,7 +22,13 @@ export interface ReconcileSummary {
   nameMismatch?: number; multiSource?: number; rejected?: number;
   avgMarginPct?: number | null; medianMarginPct?: number | null; error?: string;
 }
+/** Pazaryerine fiyat/stok gönderim zamanlaması (yalnız otomatik senkron; elle işlemler her zaman hemen gider). */
+export interface MpScheduleSetting { mode: "instant" | "interval" | "times" | "manual"; everyHours?: number; times?: string[] }
+
 export interface ChannelSettings {
+  mpSchedule?: MpScheduleSetting;
+  /** Zamanlanmış son gönderim turu (ISO). */
+  mpScheduleLastRun?: string;
   /** Panel listelerinde site kimliği; sitenin temasını değiştirmez. */
   panelIdentity?: { logoUrl?: string | null };
   orders?: { enabled?: boolean };

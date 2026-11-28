@@ -19,20 +19,32 @@ export interface MpStoreSyncState { runningSince: string | null; syncedAt: strin
 /** Panel bağlantısı: linked = bu kanalda yayın kaydı var; pool = kayıt yok ama panelde aynı barkodlu kart var; none = panelde yok. */
 export type MpStoreLink = "linked" | "pool" | "none";
 
+/** Eşleştirme önerisinin dayanağı: barkod = kart barkodu; sku = barkod/stok kodu kart SKU'su ya da barkoduyla aynı; name = ad benzerliği. */
+export type MpMatchKind = "barcode" | "sku" | "name";
+
 export interface MpStoreRow extends Omit<MpStoreProductInput, "modifiedAt"> {
   modifiedAt: string | null; syncedAt: string;
   link: MpStoreLink; mscId: string | null; mscName: string | null; pubStatus: string | null;
   panelPrice: number | null; panelStock: number | null; lastError: string | null;
+  /** Bağlı değilse önerilen kart (barkod/SKU eşleşmesi ya da ad benzerliği). */
+  suggestion: { mscId: string; name: string; sku: string | null; barcode: string | null; kind: MpMatchKind; score: number | null; published: boolean } | null;
+  buyboxOrder: number | null; buyboxPrice: number | null; buyboxSecond: number | null; buyboxMulti: boolean | null; buyboxAt: string | null;
 }
+
+export type MpBuyboxFilter = "won" | "lost" | "single" | "unknown";
+
+export interface MpStoreBuyboxInput { barcode: string; order: number | null; price: number | null; second: number | null; multi: boolean | null }
 
 export interface MpStoreFilter {
   status?: MpStoreStatus | "problem"; link?: MpStoreLink | "unlinked"; brand?: string; category?: string;
-  minPrice?: number; maxPrice?: number; minStock?: number; maxStock?: number;
+  minPrice?: number; maxPrice?: number; minStock?: number; maxStock?: number; buybox?: MpBuyboxFilter;
 }
 
 export interface MpStoreSummary {
   total: number; byStatus: Partial<Record<MpStoreStatus, number>>; problem: number;
   linked: number; pool: number; none: number;
+  /** Buybox: bizde (sıra 1, rakip var) / rakipte / tek satıcı. */
+  buyboxWon: number; buyboxLost: number; buyboxSingle: number;
 }
 
 const STALE_RUN_MS = 15 * 60_000;
@@ -113,11 +125,32 @@ export async function listDueMpStoreChannels(maxAgeMs: number): Promise<{ tenant
   return rows.map((r) => ({ tenantId: String(r.tenant_id), channelId: String(r.id) }));
 }
 
+/** Buybox sonuçlarını yazar (yalnız gelen barkodlar). */
+export async function setMpStoreBuybox(tenantId: string, channelId: string, rows: MpStoreBuyboxInput[]): Promise<void> {
+  if (!rows.length) return;
+  await withTenant(tenantId, async (tx) => {
+    for (let i = 0; i < rows.length; i += 200) {
+      const vals = sql.join(rows.slice(i, i + 200).map((r) => sql`(${r.barcode}, ${r.order}::int, ${r.price}::numeric, ${r.second}::numeric, ${r.multi}::boolean)`), sql`, `);
+      await tx.execute(sql`UPDATE mp_store_products s SET buybox_order = v.o, buybox_price = v.p, buybox_second = v.s2, buybox_multi = v.m, buybox_at = now()
+        FROM (VALUES ${vals}) AS v(b, o, p, s2, m) WHERE s.channel_id = ${channelId}::uuid AND s.barcode = v.b`);
+    }
+  });
+}
+
+/** Worker: gönderimi zamanlanmış pazaryeri kanalları (RLS-bypass). */
+export async function listMpScheduledChannels(): Promise<{ tenantId: string; channelId: string; schedule: { mode: string; everyHours?: number; times?: string[] }; lastRun: string | null }[]> {
+  const rows = (await getDb().execute(sql`
+    SELECT tenant_id, id, settings->'mpSchedule' AS sch, settings->>'mpScheduleLastRun' AS last_run FROM channels
+    WHERE type IN ('trendyol', 'hepsiburada', 'n11') AND status = true AND settings->'mpSchedule'->>'mode' IN ('interval', 'times')`)) as any[];
+  return rows.map((r) => ({ tenantId: String(r.tenant_id), channelId: String(r.id), schedule: r.sch ?? { mode: "instant" }, lastRun: r.last_run ?? null }));
+}
+
 // ————————————————————————————————— Okuma —————————————————————————————————
 
 const PROBLEM: MpStoreStatus[] = ["locked", "blacklisted", "rejected"];
 
-/** Ayna + panel bağlantısı (CTE): yayın kaydı (silinmemiş kart) ya da aynı barkodlu kart. */
+/** Ayna + panel bağlantısı (CTE): bu kanaldaki yayın kaydı (silinmemiş kart) ya da barkod/SKU'su tutan kart (önerinin güçlü hali).
+ *  Bu kanalda başka barkoda zaten bağlı kartlar öneri olmaz. */
 const base = (tenantId: string, channelId: string) => sql`
   WITH pubs AS (
     SELECT DISTINCT ON (p.external_sku) p.external_sku, p.msc_id, p.status::text AS pub_status, m.name AS msc_name,
@@ -126,11 +159,20 @@ const base = (tenantId: string, channelId: string) => sql`
         WHERE l.channel_id = p.channel_id AND l.msc_id = p.msc_id AND l.action IN ('price-stock', 'error', 'publish') AND l.created_at > now() - interval '7 days'
         ORDER BY l.created_at DESC LIMIT 1) AS last_error
     FROM msc_publications p JOIN master_stock_cards m ON m.id = p.msc_id AND m.deleted_at IS NULL
-    WHERE p.channel_id = ${channelId}::uuid AND p.external_sku IS NOT NULL
+    WHERE p.channel_id = ${channelId}::uuid AND p.external_sku IS NOT NULL AND p.external_sku <> ''
     ORDER BY p.external_sku, (p.status = 'published') DESC, p.updated_at DESC
   ), x AS (
     SELECT s.*, pb.msc_id AS pub_msc, pb.msc_name, pb.pub_status, pb.last_synced_price, pb.last_synced_stock, pb.last_error,
-      CASE WHEN pb.msc_id IS NULL THEN (SELECT m.id FROM master_stock_cards m WHERE m.tenant_id = ${tenantId}::uuid AND m.deleted_at IS NULL AND (m.barcode = s.barcode OR m.sku = s.barcode) ORDER BY (m.barcode = s.barcode) DESC LIMIT 1) END AS pool_msc
+      CASE WHEN pb.msc_id IS NULL THEN (
+        -- OR yerine UNION ALL: her kol (tenant_id, barcode|sku) indeksini kullanır (0202). Barkod eşleşmesi önce, sonra yayındaki kart.
+        SELECT c.id FROM (
+          SELECT m.id, 0 AS pri, m.published FROM master_stock_cards m WHERE m.tenant_id = ${tenantId}::uuid AND m.deleted_at IS NULL AND m.barcode = s.barcode
+          UNION ALL SELECT m.id, 1, m.published FROM master_stock_cards m WHERE m.tenant_id = ${tenantId}::uuid AND m.deleted_at IS NULL AND m.sku = s.barcode
+          UNION ALL SELECT m.id, 2, m.published FROM master_stock_cards m WHERE m.tenant_id = ${tenantId}::uuid AND m.deleted_at IS NULL AND s.stock_code IS NOT NULL AND m.sku = s.stock_code
+          UNION ALL SELECT m.id, 3, m.published FROM master_stock_cards m WHERE m.tenant_id = ${tenantId}::uuid AND m.deleted_at IS NULL AND s.stock_code IS NOT NULL AND m.barcode = s.stock_code
+        ) c
+        WHERE NOT EXISTS (SELECT 1 FROM msc_publications q WHERE q.msc_id = c.id AND q.channel_id = s.channel_id AND q.external_sku IS NOT NULL AND q.external_sku <> '')
+        ORDER BY c.pri, c.published DESC LIMIT 1) END AS pool_msc
     FROM mp_store_products s LEFT JOIN pubs pb ON pb.external_sku = s.barcode
     WHERE s.channel_id = ${channelId}::uuid
   )`;
@@ -143,6 +185,10 @@ function where(f: MpStoreFilter, search?: string) {
   else if (f.link === "pool") c.push(sql`x.pub_msc IS NULL AND x.pool_msc IS NOT NULL`);
   else if (f.link === "none") c.push(sql`x.pub_msc IS NULL AND x.pool_msc IS NULL`);
   else if (f.link === "unlinked") c.push(sql`x.pub_msc IS NULL`);
+  if (f.buybox === "won") c.push(sql`x.buybox_order = 1 AND x.buybox_multi`);
+  else if (f.buybox === "lost") c.push(sql`x.buybox_order > 1`);
+  else if (f.buybox === "single") c.push(sql`x.buybox_order = 1 AND NOT coalesce(x.buybox_multi, false)`);
+  else if (f.buybox === "unknown") c.push(sql`x.buybox_order IS NULL`);
   if (f.brand) c.push(sql`x.brand = ${f.brand}`);
   if (f.category) c.push(sql`x.category = ${f.category}`);
   if (f.minPrice != null) c.push(sql`x.sale_price >= ${f.minPrice}`);
@@ -159,7 +205,11 @@ function where(f: MpStoreFilter, search?: string) {
 
 const SORTS: Record<string, string> = {
   title: "x.title", price: "x.sale_price", stock: "x.quantity", modified: "x.modified_at", commission: "x.commission", brand: "x.brand",
+  buybox: "x.buybox_order",
 };
+
+/** Ad benzerliği eşiği (pg_trgm similarity): altı öneri sayılmaz. */
+const NAME_SIM = 0.45;
 
 export async function listMpStoreGrid(tenantId: string, channelId: string, q: {
   pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean }; filter: MpStoreFilter;
@@ -169,10 +219,32 @@ export async function listMpStoreGrid(tenantId: string, channelId: string, q: {
   const size = Math.min(Math.max(q.pageSize, 1), 200);
   return withTenant(tenantId, async (tx) => {
     const w = where(q.filter, q.search);
-    const rows = (await tx.execute(sql`${base(tenantId, channelId)}
-      SELECT x.*, count(*) OVER () AS total_count FROM x WHERE ${w}
-      ORDER BY ${sql.raw(col)} ${sql.raw(dir)} NULLS LAST, x.barcode
-      LIMIT ${size} OFFSET ${Math.max(0, q.pageIndex) * size}`)) as any[];
+    // % operatörü bu eşikle aday süzer (varsayılan 0,3 → uzun adlarda binlerce aday); yalnız bu işlem.
+    await tx.execute(sql`SELECT set_config('pg_trgm.similarity_threshold', ${String(NAME_SIM)}, true)`);
+    // Sayfa seçildikten SONRA öneri kartı: barkod/SKU eşleşmesi (pool_msc) yoksa ad benzerliği (yalnız bu sayfanın satırları).
+    const rows = (await tx.execute(sql`${base(tenantId, channelId)}, page AS (
+        SELECT x.*, count(*) OVER () AS total_count FROM x WHERE ${w}
+        ORDER BY ${sql.raw(col)} ${sql.raw(dir)} NULLS LAST, x.barcode
+        LIMIT ${size} OFFSET ${Math.max(0, q.pageIndex) * size}
+      )
+      SELECT page.*, sg.id AS sg_id, sg.name AS sg_name, sg.sku AS sg_sku, sg.barcode AS sg_barcode, sg.published AS sg_published, sg.kind AS sg_kind, sg.score AS sg_score
+      FROM page
+      LEFT JOIN LATERAL (
+        SELECT m.id, m.name, m.sku, m.barcode, m.published,
+          CASE WHEN m.barcode = page.barcode THEN 'barcode' ELSE 'sku' END AS kind, NULL::real AS score
+        FROM master_stock_cards m WHERE page.pub_msc IS NULL AND m.id = page.pool_msc
+        UNION ALL
+        SELECT * FROM (
+          SELECT m.id, m.name, m.sku, m.barcode, m.published, 'name' AS kind, similarity(lower(m.name), lower(page.title)) AS score
+          FROM master_stock_cards m
+          WHERE page.pub_msc IS NULL AND page.pool_msc IS NULL AND page.title <> ''
+            AND m.tenant_id = ${tenantId}::uuid AND m.deleted_at IS NULL AND lower(m.name) % lower(page.title)
+            AND NOT EXISTS (SELECT 1 FROM msc_publications q WHERE q.channel_id = page.channel_id AND q.msc_id = m.id AND q.external_sku IS NOT NULL AND q.external_sku <> '')
+          ORDER BY similarity(lower(m.name), lower(page.title)) DESC LIMIT 1
+        ) nm WHERE nm.score >= ${NAME_SIM}
+        LIMIT 1
+      ) sg ON true
+      ORDER BY ${sql.raw(col.replace("x.", "page."))} ${sql.raw(dir)} NULLS LAST, page.barcode`)) as any[];
     const n = (v: any) => (v == null ? null : Number(v));
     return {
       total: Number(rows[0]?.total_count ?? 0),
@@ -181,10 +253,34 @@ export async function listMpStoreGrid(tenantId: string, channelId: string, q: {
         salePrice: n(r.sale_price), listPrice: n(r.list_price), quantity: Number(r.quantity ?? 0), vatRate: n(r.vat_rate), commission: n(r.commission),
         status: r.status, statusReason: r.status_reason, contentId: r.content_id,
         modifiedAt: r.modified_at ? new Date(r.modified_at).toISOString() : null, syncedAt: new Date(r.synced_at).toISOString(),
-        link: r.pub_msc ? "linked" : r.pool_msc ? "pool" : "none", mscId: r.pub_msc ?? r.pool_msc ?? null, mscName: r.msc_name ?? null,
+        link: r.pub_msc ? "linked" : r.pool_msc ? "pool" : "none", mscId: r.pub_msc ?? null, mscName: r.msc_name ?? null,
         pubStatus: r.pub_status ?? null, panelPrice: n(r.last_synced_price), panelStock: n(r.last_synced_stock), lastError: r.last_error ?? null,
+        suggestion: r.sg_id ? { mscId: r.sg_id, name: r.sg_name, sku: r.sg_sku ?? null, barcode: r.sg_barcode ?? null, kind: r.sg_kind, score: n(r.sg_score), published: !!r.sg_published } : null,
+        buyboxOrder: n(r.buybox_order), buyboxPrice: n(r.buybox_price), buyboxSecond: n(r.buybox_second), buyboxMulti: r.buybox_multi ?? null,
+        buyboxAt: r.buybox_at ? new Date(r.buybox_at).toISOString() : null,
       })),
     };
+  });
+}
+
+/** Barkod/SKU'su tutan (güçlü) önerilerin tamamı — toplu eşleştirme için (ad benzerliği DAHİL DEĞİL). */
+export async function listMpStoreStrongSuggestions(tenantId: string, channelId: string, barcodes?: string[]): Promise<{ barcode: string; mscId: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`${base(tenantId, channelId)}
+      SELECT x.barcode, x.pool_msc FROM x WHERE x.pub_msc IS NULL AND x.pool_msc IS NOT NULL
+      ${barcodes ? sql`AND x.barcode = ANY(${barcodes}::text[])` : sql``}`)) as any[];
+    // Aynı kart iki barkoda önerilmişse ikisini de atla (hangisinin doğru olduğu belirsiz).
+    const byMsc = new Map<string, number>();
+    for (const r of rows) byMsc.set(r.pool_msc, (byMsc.get(r.pool_msc) ?? 0) + 1);
+    return rows.filter((r) => byMsc.get(r.pool_msc) === 1).map((r) => ({ barcode: String(r.barcode), mscId: String(r.pool_msc) }));
+  });
+}
+
+export async function getMpStoreProduct(tenantId: string, channelId: string, barcode: string): Promise<{ barcode: string; title: string; salePrice: number | null; quantity: number; status: string } | null> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`SELECT barcode, title, sale_price, quantity, status FROM mp_store_products WHERE channel_id = ${channelId}::uuid AND barcode = ${barcode}`)) as any[];
+    const r = rows[0];
+    return r ? { barcode: r.barcode, title: r.title, salePrice: r.sale_price == null ? null : Number(r.sale_price), quantity: Number(r.quantity ?? 0), status: r.status } : null;
   });
 }
 
@@ -194,6 +290,9 @@ export async function getMpStoreSummary(tenantId: string, channelId: string): Pr
       SELECT count(*)::int AS total,
         count(*) FILTER (WHERE x.pub_msc IS NOT NULL)::int AS linked,
         count(*) FILTER (WHERE x.pub_msc IS NULL AND x.pool_msc IS NOT NULL)::int AS pool,
+        count(*) FILTER (WHERE x.buybox_order = 1 AND x.buybox_multi)::int AS bb_won,
+        count(*) FILTER (WHERE x.buybox_order > 1)::int AS bb_lost,
+        count(*) FILTER (WHERE x.buybox_order = 1 AND NOT coalesce(x.buybox_multi, false))::int AS bb_single,
         array_agg(DISTINCT x.brand) FILTER (WHERE x.brand IS NOT NULL AND x.brand <> '') AS brands,
         array_agg(DISTINCT x.category) FILTER (WHERE x.category IS NOT NULL AND x.category <> '') AS categories
       FROM x`)) as any[];
@@ -204,6 +303,7 @@ export async function getMpStoreSummary(tenantId: string, channelId: string): Pr
     return {
       total, byStatus, problem: PROBLEM.reduce((a, k) => a + (byStatus[k] ?? 0), 0),
       linked, pool, none: total - linked - pool,
+      buyboxWon: Number(s.bb_won ?? 0), buyboxLost: Number(s.bb_lost ?? 0), buyboxSingle: Number(s.bb_single ?? 0),
       brands: ((s.brands ?? []) as string[]).sort((a, b) => a.localeCompare(b, "tr")),
       categories: ((s.categories ?? []) as string[]).sort((a, b) => a.localeCompare(b, "tr")),
     };

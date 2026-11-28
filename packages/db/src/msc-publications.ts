@@ -525,6 +525,9 @@ export async function listPendingSitePublications(limit = 400): Promise<{ tenant
       eq(schema.channels.status, true),
       isNull(schema.masterStockCards.deletedAt),
       PENDING_SYNC,
+      // Gönderimi zamanlanmış pazaryeri kanalları drain'e girmez (bekleyenleri listenin başını tıkayıp diğer siteleri
+      // aç bırakırdı); onları worker'ın zamanlama turu kendi saatinde gönderir (listPendingMscIdsForChannel).
+      sql`coalesce(${schema.channels.settings}->'mpSchedule'->>'mode', 'instant') = 'instant'`,
     ))
     // Hiç denenmemişler önce (starvation önleme): sıralama olmasaydı LIMIT hep aynı "ölü" kümeyi
     // döndürüp taze bekleyenleri sonsuza dek aç bırakabilirdi. selectDistinct + orderBy uyumu için
@@ -544,6 +547,16 @@ export async function listPendingSitePublications(limit = 400): Promise<{ tenant
     out.push({ tenantId: r.tenantId, mscId: r.mscId });
   }
   return out;
+}
+
+/** Zamanlanmış pazaryeri turu: bu kanalda gönderim bekleyen kartlar (RLS-bypass, worker). */
+export async function listPendingMscIdsForChannel(channelId: string, limit = 2000): Promise<string[]> {
+  const rows = await getDb().selectDistinct({ mscId: schema.mscPublications.mscId }).from(schema.mscPublications)
+    .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.mscPublications.mscId))
+    .where(and(eq(schema.mscPublications.channelId, channelId), eq(schema.mscPublications.status, "published"),
+      ne(schema.mscPublications.externalSku, ""), isNull(schema.masterStockCards.deletedAt), PENDING_SYNC))
+    .limit(limit);
+  return rows.map((r) => r.mscId);
 }
 
 export interface PublicationRow {

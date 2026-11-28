@@ -30,7 +30,8 @@ import type { HbListing } from "@/lib/marketplace/hepsiburada/listings";
 import { confirmDialog } from "@/lib/confirm";
 import type { MpChannelView } from "./MarketplaceDetail";
 import { SiteNav, type SiteNavGroup } from "../../channels/[id]/SiteNav";
-import { MpStoreHeader, StoreProducts, useMpStore, type MpStoreQuick } from "./StoreProducts";
+import { MpStoreHeader, StoreProducts, pickToView, useMpStore, type MpStorePick, type MpStoreView } from "./StoreProducts";
+import { MpScheduleCard } from "./MpScheduleCard";
 
 const money = (n: number | string, currency = "TRY") =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency }).format(typeof n === "string" ? parseFloat(n) || 0 : n);
@@ -49,12 +50,8 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
     const u = new URL(window.location.href); u.searchParams.set("tab", k); window.history.replaceState(null, "", u);
   };
   const store = useMpStore(channel.id);
-  const [quick, setQuick] = React.useState<MpStoreQuick>("all");
-  const [link, setLink] = React.useState<"linked" | "pool" | "none" | "unlinked" | "">("");
-  const pick = (k: MpStoreQuick | "linked" | "unlinked") => {
-    if (k === "linked" || k === "unlinked") { setQuick("all"); setLink(k); } else { setQuick(k); setLink(""); }
-    go("store");
-  };
+  const [view, setView] = React.useState<MpStoreView>({ quick: "all", link: "", buybox: "" });
+  const pick = (k: MpStorePick) => { setView(pickToView(k)); go("store"); };
   const total = store.ov?.summary.total;
   const groups: SiteNavGroup[] = [
     { label: "Ürün", items: [
@@ -73,7 +70,7 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
     ] },
   ];
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5">
+    <div className="w-full space-y-5">
       <div>
         <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2 text-muted-foreground">
           <Link href="/marketplaces"><ArrowLeft className="size-4" /> Pazaryerlerim</Link>
@@ -94,14 +91,14 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
       <div className="grid gap-6 md:grid-cols-[220px_1fr]">
         <SiteNav groups={groups} value={active} onChange={go} hrefFor={(k) => `?tab=${k}`} ariaLabel="Hepsiburada bölümleri" className="md:sticky md:top-4 md:self-start" />
         <div className="min-w-0">
-          {active === "store" && <StoreProducts channelId={channel.id} mpLabel="Hepsiburada" store={store} quick={quick} setQuick={setQuick} link={link} setLink={(l) => setLink(l ?? "")} />}
+          {active === "store" && <StoreProducts channelId={channel.id} mpLabel="Hepsiburada" store={store} view={view} setView={setView} />}
           {active === "catalog" && <CatalogTab channelId={channel.id} />}
           {active === "listings" && <ListingsTab channelId={channel.id} />}
           {active === "adopt" && <AdoptTab channelId={channel.id} />}
           {active === "orders" && <OrdersTabHb channelId={channel.id} />}
           {active === "campaigns" && <CampaignsTab channelId={channel.id} />}
           {active === "commission" && <CommissionTabHb channelId={channel.id} />}
-          {active === "settings" && <SettingsTab channel={channel} />}
+          {active === "settings" && <div className="space-y-6"><MpScheduleCard channelId={channel.id} mpLabel={"Hepsiburada"} /><SettingsTab channel={channel} /></div>}
         </div>
       </div>
     </div>

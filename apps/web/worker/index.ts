@@ -41,8 +41,9 @@ import { runCompetition } from "../src/lib/competition/run";
 import { COMPAT_AI_QUEUE, enqueueCompatAi, type CompatAiJob } from "../src/lib/compat/aiQueue";
 import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
-import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels } from "@velocity/db";
+import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels, listMpScheduledChannels, listPendingMscIdsForChannel, setChannelSettings } from "@velocity/db";
 import { refreshMpStore } from "../src/lib/marketplace/storeMirror";
+import { mpScheduleDue, normalizeMpSchedule, withMpWindow } from "../src/lib/marketplace/schedule";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
 import { AUTOPILOT_QUEUE, enqueueAutopilot, type AutopilotJob } from "../src/lib/affiliate/autopilotQueue";
 import { runAutopilot } from "../src/lib/affiliate/autopilotRun";
@@ -349,6 +350,33 @@ setInterval(async () => {
   } catch (e) { console.error("[mp-store]", (e as Error).message); }
   finally { mpStoreRunning = false; }
 }, 5 * 60_000);
+
+// Pazaryeri gönderim zamanlaması (Ayarlar > Gönderim zamanlaması): "X saatte bir" / "belirli saatlerde" kanallarda otomatik
+// senkron değişikliği bekletir (pending); zamanı gelince pencere açılıp o kanalın bekleyenleri toplu gönderilir.
+let mpScheduleRunning = false;
+setInterval(async () => {
+  if (mpScheduleRunning) return;
+  mpScheduleRunning = true;
+  try {
+    for (const ch of await listMpScheduledChannels()) {
+      const s = normalizeMpSchedule(ch.schedule);
+      if (!mpScheduleDue(s, ch.lastRun)) continue;
+      await setChannelSettings(ch.tenantId, ch.channelId, { mpScheduleLastRun: new Date().toISOString() });
+      let sent = 0, failed = 0, total = 0;
+      await withMpWindow(ch.channelId, async () => {
+        for (let round = 0; round < 20; round++) {
+          const ids = await listPendingMscIdsForChannel(ch.channelId, 500);
+          if (!ids.length) break;
+          const r = await syncManyPublished(ch.tenantId, ids, "feed-sync", undefined, ch.channelId, "mp-schedule");
+          sent += r.updated; failed += r.failed; total += ids.length;
+          if (ids.length < 500) break;
+        }
+      });
+      console.log(`[mp-schedule] ${ch.channelId}: ${total} bekleyen, ${sent} gönderildi, ${failed} hata`);
+    }
+  } catch (e) { console.error("[mp-schedule]", (e as Error).message); }
+  finally { mpScheduleRunning = false; }
+}, 60_000);
 
 // Affiliate Otopilot: vadesi gelen otomasyonlar kuyruğa alınır. Her ürün kaldığı aşamadan sürer → tekrar-güvenli (maxStalledCount 1, deploy'u bekletmez).
 const autopilotWorker = new Worker<AutopilotJob>(AUTOPILOT_QUEUE, async (job) => { await runAutopilot(job.data); },

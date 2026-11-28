@@ -8,6 +8,7 @@ import { pushBundlePrices } from "./bundleSync";
 import { normalizeMscVideos, videosHash, VIDEO_META } from "./videos";
 import { resolveSiteVideos, type SiteVideosResult } from "./videoPush";
 import { notePriceStock, noteProductsChanged } from "../siteFeeds/notify";
+import { mpShouldHold, normalizeMpSchedule, type MpSchedule } from "../marketplace/schedule";
 // MSC yayın/senkron ortak çekirdeği — OTURUMDAN BAĞIMSIZ (tid parametreyle gelir).
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
@@ -173,6 +174,18 @@ export function marketplaceExVatPrice(msc: MscRow): number {
 
 /** Pazaryerine giden KDV-DAHİL satış fiyatı: kart fiyatı (KDV dahil) × (1 + pazaryeri kâr marjı %).
  *  markupPct komisyonu karşılamak/kâr eklemek için pazaryerine özel eklenir; fiyat güncellenince buna göre yeniden gider. */
+/** Kanalın gönderim zamanlaması (60 sn süreç içi önbellek; ayar değişince en geç 1 dk'da geçerli). */
+const mpScheduleCache = new Map<string, { at: number; v: MpSchedule | null }>();
+async function mpScheduleFor(tid: string, channelId: string): Promise<MpSchedule | null> {
+  const hit = mpScheduleCache.get(channelId);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  const ch = await getChannel(tid, channelId).catch(() => null);
+  const raw = (ch?.settings as { mpSchedule?: unknown } | undefined)?.mpSchedule;
+  const v = raw ? normalizeMpSchedule(raw) : null;
+  mpScheduleCache.set(channelId, { at: Date.now(), v });
+  return v;
+}
+
 export function marketplaceSalePrice(msc: MscRow, markupPct: number | string | null | undefined): number {
   const vat = parseFloat(msc.vatRate ?? "") || 0;
   const base = marketplaceExVatPrice(msc) * (1 + vat / 100);
@@ -384,6 +397,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
       if (pub.status !== "published" || !pub.externalSku) { await clearDead(); continue; }
+      // Gönderim zamanlaması: otomatik senkron (feed/drain/reprice) zamanlanmış kanalda bekler — işaret (pending) KORUNUR,
+      // worker'ın zamanlama turu pencereyi açınca gider. Elle işlemler (manual/publish/adopt) her zaman hemen gider.
+      if ((source === "feed-sync" || source === "reprice") && mpShouldHold(await mpScheduleFor(tid, pub.channelId), pub.channelId)) continue;
       const sale = marketplaceSalePrice(msc, pub.mpMarkupPct); // pazaryeri kâr marjı dahil (fiyat güncellenince buna göre gider)
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }

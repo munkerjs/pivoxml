@@ -579,6 +579,15 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   yarısından az görürse eski satırlar SİLİNMEZ. Panel bağlantısı okuma anında: `msc_publications.external_sku` = barkod → bağlı; aynı
   barkod/SKU'lu kart → "panelde var". Ekran: Pazaryeri detayı > "<Pazaryeri>'daki Ürünler" (`StoreProducts.tsx`, üst özet `MpStoreHeader`);
   menü `SiteNav` + `?tab=` (store|products|reconcile|commission|orders|history|settings; HB: store|catalog|listings|adopt|…).
+  **Eşleştirme + buybox + gönderim zamanlaması** (0202, 2026-11-28): ayna satırı ↔ panel kartı. Öneri sırası: barkod/SKU birebir (kartın barcode|sku
+  = ürünün barkodu|stok kodu; `(tenant_id, barcode|sku)` indeksleri ŞART — OR yerine UNION ALL, yoksa satır başına 60k kart taraması) → yoksa
+  sayfadaki satırlar için ad benzerliği (pg_trgm, `lower(name)` gin, eşik 0,45 `set_config` ile). Bu kanalda başka barkoda bağlı kart öneri olmaz.
+  Eşleştir = `msc_publications` (externalSku = barkod, published) + fiyat/stok HEMEN gider (`storeActions.ts matchMpStoreProduct`); toplu =
+  yalnız tek barkoda önerilen birebir eşleşmeler. Eşleşme kaldırma pazaryerindeki ürüne DOKUNMAZ. Buybox: tur sonunda satıştaki barkodlar
+  `buybox-information` (10'arlı) → `mp_store_products.buybox_*`; grid'de sütun + süzgeç (won/lost/single/unknown). Gönderim zamanlaması
+  `channels.settings.mpSchedule` {instant|interval|times|manual} (saf `lib/marketplace/schedule.ts`, Ayarlar > `MpScheduleCard`): instant dışı
+  kanalda OTOMATİK kaynaklar (feed-sync/reprice) bekletilir (pending kalır), drain (`listPendingSitePublications`) bu kanalları atlar; worker
+  60 sn'de bir zamanı gelen kanalda `withMpWindow` içinde bekleyenleri gönderir. Elle işlemler (eşleştirme, "Şimdi gönder") hemen gider.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

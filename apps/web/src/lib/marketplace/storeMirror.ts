@@ -1,7 +1,7 @@
 // Pazaryeri mağaza aynası: satıcının Trendyol/Hepsiburada'daki TÜM ürünlerini sayfa sayfa okuyup mp_store_products'a yazar.
 // Worker cron (30 dk) + panel "Yenile". Okuma yalnız — pazaryerine hiçbir şey YAZMAZ.
 // DİKKAT: worker tsx "@/" alias'ını çözmez → yalnız relative import.
-import { claimMpStoreSync, finishMpStoreSync, getChannelCredentials, upsertMpStoreProducts, type ChannelCredentials, type MpStoreProductInput, type MpStoreStatus } from "@velocity/db";
+import { claimMpStoreSync, finishMpStoreSync, getChannelCredentials, setMpStoreBuybox, upsertMpStoreProducts, type ChannelCredentials, type MpStoreBuyboxInput, type MpStoreProductInput, type MpStoreStatus } from "@velocity/db";
 import { tyError, tyRequest, tySellerId } from "./trendyol/client";
 import { hbListListings, type HbListing } from "./hepsiburada/listings";
 
@@ -97,6 +97,28 @@ async function* hepsiburadaPages(c: ChannelCredentials): AsyncGenerator<MpStoreP
   }
 }
 
+/** Trendyol buybox yanıtı → ayna satırları (bizim sıramız, kazanan fiyat, ikinci fiyat, çok satıcı). */
+export function mapTrendyolBuybox(j: any): MpStoreBuyboxInput[] {
+  const arr: any[] = Array.isArray(j?.buyboxInfo) ? j.buyboxInfo : [];
+  return arr.filter((x) => x?.barcode).map((x) => ({
+    barcode: String(x.barcode), order: num(x.buyboxOrder), price: num(x.buyboxPrice),
+    second: num(x.secondBuyboxPrice), multi: x.hasMultipleSeller == null ? null : !!x.hasMultipleSeller,
+  }));
+}
+
+/** Satıştaki ürünlerin buybox durumunu 10'arlı okur (Trendyol sınırı). Hata turu bozmaz (buybox ek bilgi). */
+async function trendyolBuybox(tenantId: string, channelId: string, c: ChannelCredentials, barcodes: string[]): Promise<void> {
+  const sid = tySellerId(c);
+  let buf: MpStoreBuyboxInput[] = [];
+  for (let i = 0; i < barcodes.length; i += 10) {
+    const res = await tyRequest(c, `/product/sellers/${sid}/products/buybox-information`, { method: "POST", body: JSON.stringify({ barcodes: barcodes.slice(i, i + 10) }) });
+    if (!res.ok) { console.warn("[mp-store] buybox", res.status, (await tyError(res)).slice(0, 160)); break; }
+    buf.push(...mapTrendyolBuybox(await res.json().catch(() => ({}))));
+    if (buf.length >= 200) { await setMpStoreBuybox(tenantId, channelId, buf); buf = []; }
+  }
+  if (buf.length) await setMpStoreBuybox(tenantId, channelId, buf);
+}
+
 export type MpStoreRefreshResult = { ok: true; seen: number } | { ok: false; error: string; busy?: boolean };
 
 /** Kanalın aynasını baştan tazeler (aynı anda tek çalışır). Pazaryerine yazmaz. */
@@ -109,8 +131,14 @@ export async function refreshMpStore(tenantId: string, channelId: string): Promi
   let seen = 0;
   try {
     const pages = c.type === "trendyol" ? trendyolPages(c) : hepsiburadaPages(c);
-    for await (const rows of pages) { await upsertMpStoreProducts(tenantId, channelId, rows); seen += rows.length; }
+    const onSale: string[] = [];
+    for await (const rows of pages) {
+      await upsertMpStoreProducts(tenantId, channelId, rows); seen += rows.length;
+      for (const r of rows) if (r.status === "on_sale" || r.status === "out_of_stock") onSale.push(r.barcode);
+    }
     await finishMpStoreSync(tenantId, channelId, startedAt, { ok: true, seen });
+    // Buybox liste tamamlandıktan SONRA (liste hemen görünsün); yalnız Trendyol (HB'nin buybox ucu ayrı, ileride).
+    if (c.type === "trendyol" && onSale.length) await trendyolBuybox(tenantId, channelId, c, onSale).catch((e) => console.warn("[mp-store] buybox", (e as Error).message));
     return { ok: true, seen };
   } catch (e) {
     const error = (e as Error).message || "Bilinmeyen hata";

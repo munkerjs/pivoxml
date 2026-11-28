@@ -26,7 +26,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";
 import { SiteNav, type SiteNavGroup } from "../../channels/[id]/SiteNav";
-import { MpStoreHeader, StoreProducts, useMpStore, type MpStoreQuick } from "./StoreProducts";
+import { MpStoreHeader, StoreProducts, pickToView, useMpStore, type MpStorePick, type MpStoreView } from "./StoreProducts";
+import { MpScheduleCard } from "./MpScheduleCard";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
 
@@ -63,14 +64,9 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
     setActive(k as SectionId);
     const u = new URL(window.location.href); u.searchParams.set("tab", k); window.history.replaceState(null, "", u);
   };
-  const store = useMpStore(channel.id);
-  const [quick, setQuick] = React.useState<MpStoreQuick>("all");
-  const [link, setLink] = React.useState<"linked" | "pool" | "none" | "unlinked" | "">("");
-  const pick = (k: MpStoreQuick | "linked" | "unlinked") => {
-    if (k === "linked" || k === "unlinked") { setQuick("all"); setLink(k); }
-    else { setQuick(k); setLink(""); }
-    go("store");
-  };
+  const store = useMpStore(channel.id, hasStore);
+  const [view, setView] = React.useState<MpStoreView>({ quick: "all", link: "", buybox: "" });
+  const pick = (k: MpStorePick) => { setView(pickToView(k)); go("store"); };
   const total = store.ov?.summary.total;
   const groups: SiteNavGroup[] = [
     { label: "Katalog", items: [
@@ -87,7 +83,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   ];
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5">
+    <div className="w-full space-y-5">
       <div>
         <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2 text-muted-foreground">
           <Link href="/marketplaces"><ArrowLeft className="size-4" /> Pazaryerlerim</Link>
@@ -108,13 +104,13 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
       <div className="grid gap-6 md:grid-cols-[220px_1fr]">
         <SiteNav groups={groups} value={active} onChange={go} hrefFor={(k) => `?tab=${k}`} ariaLabel={`${mpLabel} bölümleri`} className="md:sticky md:top-4 md:self-start" />
         <div className="min-w-0">
-          {active === "store" && hasStore && <StoreProducts channelId={channel.id} mpLabel={mpLabel} store={store} quick={quick} setQuick={setQuick} link={link} setLink={(l) => setLink(l ?? "")} />}
+          {active === "store" && hasStore && <StoreProducts channelId={channel.id} mpLabel={mpLabel} store={store} view={view} setView={setView} />}
           {active === "products" && <ProductsTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "orders" && <OrdersTab channelId={channel.id} />}
           {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
           {active === "commission" && <CommissionTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "history" && <HistoryTab channelId={channel.id} />}
-          {active === "settings" && <SettingsTab channel={channel} />}
+          {active === "settings" && <div className="space-y-6"><MpScheduleCard channelId={channel.id} mpLabel={mpLabel} /><SettingsTab channel={channel} /></div>}
         </div>
       </div>
     </div>

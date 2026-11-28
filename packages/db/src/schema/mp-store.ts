@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, numeric, timestamp, index, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, boolean, numeric, timestamp, index, primaryKey } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
 
@@ -23,6 +23,12 @@ export const mpStoreProducts = pgTable("mp_store_products", {
   statusReason: text("status_reason"),
   contentId: text("content_id"),
   modifiedAt: timestamp("modified_at", { withTimezone: true }),
+  /** Buybox (0202): bizim sıramız (1 = buybox bizde), kazanan fiyat, ikinci fiyat, birden çok satıcı var mı. */
+  buyboxOrder: integer("buybox_order"),
+  buyboxPrice: numeric("buybox_price", { precision: 14, scale: 2 }),
+  buyboxSecond: numeric("buybox_second", { precision: 14, scale: 2 }),
+  buyboxMulti: boolean("buybox_multi"),
+  buyboxAt: timestamp("buybox_at", { withTimezone: true }),
   syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ pk: primaryKey({ columns: [t.channelId, t.barcode] }), tenantChannelIdx: index("mp_store_products_tenant_channel_idx").on(t.tenantId, t.channelId, t.status) }));
 
