@@ -34,7 +34,7 @@ export interface SetupStep { key: "key" | "target" | "prompts" | "run"; label: s
 /** Boş durumda yol gösteren adımlar (sırayla). */
 export function setupSteps(s: SetupState): SetupStep[] {
   return [
-    { key: "key", label: "Gemini veya Perplexity anahtarı ekleyin", done: s.hasEngineKey, hint: "Araçlar → Entegrasyonlar. Ölçüm bu servislerin internette arama yapan yanıtlarıyla yapılır." },
+    { key: "key", label: "Gemini veya Perplexity anahtarı ekleyin", done: s.hasEngineKey, hint: "Araçlar → Entegrasyonlar (ya da Ücretsiz Modeller'deki Google AI Studio bağlantısı — önce o kullanılır). Ölçüm bu servislerin internette arama yapan yanıtlarıyla yapılır." },
     { key: "target", label: "İzlenecek sitenizi seçin", done: s.hasTarget, hint: "Aşağıdan siteyi ve markanızın adını (ör. \"Faks Fotokopi\") girin." },
     { key: "prompts", label: "Müşterilerinizin soracağı soruları ekleyin", done: s.enabledPrompts > 0, hint: "Site eklenince ürün kategorilerinize göre 10 soru otomatik hazırlanır; isterseniz düzenleyin." },
     { key: "run", label: "İlk ölçümü çalıştırın", done: s.hasSuccessRun, hint: "\"Şimdi Çalıştır\" düğmesi. Sonra her hafta kendiliğinden tekrarlanır." },

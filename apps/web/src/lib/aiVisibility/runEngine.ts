@@ -28,6 +28,21 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
     return { ok: false, error: "anahtar veya prompt yok" };
   }
 
+  // Gemini: anahtarları sırayla dene (önce ücretsiz bağlantı). Kota/kredi/yetki hatası alan anahtar bu ölçümde bir daha denenmez.
+  const geminiKeys = [...keys.geminiKeys];
+  const askGeminiAny = async (text: string) => {
+    let last: Error | null = null;
+    while (geminiKeys.length) {
+      try { return await askGemini(geminiKeys[0].key, GEMINI_MODEL, text); }
+      catch (e) {
+        last = e as Error;
+        if (/\b(402|403|429|401)\b|quota|credits|billing|permission/i.test(last.message) && geminiKeys.length > 1) { geminiKeys.shift(); continue; }
+        throw last;
+      }
+    }
+    throw last ?? new Error("Gemini anahtarı yok");
+  };
+
   const results: Omit<VisibilityResultRow, "id">[] = [];
   const agg: Record<string, { m: number; c: number; n: number }> = {};
   let okCount = 0; // başarılı (hata atmayan) engine yanıtı sayısı (L22)
@@ -36,7 +51,7 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
       const g = (agg[engine] ??= { m: 0, c: 0, n: 0 });
       g.n++;
       try {
-        const res = engine === "perplexity" ? await askPerplexity(keys.perplexity!, p.text) : await askGemini(keys.gemini!, GEMINI_MODEL, p.text);
+        const res = engine === "perplexity" ? await askPerplexity(keys.perplexity!, p.text) : await askGeminiAny(p.text);
         if (res.usage) void logAiUsage({ tenantId, feature: "ai_visibility", provider: engine, modelId: engine === "perplexity" ? "sonar" : GEMINI_MODEL, inputTokens: res.usage.input, outputTokens: res.usage.output }).catch(() => {});
         const a = analyzeResponse(res, target.brandAliases, target.domain);
         if (a.mentioned) g.m++;

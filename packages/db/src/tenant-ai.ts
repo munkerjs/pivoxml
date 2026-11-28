@@ -117,13 +117,23 @@ export async function getVideoProviderKeysForTenant(tenantId: string): Promise<V
 }
 
 /** AI Görünürlük motorları için çözülmüş anahtarlar (yalnız sunucu — istemciye dönmez). */
-export interface VisibilityKeys { perplexity: string | null; gemini: string | null }
+/** gemini = ilk anahtar (geriye uyum); geminiKeys = denenecek sıra: Ücretsiz Modeller'deki Google AI Studio bağlantıları ÖNCE
+ *  (ücretsiz katman, aramalı ölçüme yeter), sonra Entegrasyonlar'daki ana Gemini anahtarı. */
+export interface VisibilityKeys { perplexity: string | null; gemini: string | null; geminiKeys: { key: string; free: boolean }[] }
 export async function getVisibilityKeysForTenant(tenantId: string): Promise<VisibilityKeys> {
   return withTenant(tenantId, async (tx) => {
     const [r] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
+    const conns = await tx.select().from(schema.tenantAiConnections).where(eq(schema.tenantAiConnections.tenantId, tenantId));
+    const geminiKeys: { key: string; free: boolean }[] = [];
+    for (const c of conns) {
+      if (!c.enabled || !c.apiKeyEnc || !/generativelanguage\.googleapis\.com/.test(c.baseUrl)) continue;
+      try { geminiKeys.push({ key: decryptSecret(c.apiKeyEnc), free: true }); } catch { /* bozuk anahtar atlanır */ }
+    }
+    if (r?.geminiKeyEnc) { const k = decryptSecret(r.geminiKeyEnc); if (!geminiKeys.some((g) => g.key === k)) geminiKeys.push({ key: k, free: false }); }
     return {
       perplexity: r?.perplexityKeyEnc ? decryptSecret(r.perplexityKeyEnc) : null,
-      gemini: r?.geminiKeyEnc ? decryptSecret(r.geminiKeyEnc) : null,
+      gemini: geminiKeys[0]?.key ?? null,
+      geminiKeys,
     };
   });
 }
