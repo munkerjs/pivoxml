@@ -31,6 +31,8 @@ export interface ChannelSettings {
   mpScheduleLastRun?: string;
   /** 0204: Trendyol buybox otomatik fiyat ayarı (normalize: apps/web lib/marketplace/buyboxPricing.ts). */
   mpBuybox?: { enabled?: boolean; minMarginPct?: number; stepType?: "amount" | "percent"; step?: number; maxUpPct?: number; defaultCommissionPct?: number; shippingFee?: number };
+  /** Komisyona göre Trendyol fiyatı (pazaryeri marjı % olarak yayına yazılır). */
+  mpCommissionPricing?: { enabled?: boolean; marginPct?: number; shippingFee?: number; defaultCommissionPct?: number; rounding?: "none" | "90" };
   /** Panel listelerinde site kimliği; sitenin temasını değiştirmez. */
   panelIdentity?: { logoUrl?: string | null };
   orders?: { enabled?: boolean };

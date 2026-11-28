@@ -33,6 +33,7 @@ import { QnaTab } from "./QnaTab";
 import { SettlementsTab } from "./SettlementsTab";
 import { ClaimsTab } from "./ClaimsTab";
 import { BulkCreateTab } from "./BulkCreateTab";
+import { MpCommissionPricingCard } from "./MpCommissionPricingCard";
 import { AllOrders } from "../../channels/orders/AllOrders";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
@@ -117,7 +118,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
           {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
           {active === "commission" && <CommissionTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "history" && <HistoryTab channelId={channel.id} />}
-          {active === "settings" && <div className="space-y-6"><MpScheduleCard channelId={channel.id} mpLabel={mpLabel} />{channel.type === "trendyol" && <MpBuyboxCard channelId={channel.id} />}<SettingsTab channel={channel} /></div>}
+          {active === "settings" && <div className="space-y-6"><MpScheduleCard channelId={channel.id} mpLabel={mpLabel} />{channel.type === "trendyol" && <MpCommissionPricingCard channelId={channel.id} />}{channel.type === "trendyol" && <MpBuyboxCard channelId={channel.id} />}<SettingsTab channel={channel} /></div>}
         </div>
       </div>
     </div>

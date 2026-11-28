@@ -11,6 +11,8 @@ import { refreshMpStore } from "@/lib/marketplace/storeMirror";
 import { getMpStoreProgress, type MpStoreProgress } from "@/lib/marketplace/storeProgress";
 import { normalizeBuybox, type BuyboxSettings } from "@/lib/marketplace/buyboxPricing";
 import { runBuyboxPricing } from "@/lib/marketplace/buyboxRun";
+import { normalizeCommissionPricing, type CommissionPricing } from "@/lib/marketplace/commissionPricing";
+import { runCommissionPricing } from "@/lib/marketplace/commissionPricingRun";
 import { isMarketplace } from "@/lib/marketplace/registry";
 import { marketplaceQuantity, marketplaceSalePrice, syncManyPublished, syncPublishedPricesFor } from "@/lib/msc/publishCore";
 import { mpScheduleNext, normalizeMpSchedule, type MpSchedule } from "@/lib/marketplace/schedule";
@@ -204,4 +206,27 @@ export async function saveMpBuyboxAction(channelId: string, input: BuyboxSetting
   await setChannelSettings(m.tid, channelId, { mpBuybox: s });
   void runBuyboxPricing(m.tid, channelId).catch(() => {});
   return { ok: true, view: (await getMpBuyboxAction(channelId)) ?? undefined };
+}
+
+// ————————————————————————————————— Komisyona göre fiyat —————————————————————————————————
+
+export async function getMpCommissionPricingAction(channelId: string): Promise<CommissionPricing | null> {
+  const m = await mpChannel(channelId);
+  if (!m) return null;
+  return normalizeCommissionPricing((m.ch.settings as { mpCommissionPricing?: unknown } | null)?.mpCommissionPricing);
+}
+
+/** Kaydeder; açıksa turu hemen çalıştırır (ardından buybox kararı yeni fiyata göre yenilenir). */
+export async function saveMpCommissionPricingAction(channelId: string, input: CommissionPricing): Promise<{ ok: boolean; error?: string; changed?: number; checked?: number; skipped?: number }> {
+  const m = await mpChannel(channelId);
+  if (!m) return { ok: false, error: "Pazaryeri bulunamadı." };
+  if (m.ch.type !== "trendyol") return { ok: false, error: "Komisyona göre fiyat yalnız Trendyol'da var." };
+  const s = normalizeCommissionPricing(input);
+  await setChannelSettings(m.tid, channelId, { mpCommissionPricing: s });
+  if (!s.enabled) return { ok: true };
+  try {
+    const r = await runCommissionPricing(m.tid, channelId);
+    void runBuyboxPricing(m.tid, channelId).catch(() => {});
+    return { ok: true, ...r };
+  } catch (e) { return { ok: false, error: `Fiyatlar hesaplanamadı: ${(e as Error).message}` }; }
 }

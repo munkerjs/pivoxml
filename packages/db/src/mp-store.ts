@@ -405,3 +405,14 @@ export async function listMpCreateCandidates(tenantId: string, channelId: string
     return { rows: rows.map((r) => ({ id: r.id, name: r.name, barcode: r.barcode, sku: r.sku, brand: r.brand, category: r.category, stock: Number(r.stock), image: r.image, images: Number(r.images) })), total: Number(cnt?.n ?? 0) };
   });
 }
+
+/** Komisyona göre fiyat: yayına pazaryeri kâr marjı % yazar; değişen yayın senkron bekliyor işaretlenir. */
+export async function setMpMarkups(tenantId: string, rows: { pubId: string; markup: number }[]): Promise<void> {
+  if (!rows.length) return;
+  await withTenant(tenantId, async (tx) => {
+    for (const r of rows) {
+      await tx.execute(sql`UPDATE msc_publications SET mp_markup_pct = ${String(r.markup)}, pending_at = coalesce(pending_at, now()), updated_at = now()
+        WHERE id = ${r.pubId}::uuid`);
+    }
+  });
+}
