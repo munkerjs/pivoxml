@@ -11,6 +11,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { parseTrNumber } from "@/lib/trNumber";
 import { fmtTRY } from "@/lib/msc/pricing";
 import { applyPricingRules, ruleMatches, FIELD_LABELS, OPERATOR_LABELS, type PrRule, type PrField, type PrOperator, type PrCondition } from "@/lib/msc/pricingRules";
+import { applySiteReprice, repriceForChannel } from "@/lib/scraper/sites";
 import { bulkPricingPreflight, saveBulkPricingRules, type BpPreflight, type BpProduct, type BpRule, type BpSaveItem } from "./bulkPricingActions";
 
 type Eff = "percent" | "fixed";
@@ -22,7 +23,8 @@ const NO_BRAND = "__none";
 const fmtEff = (t: Eff, v: number) => (t === "percent" ? `${v >= 0 ? "+" : ""}%${v.toLocaleString("tr-TR")}` : `${v >= 0 ? "+" : ""}${fmtTRY(v)}`);
 
 function finalInc(p: BpProduct, rules: PrRule[], channelId: string): number {
-  const ex = p.reprice > 0 ? p.reprice : applyPricingRules(p.baseExVat, p, rules, channelId).finalExVat;
+  // Otomatik fiyat (site bazlı) varsa o sitede kurallar atlanır (publishCore.channelExVatPrice ile aynı).
+  const ex = applySiteReprice(p, channelId, applyPricingRules(p.baseExVat, p, rules, channelId).finalExVat);
   return (ex + p.ship) * (1 + p.vat / 100);
 }
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -135,7 +137,7 @@ export function BulkPricingRulesPanel({ ids, channelId, channelName, busy, onPub
   }, [brands, brandValue, brandType, dedicated, dyn, scopeIds, scopeLabel, data]);
 
   const products = data?.products ?? [];
-  const repriced = products.filter((p) => p.reprice > 0).length;
+  const repriced = products.filter((p) => !!repriceForChannel(p, channelId)).length;
   const totals = React.useMemo(() => ({
     now: avg(products.map((p) => finalInc(p, data?.rules ?? [], channelId))),
     next: avg(products.map((p) => finalInc(p, plan.merged, channelId))),

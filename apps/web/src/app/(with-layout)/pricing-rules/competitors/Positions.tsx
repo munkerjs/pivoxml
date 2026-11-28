@@ -1,5 +1,5 @@
 "use client";
-// Sıralama: her ürünün her platformdaki birincilik durumu (rakip siteler birlikte + Akakçe satıcı sırası).
+// Sıralama: her ürünün her platformdaki birincilik durumu (her sitemiz ↔ ona bağlı rakip siteler + Akakçe satıcı sırası).
 // Veri her rakip çekiminden sonra worker'da güncellenir (lib/scraper/positions.ts); bir rakip öne geçince bildirim gelir.
 import React from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Crown, ExternalLink, Search, TrendingDown } from "lucide-react";
@@ -92,7 +92,7 @@ export function Positions() {
           </thead>
           <tbody className="divide-y">
             {list.map((r) => {
-              const key = `${r.mscId}|${r.linkId ?? "sites"}`;
+              const key = `${r.mscId}|${r.scope}`;
               const expandable = !!r.sellers?.length;
               return (
                 <React.Fragment key={key}>

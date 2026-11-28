@@ -4,6 +4,7 @@ import { currentTenantId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import { repriceRuleMatches as ruleMatches, sitePricesOf } from "@/lib/scraper/repriceRun";
 import { compPackOf, namePack, scaleToOurPack } from "@/lib/scraper/pack";
+import { linkAppliesToSite } from "@/lib/scraper/sites";
 
 const effectText = (t: string, v: string) => t === "close_on_removal" ? "kaldırılırsa kapat" : t === "percent_below" ? `rakip %${v} altı` : t === "percent_above" ? `rakip %${v} üstü` : t === "fixed_above" ? `rakip +${v}₺` : `rakip −${v}₺`;
 
@@ -15,8 +16,12 @@ export interface MscCompetitorSummary {
   activeRules: { name: string; effect: string }[];
   /** compPrice: BİZİM paket ölçeğine çevrilmiş (birim fiyat kıyası); rawPrice: rakibin sayfadaki fiyatı (KDV hariç), pack: rakip paket adedi. */
   ourPack: number;
-  links: { id: string; url: string; targetName: string; compPrice: number | null; rawPrice: number | null; pack: number; normalized: boolean; status: "cheaper" | "expensive" | "equal" | "nodata"; lastStock: string | null; lastScrapedAt: string | null; lastError: string | null }[];
+  /** 0203: status/compPrice linkin bağlı olduğu sitelerin EN YÜKSEK fiyatına göre özet; site site döküm `vsSites`'ta. */
+  links: { id: string; url: string; targetName: string; compPrice: number | null; rawPrice: number | null; pack: number; normalized: boolean; status: CompStatus; lastStock: string | null; lastScrapedAt: string | null; lastError: string | null;
+    siteLabel: string; vsSites: { name: string; ourPrice: number; status: CompStatus }[] }[];
 }
+type CompStatus = "cheaper" | "expensive" | "equal" | "nodata";
+const statusOf = (our: number, comp: number | null): CompStatus => comp == null ? "nodata" : Math.abs(our - comp) < 0.01 ? "equal" : our > comp ? "expensive" : "cheaper";
 /** Ürün detayı özeti: bizim fiyat vs her rakip (KDV hariç) + geçerli kurallar. */
 export async function getCompetitorSummary(mscId: string): Promise<MscCompetitorSummary | null> {
   const t = await currentTenantId(); if (!t) return null;
@@ -33,10 +38,17 @@ export async function getCompetitorSummary(mscId: string): Promise<MscCompetitor
     const raw = parseFloat((l.lastSalePrice ?? l.lastPrice) ?? "") || 0;
     const rawExVat = raw > 0 ? (tgt?.pricesVatIncluded && vat > 0 ? raw / (1 + vat / 100) : raw) : null;
     const pack = compPackOf(l);
-    const sc = rawExVat != null ? scaleToOurPack(rawExVat, pack, ourPack, our) : null;
+    // 0203: link yalnız bağlı olduğu sitelerle kıyaslanır (yayında değilse tahmini tek fiyat).
+    const vs = sites.filter((x) => !x.channelId || linkAppliesToSite(l.channelIds, x.channelId));
+    const ourTop = vs.length ? Math.max(...vs.map((x) => x.exVat)) : our;
+    const sc = rawExVat != null ? scaleToOurPack(rawExVat, pack, ourPack, ourTop) : null;
     const compExVat = sc?.price ?? null;
-    const status: MscCompetitorSummary["links"][number]["status"] = compExVat == null ? "nodata" : Math.abs(our - compExVat) < 0.01 ? "equal" : our > compExVat ? "expensive" : "cheaper";
-    return { id: l.id, url: l.url, targetName: tgt?.name ?? "—", compPrice: compExVat, rawPrice: rawExVat, pack, normalized: !!sc?.normalized, status, lastStock: l.lastStock, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError };
+    const siteLabel = l.channelIds?.length ? pubs.filter((p) => l.channelIds.includes(p.channelId)).map((p) => p.channelName).join(", ") || "Yayında olmadığı siteler" : "Tüm siteler";
+    return {
+      id: l.id, url: l.url, targetName: tgt?.name ?? "—", compPrice: compExVat, rawPrice: rawExVat, pack, normalized: !!sc?.normalized, status: statusOf(ourTop, compExVat),
+      lastStock: l.lastStock, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError,
+      siteLabel, vsSites: vs.filter((x) => x.channelId).map((x) => ({ name: x.name, ourPrice: x.exVat, status: statusOf(x.exVat, compExVat) })),
+    };
   });
   return { ourPrice: our, sites: sites.map((x) => ({ name: x.name, price: x.exVat, auto: Math.abs(x.exVat - x.baseExVat) > 0.004 })), ourPack, activeRules, links: outLinks };
 }
@@ -46,9 +58,10 @@ export async function getLinks(mscId: string): Promise<{ links: CompetitorLinkRo
   const [links, targets] = await Promise.all([listLinksForMsc(t, mscId), listScrapeTargets(t)]);
   return { links, targets: targets.map((x) => ({ id: x.id, name: x.name })) };
 }
-export async function addLink(mscId: string, targetId: string, url: string): Promise<{ ok: boolean }> {
+/** channelIds: kıyaslanacak sitelerimiz (boş = tüm siteler). */
+export async function addLink(mscId: string, targetId: string, url: string, channelIds: string[] = []): Promise<{ ok: boolean }> {
   const t = await currentTenantId(); if (!t || !targetId || !url.trim()) return { ok: false };
-  await addCompetitorLink(t, { mscId, targetId, url: url.trim() }); return { ok: true };
+  await addCompetitorLink(t, { mscId, targetId, url: url.trim(), channelIds }); return { ok: true };
 }
 export async function removeLink(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteCompetitorLink(t, id); return { ok: true }; }
 export async function getHistory(linkId: string): Promise<{ price: number; at: string }[]> {

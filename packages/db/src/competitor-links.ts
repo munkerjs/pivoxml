@@ -25,17 +25,18 @@ export async function isMscTracked(tenantId: string, mscId: string): Promise<boo
 export async function listLinksForMsc(tenantId: string, mscId: string): Promise<CompetitorLinkRow[]> {
   return withTenant(tenantId, (tx) => tx.select().from(schema.competitorLinks).where(eq(schema.competitorLinks.mscId, mscId)).orderBy(asc(schema.competitorLinks.createdAt)));
 }
-export async function addCompetitorLink(tenantId: string, input: { mscId: string | null; targetId: string; url: string; title?: string | null; compName?: string | null; compPack?: number | null }): Promise<{ id: string }> {
+export async function addCompetitorLink(tenantId: string, input: { mscId: string | null; targetId: string; url: string; title?: string | null; compName?: string | null; compPack?: number | null; channelIds?: string[] }): Promise<{ id: string }> {
   return withTenant(tenantId, async (tx) => {
-    const [r] = await tx.insert(schema.competitorLinks).values({ tenantId, mscId: input.mscId ?? null, targetId: input.targetId, url: input.url, title: input.title ?? null, compName: input.compName ?? null, compPack: input.compPack ?? null }).onConflictDoNothing().returning({ id: schema.competitorLinks.id });
+    const [r] = await tx.insert(schema.competitorLinks).values({ tenantId, mscId: input.mscId ?? null, targetId: input.targetId, url: input.url, title: input.title ?? null, compName: input.compName ?? null, compPack: input.compPack ?? null, channelIds: [...new Set(input.channelIds ?? [])] }).onConflictDoNothing().returning({ id: schema.competitorLinks.id });
     return { id: r?.id ?? "" };
   });
 }
 export async function deleteCompetitorLink(tenantId: string, id: string): Promise<void> {
   await withTenant(tenantId, (tx) => tx.delete(schema.competitorLinks).where(eq(schema.competitorLinks.id, id)));
 }
-export async function updateCompetitorLink(tenantId: string, id: string, patch: { url?: string; title?: string | null }): Promise<void> {
+export async function updateCompetitorLink(tenantId: string, id: string, patch: { url?: string; title?: string | null; channelIds?: string[] }): Promise<void> {
   const set: Record<string, unknown> = {};
+  if (patch.channelIds !== undefined) set.channelIds = [...new Set(patch.channelIds)];
   if (patch.url !== undefined) set.url = patch.url;
   if (patch.title !== undefined) set.title = patch.title;
   if (Object.keys(set).length === 0) return;
@@ -60,6 +61,8 @@ export interface CompetitorCompareLink {
   compName: string | null; compPack: number | null; orderIncrement: number | null;
   /** 0200 platform (Akakçe) alanları. */
   targetKind: string; offers: (typeof schema.competitorLinks.$inferSelect)["offers"]; ourRank: number | null; sellerCount: number | null; leaderName: string | null;
+  /** 0203: kıyaslandığı mağaza siteleri (boş = tüm siteler); kartın site bazlı otomatik fiyatı. */
+  channelIds: string[]; repriceByChannel: (typeof schema.masterStockCards.$inferSelect)["repriceByChannel"]; repriceMode: string | null;
 }
 /** Tenant genelinde tüm rakip linkleri + ürün/hedef bilgisi (Takip Edilen Ürünler grid'i için).
  *  MSC'siz (bize ait olmayan) linkler de gelir; adı `title`'dan alınır. */
@@ -78,6 +81,7 @@ export async function listCompetitorLinksForTenant(tenantId: string): Promise<Co
     compName: schema.competitorLinks.compName, compPack: schema.competitorLinks.compPack, orderIncrement: schema.masterStockCards.orderIncrement,
     targetKind: schema.scrapeTargets.kind, offers: schema.competitorLinks.offers, ourRank: schema.competitorLinks.ourRank,
     sellerCount: schema.competitorLinks.sellerCount, leaderName: schema.competitorLinks.leaderName,
+    channelIds: schema.competitorLinks.channelIds, repriceByChannel: schema.masterStockCards.repriceByChannel, repriceMode: schema.masterStockCards.repriceMode,
   }).from(schema.competitorLinks)
     .leftJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.competitorLinks.mscId))
     .innerJoin(schema.scrapeTargets, eq(schema.scrapeTargets.id, schema.competitorLinks.targetId))

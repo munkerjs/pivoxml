@@ -3,9 +3,10 @@
 // Worker'dan da çağrılır: göreli import (tsx `@/` çözmez).
 import {
   listActiveRepricingRules, listActivePricingRules, listMscsByIdsOrSkus, listRepriceLinks, listSitePublicationsForMscs, listTrackedMscIds,
-  setMscReprice, logScrapeEvent, type RepricingRuleRow, type MscRow,
+  setMscRepriceSites, logScrapeEvent, type RepricingRuleRow, type MscRow,
 } from "@velocity/db";
 import { decideReprice, type RepriceEffectType } from "./reprice";
+import { applySiteReprice, buildRepriceMap, linkAppliesToSite, sameRepriceMap, type RepriceMode } from "./sites";
 import { compPackOf, namePack } from "./pack";
 import { applyPricingRules } from "../msc/pricingRules";
 import { mscPricingOf, prCtx, toPrRules, syncPublishedPricesFor } from "../msc/publishCore";
@@ -36,55 +37,66 @@ export async function recomputeReprices(tenantId: string, mscIds?: string[], opt
   const prRules = toPrRules(prRows);
   const linksBy = new Map<string, typeof links>();
   for (const l of links) linksBy.set(l.mscId, [...(linksBy.get(l.mscId) ?? []), l]);
-  const chansBy = new Map<string, string[]>();
-  for (const p of pubs) chansBy.set(p.mscId, [...(chansBy.get(p.mscId) ?? []), p.channelId]);
+  const chansBy = new Map<string, { id: string; name: string }[]>();
+  for (const p of pubs) chansBy.set(p.mscId, [...(chansBy.get(p.mscId) ?? []), { id: p.channelId, name: p.channelName }]);
+  const tl = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   for (const msc of cards as MscRow[]) {
     if (msc.deletedAt) continue;
     out.checked++;
     const rule = rules.find((r) => r.effectType !== "close_on_removal" && repriceRuleMatches(r, msc));
     const hadPrice = parseFloat(msc.repricePrice ?? "") || 0;
-    const hadMode = msc.repriceMode ?? null;
-    let next: { price: number | null; mode: "ceiling" | "exact" | null; ruleId: string | null } = { price: null, mode: null, ruleId: null };
-    let info = "";
+    const hadMap = msc.repriceByChannel ?? null;
+    const mLinks = linksBy.get(msc.id) ?? [];
     // Olay kaydı bir rakip siteye bağlıdır: çekimden geliyorsa o site, değilse kartın ilk linkinin sitesi.
-    const evTarget = opts.targetId ?? linksBy.get(msc.id)?.[0]?.targetId ?? null;
+    const evTarget = opts.targetId ?? mLinks[0]?.targetId ?? null;
+    const decisions: { channelId: string; price: number | null; mode: RepriceMode | null }[] = [];
+    const info: string[] = [];
     if (rule) {
       const vat = parseFloat(msc.vatRate ?? "") || 0;
       const pricing = mscPricingOf(msc);
       const base = pricing.saleExVatTRY;
-      const chans = chansBy.get(msc.id) ?? [];
-      // Sitede GERÇEKTE geçen fiyat: baz + o sitenin fiyat kuralları (otomatik fiyat hariç). Yayında değilse tüm-site kuralları.
-      const sitePrices = chans.length
-        ? chans.map((ch) => applyPricingRules(base, prCtx(msc), prRules, ch).finalExVat)
-        : [applyPricingRules(base, prCtx(msc), prRules, null).finalExVat];
-      const offers = (linksBy.get(msc.id) ?? [])
-        .filter((l) => !l.lastError)
-        .map((l) => {
-          const raw = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
-          return { exVat: raw > 0 && l.pricesVatIncluded && vat > 0 ? raw / (1 + vat / 100) : raw, pack: compPackOf({ ...l, url: "" }), label: l.targetName };
+      const ruleIn = { effectType: rule.effectType as RepriceEffectType, effectValue: parseFloat(rule.effectValue) || 0, minMarginPct: parseFloat(rule.minMarginPct) || 0 };
+      let ignored = 0;
+      // 0203 SİTE BAZLI: her site kendi fiyatıyla (baz + o sitenin fiyat kuralları; otomatik fiyat hariç) YALNIZ o siteye bağlı
+      // rakiplerle (channel_ids boş = tüm siteler) kıyaslanır. Yayında olmayan karta otomatik fiyat yazılmaz.
+      for (const ch of chansBy.get(msc.id) ?? []) {
+        const offers = mLinks
+          .filter((l) => !l.lastError && linkAppliesToSite(l.channelIds, ch.id))
+          .map((l) => {
+            const raw = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
+            return { exVat: raw > 0 && l.pricesVatIncluded && vat > 0 ? raw / (1 + vat / 100) : raw, pack: compPackOf({ ...l, url: "" }), label: l.targetName };
+          });
+        if (!offers.length) { decisions.push({ channelId: ch.id, price: null, mode: null }); continue; }
+        const d = decideReprice({
+          offers, ourPack: namePack(msc.name), sitePrices: [applyPricingRules(base, prCtx(msc), prRules, ch.id).finalExVat],
+          extraShipping: parseFloat(msc.extraShipping ?? "") || 0, netCostTRY: pricing.netCostTRY, rule: ruleIn,
         });
-      const d = decideReprice({
-        offers, ourPack: namePack(msc.name), sitePrices, extraShipping: parseFloat(msc.extraShipping ?? "") || 0, netCostTRY: pricing.netCostTRY,
-        rule: { effectType: rule.effectType as RepriceEffectType, effectValue: parseFloat(rule.effectValue) || 0, minMarginPct: parseFloat(rule.minMarginPct) || 0 },
-      });
-      next = { price: d.price, mode: d.mode, ruleId: d.price != null ? rule.id : null };
-      info = d.competitor != null ? ` (en ucuz rakip ${d.competitor.toFixed(2)} ₺, bizim en yüksek site fiyatı ${d.current.toFixed(2)} ₺, KDV hariç)` : "";
-      if (d.ignored && opts.targetId) { // yalnız çekimde uyar (kural kaydında tekrar tekrar yazmasın)
-        await logScrapeEvent(tenantId, { targetId: opts.targetId, mscId: msc.id, kind: "selector_miss", message: `${msc.name} — ${d.ignored} rakip fiyatı mantıksız düşük okundu, yok sayıldı (seçiciyi kontrol edin)` }).catch(() => {});
+        ignored += d.ignored;
+        decisions.push({ channelId: ch.id, price: d.price, mode: d.mode });
+        if (d.competitor != null) info.push(`${ch.name}: ${d.price != null ? `${tl(d.price)} ₺` : "normal fiyat"} (en ucuz rakip ${tl(d.competitor)} ₺, site fiyatı ${tl(d.current)} ₺)`);
+      }
+      if (ignored && opts.targetId) { // yalnız çekimde uyar (kural kaydında tekrar tekrar yazmasın)
+        await logScrapeEvent(tenantId, { targetId: opts.targetId, mscId: msc.id, kind: "selector_miss", message: `${msc.name} — ${ignored} rakip fiyatı mantıksız düşük okundu, yok sayıldı (seçiciyi kontrol edin)` }).catch(() => {});
       }
     }
-    const same = Math.abs((next.price ?? 0) - hadPrice) < 0.005 && (next.price == null || (hadMode ?? "exact") === next.mode) && (next.price == null || msc.repriceRuleId === next.ruleId);
+    const next = buildRepriceMap(decisions);
+    const ruleId = next.map ? rule?.id ?? null : null;
+    // Eski tek fiyatlı kart (harita yok + reprice_price dolu) ilk hesapta site bazlıya geçer.
+    const same = hadMap
+      ? sameRepriceMap(hadMap, next.map) && (!next.map || msc.repriceRuleId === ruleId)
+      : !next.map && hadPrice <= 0;
     if (same) continue;
-    await setMscReprice(tenantId, msc.id, next.price, next.ruleId, next.mode);
+    await setMscRepriceSites(tenantId, msc.id, { map: next.map, summary: next.summary, mode: next.mode, ruleId });
     out.changed++;
-    if (next.price != null) out.repriced++; else out.reverted++;
+    if (next.map) out.repriced++; else out.reverted++;
     if (evTarget && opts.log !== false) {
+      const detail = info.length ? ` — ${info.join("; ")} · KDV hariç` : "";
       await logScrapeEvent(tenantId, {
-        targetId: evTarget, mscId: msc.id, kind: "repriced", oldValue: hadPrice || null, newValue: next.price,
-        message: next.price != null
-          ? `${msc.name} — kural: ${rule?.name}${info}`
-          : `${msc.name} — otomatik fiyat kaldırıldı, normal fiyata dönüldü${rule ? info : " (uyan aktif kural yok)"}`,
+        targetId: evTarget, mscId: msc.id, kind: "repriced", oldValue: hadPrice || null, newValue: next.summary,
+        message: next.map
+          ? `${msc.name} — kural: ${rule?.name}${detail}`
+          : `${msc.name} — otomatik fiyat kaldırıldı, normal fiyata dönüldü${rule ? detail : " (uyan aktif kural yok)"}`,
       }).catch(() => {});
     }
     try { await syncPublishedPricesFor(tenantId, msc.id, "reprice"); } catch { /* drain sonraki turda toparlar */ }
@@ -101,8 +113,7 @@ export function sitePricesOf(msc: MscRow, prRules: ReturnType<typeof toPrRules>,
   const list = sites.length ? sites : [{ channelId: "", channelName: "Yayında değil" }];
   return list.map((s) => {
     const ruled = applyPricingRules(base, prCtx(msc), prRules, s.channelId || null).finalExVat;
-    const rp = parseFloat(msc.repricePrice ?? "") || 0;
-    const eff = rp > 0 ? (msc.repriceMode === "ceiling" ? Math.min(rp, ruled) : rp) : ruled;
+    const eff = applySiteReprice(msc, s.channelId || null, ruled); // 0203: o sitenin otomatik fiyatı
     return { channelId: s.channelId, name: s.channelName, exVat: eff + ship, baseExVat: ruled + ship };
   });
 }

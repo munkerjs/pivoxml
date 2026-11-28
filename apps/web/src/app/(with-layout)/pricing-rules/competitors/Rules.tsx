@@ -36,7 +36,8 @@ export function Rules({ data, reload }: { data: CompetitorDashboard; reload: () 
   const [fixing, setFixing] = React.useState(false);
   const [toggling, setToggling] = React.useState<string | null>(null);
   const nameOf = (id: string | null) => products.find((p) => p.mscId === id)?.name;
-  const affected = (r: RepricingRuleRow) => products.filter((p) => p.repriced && p.repriceRuleId === r.id).length;
+  // Satırlar ürün × site; sayım ürün başına (en az bir sitede uygulanıyorsa).
+  const affected = (r: RepricingRuleRow) => new Set(products.filter((p) => p.repriced && p.repriceRuleId === r.id).map((p) => p.mscId)).size;
 
   const toggle = async (r: RepricingRuleRow, on: boolean) => {
     setToggling(r.id);
@@ -132,7 +133,7 @@ function RuleProducts({ items, onOpen }: { items: CompProduct[]; onOpen?: (key: 
         <tbody className="divide-y">
           {items.map((p) => (
             <tr key={p.key} className={cn(onOpen && "cursor-pointer hover:bg-muted/30")} onClick={() => onOpen?.(p.key)}>
-              <td className="max-w-[320px] px-3 py-1.5"><span className="line-clamp-1 font-medium text-[var(--link)]">{p.name}</span><span className="block truncate text-[11px] text-muted-foreground">{[p.sku, p.brand].filter(Boolean).join(" · ")}</span></td>
+              <td className="max-w-[320px] px-3 py-1.5"><span className="line-clamp-1 font-medium text-[var(--link)]">{p.name}</span><span className="block truncate text-[11px] text-muted-foreground">{[p.siteName ?? (p.mscId ? "Yayında değil" : null), p.sku, p.brand].filter(Boolean).join(" · ")}</span></td>
               <td className="px-3 py-1.5 text-right tabular-nums">
                 <div className="font-semibold">{tl(p.ourPrice)}</div>
                 {p.repriced && p.basePrice != null && Math.abs(p.basePrice - (p.ourPrice ?? 0)) > 0.005 && <div className="text-[11px] text-muted-foreground line-through">{tl(p.basePrice)}</div>}
@@ -158,7 +159,7 @@ function Handbook() {
       {open && (
         <ul className="ml-4 list-disc space-y-1 border-t px-4 py-3 text-sm text-muted-foreground">
           <li>Her çekimde ürünün <b>en ucuz rakip fiyatı</b> bulunur ve ürüne uyan ilk aktif kural uygulanır. Kural, fiyat kuralı ya da ürün kartı değişince de rakiplerin son fiyatıyla <b>hemen</b> yeniden hesaplanır.</li>
-          <li>Kıyas <b>sitedeki gerçek fiyatınızla</b> yapılır (Fiyat Kuralları ve ek kargo dahil); birden çok sitedeyseniz en yüksek site fiyatı esas alınır.</li>
+          <li>Hesap <b>site site</b> yapılır: her sitenin gerçek fiyatı (o sitenin Fiyat Kuralları ve ek kargo dahil) yalnız <b>o siteye bağlı rakiplerle</b> kıyaslanır ve sonuç yalnız o siteye gönderilir. Rakibi olmayan sitede fiyat değişmez. Rakip linkinin hangi sitelerle kıyaslandığı link eklerken/düzenlerken seçilir.</li>
           <li><b>Altına in</b> yalnız indirim yapar: hiçbir sitede fiyatınızı yükseltmez, rakip zaten pahalıysa dokunmaz, rakip zam yaparsa normal fiyatınıza dönersiniz.</li>
           <li>Rakip fiyatı sizinkinin dörtte birinden düşük okunursa okuma hatası sayılır ve o fiyatla indirim yapılmaz (Olaylar'da uyarı görünür).</li>
           <li><b>En az kâr marjı</b> güvenlik tabanıdır: fiyat, net maliyet × (1 + marj) altına inmez.</li>

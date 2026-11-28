@@ -16,7 +16,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import { imgUrl } from "@/lib/img";
 import { Thumb } from "../../msc/competition/Thumb";
-import { getSuggestions, getSuggestionIds, acceptSuggestions, rejectSuggestions, getTargets, type SuggestionView, type SuggestionViewFilters, type SuggestionFacets } from "./actions";
+import { getSuggestions, getSuggestionIds, acceptSuggestions, rejectSuggestions, getTargets, getStoreSites, type SuggestionView, type SuggestionViewFilters, type SuggestionFacets } from "./actions";
 import { Pill, ago, domainOf } from "./ui";
 
 const money = (n: number | null) => (n == null ? "—" : `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -75,11 +75,15 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
   // Görsel karşılaştırma: sayfadaki sıra; karar verilince liste tazelenir, aynı sıra sıradaki öneriyi gösterir.
   const [cmp, setCmp] = React.useState<number | null>(null);
   React.useEffect(() => { getTargets().then(setTargets).catch(() => {}); }, []);
+  // 0203: takibe alınan rakiplerin kıyaslanacağı sitemiz ("" = tüm siteler).
+  const [stores, setStores] = React.useState<{ id: string; name: string }[]>([]);
+  const [acceptSite, setAcceptSite] = React.useState("");
+  React.useEffect(() => { getStoreSites().then(setStores).catch(() => {}); }, []);
 
   const reload = () => setReloadKey((k) => k + 1);
   const accept = async (input: Parameters<typeof acceptSuggestions>[0]) => {
     setBusy(true);
-    const r = await acceptSuggestions(input);
+    const r = await acceptSuggestions({ ...input, channelIds: acceptSite ? [acceptSite] : [] });
     setBusy(false);
     if (!r.ok) { toast.error(r.error ?? "Takibe alınamadı."); return; }
     toast.success(`${r.accepted} ürün takibe alındı — fiyatlar birkaç dakika içinde çekilir.`);
@@ -256,9 +260,18 @@ export function Suggestions({ initialTargetId, onChanged }: { initialTargetId?: 
         onApplyFilters={() => { setFilters(toFilters(draft)); reload(); }}
         onClearFilters={() => { setDraft(EMPTY); setFilters({}); reload(); }}
         toolbarExtra={() => (
-          <Button size="sm" disabled={busy || !strongTotal} onClick={acceptAllStrong}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Güçlülerin hepsini takibe al ({strongTotal})
-          </Button>
+          <>
+            {stores.length > 1 && (
+              <select aria-label="Takibe alınca kıyaslanacak site" title="Takibe alınan rakip hangi sitenizin fiyatıyla karşılaştırılsın? (sonradan Fiyat Karşılaştırma'da değiştirilebilir)"
+                value={acceptSite} onChange={(e) => setAcceptSite(e.target.value)} className="h-8 rounded-md border border-input bg-card px-2 text-sm">
+                <option value="">Kıyas: tüm sitelerim</option>
+                {stores.map((x) => <option key={x.id} value={x.id}>Kıyas: {x.name}</option>)}
+              </select>
+            )}
+            <Button size="sm" disabled={busy || !strongTotal} onClick={acceptAllStrong}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Güçlülerin hepsini takibe al ({strongTotal})
+            </Button>
+          </>
         )}
       />
 

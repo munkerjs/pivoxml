@@ -22,7 +22,7 @@ export function applyExcelOffer(msc: MscRow, offer: RuntimeExcelOffer | null, ma
   const stock = active ? Math.max(0, Math.floor(Math.min(offer.remainingQuota, offer.remainingStock - offer.safetyStock))) : 0;
   const minimum = Math.max(1, Math.floor(offer.minOrderQuantity));
   const view: MscRow = { ...msc, stock: stock >= minimum ? stock : 0, listPrice: String(valid ? cost : 0),
-    fxRate: String(p.fxRate), vatRate: String(offer.vatRate), repricePrice: null,
+    fxRate: String(p.fxRate), vatRate: String(offer.vatRate), repricePrice: null, repriceByChannel: null,
     discount1: String(p.discounts[0] ?? 0), discount2: String(p.discounts[1] ?? 0), discount3: String(p.discounts[2] ?? 0),
     discount4: String(p.discounts[3] ?? 0), discount5: String(p.discounts[4] ?? 0),
     supplierMargin: String(p.supplierMargin), marginValue: String(p.marginValue), marginType: p.marginType,

@@ -124,7 +124,8 @@ export async function addTrackingUrlAction(mscId: string, targetId: string, url:
   if (!tid) return { ok: false, error: "Oturum yok." };
   const u = url.trim();
   if (!/^https?:\/\//i.test(u)) return { ok: false, error: "Ürün adresi http:// ya da https:// ile başlamalı." };
-  const r = await addTrackingLink(mscId, null, targetId, u);
+  // Rapordan hızlı ekleme: tüm sitelerle kıyaslanır (Rakip Fiyat Takibi'nde linki düzenleyip site daraltılabilir).
+  const r = await addTrackingLink(mscId, null, targetId, u, []);
   if (r.ok) await enqueueScrape({ tenantId: tid, targetId, trigger: "manual" }).catch(() => {});
   return r;
 }

@@ -89,6 +89,7 @@ async function handleSiteNotFound(tid: string, pub: { id: string; channelId: str
 import { computeMscPricing, type MarginType } from "./pricing";
 import { applyPricingRules, type PrRule } from "./pricingRules";
 import { cleanBrand } from "../merchantPolicy";
+import { repriceForChannel } from "../scraper/sites";
 
 /** Kanalın eşleştirme alanına göre SmartStore OData alan adı (SKU ya da ManufacturerPartNumber). */
 export const smartMatchColumn = (c: ChannelCredentials) => (c.smartMatchField === "mpn" ? "ManufacturerPartNumber" : "Sku");
@@ -141,14 +142,15 @@ export function channelUnitIncPrice(msc: MscRow, rules: PrRule[], channelId: str
 }
 
 export function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: string): number {
-  const reprice = parseFloat(msc.repricePrice ?? "") || 0;
+  // 0203: otomatik fiyat SİTE BAZLI (msc.repriceByChannel); harita yoksa eski tek reprice_price tüm sitelerde (geçiş).
   // Repricing devredeyse repricePrice ZATEN nihai hedef: rakibe göre konumlanmış + min marj korumalı.
   // Üstüne fiyat kuralı (marka/kategori marjı) eklemek rakip hedefini kaydırıp repricing'i bozardı,
   // o yüzden fiyat kuralları da ATLANIR (kullanıcı kararı). Ek Kargo bu fonksiyonun dışında eklenir.
   // "Rakibin altına in" (ceiling): reprice bir TAVANDIR — sitenin kendi fiyatı (baz + o sitenin kuralları) zaten
   // daha düşükse o kalır; otomatik fiyat hiçbir sitede fiyatı YÜKSELTMEZ (siteler farklı fiyat kuralına sahip olabilir).
   const ruled = () => applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
-  if (reprice > 0) return msc.repriceMode === "ceiling" ? Math.min(reprice, ruled()) : reprice;
+  const rp = repriceForChannel(msc, channelId);
+  if (rp) return rp.mode === "ceiling" ? Math.min(rp.price, ruled()) : rp.price;
   return ruled();
 }
 

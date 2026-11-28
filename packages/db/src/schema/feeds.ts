@@ -287,6 +287,9 @@ export const masterStockCards = pgTable("master_stock_cards", {
   repriceUpdatedAt: timestamp("reprice_updated_at", { withTimezone: true }),
   /** 'ceiling' = "rakibin altına in" (kanal fiyatı min(reprice, baz+kurallar); fiyatı yükseltmez) · 'exact'/null = reprice doğrudan fiyat (0180). */
   repriceMode: text("reprice_mode"),
+  /** 0203: site başına otomatik fiyat {"<channel id>": {price, mode}} (KDV hariç, ek kargo hariç). NULL = eski tek reprice_price tüm sitelerde;
+   *  dolu = YALNIZ burada adı geçen sitelere otomatik fiyat uygulanır (reprice_price o zaman yalnız özet: en yüksek site değeri). */
+  repriceByChannel: jsonb("reprice_by_channel").$type<Record<string, { price: number; mode: "ceiling" | "exact" }>>(),
   vatRate: numeric("vat_rate", { precision: 6, scale: 2 }),
   saleCurrency: text("sale_currency").notNull().default("TRY"),
   // Stok & Sipariş

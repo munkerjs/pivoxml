@@ -375,7 +375,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           incVat: headerExVat * (1 + (parseFloat(f.vatRate) || 0) / 100),
           exVat: headerExVat,
           profit: ruleAdjusted?.profitTRY ?? pricing.netProfitTRY, profitPct: ruleAdjusted?.profitPct ?? pricing.netProfitPct,
-          note: repriceActive ? "Rakip otomatik fiyatı" : ruleAdjusted ? `${ruleAdjusted.ruleCount} fiyat kuralı dahil` : `KDV %${f.vatRate || 0} dahil`,
+          note: repriceActive ? (msc.repriceByChannel && Object.keys(msc.repriceByChannel).length > 1 ? "Rakip otomatik fiyatı · en yüksek site" : "Rakip otomatik fiyatı") : ruleAdjusted ? `${ruleAdjusted.ruleCount} fiyat kuralı dahil` : `KDV %${f.vatRate || 0} dahil`,
         }}
         siteLinks={siteChannels.flatMap((c) => { const p = pubOf(c.id); return p?.status === "published" && p.wooProductId ? [{ name: c.name, url: `${c.storeUrl.replace(/\/+$/, "")}/?p=${p.wooProductId}` }] : []; })}
         ai={ai} onAi={runAi} onTab={onTabChange}
@@ -444,7 +444,12 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                   <p className="font-medium">Rakip repricing aktif — site fiyatını repricing belirliyor.</p>
                   <p className="mt-0.5">
                     Bu ürünün site fiyatı rakip repricing kuralından geliyor:{" "}
-                    <strong>{fmtTRY(Number(msc.repricePrice))} KDV hariç → {fmtTRY(Number(msc.repricePrice) * (1 + (parseFloat(f.vatRate) || 0) / 100))} KDV dahil</strong>.
+                    {msc.repriceByChannel ? (
+                      // 0203 site bazlı: yalnız listelenen sitelerde otomatik fiyat var; diğer sitelerde normal fiyat geçer.
+                      <strong>{Object.entries(msc.repriceByChannel).map(([cid, v]) => `${siteChannels.find((c) => c.id === cid)?.name ?? "Site"}: ${fmtTRY(v.price)} KDV hariç${v.mode === "ceiling" ? " (en fazla)" : ""}`).join(" · ")}</strong>
+                    ) : (
+                      <strong>{fmtTRY(Number(msc.repricePrice))} KDV hariç → {fmtTRY(Number(msc.repricePrice) * (1 + (parseFloat(f.vatRate) || 0) / 100))} KDV dahil</strong>
+                    )}.
                     Bu üründe <strong>Ekstra Kâr Değeri ve fiyat kuralları (marka/kategori) devre dışıdır</strong> —
                     repricing fiyatı zaten rakibe göre ve min. kâr marjı korumalıdır. Aşağıdaki Kâr/Zarar analizi ve
                     fiyat kuralı önizlemesi repricing&apos;i YOK SAYAR, yalnız referans içindir. Ekstra Kâr&apos;ın

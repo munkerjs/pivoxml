@@ -1,5 +1,5 @@
 // "Rakip öne geçti" — SAF konum mantığı (worker + sunucu; ağ/DB yok).
-// Kapsam: 'sites' = seçicili rakip sitelerin hepsi birlikte (bizim en yüksek site fiyatımız vs en ucuz rakip, birim fiyat kıyası);
+// Kapsam: 'site:<channel id>' = o sitemizin fiyatı vs o siteye bağlı seçicili rakip siteler (birim fiyat kıyası; 0203);
 // platform linki (Akakçe) = o sayfadaki satıcı sırası (kapsam anahtarı link id'si).
 
 export interface PositionState {

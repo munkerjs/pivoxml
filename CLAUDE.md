@@ -255,6 +255,13 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   resmi buybox ucu var (`POST /product/sellers/{id}/products/buybox-information`, ≤10 barkod) ama prod sunucu Trendyol'dan Cloudflare 403 alıyor
   (normal ürün uçları da) → IP izni gerekli; Hepsiburada `GET listing-external …/buybox-orders/merchantid/{id}?skuList=` 200 `{"variants":[]}`
   (satışta ürün yok, biçim doğrulanmadı); N11'de böyle uç YOK.
+- **Rakip Fiyat Takibi SİTE BAZLI** (0203, 2026-11-28): `competitor_links.channel_ids` (uuid[], boş = tüm mağaza siteleri) — link eklerken
+  site seçimi ZORUNLU (`addTrackingLink(..., channelIds)`; tümü seçilirse [] yazılır → sonradan eklenen site de dahil). Otomatik fiyat site
+  başına: `recomputeReprices` her yayındaki site için o sitenin fiyatını (baz + o sitenin kuralları) YALNIZ o siteye bağlı rakiplerle kıyaslar →
+  `master_stock_cards.reprice_by_channel` {channelId: {price, mode}} (`setMscRepriceSites`); `reprice_price` artık ÖZET (en yüksek site; kilit/ekran).
+  `channelExVatPrice` → `lib/scraper/sites.ts repriceForChannel` (harita NULL ise eski tek fiyat tüm sitelerde = geçiş). reprice'ı temizleyen her
+  yazım `repriceByChannel: null` da yazmalı. Yayında olmayan karta otomatik fiyat yazılmaz. Fiyat Karşılaştırma satırı = ürün × site
+  (`CompProduct.channelId`), Sıralama kapsamı `site:<channel id>` (eski 'sites' silindi), sipariş anı fiyatı siparişin sitesinden.
 - Rakip önerisi doğrulama (0175): keşif yalnız eşleştirir, `mergeTargetSuggestions` ile birleştirir (doğrulanmış sayfa verisi korunur,
   lastmod değişince yeniden doğrulanır); sayfalar worker'da `runVerifyBatch` (5 dk'da bir, hedef başına tekil `verify` işi, 150 sayfa,
   0,8 sn arayla). Bambaşka ürün / 404 → `auto_rejected`. Yeni/7 günden eski siteler `claimTargetsNeedingDiscovery` ile otomatik keşfedilir.

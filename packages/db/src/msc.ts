@@ -521,6 +521,7 @@ export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "locked
   repricePrice: string | null; // scraper motorunun hesapladığı repriced KDV-hariç satış fiyatı (min marj ile taban sınırlı)
   repriceRuleId?: string | null; // otomatik fiyatı yazan kural
   repriceMode?: string | null;   // 'ceiling' (altına in: tavan) | 'exact'/null (doğrudan fiyat) — 0180
+  repriceByChannel?: Record<string, { price: number; mode: "ceiling" | "exact" }> | null; // 0203 site başına otomatik fiyat (null = eski tek fiyat)
   deletedAt?: Date | null;       // çöp kutusu
 }
 

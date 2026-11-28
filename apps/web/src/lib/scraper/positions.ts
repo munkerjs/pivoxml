@@ -8,9 +8,12 @@ import {
 import { toPrRules } from "../msc/publishCore";
 import { repriceRuleMatches, sitePricesOf } from "./repriceRun";
 import { compPackOf, namePack, scaleToOurPack } from "./pack";
+import { linkAppliesToSite } from "./sites";
 import { classifyChange, lostDigest, positionFromPrices, type PositionChange, type PositionState } from "./positionsCore";
 
 export const PLATFORM_LABEL: Record<string, string> = { site: "Rakip siteler", akakce: "Akakçe" };
+/** Site başına konum kapsamı (0203). */
+export const siteScope = (channelId: string) => `site:${channelId}`;
 
 export async function evaluatePositions(tenantId: string, mscIds: string[], opts: { targetId?: string } = {}): Promise<{ lost: number; won: number }> {
   const ids = [...new Set(mscIds)];
@@ -40,18 +43,22 @@ export async function evaluatePositions(tenantId: string, mscIds: string[], opts
     const sp = sitePricesOf(msc, prRules, (pubsBy.get(msc.id) ?? []).map((p) => ({ channelId: p.channelId, channelName: p.channelName })));
     const ourSiteInc = sp.length ? inc(Math.max(...sp.map((x) => x.exVat))) : null;
 
-    // 1) Rakip siteler: bizim EN YÜKSEK site fiyatımız (otomatik fiyat + ek kargo dahil, KDV dahil) vs en ucuz rakip (birim fiyat).
+    // 1) Rakip siteler — 0203 SİTE BAŞINA: o sitedeki fiyatımız (otomatik fiyat + ek kargo dahil, KDV dahil) vs o siteye bağlı
+    //    (channel_ids boş = tüm siteler) en ucuz rakip (birim fiyat). Kapsam 'site:<channel id>'.
     const siteLinks = ml.filter((l) => l.targetKind === "site");
     if (siteLinks.length) {
-      const our = ourSiteInc;
       const ourPack = namePack(msc.name);
-      const offers = siteLinks.map((l) => {
-        const raw = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
-        const rawInc = raw > 0 ? (l.pricesVatIncluded ? raw : inc(raw)) : 0;
-        return { name: l.targetName, price: rawInc > 0 ? scaleToOurPack(rawInc, compPackOf({ ...l, url: "" }), ourPack, our).price : 0 };
-      });
-      const s = positionFromPrices("sites", our, offers);
-      if (s) states.push({ platform: PLATFORM_LABEL.site, s });
+      for (const site of sp) {
+        if (!site.channelId) continue; // yayında değil → konum yok
+        const our = inc(site.exVat);
+        const offers = siteLinks.filter((l) => linkAppliesToSite(l.channelIds, site.channelId)).map((l) => {
+          const raw = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
+          const rawInc = raw > 0 ? (l.pricesVatIncluded ? raw : inc(raw)) : 0;
+          return { name: l.targetName, price: rawInc > 0 ? scaleToOurPack(rawInc, compPackOf({ ...l, url: "" }), ourPack, our).price : 0 };
+        });
+        const s = positionFromPrices(siteScope(site.channelId), our, offers);
+        if (s) states.push({ platform: `${PLATFORM_LABEL.site} · ${site.name}`, s });
+      }
     }
     // 2) Platform linkleri (Akakçe): sayfadaki satıcı sırası. Listede yoksak konum yok.
     for (const l of ml.filter((x) => x.targetKind !== "site")) {
@@ -76,7 +83,7 @@ export async function evaluatePositions(tenantId: string, mscIds: string[], opts
       if (!kind) continue;
       const change: PositionChange = { mscId: msc.id, name: msc.name ?? "", platform, prev: prevState, next: s };
       // Platform fiyatı sitemizden gecikmeli okunur: sitede zaten rakibin altındaysak bunu belirt.
-      if (kind === "lost" && s.scope !== "sites" && ourSiteInc != null && s.leaderPrice != null && ourSiteInc < s.leaderPrice - 0.005) {
+      if (kind === "lost" && !s.scope.startsWith("site:") && ourSiteInc != null && s.leaderPrice != null && ourSiteInc < s.leaderPrice - 0.005) {
         change.note = `sitedeki fiyatınız ${ourSiteInc.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ₺, ${platform} güncelleyince öne geçersiniz`;
       }
       if (kind === "lost") {

@@ -16,6 +16,8 @@ export interface BpProduct {
   baseExVat: number;
   /** Repricing devredeyse nihai KDV-hariç fiyat (kurallar atlanır); yoksa 0. */
   reprice: number;
+  /** 0203 site bazlı otomatik fiyat (lib/scraper/sites.applySiteReprice ile kanal başına çözülür). */
+  repricePrice: string | null; repriceMode: string | null; repriceByChannel: Record<string, { price: number; mode: "ceiling" | "exact" }> | null;
   ship: number; vat: number;
 }
 export type BpRule = PrRule & { updatedAt: string };
@@ -32,6 +34,7 @@ export async function bulkPricingPreflight(ids: string[]): Promise<BpPreflight> 
       id: c.id, name: c.name ?? "", sku: c.sku ?? "", brand: (c.brand ?? "").trim(), category: c.category ?? "",
       baseExVat: mscPricingOf(c).saleExVatTRY,
       reprice: parseFloat(c.repricePrice ?? "") || 0,
+      repricePrice: c.repricePrice ?? null, repriceMode: c.repriceMode ?? null, repriceByChannel: c.repriceByChannel ?? null,
       ship: parseFloat(c.extraShipping ?? "") || 0,
       vat: parseFloat(c.vatRate ?? "") || 0,
     })),

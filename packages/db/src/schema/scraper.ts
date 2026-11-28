@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index, uniqueIndex, jsonb, primaryKey } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { masterStockCards } from "./feeds";
@@ -51,6 +52,8 @@ export const competitorLinks = pgTable("competitor_links", {
   title: text("title"), // MSC yoksa gösterilecek takip adı
   targetId: uuid("target_id").notNull().references(() => scrapeTargets.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
+  /** 0203: bu rakibin kıyaslandığı mağaza siteleri (channels.id, purpose=store). Boş = tüm siteler. */
+  channelIds: uuid("channel_ids").array().notNull().default(sql`'{}'::uuid[]`),
   lastPrice: numeric("last_price", { precision: 14, scale: 4 }),
   lastSalePrice: numeric("last_sale_price", { precision: 14, scale: 4 }),
   lastStock: text("last_stock"),

@@ -97,7 +97,7 @@ export function carryFrozenItemCosts<T extends FrozenItem>(previous: { productNa
  *  YENİ ve yakın tarihli (≤6 sa) siparişte karttan okunur (ilk senkronda içeri alınan eski siparişler yanlışlıkla
  *  "otomatik fiyatla satıldı" sayılmasın); mevcut siparişte önceki kalemlerden taşınır (donmuş). */
 async function orderRepriceSnapshot(
-  tx: Database, isNew: boolean, orderDate: Date | null,
+  tx: Database, isNew: boolean, orderDate: Date | null, channelId: string | null,
   previous: { mscId: string | null; repricePrice: string | null; repriceRuleId: string | null }[], items: { mscId: string | null }[],
 ): Promise<Map<string, { price: string; ruleId: string | null }>> {
   const out = new Map<string, { price: string; ruleId: string | null }>();
@@ -108,9 +108,17 @@ async function orderRepriceSnapshot(
   const ids = [...new Set(items.map((i) => i.mscId).filter((x): x is string => !!x))];
   if (!ids.length || !orderDate || Date.now() - orderDate.getTime() > 6 * 3600_000) return out;
   const m = schema.masterStockCards;
-  const rows = await tx.select({ id: m.id, price: m.repricePrice, ruleId: m.repriceRuleId }).from(m)
+  const rows = await tx.select({ id: m.id, price: m.repricePrice, ruleId: m.repriceRuleId, by: m.repriceByChannel }).from(m)
     .where(and(inArray(m.id, ids), sql`${m.repricePrice} > 0`));
-  for (const x of rows) if (x.price != null) out.set(x.id, { price: x.price, ruleId: x.ruleId });
+  for (const x of rows) {
+    // 0203 site bazlı: siparişin geldiği sitenin otomatik fiyatı (o sitede yoksa kalem "otomatik fiyatla satıldı" sayılmaz).
+    if (x.by) {
+      const e = channelId ? x.by[channelId] : undefined;
+      if (e && e.price > 0) out.set(x.id, { price: String(e.price), ruleId: x.ruleId });
+      continue;
+    }
+    if (x.price != null) out.set(x.id, { price: x.price, ruleId: x.ruleId });
+  }
   return out;
 }
 
@@ -161,7 +169,7 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
         unitPrice: oi.unitPrice, mscId: oi.mscId, unitCost: oi.unitCost, lineProfit: oi.lineProfit,
         repricePrice: oi.repricePrice, repriceRuleId: oi.repriceRuleId }).from(oi).where(eq(oi.orderId, row.id));
       const items = carryFrozenItemCosts(previous, r.items);
-      const reprice = await orderRepriceSnapshot(tx, row.isNew, r.orderDate, previous, items);
+      const reprice = await orderRepriceSnapshot(tx, row.isNew, r.orderDate, r.channelId ?? null, previous, items);
       await tx.delete(oi).where(eq(oi.orderId, row.id));
       if (items.length) {
         await tx.insert(oi).values(items.map((it) => ({

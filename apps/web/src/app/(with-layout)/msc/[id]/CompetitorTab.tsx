@@ -23,7 +23,7 @@ export function CompetitorTab({ mscId }: { mscId: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-sm">
-          <div>Sitedeki satış fiyatımız: <strong className="tabular-nums">{data ? fmtTRY(data.ourPrice) : "—"}</strong> <span className="text-xs text-muted-foreground">(KDV hariç · fiyat kuralları ve otomatik fiyat dahil{data && data.sites.length > 1 ? " · en yüksek site" : ""})</span></div>
+          <div>Sitedeki satış fiyatımız: <strong className="tabular-nums">{data ? fmtTRY(data.ourPrice) : "—"}</strong> <span className="text-xs text-muted-foreground">(KDV hariç · fiyat kuralları ve otomatik fiyat dahil{data && data.sites.length > 1 ? " · en yüksek site; her rakip yalnız bağlı olduğu sitelerle kıyaslanır" : ""})</span></div>
           {data && data.sites.length > 1 && (
             <div className="mt-1 flex flex-wrap gap-1.5">{data.sites.map((x) => <Badge key={x.name} variant="outline" className="tabular-nums">{x.name}: {fmtTRY(x.price)}{x.auto ? " · otomatik" : ""}</Badge>)}</div>
           )}
@@ -56,13 +56,18 @@ export function CompetitorTab({ mscId }: { mscId: string }) {
             <tbody className="divide-y">
               {data.links.map((l) => (
                 <tr key={l.id} className="hover:bg-muted/20">
-                  <td className="px-3 py-2 font-medium">{l.targetName}</td>
+                  <td className="px-3 py-2"><div className="font-medium">{l.targetName}</div><div className="text-[11px] text-muted-foreground">Kıyas: {l.siteLabel}</div></td>
                   <td className="px-3 py-2 text-right tabular-nums">{l.compPrice != null ? <>{fmtTRY(l.compPrice)}{l.normalized && l.rawPrice != null && <div className="text-[11px] text-muted-foreground" title="Birim fiyat kıyası: rakibin fiyatı senin paketine çevrildi">{l.pack > 1 ? `${l.pack}'li` : "tekli"} {fmtTRY(l.rawPrice)} → senin {data && data.ourPack > 1 ? `${data.ourPack}'li` : "tekli"} paketine</div>}</> : l.lastError ? <span title={l.lastError} className="text-amber-600">okunamadı</span> : "—"}</td>
                   <td className="px-3 py-2">
                     {l.status === "expensive" ? <Badge variant="destructive"><TrendingUp className="mr-1 size-3" />Pahalıyız</Badge>
                       : l.status === "cheaper" ? <Badge variant="success"><TrendingDown className="mr-1 size-3" />Ucuzuz</Badge>
                       : l.status === "equal" ? <Badge variant="secondary"><Minus className="mr-1 size-3" />Eşit</Badge>
                       : <Badge variant="outline">Veri yok</Badge>}
+                    {l.vsSites.length > 1 && l.compPrice != null && (
+                      <div className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
+                        {l.vsSites.map((x) => <div key={x.name} className="tabular-nums">{x.name}: {fmtTRY(x.ourPrice)} · {x.status === "expensive" ? "pahalıyız" : x.status === "cheaper" ? "ucuzuz" : x.status === "equal" ? "eşit" : "—"}</div>)}
+                      </div>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">{l.lastStock ?? "?"}</td>
                   <td className="px-3 py-2 text-xs text-muted-foreground">{l.lastScrapedAt ? new Date(l.lastScrapedAt).toLocaleString("tr-TR") : "henüz çekilmedi"}</td>
