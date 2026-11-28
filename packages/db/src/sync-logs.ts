@@ -2,7 +2,7 @@ import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 
-export type SyncLogAction = "price-stock" | "publish" | "stock-zero" | "unpublish" | "link" | "error" | "auto-price";
+export type SyncLogAction = "price-stock" | "publish" | "stock-zero" | "unpublish" | "link" | "error" | "auto-price" | "qna";
 export type SyncLogSource = "feed-sync" | "manual" | "publish" | "adopt" | "reprice";
 export interface SyncLogInput {
   channelId: string; mscId?: string | null; sku: string; action: SyncLogAction;

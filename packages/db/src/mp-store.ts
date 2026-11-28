@@ -374,3 +374,14 @@ export async function countMpAutoPrices(tenantId: string, channelId: string): Pr
     return { active: Number(r?.n ?? 0), lastAt: r?.at ? new Date(r.at).toISOString() : null };
   });
 }
+
+/** Trendyol sorusundaki ürün adından panel kartını bulur (aynadaki aynı adlı, eşleşmiş ürün). Yoksa null. */
+export async function findMpStoreMscByTitle(tenantId: string, channelId: string, title: string): Promise<string | null> {
+  if (!title.trim()) return null;
+  return withTenant(tenantId, async (tx) => {
+    const rows = (await tx.execute(sql`SELECT p.msc_id FROM mp_store_products s
+      JOIN msc_publications p ON p.channel_id = s.channel_id AND p.external_sku = s.barcode
+      WHERE s.channel_id = ${channelId}::uuid AND lower(s.title) = lower(${title.trim()}) LIMIT 1`)) as any[];
+    return rows[0]?.msc_id ? String(rows[0].msc_id) : null;
+  });
+}
