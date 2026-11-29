@@ -617,7 +617,12 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   `gsc_sites` (yalnız PivoXML'deki WooCommerce siteleri; mülk sitenin alan adını kapsamalı, `lib/searchConsole/core.ts` saf), ham veri
   `gsc_page_query_daily` (sayfa × sorgu × gün, kesin veri, ilk eşitleme 90 gün, 180 gün saklanır; alan adı mülkünde sayfa regex süzgeci).
   Worker 10 dk'da bir 12 sa'ten eski siteleri `syncGscSite` ile tazeler — KUYRUKSUZ, tekrar-güvenli (pencere tek işlemde değişir) → deploy'u
-  bekletmez. Ortalama sıra = gösterim ağırlıklı. Sıradaki fazlar: ürün sıralama takibi (bu tablodan) → "sıralamada yok → blog öner".
+  bekletmez. Ortalama sıra = gösterim ağırlıklı.
+  **Sıralama Takibi** (`/seo/rankings`, 0206 `gsc_product_pages`): eşitleme turunda günde bir sitedeki yayındaki ürün adresleri Woo REST'ten
+  OKUNUR (`syncGscProductPages`; 0/çok düşük okumada eskiler silinmez). Sayfa ↔ ürün eşlemesi JS'de `rank.ts pagePath` (host'suz, decode,
+  küçük harf, sondaki / yok → www/http/%-kodlu varyantlar birleşir); kart = `msc_publications.woo_product_id`. Kovalar İlk 3 / İlk sayfa /
+  2. sayfa / 21–50 / 50+ / Görünmüyor; "Blog adayları" = görünmeyen + 20'nin gerisi (Faz 3 bunu kullanacak). Ham SQL'e Date GEÇME (postgres-js
+  hata verir) → `toISOString()::timestamptz`.
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

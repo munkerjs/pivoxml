@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, real, date, timestamp, index, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, real, date, timestamp, index, primaryKey, bigint } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
 
@@ -24,6 +24,8 @@ export const gscSites = pgTable("gsc_sites", {
   lastError: text("last_error"),
   errorAt: timestamp("error_at", { withTimezone: true }),
   rowsLast: integer("rows_last").notNull().default(0),
+  pagesSyncedAt: timestamp("pages_synced_at", { withTimezone: true }),
+  pagesCount: integer("pages_count").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("gsc_sites_tenant_idx").on(t.tenantId) }));
@@ -43,3 +45,14 @@ export const gscPageQueryDaily = pgTable("gsc_page_query_daily", {
   channelPageIdx: index("gsc_pqd_channel_page_idx").on(t.channelId, t.page, t.day),
   tenantIdx: index("gsc_pqd_tenant_idx").on(t.tenantId),
 }));
+
+/** Sıralama Takibi (0206): sitedeki yayındaki ürün adresleri (Woo REST, günde bir). path = host'suz, çözülmüş, küçük harf, sondaki / yok. */
+export const gscProductPages = pgTable("gsc_product_pages", {
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  wooId: bigint("woo_id", { mode: "number" }).notNull(),
+  path: text("path").notNull(),
+  name: text("name").notNull().default(""),
+  sku: text("sku"),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ pk: primaryKey({ columns: [t.channelId, t.wooId] }), tenantIdx: index("gsc_product_pages_tenant_idx").on(t.tenantId) }));

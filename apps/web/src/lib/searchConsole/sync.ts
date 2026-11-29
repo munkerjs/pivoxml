@@ -1,6 +1,8 @@
 // Search Console — ağ + eşitleme (worker-güvenli: GÖRELİ import). Yalnız resmi API (searchAnalytics.query, sites.list);
 // Google sonuç sayfası KAZINMAZ. Veri sayfa × sorgu × gün, kesin (final) veri; pencere başına en çok 100 bin satır.
-import { claimGscSite, finishGscSite, getSearchConsoleConfig, pruneGscRows, replaceGscRows, setSearchConsoleError, type GscRowInput, type SearchConsoleConfig } from "@velocity/db";
+import { claimGscSite, finishGscSite, getChannelCredentials, getSearchConsoleConfig, gscPagesStale, pruneGscRows, replaceGscProductPages, replaceGscRows, setSearchConsoleError, type GscProductPageInput, type GscRowInput, type SearchConsoleConfig } from "@velocity/db";
+import { wooRequest } from "../woo/client";
+import { pagePath } from "./rank";
 import { GOOGLE_OAUTH_TOKEN } from "../googleAds/keywordIdeas";
 import { GSC_KEEP_DAYS, GSC_PAGE_SIZE, GSC_WINDOW_ROW_CAP, addDays, latestFinalDate, pageRegexFor, syncWindows } from "./core";
 
@@ -86,6 +88,8 @@ export async function syncGscSite(tenantId: string, channelId: string, maxWindow
       through = w.end;
     }
     await pruneGscRows(tenantId, channelId, addDays(final, -(GSC_KEEP_DAYS - 1)));
+    // Ürün adresleri günde bir (Sıralama Takibi). Hata eşitlemeyi bozmaz; sonraki turda yeniden denenir.
+    if (await gscPagesStale(tenantId, channelId, 20 * 3_600_000)) await syncGscProductPages(tenantId, channelId).catch((e) => console.warn("[gsc] ürün adresleri", (e as Error).message));
     await finishGscSite(tenantId, channelId, { through, rows: total });
     await setSearchConsoleError(tenantId, null);
     return { ok: true, windows: windows.length, rows: total, through, capped, done: syncWindows(through, final, 1).length === 0 };
@@ -95,4 +99,20 @@ export async function syncGscSite(tenantId: string, channelId: string, maxWindow
     await finishGscSite(tenantId, channelId, { through, error: msg }).catch(() => undefined);
     return { ok: false, error: msg };
   }
+}
+
+/** Sitedeki yayındaki ürünlerin adresleri (Woo REST, 100'lük sayfa, YALNIZ OKUR). X-WP-TotalPages'e güvenilmez: sayfa dolu geldikçe devam. */
+export async function syncGscProductPages(tenantId: string, channelId: string): Promise<{ written: number; pruned: number }> {
+  const c = await getChannelCredentials(tenantId, channelId);
+  if (!c || c.type !== "woocommerce") throw new Error("Yalnız WooCommerce siteleri.");
+  const out: GscProductPageInput[] = [];
+  for (let page = 1; page <= 2000; page++) {
+    const r = await wooRequest(c, `/products?status=publish&per_page=100&page=${page}&orderby=id&order=asc&_fields=id,permalink,name,sku`, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
+    if (!r.ok) throw new Error(`Woo ${r.status}: ürün adresleri okunamadı`);
+    const data = (await r.json()) as { id?: number; permalink?: string; name?: string; sku?: string }[];
+    if (!Array.isArray(data)) throw new Error("Woo ürün listesi biçimi geçersiz.");
+    for (const p of data) if (p.id && p.permalink) out.push({ wooId: p.id, path: pagePath(p.permalink), name: p.name ?? "", sku: p.sku || null });
+    if (data.length < 100) break;
+  }
+  return replaceGscProductPages(tenantId, channelId, out);
 }

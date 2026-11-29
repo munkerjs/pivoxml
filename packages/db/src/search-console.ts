@@ -63,7 +63,7 @@ export async function disconnectSearchConsole(tenantId: string): Promise<void> {
 export interface GscSiteRow {
   channelId: string; name: string; storeUrl: string; purpose: string;
   property: string | null; country: string; syncedThrough: string | null; syncedAt: string | null; running: boolean;
-  lastError: string | null; rowsLast: number;
+  lastError: string | null; rowsLast: number; pagesCount: number; pagesSyncedAt: string | null;
 }
 
 /** Sistemdeki WooCommerce siteleri (mağaza + affiliate) + varsa Search Console eşlemesi. */
@@ -71,14 +71,15 @@ export async function listGscSiteRows(tenantId: string): Promise<GscSiteRow[]> {
   const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
     SELECT c.id, c.name, c.store_url, c.purpose, s.property, coalesce(s.country, 'tur') AS country, s.synced_through::text AS synced_through,
            to_char(s.synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS synced_at,
-           (s.running_since IS NOT NULL AND s.running_since > now() - interval '30 minutes') AS running, s.last_error, coalesce(s.rows_last, 0) AS rows_last
+           (s.running_since IS NOT NULL AND s.running_since > now() - interval '30 minutes') AS running, s.last_error, coalesce(s.rows_last, 0) AS rows_last,
+           coalesce(s.pages_count, 0) AS pages_count, to_char(s.pages_synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS pages_synced_at
     FROM channels c LEFT JOIN gsc_sites s ON s.channel_id = c.id
     WHERE c.tenant_id = ${tenantId}::uuid AND c.type = 'woocommerce' AND c.store_url <> ''
     ORDER BY c.purpose, c.name`))) as any[];
   return r.map((x) => ({
     channelId: String(x.id), name: String(x.name), storeUrl: String(x.store_url), purpose: String(x.purpose),
     property: x.property ?? null, country: String(x.country), syncedThrough: x.synced_through ?? null, syncedAt: x.synced_at ?? null,
-    running: !!x.running, lastError: x.last_error ?? null, rowsLast: Number(x.rows_last ?? 0),
+    running: !!x.running, lastError: x.last_error ?? null, rowsLast: Number(x.rows_last ?? 0), pagesCount: Number(x.pages_count ?? 0), pagesSyncedAt: x.pages_synced_at ?? null,
   }));
 }
 
@@ -183,4 +184,82 @@ export async function getGscSummary(tenantId: string, channelId: string, days = 
     const fromD = new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
     return { from: fromD, to, current: await totals(0), previous: await totals(days), topPages: await top("page"), topQueries: await top("query") };
   });
+}
+
+// ── Sıralama Takibi (0206) ─────────────────────────────────────────────────
+
+const PP = schema.gscProductPages;
+export interface GscProductPageInput { wooId: number; path: string; name: string; sku: string | null }
+
+/** Sitedeki yayındaki ürün adreslerini yazar. Güvenlik ağı: site 0 ya da öncekinin %10'undan az ürün döndürdüyse eskiler SİLİNMEZ. */
+export async function replaceGscProductPages(tenantId: string, channelId: string, input: GscProductPageInput[]): Promise<{ written: number; pruned: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const started = new Date();
+    for (let i = 0; i < input.length; i += 1000) {
+      await tx.insert(PP).values(input.slice(i, i + 1000).map((r) => ({ tenantId, channelId, wooId: r.wooId, path: r.path, name: r.name.slice(0, 500), sku: r.sku, seenAt: started })))
+        .onConflictDoUpdate({ target: [PP.channelId, PP.wooId], set: { path: sql`excluded.path`, name: sql`excluded.name`, sku: sql`excluded.sku`, seenAt: started } });
+    }
+    const before = Number(((await tx.execute(sql`SELECT count(*) AS n FROM gsc_product_pages WHERE channel_id = ${channelId}::uuid`)) as any[])[0]?.n ?? 0);
+    let pruned = 0;
+    if (input.length > 0 && input.length >= before * 0.1) {
+      const del = (await tx.execute(sql`DELETE FROM gsc_product_pages WHERE channel_id = ${channelId}::uuid AND seen_at < ${started.toISOString()}::timestamptz RETURNING woo_id`)) as any[];
+      pruned = del.length;
+    }
+    await tx.update(S).set({ pagesSyncedAt: started, pagesCount: input.length }).where(eq(S.channelId, channelId));
+    return { written: input.length, pruned };
+  });
+}
+
+export async function gscPagesStale(tenantId: string, channelId: string, maxAgeMs: number): Promise<boolean> {
+  const r = await withTenant(tenantId, (tx) => tx.select({ at: S.pagesSyncedAt }).from(S).where(eq(S.channelId, channelId)).limit(1));
+  const at = r[0]?.at;
+  return !at || Date.now() - at.getTime() > maxAgeMs;
+}
+
+export interface GscProductPageRow { wooId: number; path: string; name: string; sku: string | null; mscId: string | null }
+
+/** Sitedeki ürünler + PivoXML kartı (yayın kaydı Woo id ile). */
+export async function listGscProductPages(tenantId: string, channelId: string): Promise<GscProductPageRow[]> {
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    SELECT p.woo_id, p.path, p.name, p.sku, mp.msc_id
+    FROM gsc_product_pages p
+    LEFT JOIN LATERAL (SELECT m.msc_id FROM msc_publications m WHERE m.channel_id = p.channel_id AND m.woo_product_id = p.woo_id AND m.status = 'published' LIMIT 1) mp ON true
+    WHERE p.channel_id = ${channelId}::uuid`))) as any[];
+  return r.map((x) => ({ wooId: Number(x.woo_id), path: String(x.path), name: String(x.name), sku: x.sku ?? null, mscId: x.msc_id ? String(x.msc_id) : null }));
+}
+
+export interface GscPageAggRow { page: string; clicks: number; impressions: number; posSum: number; queries: number; topQuery: string | null; topQueryImpr: number; topQueryPos: number | null }
+
+/** [from, to] günleri için sayfa toplamları + sayfanın en çok gösterim alan sorgusu. */
+export async function gscPageAggregates(tenantId: string, channelId: string, from: string, to: string): Promise<GscPageAggRow[]> {
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    WITH pq AS (
+      SELECT page, query, sum(clicks) AS c, sum(impressions) AS i, sum(position * impressions) AS ps
+      FROM gsc_page_query_daily WHERE channel_id = ${channelId}::uuid AND day BETWEEN ${from}::date AND ${to}::date
+      GROUP BY page, query
+    ), top AS (
+      SELECT DISTINCT ON (page) page, query, i, ps FROM pq ORDER BY page, i DESC, c DESC
+    )
+    SELECT pq.page, sum(pq.c) AS c, sum(pq.i) AS i, sum(pq.ps) AS ps, count(*) AS q, max(top.query) AS tq, max(top.i) AS ti, max(top.ps / nullif(top.i, 0)) AS tp
+    FROM pq JOIN top ON top.page = pq.page GROUP BY pq.page`))) as any[];
+  return r.map((x) => ({ page: String(x.page), clicks: Number(x.c), impressions: Number(x.i), posSum: Number(x.ps), queries: Number(x.q), topQuery: x.tq ?? null, topQueryImpr: Number(x.ti ?? 0), topQueryPos: x.tp == null ? null : Number(x.tp) }));
+}
+
+export interface GscQueryRow { query: string; clicks: number; impressions: number; position: number | null }
+
+/** Bir ürünün ham sayfa adresleri (www/http/%-kodlu varyantlar; eşlemeyi çağıran JS `pagePath` ile yapar) için aramalar. */
+export async function gscQueriesForPages(tenantId: string, channelId: string, pages: string[], from: string, to: string): Promise<GscQueryRow[]> {
+  if (!pages.length) return [];
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    SELECT query, sum(clicks) AS c, sum(impressions) AS i, sum(position * impressions) / nullif(sum(impressions), 0) AS p
+    FROM gsc_page_query_daily
+    WHERE channel_id = ${channelId}::uuid AND day BETWEEN ${from}::date AND ${to}::date AND page IN (${sql.join(pages.slice(0, 50).map((p) => sql`${p}`), sql`, `)})
+    GROUP BY query ORDER BY 3 DESC LIMIT 200`))) as any[];
+  return r.map((x) => ({ query: String(x.query), clicks: Number(x.c), impressions: Number(x.i), position: x.p == null ? null : Math.round(Number(x.p) * 10) / 10 }));
+}
+
+/** Eşlenmiş sitenin eşitlenen son günü (sıralama dönemi buna göre). */
+export async function getGscSyncedThrough(tenantId: string, channelId: string): Promise<string | null> {
+  const r = await withTenant(tenantId, (tx) => tx.select({ to: S.syncedThrough, pages: S.pagesSyncedAt }).from(S).where(eq(S.channelId, channelId)).limit(1));
+  return r[0]?.to ?? null;
 }
