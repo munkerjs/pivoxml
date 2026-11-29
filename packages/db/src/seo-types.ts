@@ -134,6 +134,8 @@ export interface SeoProductSnapshot extends SeoContent {
   targets: SeoTargetSnapshot[];
   updatedAt: string;
   analysisText?: string | null;
+  /** 0207: ürünün Google'da gerçekten gösterildiği aramalar (Search Console, son 28 gün; q = arama, i = gösterim, p = ort. sıra). */
+  searchQueries?: { q: string; i: number; p: number }[];
   [key: string]: unknown;
 }
 export interface SeoPagination {

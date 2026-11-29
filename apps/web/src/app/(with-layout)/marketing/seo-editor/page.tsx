@@ -11,7 +11,7 @@ export default async function SeoEditorPage() {
   if (aiGate) return aiGate;
   return (
     <div>
-      <PageHeader title="Toplu SEO Editörü" parent="Pazarlama" />
+      <PageHeader title="Toplu SEO Editörü" parent="SEO" />
       <SeoEditor initial={await seoInitialData()} />
     </div>
   );

@@ -1,11 +1,12 @@
 "use server";
 // SEO > Sıralama Takibi: sitedeki ürünlerin Google'daki ortalama sırası (Search Console verisinden; yalnız okuma).
-import { getGscSyncedThrough, gscPageAggregates, gscQueriesForPages, listGscProductPages, listGscSiteRows, type GscPageAggRow, type GscQueryRow } from "@velocity/db";
+import { getChannelCredentials, getGscSyncedThrough, gscPageAggregates, gscQueriesForPages, listGscProductPages, listGscSiteRows, type GscPageAggRow, type GscQueryRow } from "@velocity/db";
+import { wpV2Request } from "@/lib/woo/client";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
 import { addDays } from "@/lib/searchConsole/core";
 import { bucketCounts, mergeRanks, pagePath, queryRanks, type ProductRank, type RankBucket, type RankQuery } from "@/lib/searchConsole/rank";
-import { syncGscProductPages } from "@/lib/searchConsole/sync";
+import { refreshGscProductStats, syncGscProductPages } from "@/lib/searchConsole/sync";
 
 async function tenant(): Promise<string> {
   const session = await auth();
@@ -18,10 +19,10 @@ type Res<T> = { ok: true; data: T } | { ok: false; error: string };
 const safe = async <T,>(fn: () => Promise<T>): Promise<Res<T>> => { try { return { ok: true, data: await fn() }; } catch (e) { return { ok: false, error: (e as Error).message || "İşlem başarısız." }; } };
 const DAYS = [7, 28, 90];
 
-export type RankSite = { channelId: string; name: string; syncedThrough: string | null; pagesCount: number; pagesSyncedAt: string | null };
+export type RankSite = { channelId: string; name: string; storeUrl: string; syncedThrough: string | null; pagesCount: number; pagesSyncedAt: string | null };
 export async function rankSitesAction(): Promise<Res<RankSite[]>> {
   return safe(async () => (await listGscSiteRows(await tenant())).filter((s) => s.property)
-    .map((s) => ({ channelId: s.channelId, name: s.name, syncedThrough: s.syncedThrough, pagesCount: s.pagesCount, pagesSyncedAt: s.pagesSyncedAt })));
+    .map((s) => ({ channelId: s.channelId, name: s.name, storeUrl: s.storeUrl, syncedThrough: s.syncedThrough, pagesCount: s.pagesCount, pagesSyncedAt: s.pagesSyncedAt })));
 }
 
 // Süreç içi kısa önbellek: sayfalama/sıralama/süzgeç her tıklamada tüm hesabı yeniden yapmasın (veri günde bir değişir).
@@ -72,7 +73,36 @@ export async function refreshProductPagesAction(channelId: string) {
   return safe(async () => {
     const tid = await tenant();
     const r = await syncGscProductPages(tid, channelId);
+    const through = await getGscSyncedThrough(tid, channelId);
+    if (through) await refreshGscProductStats(tid, channelId, through);
     for (const k of cache.keys()) if (k.startsWith(`${tid}:${channelId}:`)) cache.delete(k);
     return r;
+  });
+}
+
+/** "Tümünü seç": süzgece uyan tüm satırların kimlikleri (kart varsa m:<msc>, yoksa w:<woo>). */
+export async function rankingIdsAction(channelId: string, days: number, filter: RankQuery["filter"], search: string): Promise<string[]> {
+  const tid = await tenant();
+  const c = await compute(tid, channelId, DAYS.includes(days) ? days : 28);
+  if (!c) return [];
+  return queryRanks(c.rows, { filter, search, sort: [], pageIndex: 0, pageSize: 100_000 }).rows.map((r) => (r.mscId ? `m:${r.mscId}` : `w:${r.wooId}`));
+}
+
+/** Son 7 günde siteye eklenen blog yazısı sayısı (taslak dahil). Google'ın seri üretim kuralına karşı haftalık tempo uyarısı için. */
+export async function weeklyBlogCountAction(channelId: string): Promise<Res<number>> {
+  return safe(async () => {
+    const tid = await tenant();
+    const c = await getChannelCredentials(tid, channelId);
+    if (!c) throw new Error("Site bulunamadı.");
+    const after = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 19);
+    let n = 0;
+    for (let page = 1; page <= 5; page++) {
+      const r = await wpV2Request(c, `/posts?per_page=100&page=${page}&after=${after}&status=publish,draft,pending,future,private&_fields=id`);
+      if (!r.ok) throw new Error(`Site yazıları okunamadı (${r.status}).`);
+      const arr = (await r.json()) as unknown[];
+      n += Array.isArray(arr) ? arr.length : 0;
+      if (!Array.isArray(arr) || arr.length < 100) break;
+    }
+    return n;
   });
 }

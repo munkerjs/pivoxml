@@ -200,6 +200,22 @@ export default function SeoEditor({
     setAccepted(false);
     setPromptPreview("");
   }
+  // SEO > Sıralama Takibi'nden gelen seçim: yeni plan, seçili ürünlerle açılır (ürünün gerçek aramaları istemde kullanılır).
+  useEffect(() => {
+    let raw: string | null = null;
+    try { raw = sessionStorage.getItem("seo-editor:prefill"); sessionStorage.removeItem("seo-editor:prefill"); } catch { return; }
+    if (!raw) return;
+    try {
+      const p = JSON.parse(raw) as { ids?: unknown; name?: unknown };
+      const ids = Array.isArray(p.ids) ? p.ids.filter((x): x is string => typeof x === "string").slice(0, 1000) : [];
+      if (!ids.length) return;
+      setView("editor");
+      setStep("products");
+      setName(typeof p.name === "string" && p.name.trim() ? p.name.slice(0, 120) : "Sıralama Takibi'nden SEO planı");
+      change({ selection: { ...defaults().selection, includeIds: ids } });
+    } catch { /* bozuk kayıt: yok say */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   async function run(work: () => Promise<void>) {
     setBusy(true);
     setError("");

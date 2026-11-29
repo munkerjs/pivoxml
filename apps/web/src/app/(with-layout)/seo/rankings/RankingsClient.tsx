@@ -3,15 +3,17 @@
 // sunucu taraflı sayfalı ürün tablosu; satıra tıklayınca ürünün aramaları.
 import React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Loader2, RefreshCw } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
+import { buildBlogBrief } from "@/lib/searchConsole/blogBrief";
 import { BUCKETS, type ProductRank, type RankBucket, type RankFilter } from "@/lib/searchConsole/rank";
 import type { GscQueryRow } from "@velocity/db";
-import { productQueriesAction, rankingsAction, rankSitesAction, refreshProductPagesAction, type RankPage, type RankSite } from "./actions";
+import { productQueriesAction, rankingIdsAction, rankingsAction, rankSitesAction, refreshProductPagesAction, weeklyBlogCountAction, type RankPage, type RankSite } from "./actions";
 
 const nf = new Intl.NumberFormat("tr-TR");
 const fmtDay = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "long", timeZone: "UTC" }) : "—");
@@ -30,6 +32,8 @@ export function RankingsClient() {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [detail, setDetail] = React.useState<ProductRank | null>(null);
+  const [weekPosts, setWeekPosts] = React.useState<number | null>(null);
+  const router = useRouter();
 
   const loadSites = React.useCallback(async () => {
     try {
@@ -40,6 +44,39 @@ export function RankingsClient() {
     } catch { toast.error("Siteler yüklenemedi; sayfayı yenileyin."); }
   }, []);
   React.useEffect(() => { void loadSites(); }, [loadSites]);
+  // Bu hafta sitede açılan yazı sayısı (taslak dahil): haftalık blog sınırı önerisi için.
+  React.useEffect(() => {
+    if (!channelId) return;
+    let live = true;
+    setWeekPosts(null);
+    weeklyBlogCountAction(channelId).then((r) => { if (live && r.ok) setWeekPosts(r.data); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [channelId]);
+
+  const writeBlog = React.useCallback(async (r: ProductRank) => {
+    const site = sites?.find((s) => s.channelId === channelId);
+    if (!site) return;
+    try {
+      const q = await productQueriesAction(channelId, r.path, days);
+      const brief = buildBlogBrief({
+        name: r.name || r.path, path: r.path, storeUrl: site.storeUrl, siteName: site.name,
+        queries: q.ok ? q.data.map((x) => ({ query: x.query, impressions: x.impressions, position: x.position })) : [],
+      });
+      sessionStorage.setItem("blog-compose:prefill", JSON.stringify({ channelId, ...brief }));
+      router.push(`/channels/${channelId}/blog/compose`);
+    } catch { toast.error("Ürünün aramaları okunamadı; tekrar deneyin."); }
+  }, [sites, channelId, days, router]);
+
+  const sendToSeoEditor = React.useCallback(async (ids: string[]) => {
+    const mscIds = [...new Set(ids.filter((id) => id.startsWith("m:")).map((id) => id.slice(2)))];
+    const skipped = ids.length - mscIds.length;
+    if (!mscIds.length) { toast.error("Seçilen ürünlerin PivoXML'de kartı yok; Toplu SEO Editörü yalnız PivoXML kartlarıyla çalışır."); return; }
+    const site = sites?.find((s) => s.channelId === channelId);
+    const name = `${site?.name ?? "Site"} · Google sıralaması zayıf ürünler · ${new Date().toLocaleDateString("tr-TR")}`;
+    sessionStorage.setItem("seo-editor:prefill", JSON.stringify({ ids: mscIds, name }));
+    if (skipped > 0) toast.message(`${nf.format(skipped)} ürünün PivoXML kartı olmadığı için atlandı.`);
+    router.push("/marketing/seo-editor");
+  }, [sites, channelId, router]);
 
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
     if (!channelId) return { rows: [] as ProductRank[], total: 0 };
@@ -133,11 +170,26 @@ export function RankingsClient() {
         {chip("down", "Düşenler", undefined, "Önceki döneme göre en az 1 sıra düşen")}
         {chip("weak", "Blog adayları", c ? c.none + c.top50 + c.deep : undefined, "Görünmeyen ya da 20'nin gerisindeki ürünler")}
       </div>
+      <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
+        <b className="text-foreground">Ne yapmalı?</b> Zayıf ürünleri seçip <b>Toplu SEO Editörü&apos;ne gönder</b>in: ürün adı, açıklaması ve meta
+        bilgileri bu ürünün Google&apos;da gerçekten arandığı kelimelerle yeniden yazılır (önce önizleme, onayınız olmadan siteye gitmez).
+        Hiç görünmeyen ürünler için satır menüsündeki <b>Blog yazısı yaz</b> konu ve anahtar kelimeleri hazır doldurur.
+        {weekPosts != null && (
+          <span className={weekPosts >= 10 ? " text-amber-700" : ""}> Bu sitede son 7 günde {nf.format(weekPosts)} yazı açıldı; site başına haftada 5–10 yazı önerilir{weekPosts >= 10 ? " — bu hafta sınıra ulaştınız, kaliteyi düşürmemek için yavaşlayın" : ""}.</span>
+        )}
+      </div>
       <DataGrid<ProductRank>
         key={`${channelId}:${days}:${filter}`}
         columns={columns}
         fetcher={fetcher}
-        getRowId={(r) => String(r.wooId)}
+        getRowId={(r) => (r.mscId ? `m:${r.mscId}` : `w:${r.wooId}`)}
+        enableSelection
+        bulkActions={[{ label: "Toplu SEO Editörü'ne gönder", run: sendToSeoEditor }]}
+        onSelectAllMatching={(search) => rankingIdsAction(channelId, days, filter, search)}
+        rowActions={(r) => [
+          { label: "Blog yazısı yaz", onClick: () => writeBlog(r) },
+          { label: "Aramalarını gör", onClick: () => setDetail(r) },
+        ]}
         reloadKey={reloadKey}
         searchPlaceholder="Ürün adı, stok kodu ya da arama…"
         defaultSort={[{ id: "impressions", desc: true }]}

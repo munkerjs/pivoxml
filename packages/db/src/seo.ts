@@ -62,6 +62,8 @@ const productSelect = sql`select to_jsonb(m) as card,
  (select to_jsonb(f) from feed_products f where f.id=m.source_feed_product_id and f.removed_at is null) as supplier_source,
  (select a.result::text from product_analyses a where a.msc_id=m.id or a.feed_product_id=m.source_feed_product_id order by a.updated_at desc limit 1) as analysis_text,
  coalesce((select jsonb_agg(jsonb_build_object('publicationId',p.id,'channelId',c.id,'channelName',c.name,'type',c.type,'wooProductId',p.woo_product_id,'externalSku',p.external_sku,'status',p.status,'settings',jsonb_build_object('seo',jsonb_build_object('plugin',c.settings->'seo'->>'plugin'),'url',c.store_url),'contentEnabled',p.update_fields is null or p.update_fields ?| array['shortDescription','longDescription','metaTitle','metaDescription','metaKeywords'],'updateFields',p.update_fields) order by p.id) from msc_publications p join channels c on c.id=p.channel_id where p.msc_id=m.id and p.status='published' and c.status=true),'[]'::jsonb) as targets
+,
+ (select coalesce(jsonb_agg(jsonb_build_object('q',s.q,'i',s.i,'p',s.p) order by s.i desc),'[]'::jsonb) from (select e->>'q' as q, sum((e->>'i')::int) as i, round(sum((e->>'p')::numeric*(e->>'i')::int)/nullif(sum((e->>'i')::int),0),1) as p from msc_publications sp join gsc_product_pages g on g.channel_id=sp.channel_id and g.woo_id=sp.woo_product_id cross join lateral jsonb_array_elements(g.top_queries) e where sp.msc_id=m.id and sp.status='published' and g.impressions>0 group by 1 order by 2 desc limit 15) s) as search_queries
  from master_stock_cards m`;
 function snapshot(r: Record<string, unknown>): SeoProductSnapshot {
   return {
@@ -71,6 +73,7 @@ function snapshot(r: Record<string, unknown>): SeoProductSnapshot {
       : null,
     analysisText: r.analysis_text ?? null,
     targets: r.targets ?? [],
+    searchQueries: (r.search_queries as SeoProductSnapshot["searchQueries"]) ?? [],
   } as SeoProductSnapshot;
 }
 async function products(

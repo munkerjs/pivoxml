@@ -160,6 +160,15 @@ export function TargetDetail({ data, setup }: { data: TargetDetailData; setup: {
                 <div className="flex shrink-0 gap-1">
                   {rs.map((r) => <Badge key={r.id} variant={r.mentioned ? "success" : "secondary"} title={`${r.engine}: ${r.mentioned ? "anıldı" : "anılmadı"}${r.cited ? " · kaynak" : ""}`}>{r.engine[0].toUpperCase()}{r.cited ? "★" : ""}</Badge>)}
                 </div>
+                {rs.length > 0 && rs.every((r) => !r.mentioned) && (
+                  <Button variant="outline" size="sm" className="h-8 shrink-0" title="Yapay zekâ bu soruda sitenizi anmadı. Bu soruyu yanıtlayan bir blog yazısı, sitenizin kaynak gösterilme şansını artırır."
+                    onClick={() => {
+                      try { sessionStorage.setItem("blog-compose:prefill", JSON.stringify({ channelId: data.target.channelId, topic: p.text, questions: [p.text] })); } catch { /* yok */ }
+                      router.push(`/channels/${data.target.channelId}/blog/compose`);
+                    }}>
+                    <Sparkles className="size-3.5" /> Blog yaz
+                  </Button>
+                )}
                 <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" onClick={() => delPrompt(p.id)}><Trash2 className="size-4" /></Button>
               </div>
             );

@@ -51,6 +51,29 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
   React.useEffect(() => {
     if (postId) { loaded.current = true; return; }
     try { const s = sessionStorage.getItem(storageKey); if (s) { const j = JSON.parse(s); if (j?.d) setD({ ...EMPTY_DRAFT, ...j.d }); if (j?.step) setStep(j.step); } } catch { /* yok */ }
+    // SEO > Sıralama Takibi / AI Görünürlük'ten gelen ön dolgu (ürünün gerçek aramaları): yeni, temiz taslak olarak açılır.
+    try {
+      const raw = sessionStorage.getItem("blog-compose:prefill");
+      if (raw) {
+        sessionStorage.removeItem("blog-compose:prefill");
+        const b = JSON.parse(raw) as { channelId?: string; productName?: string; productUrl?: string; topic?: string; focusKeyword?: string; keywords?: string[]; questions?: string[] };
+        if (b.channelId === channelId && b.topic) {
+          const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
+          const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 10) : []);
+          const product = !!str(b.productName, 300);
+          setD({
+            ...EMPTY_DRAFT,
+            contentType: product ? "product" : "blog",
+            productName: str(b.productName, 300), productUrl: str(b.productUrl, 1000),
+            topic: str(b.topic, 1500), focusKeyword: str(b.focusKeyword, 120), keywords: list(b.keywords),
+            geo: { ...EMPTY_DRAFT.geo, targetQuestions: list(b.questions).join("\n") },
+            ...(product && b.productUrl ? { internalLinkEnabled: true, internalName: str(b.productName, 300), internalUrl: str(b.productUrl, 1000) } : {}),
+          });
+          setStep(1);
+          toast.success("Konu ve anahtar kelimeler Google'daki gerçek aramalardan dolduruldu; adımları kontrol ederek ilerleyin.");
+        }
+      }
+    } catch { /* bozuk kayıt: yok say */ }
     loaded.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

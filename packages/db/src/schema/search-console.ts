@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, real, date, timestamp, index, primaryKey, bigint } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, real, date, timestamp, index, primaryKey, bigint, jsonb } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
 
@@ -55,4 +55,10 @@ export const gscProductPages = pgTable("gsc_product_pages", {
   name: text("name").notNull().default(""),
   sku: text("sku"),
   seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+  /** 0207: son 28 gün özeti (eşitleme sonrası). q = arama, i = gösterim, c = tıklama, p = ortalama sıra. */
+  topQueries: jsonb("top_queries").$type<{ q: string; i: number; c: number; p: number }[]>().notNull().default([]),
+  impressions: integer("impressions").notNull().default(0),
+  clicks: integer("clicks").notNull().default(0),
+  position: real("position"),
+  statsTo: date("stats_to"),
 }, (t) => ({ pk: primaryKey({ columns: [t.channelId, t.wooId] }), tenantIdx: index("gsc_product_pages_tenant_idx").on(t.tenantId) }));

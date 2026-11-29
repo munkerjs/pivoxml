@@ -263,3 +263,51 @@ export async function getGscSyncedThrough(tenantId: string, channelId: string): 
   const r = await withTenant(tenantId, (tx) => tx.select({ to: S.syncedThrough, pages: S.pagesSyncedAt }).from(S).where(eq(S.channelId, channelId)).limit(1));
   return r[0]?.to ?? null;
 }
+
+// ── Ürün başına arama özeti (0207) ─────────────────────────────────────────
+
+export interface GscPqRow { page: string; query: string; clicks: number; impressions: number; posSum: number }
+/** [from, to] için sayfa × sorgu toplamları (gösterimi olanlar; en çok 300 bin satır). */
+export async function gscPageQueryTotals(tenantId: string, channelId: string, from: string, to: string): Promise<GscPqRow[]> {
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    SELECT page, query, sum(clicks) AS c, sum(impressions) AS i, sum(position * impressions) AS ps
+    FROM gsc_page_query_daily WHERE channel_id = ${channelId}::uuid AND day BETWEEN ${from}::date AND ${to}::date AND impressions > 0
+    GROUP BY page, query ORDER BY 4 DESC LIMIT 300000`))) as any[];
+  return r.map((x) => ({ page: String(x.page), query: String(x.query), clicks: Number(x.c), impressions: Number(x.i), posSum: Number(x.ps) }));
+}
+
+export interface GscProductStat { wooId: number; topQueries: { q: string; i: number; c: number; p: number }[]; impressions: number; clicks: number; position: number | null }
+/** Kanalın tüm ürün özetlerini değiştirir (görünmeyenler sıfırlanır). */
+export async function setGscProductStats(tenantId: string, channelId: string, to: string, stats: GscProductStat[]): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.execute(sql`UPDATE gsc_product_pages SET top_queries = '[]'::jsonb, impressions = 0, clicks = 0, position = NULL, stats_to = ${to}::date WHERE channel_id = ${channelId}::uuid`);
+    for (let i = 0; i < stats.length; i += 500) {
+      const vals = sql.join(stats.slice(i, i + 500).map((s) => sql`(${s.wooId}::bigint, ${JSON.stringify(s.topQueries)}::jsonb, ${s.impressions}::int, ${s.clicks}::int, ${s.position}::real)`), sql`, `);
+      await tx.execute(sql`UPDATE gsc_product_pages p SET top_queries = v.q, impressions = v.i, clicks = v.c, position = v.p
+        FROM (VALUES ${vals}) AS v(w, q, i, c, p) WHERE p.channel_id = ${channelId}::uuid AND p.woo_id = v.w`);
+    }
+  });
+}
+
+export type MscSearchQuery = { q: string; i: number; c: number; p: number };
+/** Kartların sitelerdeki (yayın kaydı Woo id ile) gerçek aramaları; siteler birleşir (gösterim toplanır, sıra gösterim ağırlıklı), ilk 15. */
+export async function getMscSearchQueries(tenantId: string, mscIds: string[]): Promise<Record<string, MscSearchQuery[]>> {
+  if (!mscIds.length) return {};
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    SELECT m.msc_id, p.top_queries FROM msc_publications m
+    JOIN gsc_product_pages p ON p.channel_id = m.channel_id AND p.woo_id = m.woo_product_id
+    WHERE m.msc_id IN (${sql.join(mscIds.map((id) => sql`${id}::uuid`), sql`, `)}) AND m.status = 'published' AND p.impressions > 0`))) as any[];
+  const acc = new Map<string, Map<string, { i: number; c: number; ps: number }>>();
+  for (const x of r) {
+    const m = acc.get(String(x.msc_id)) ?? new Map();
+    for (const q of (x.top_queries ?? []) as MscSearchQuery[]) {
+      const o = m.get(q.q) ?? { i: 0, c: 0, ps: 0 };
+      o.i += q.i; o.c += q.c; o.ps += q.p * q.i;
+      m.set(q.q, o);
+    }
+    acc.set(String(x.msc_id), m);
+  }
+  const out: Record<string, MscSearchQuery[]> = {};
+  for (const [id, m] of acc) out[id] = [...m].map(([q, o]) => ({ q, i: o.i, c: o.c, p: Math.round((o.ps / Math.max(1, o.i)) * 10) / 10 })).sort((a, b) => b.i - a.i).slice(0, 15);
+  return out;
+}

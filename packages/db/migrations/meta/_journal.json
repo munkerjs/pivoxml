@@ -1450,6 +1450,13 @@
 			"when": 1792588800000,
 			"tag": "0206_gsc_product_pages",
 			"breakpoints": true
+		},
+		{
+			"idx": 207,
+			"version": "7",
+			"when": 1792675200000,
+			"tag": "0207_gsc_product_queries",
+			"breakpoints": true
 		}
 	]
 }

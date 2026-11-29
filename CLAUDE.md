@@ -623,6 +623,13 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   küçük harf, sondaki / yok → www/http/%-kodlu varyantlar birleşir); kart = `msc_publications.woo_product_id`. Kovalar İlk 3 / İlk sayfa /
   2. sayfa / 21–50 / 50+ / Görünmüyor; "Blog adayları" = görünmeyen + 20'nin gerisi (Faz 3 bunu kullanacak). Ham SQL'e Date GEÇME (postgres-js
   hata verir) → `toISOString()::timestamptz`.
+  **Ürün aramaları → içerik** (0207, 2026-11-29): her eşitlemede (yeni veri ya da adres tazelemesi) `refreshGscProductStats` son 28 günü
+  ürün başına özetler → `gsc_product_pages.top_queries` [{q,i,c,p}] (≤15) + impressions/clicks/position/stats_to. Toplu SEO Editörü
+  (artık SEO menüsünde, adres `/marketing/seo-editor` aynı) ürün anlık görüntüsüne `searchQueries` ekler; AI istemi `searchDemand` ile en
+  ilgili 1–3 aramayı doğal kullanır (alakasızı yok sayar, özellik uydurmaz). Sıralama Takibi: seçili ürünler → "Toplu SEO Editörü'ne gönder"
+  (sessionStorage `seo-editor:prefill` {ids,name}; yalnız PivoXML kartı olanlar), satır "Blog yazısı yaz" → saf `blogBrief.ts` (konu/odak/
+  anahtar kelime/soru) → sessionStorage `blog-compose:prefill` → `/channels/<id>/blog/compose` (ContentWizard okuyup siler); haftalık yazı
+  sayısı uyarısı (site başına 5–10). AI Görünürlük: hiçbir motorda anılmayan soruda "Blog yaz" aynı ön dolguyla.
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

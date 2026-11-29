@@ -44,3 +44,18 @@ describe("sıralama takibi", () => {
     expect(q({ pageSize: 2, pageIndex: 1 })).toMatchObject({ total: 3, rows: [{ wooId: 3 }] });
   });
 });
+
+describe("ürün arama özeti", () => {
+  it("varyant adresleri birleşir, aramalar gösterime göre sıralanır", async () => {
+    const { productStats } = await import("./rank");
+    const s = productStats([{ wooId: 1, path: "/urun/a" }, { wooId: 2, path: "/urun/b" }], [
+      { page: "https://ornek.com/urun/a/", query: "kalem", clicks: 2, impressions: 100, posSum: 500 },
+      { page: "https://www.ornek.com/urun/a", query: "kalem", clicks: 1, impressions: 100, posSum: 700 },
+      { page: "https://ornek.com/urun/a/", query: "mavi kalem", clicks: 0, impressions: 50, posSum: 1000 },
+      { page: "https://ornek.com/baska", query: "x", clicks: 9, impressions: 9, posSum: 9 },
+    ]);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ wooId: 1, impressions: 250, clicks: 3, position: 8.8 });
+    expect(s[0].topQueries).toEqual([{ q: "kalem", i: 200, c: 3, p: 6 }, { q: "mavi kalem", i: 50, c: 0, p: 20 }]);
+  });
+});

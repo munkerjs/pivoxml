@@ -102,3 +102,26 @@ export function queryRanks(rows: ProductRank[], q: RankQuery): { rows: ProductRa
   out = [...out].sort((a, b) => { const x = val(a), y = val(b); const d = x < y ? -1 : x > y ? 1 : 0; return sort.desc ? -d : d; });
   return { rows: out.slice(q.pageIndex * q.pageSize, (q.pageIndex + 1) * q.pageSize), total: out.length };
 }
+
+export interface PqRow { page: string; query: string; clicks: number; impressions: number; posSum: number }
+export interface ProductStat { wooId: number; topQueries: { q: string; i: number; c: number; p: number }[]; impressions: number; clicks: number; position: number | null }
+
+/** Sayfa × sorgu toplamlarından ürün başına özet: toplam gösterim/tıklama, ağırlıklı sıra ve gösterime göre ilk `top` arama. */
+export function productStats(products: { wooId: number; path: string }[], rows: PqRow[], top = 15): ProductStat[] {
+  const byPath = new Map(products.map((p) => [p.path, p.wooId]));
+  const acc = new Map<number, { c: number; i: number; ps: number; q: Map<string, { c: number; i: number; ps: number }> }>();
+  for (const r of rows) {
+    const woo = byPath.get(pagePath(r.page));
+    if (woo == null) continue;
+    const a = acc.get(woo) ?? { c: 0, i: 0, ps: 0, q: new Map() };
+    a.c += r.clicks; a.i += r.impressions; a.ps += r.posSum;
+    const q = a.q.get(r.query) ?? { c: 0, i: 0, ps: 0 };
+    q.c += r.clicks; q.i += r.impressions; q.ps += r.posSum;
+    a.q.set(r.query, q);
+    acc.set(woo, a);
+  }
+  return [...acc].map(([wooId, a]) => ({
+    wooId, impressions: a.i, clicks: a.c, position: a.i ? r1(a.ps / a.i) : null,
+    topQueries: [...a.q].map(([q, o]) => ({ q, i: o.i, c: o.c, p: o.i ? r1(o.ps / o.i) : 0 })).sort((x, y) => y.i - x.i || y.c - x.c).slice(0, top),
+  }));
+}

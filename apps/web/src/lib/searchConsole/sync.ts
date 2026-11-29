@@ -1,8 +1,8 @@
 // Search Console — ağ + eşitleme (worker-güvenli: GÖRELİ import). Yalnız resmi API (searchAnalytics.query, sites.list);
 // Google sonuç sayfası KAZINMAZ. Veri sayfa × sorgu × gün, kesin (final) veri; pencere başına en çok 100 bin satır.
-import { claimGscSite, finishGscSite, getChannelCredentials, getSearchConsoleConfig, gscPagesStale, pruneGscRows, replaceGscProductPages, replaceGscRows, setSearchConsoleError, type GscProductPageInput, type GscRowInput, type SearchConsoleConfig } from "@velocity/db";
+import { claimGscSite, finishGscSite, getChannelCredentials, getSearchConsoleConfig, gscPageQueryTotals, gscPagesStale, listGscProductPages, pruneGscRows, replaceGscProductPages, replaceGscRows, setGscProductStats, setSearchConsoleError, type GscProductPageInput, type GscRowInput, type SearchConsoleConfig } from "@velocity/db";
 import { wooRequest } from "../woo/client";
-import { pagePath } from "./rank";
+import { pagePath, productStats } from "./rank";
 import { GOOGLE_OAUTH_TOKEN } from "../googleAds/keywordIdeas";
 import { GSC_KEEP_DAYS, GSC_PAGE_SIZE, GSC_WINDOW_ROW_CAP, addDays, latestFinalDate, pageRegexFor, syncWindows } from "./core";
 
@@ -89,7 +89,10 @@ export async function syncGscSite(tenantId: string, channelId: string, maxWindow
     }
     await pruneGscRows(tenantId, channelId, addDays(final, -(GSC_KEEP_DAYS - 1)));
     // Ürün adresleri günde bir (Sıralama Takibi). Hata eşitlemeyi bozmaz; sonraki turda yeniden denenir.
-    if (await gscPagesStale(tenantId, channelId, 20 * 3_600_000)) await syncGscProductPages(tenantId, channelId).catch((e) => console.warn("[gsc] ürün adresleri", (e as Error).message));
+    let pagesRefreshed = false;
+    if (await gscPagesStale(tenantId, channelId, 20 * 3_600_000)) pagesRefreshed = await syncGscProductPages(tenantId, channelId).then(() => true, (e) => { console.warn("[gsc] ürün adresleri", (e as Error).message); return false; });
+    // Ürün özeti yalnız yeni veri geldiyse ya da adresler tazelendiyse yeniden hesaplanır.
+    if (through && (windows.length > 0 || pagesRefreshed)) await refreshGscProductStats(tenantId, channelId, through).catch((e) => console.warn("[gsc] ürün özeti", (e as Error).message));
     await finishGscSite(tenantId, channelId, { through, rows: total });
     await setSearchConsoleError(tenantId, null);
     return { ok: true, windows: windows.length, rows: total, through, capped, done: syncWindows(through, final, 1).length === 0 };
@@ -115,4 +118,14 @@ export async function syncGscProductPages(tenantId: string, channelId: string): 
     if (data.length < 100) break;
   }
   return replaceGscProductPages(tenantId, channelId, out);
+}
+
+/** Ürün başına son 28 günün özeti (Toplu SEO Editörü + blog akışı ürünün gerçek aramalarını buradan okur). */
+export async function refreshGscProductStats(tenantId: string, channelId: string, through: string): Promise<number> {
+  const products = await listGscProductPages(tenantId, channelId);
+  if (!products.length) return 0;
+  const rows = await gscPageQueryTotals(tenantId, channelId, addDays(through, -27), through);
+  const stats = productStats(products, rows);
+  await setGscProductStats(tenantId, channelId, through, stats);
+  return stats.length;
 }

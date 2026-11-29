@@ -338,6 +338,6 @@ export type { MpStoreBuyboxInput, MpBuyboxFilter, MpMatchKind, MpStoreStatus, Mp
 export {
   getSearchConsoleView, getSearchConsoleClient, getSearchConsoleConfig, saveSearchConsoleClient, saveSearchConsoleRefreshToken, setSearchConsoleError,
   disconnectSearchConsole, listGscSiteRows, saveGscSite, removeGscSite, claimGscSite, finishGscSite, replaceGscRows, pruneGscRows, listDueGscSites, getGscSummary,
-  replaceGscProductPages, gscPagesStale, listGscProductPages, gscPageAggregates, gscQueriesForPages, getGscSyncedThrough,
+  replaceGscProductPages, gscPagesStale, listGscProductPages, gscPageAggregates, gscQueriesForPages, getGscSyncedThrough, gscPageQueryTotals, setGscProductStats, getMscSearchQueries,
 } from "./search-console";
-export type { SearchConsoleView, SearchConsoleConfig, GscSiteRow, GscSiteClaim, GscRowInput, GscTotals, GscTopRow, GscSummary, GscProductPageInput, GscProductPageRow, GscPageAggRow, GscQueryRow } from "./search-console";
+export type { SearchConsoleView, SearchConsoleConfig, GscSiteRow, GscSiteClaim, GscRowInput, GscTotals, GscTopRow, GscSummary, GscProductPageInput, GscProductPageRow, GscPageAggRow, GscQueryRow, GscPqRow, GscProductStat, MscSearchQuery } from "./search-console";
