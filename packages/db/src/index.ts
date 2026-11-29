@@ -339,5 +339,6 @@ export {
   getSearchConsoleView, getSearchConsoleClient, getSearchConsoleConfig, saveSearchConsoleClient, saveSearchConsoleRefreshToken, setSearchConsoleError,
   disconnectSearchConsole, listGscSiteRows, saveGscSite, removeGscSite, claimGscSite, finishGscSite, replaceGscRows, pruneGscRows, listDueGscSites, getGscSummary,
   replaceGscProductPages, gscPagesStale, listGscProductPages, gscPageAggregates, gscQueriesForPages, getGscSyncedThrough, gscPageQueryTotals, setGscProductStats, getMscSearchQueries,
+  claimGscInspect, listGscInspectTargets, saveGscInspections, finishGscInspect, setGscInspectCap, listDueGscInspections, listGscIndexRows,
 } from "./search-console";
-export type { SearchConsoleView, SearchConsoleConfig, GscSiteRow, GscSiteClaim, GscRowInput, GscTotals, GscTopRow, GscSummary, GscProductPageInput, GscProductPageRow, GscPageAggRow, GscQueryRow, GscPqRow, GscProductStat, MscSearchQuery } from "./search-console";
+export type { SearchConsoleView, SearchConsoleConfig, GscSiteRow, GscSiteClaim, GscRowInput, GscTotals, GscTopRow, GscSummary, GscProductPageInput, GscProductPageRow, GscPageAggRow, GscQueryRow, GscPqRow, GscProductStat, MscSearchQuery, GscInspectClaim, GscInspectTarget, GscInspectionSave, GscIndexDbRow } from "./search-console";

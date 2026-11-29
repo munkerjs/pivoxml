@@ -44,8 +44,8 @@ import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
 import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels, listMpScheduledChannels, listPendingMscIdsForChannel, setChannelSettings } from "@velocity/db";
 import { refreshMpStore } from "../src/lib/marketplace/storeMirror";
-import { listDueGscSites } from "@velocity/db";
-import { syncGscSite } from "../src/lib/searchConsole/sync";
+import { listDueGscInspections, listDueGscSites } from "@velocity/db";
+import { inspectGscSite, syncGscSite } from "../src/lib/searchConsole/sync";
 import { mpScheduleDue, normalizeMpSchedule, withMpWindow } from "../src/lib/marketplace/schedule";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
 import { AUTOPILOT_QUEUE, enqueueAutopilot, type AutopilotJob } from "../src/lib/affiliate/autopilotQueue";
@@ -366,6 +366,14 @@ setInterval(async () => {
         const r = await syncGscSite(s.tenantId, s.channelId, 6);
         if (!r.ok) { if (!r.busy) console.warn(`[gsc] ${s.channelId}`, r.error); break; }
         if (r.done) break;
+      }
+    }
+    // Dizin Durumu: gösterimsiz ürün adresleri günlük kota içinde Google URL denetiminden geçer (tur başına site × 300).
+    for (const s of await listDueGscInspections()) {
+      for (let i = 0; i < 3; i++) {
+        const r = await inspectGscSite(s.tenantId, s.channelId, { max: 100 });
+        if (!r.ok) { if (!r.busy) console.warn(`[gsc-inspect] ${s.channelId}`, r.error); break; }
+        if (r.inspected === 0 || r.stopped) break;
       }
     }
   } catch (e) { console.error("[gsc]", (e as Error).message); }

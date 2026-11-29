@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, real, date, timestamp, index, primaryKey, bigint, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, real, date, timestamp, index, primaryKey, bigint, jsonb, boolean } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
 
@@ -26,6 +26,13 @@ export const gscSites = pgTable("gsc_sites", {
   rowsLast: integer("rows_last").notNull().default(0),
   pagesSyncedAt: timestamp("pages_synced_at", { withTimezone: true }),
   pagesCount: integer("pages_count").notNull().default(0),
+  /** 0208 Dizin Durumu: günlük URL denetimi kotası (Google mülk başına 2000/gün) + bugünkü sayaç (İstanbul günü). */
+  inspectDailyCap: integer("inspect_daily_cap").notNull().default(1000),
+  inspectDay: date("inspect_day"),
+  inspectCount: integer("inspect_count").notNull().default(0),
+  inspectRunningSince: timestamp("inspect_running_since", { withTimezone: true }),
+  inspectError: text("inspect_error"),
+  inspectErrorAt: timestamp("inspect_error_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("gsc_sites_tenant_idx").on(t.tenantId) }));
@@ -61,4 +68,17 @@ export const gscProductPages = pgTable("gsc_product_pages", {
   clicks: integer("clicks").notNull().default(0),
   position: real("position"),
   statsTo: date("stats_to"),
+  /** 0208 Dizin Durumu: Woo permalink (gerçek adres) + son URL denetimi (Google, en-US metinleri). */
+  url: text("url"),
+  idxVerdict: text("idx_verdict"),
+  idxCoverage: text("idx_coverage"),
+  idxState: text("idx_state"),
+  idxFetch: text("idx_fetch"),
+  idxRobots: text("idx_robots"),
+  idxLastCrawl: timestamp("idx_last_crawl", { withTimezone: true }),
+  idxGoogleCanonical: text("idx_google_canonical"),
+  idxUserCanonical: text("idx_user_canonical"),
+  idxInSitemap: boolean("idx_in_sitemap"),
+  idxError: text("idx_error"),
+  idxInspectedAt: timestamp("idx_inspected_at", { withTimezone: true }),
 }, (t) => ({ pk: primaryKey({ columns: [t.channelId, t.wooId] }), tenantIdx: index("gsc_product_pages_tenant_idx").on(t.tenantId) }));

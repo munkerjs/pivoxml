@@ -630,6 +630,13 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   (sessionStorage `seo-editor:prefill` {ids,name}; yalnız PivoXML kartı olanlar), satır "Blog yazısı yaz" → saf `blogBrief.ts` (konu/odak/
   anahtar kelime/soru) → sessionStorage `blog-compose:prefill` → `/channels/<id>/blog/compose` (ContentWizard okuyup siler); haftalık yazı
   sayısı uyarısı (site başına 5–10). AI Görünürlük: hiçbir motorda anılmayan soruda "Blog yaz" aynı ön dolguyla.
+  **Dizin Durumu** (`/seo/indexing`, 0208; PivoSEO url-inspection taşıması): Google URL Inspection API (`urlInspection/index:inspect`,
+  webmasters.readonly, `languageCode: en-US` → gerekçe metinleri sabit, Türkçeye `lib/searchConsole/inspect.ts` SAF çevirir). Son 28 günde
+  gösterim alan ürün DENETLENMEZ (zaten dizinde, kota korunur); gösterimsizler: hiç denetlenmemiş önce, hatalı 1 / dizinde olmayan 7 / dizindeki
+  30 günde bir. Sonuç `gsc_product_pages.idx_*` (+ `url` = Woo permalink; adres değişince denetim sıfırlanır). Günlük kota `gsc_sites.inspect_daily_cap`
+  (varsayılan 1000, en çok 1800 — Google mülk başına 2000/gün), sayaç İstanbul günü (`inspect_day/count`), kilit `inspect_running_since` 15 dk.
+  Worker gsc cron'unda (10 dk) site başına tur × 3 × 100, 4 paralel istek; 401/403/429'da durur (`inspect_error`, 2 sa bekler). Kuyruksuz →
+  deploy'u bekletmez. Ekran: durum süzgeçleri, gerekçe + ne yapmalı, seçili ürünleri Toplu SEO Editörü'ne gönder / şimdi denetle (≤50).
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

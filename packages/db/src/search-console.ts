@@ -64,6 +64,8 @@ export interface GscSiteRow {
   channelId: string; name: string; storeUrl: string; purpose: string;
   property: string | null; country: string; syncedThrough: string | null; syncedAt: string | null; running: boolean;
   lastError: string | null; rowsLast: number; pagesCount: number; pagesSyncedAt: string | null;
+  /** 0208 Dizin Durumu: günlük kota, bugün yapılan denetim (İstanbul günü), son hata. */
+  inspectCap: number; inspectToday: number; inspectError: string | null;
 }
 
 /** Sistemdeki WooCommerce siteleri (mağaza + affiliate) + varsa Search Console eşlemesi. */
@@ -72,7 +74,9 @@ export async function listGscSiteRows(tenantId: string): Promise<GscSiteRow[]> {
     SELECT c.id, c.name, c.store_url, c.purpose, s.property, coalesce(s.country, 'tur') AS country, s.synced_through::text AS synced_through,
            to_char(s.synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS synced_at,
            (s.running_since IS NOT NULL AND s.running_since > now() - interval '30 minutes') AS running, s.last_error, coalesce(s.rows_last, 0) AS rows_last,
-           coalesce(s.pages_count, 0) AS pages_count, to_char(s.pages_synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS pages_synced_at
+           coalesce(s.pages_count, 0) AS pages_count, to_char(s.pages_synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS pages_synced_at,
+           coalesce(s.inspect_daily_cap, 1000) AS inspect_cap, s.inspect_error,
+           CASE WHEN s.inspect_day = (now() AT TIME ZONE 'Europe/Istanbul')::date THEN s.inspect_count ELSE 0 END AS inspect_today
     FROM channels c LEFT JOIN gsc_sites s ON s.channel_id = c.id
     WHERE c.tenant_id = ${tenantId}::uuid AND c.type = 'woocommerce' AND c.store_url <> ''
     ORDER BY c.purpose, c.name`))) as any[];
@@ -80,6 +84,7 @@ export async function listGscSiteRows(tenantId: string): Promise<GscSiteRow[]> {
     channelId: String(x.id), name: String(x.name), storeUrl: String(x.store_url), purpose: String(x.purpose),
     property: x.property ?? null, country: String(x.country), syncedThrough: x.synced_through ?? null, syncedAt: x.synced_at ?? null,
     running: !!x.running, lastError: x.last_error ?? null, rowsLast: Number(x.rows_last ?? 0), pagesCount: Number(x.pages_count ?? 0), pagesSyncedAt: x.pages_synced_at ?? null,
+    inspectCap: Number(x.inspect_cap ?? 1000), inspectToday: Number(x.inspect_today ?? 0), inspectError: x.inspect_error ?? null,
   }));
 }
 
@@ -189,15 +194,19 @@ export async function getGscSummary(tenantId: string, channelId: string, days = 
 // ── Sıralama Takibi (0206) ─────────────────────────────────────────────────
 
 const PP = schema.gscProductPages;
-export interface GscProductPageInput { wooId: number; path: string; name: string; sku: string | null }
+export interface GscProductPageInput { wooId: number; path: string; name: string; sku: string | null; url?: string | null }
 
 /** Sitedeki yayındaki ürün adreslerini yazar. Güvenlik ağı: site 0 ya da öncekinin %10'undan az ürün döndürdüyse eskiler SİLİNMEZ. */
 export async function replaceGscProductPages(tenantId: string, channelId: string, input: GscProductPageInput[]): Promise<{ written: number; pruned: number }> {
   return withTenant(tenantId, async (tx) => {
     const started = new Date();
     for (let i = 0; i < input.length; i += 1000) {
-      await tx.insert(PP).values(input.slice(i, i + 1000).map((r) => ({ tenantId, channelId, wooId: r.wooId, path: r.path, name: r.name.slice(0, 500), sku: r.sku, seenAt: started })))
-        .onConflictDoUpdate({ target: [PP.channelId, PP.wooId], set: { path: sql`excluded.path`, name: sql`excluded.name`, sku: sql`excluded.sku`, seenAt: started } });
+      await tx.insert(PP).values(input.slice(i, i + 1000).map((r) => ({ tenantId, channelId, wooId: r.wooId, path: r.path, name: r.name.slice(0, 500), sku: r.sku, url: r.url ?? null, seenAt: started })))
+        .onConflictDoUpdate({ target: [PP.channelId, PP.wooId], set: {
+          path: sql`excluded.path`, name: sql`excluded.name`, sku: sql`excluded.sku`, seenAt: started, url: sql`excluded.url`,
+          // Adres değiştiyse eski dizin denetimi geçersiz → yeniden sıraya girer.
+          idxInspectedAt: sql`CASE WHEN gsc_product_pages.url IS DISTINCT FROM excluded.url THEN NULL ELSE gsc_product_pages.idx_inspected_at END`,
+        } });
     }
     const before = Number(((await tx.execute(sql`SELECT count(*) AS n FROM gsc_product_pages WHERE channel_id = ${channelId}::uuid`)) as any[])[0]?.n ?? 0);
     let pruned = 0;
@@ -310,4 +319,107 @@ export async function getMscSearchQueries(tenantId: string, mscIds: string[]): P
   const out: Record<string, MscSearchQuery[]> = {};
   for (const [id, m] of acc) out[id] = [...m].map(([q, o]) => ({ q, i: o.i, c: o.c, p: Math.round((o.ps / Math.max(1, o.i)) * 10) / 10 })).sort((a, b) => b.i - a.i).slice(0, 15);
   return out;
+}
+
+// ── Dizin Durumu (0208, URL Inspection) ───────────────────────────────────────
+const TODAY = sql`(now() AT TIME ZONE 'Europe/Istanbul')::date`;
+
+export interface GscInspectClaim { property: string; storeUrl: string; remaining: number }
+
+/** Denetim kilidi (15 dk sonra bayat) + gün değiştiyse sayaç sıfırlanır. Kota dolmuşsa ya da başka tur sürüyorsa null. */
+export async function claimGscInspect(tenantId: string, channelId: string): Promise<GscInspectClaim | null> {
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    UPDATE gsc_sites s SET inspect_running_since = now(),
+      inspect_count = CASE WHEN s.inspect_day = ${TODAY} THEN s.inspect_count ELSE 0 END, inspect_day = ${TODAY}
+    FROM channels c
+    WHERE s.channel_id = ${channelId}::uuid AND c.id = s.channel_id
+      AND (s.inspect_running_since IS NULL OR s.inspect_running_since < now() - interval '15 minutes')
+      AND s.inspect_daily_cap > CASE WHEN s.inspect_day = ${TODAY} THEN s.inspect_count ELSE 0 END
+    RETURNING s.property, c.store_url, s.inspect_daily_cap - s.inspect_count AS remaining`))) as any[];
+  const x = r[0];
+  return x ? { property: String(x.property), storeUrl: String(x.store_url), remaining: Math.max(0, Number(x.remaining)) } : null;
+}
+
+export interface GscInspectTarget { wooId: number; url: string }
+
+/** Denetlenecek ürünler: gösterimsiz; hiç denetlenmemiş önce, sonra hatalı (1 gün), dizinde olmayan (7 gün), dizindeki (30 gün). */
+export async function listGscInspectTargets(tenantId: string, channelId: string, limit: number): Promise<GscInspectTarget[]> {
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    SELECT woo_id, url FROM gsc_product_pages
+    WHERE channel_id = ${channelId}::uuid AND url IS NOT NULL AND impressions = 0
+      AND (idx_inspected_at IS NULL
+        OR (idx_error IS NOT NULL AND idx_inspected_at < now() - interval '1 day')
+        OR (idx_error IS NULL AND coalesce(idx_verdict, '') <> 'PASS' AND idx_inspected_at < now() - interval '7 days')
+        OR (idx_error IS NULL AND idx_verdict = 'PASS' AND idx_inspected_at < now() - interval '30 days'))
+    ORDER BY idx_inspected_at NULLS FIRST, woo_id
+    LIMIT ${Math.max(0, Math.min(500, limit))}`))) as any[];
+  return r.map((x) => ({ wooId: Number(x.woo_id), url: String(x.url) }));
+}
+
+export interface GscInspectionSave {
+  wooId: number; verdict: string; coverageState: string; indexingState: string; pageFetchState: string; robotsTxtState: string;
+  lastCrawlTime: string | null; googleCanonical: string; userCanonical: string; inSitemap: boolean | null; error: string;
+}
+
+/** Denetim sonuçlarını yazar + bugünkü sayaca `used` ekler. */
+export async function saveGscInspections(tenantId: string, channelId: string, items: GscInspectionSave[], used: number): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const now = new Date();
+    for (const it of items) {
+      await tx.update(PP).set({
+        idxVerdict: it.verdict || null, idxCoverage: it.coverageState || null, idxState: it.indexingState || null, idxFetch: it.pageFetchState || null,
+        idxRobots: it.robotsTxtState || null, idxLastCrawl: it.lastCrawlTime ? new Date(it.lastCrawlTime) : null,
+        idxGoogleCanonical: it.googleCanonical || null, idxUserCanonical: it.userCanonical || null, idxInSitemap: it.inSitemap,
+        idxError: it.error ? it.error.slice(0, 300) : null, idxInspectedAt: now,
+      }).where(and(eq(PP.channelId, channelId), eq(PP.wooId, it.wooId)));
+    }
+    if (used > 0) await tx.execute(sql`UPDATE gsc_sites SET inspect_count = inspect_count + ${used} WHERE channel_id = ${channelId}::uuid`);
+  });
+}
+
+export async function finishGscInspect(tenantId: string, channelId: string, error: string | null): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(S).set({
+    inspectRunningSince: null, inspectError: error ? error.slice(0, 500) : null, inspectErrorAt: error ? new Date() : null,
+  }).where(eq(S.channelId, channelId)));
+}
+
+export async function setGscInspectCap(tenantId: string, channelId: string, cap: number): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(S).set({ inspectDailyCap: Math.max(0, Math.min(1800, Math.round(cap))), updatedAt: new Date() }).where(eq(S.channelId, channelId)));
+}
+
+/** Worker (RLS-bypass): bugünkü kotası dolmamış, denetlenecek ürünü olan siteler. */
+export async function listDueGscInspections(): Promise<{ tenantId: string; channelId: string }[]> {
+  const r = (await getDb().execute(sql`
+    SELECT s.tenant_id, s.channel_id FROM gsc_sites s
+    JOIN tenant_search_console t ON t.tenant_id = s.tenant_id AND t.refresh_token_enc IS NOT NULL
+    JOIN channels c ON c.id = s.channel_id AND c.status = true
+    WHERE s.inspect_daily_cap > 0 AND s.pages_count > 0
+      AND (s.inspect_running_since IS NULL OR s.inspect_running_since < now() - interval '15 minutes')
+      AND (s.inspect_day IS DISTINCT FROM ${TODAY} OR s.inspect_count < s.inspect_daily_cap)
+      AND (s.inspect_error_at IS NULL OR s.inspect_error_at < now() - interval '2 hours')
+      AND EXISTS (SELECT 1 FROM gsc_product_pages p WHERE p.channel_id = s.channel_id AND p.url IS NOT NULL AND p.impressions = 0
+        AND (p.idx_inspected_at IS NULL OR p.idx_inspected_at < now() - interval '1 day'))`)) as any[];
+  return r.map((x) => ({ tenantId: String(x.tenant_id), channelId: String(x.channel_id) }));
+}
+
+export interface GscIndexDbRow {
+  wooId: number; mscId: string | null; name: string; sku: string | null; url: string | null; path: string; impressions: number;
+  verdict: string | null; coverage: string | null; state: string | null; fetch: string | null; robots: string | null;
+  lastCrawl: string | null; googleCanonical: string | null; userCanonical: string | null; inSitemap: boolean | null; error: string | null; inspectedAt: string | null;
+}
+
+export async function listGscIndexRows(tenantId: string, channelId: string): Promise<GscIndexDbRow[]> {
+  const iso = (c: string) => sql.raw(`to_char(p.${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`);
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    SELECT p.woo_id, mp.msc_id, p.name, p.sku, p.url, p.path, p.impressions, p.idx_verdict, p.idx_coverage, p.idx_state, p.idx_fetch, p.idx_robots,
+      ${iso("idx_last_crawl")} AS last_crawl, p.idx_google_canonical, p.idx_user_canonical, p.idx_in_sitemap, p.idx_error, ${iso("idx_inspected_at")} AS inspected_at
+    FROM gsc_product_pages p
+    LEFT JOIN LATERAL (SELECT m.msc_id FROM msc_publications m WHERE m.channel_id = p.channel_id AND m.woo_product_id = p.woo_id AND m.status = 'published' LIMIT 1) mp ON true
+    WHERE p.channel_id = ${channelId}::uuid`))) as any[];
+  return r.map((x) => ({
+    wooId: Number(x.woo_id), mscId: x.msc_id ? String(x.msc_id) : null, name: String(x.name), sku: x.sku ?? null, url: x.url ?? null, path: String(x.path),
+    impressions: Number(x.impressions ?? 0), verdict: x.idx_verdict ?? null, coverage: x.idx_coverage ?? null, state: x.idx_state ?? null, fetch: x.idx_fetch ?? null,
+    robots: x.idx_robots ?? null, lastCrawl: x.last_crawl ?? null, googleCanonical: x.idx_google_canonical ?? null, userCanonical: x.idx_user_canonical ?? null,
+    inSitemap: x.idx_in_sitemap ?? null, error: x.idx_error ?? null, inspectedAt: x.inspected_at ?? null,
+  }));
 }
