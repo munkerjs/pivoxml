@@ -611,6 +611,16 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   kart olarak al `adoptMpStoreAsManual`: kart fiyatı = Trendyol satış fiyatı KDV ayrılarak, marj 0, last_synced = Trendyol değeri → hiçbir şey gönderilmez);
   HB/N11 eski `ReconcileTab`. Hakediş kargo: `fetchTrendyolCargoCharges` (otherfinancials DeductionInvoices "Kargo Fatura" → `cargo-invoice/{seri}/items`
   sipariş başına tutar/desi; fatura siparişten günler sonra kesilir → aralık sonu +21 gün taranır); gerçek kâra KDV hariç düşülür.
+- **SEO > Search Console** (0205, 2026-11-29; PivoSEO'dan taşıma Faz 1 — PivoSEO ayrı sunucuya KURULMAZ, modül modül PivoXML'e taşınır,
+  kaynak `~/Projects/pivoseo`): yalnız resmi API (`webmasters.readonly`; Google sonuç sayfası KAZINMAZ, ücretli SERP API YOK). Bağlantı
+  `tenant_search_console` (istemci boşsa Google Ads istemcisi kullanılır; callback `/api/oauth/search-console/callback`), site ↔ mülk
+  `gsc_sites` (yalnız PivoXML'deki WooCommerce siteleri; mülk sitenin alan adını kapsamalı, `lib/searchConsole/core.ts` saf), ham veri
+  `gsc_page_query_daily` (sayfa × sorgu × gün, kesin veri, ilk eşitleme 90 gün, 180 gün saklanır; alan adı mülkünde sayfa regex süzgeci).
+  Worker 10 dk'da bir 12 sa'ten eski siteleri `syncGscSite` ile tazeler — KUYRUKSUZ, tekrar-güvenli (pencere tek işlemde değişir) → deploy'u
+  bekletmez. Ortalama sıra = gösterim ağırlıklı. Sıradaki fazlar: ürün sıralama takibi (bu tablodan) → "sıralamada yok → blog öner".
+- Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
+  is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
+  Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)

@@ -63,6 +63,10 @@ describe("composePackage", () => {
     expect(pkg.menus.find((m) => m.location === "legal")!.items).toEqual([{ title: "Gizlilik", page: "gizlilik-politikasi" }]);
     expect(pkg.site).toEqual({ name: "Fidan Evi", tagline: "Bahçeniz için" });
   });
+  it("blog sayfası kurulduysa üst şeritte Blog bağlantısı", () => {
+    const withBlog = composePackage(plan, { ...ctx, pages: [...ctx.pages, { slug: "blog", title: "Blog" }] }).pkg;
+    expect(withBlog.menus.find((m) => m.location === "topbar")!.items.map((i) => i.page)).toEqual(["siparis-takip", "blog", "yardim", "iletisim"]);
+  });
 });
 
 describe("Hızlı Demo (şablon planı)", () => {

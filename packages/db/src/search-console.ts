@@ -1,0 +1,186 @@
+// SEO > Search Console (0205; PivoSEO'dan taşıma, Faz 1). Sırlar yalnız sunucu içi *Config/*Client ile çözülür; *View istemciye güvenlidir.
+// Ham veri sayfa × sorgu × gün (gsc_page_query_daily). Ortalama sıra = gösterim ağırlıklı (Search Console'un kendi hesabı gibi).
+import { and, eq, sql } from "drizzle-orm";
+import { getDb, withTenant } from "./client";
+import * as schema from "./schema";
+import { encryptSecret, decryptSecret } from "./crypto";
+
+const C = schema.tenantSearchConsole;
+const S = schema.gscSites;
+const D = schema.gscPageQueryDaily;
+
+export interface SearchConsoleView { clientId: string; hasSecret: boolean; adsClientAvailable: boolean; connected: boolean; lastError: string | null }
+export interface SearchConsoleConfig { clientId: string; clientSecret: string; refreshToken: string }
+
+async function rows(tenantId: string) {
+  return withTenant(tenantId, async (tx) => ({
+    own: (await tx.select().from(C).where(eq(C.tenantId, tenantId)).limit(1))[0] ?? null,
+    ads: (await tx.select({ clientId: schema.tenantGoogleAds.clientId, secret: schema.tenantGoogleAds.clientSecretEnc }).from(schema.tenantGoogleAds).where(eq(schema.tenantGoogleAds.tenantId, tenantId)).limit(1))[0] ?? null,
+  }));
+}
+
+export async function getSearchConsoleView(tenantId: string): Promise<SearchConsoleView> {
+  const { own, ads } = await rows(tenantId);
+  return { clientId: own?.clientId ?? "", hasSecret: !!own?.clientSecretEnc, adsClientAvailable: !!(ads?.clientId && ads.secret), connected: !!own?.refreshTokenEnc, lastError: own?.lastError ?? null };
+}
+
+/** Kendi istemcisi (kimlik + gizli anahtar) yoksa Google Ads istemcisi — aynı Google Cloud uygulaması iki API'yi de açabilir. */
+export async function getSearchConsoleClient(tenantId: string): Promise<{ clientId: string; clientSecret: string } | null> {
+  const { own, ads } = await rows(tenantId);
+  if (own?.clientId && own.clientSecretEnc) return { clientId: own.clientId, clientSecret: decryptSecret(own.clientSecretEnc) };
+  if (ads?.clientId && ads.secret) return { clientId: ads.clientId, clientSecret: decryptSecret(ads.secret) };
+  return null;
+}
+
+export async function getSearchConsoleConfig(tenantId: string): Promise<SearchConsoleConfig | null> {
+  const { own } = await rows(tenantId);
+  const client = await getSearchConsoleClient(tenantId);
+  if (!own?.refreshTokenEnc || !client) return null;
+  return { ...client, refreshToken: decryptSecret(own.refreshTokenEnc) };
+}
+
+/** Boş gizli anahtar mevcut değeri korur. İstemci kimliği boş = Google Ads istemcisini kullan. */
+export async function saveSearchConsoleClient(tenantId: string, input: { clientId: string; clientSecret?: string }): Promise<void> {
+  const set = { clientId: input.clientId, updatedAt: new Date(), ...(input.clientSecret ? { clientSecretEnc: encryptSecret(input.clientSecret) } : {}), ...(!input.clientId ? { clientSecretEnc: null } : {}) };
+  await withTenant(tenantId, (tx) => tx.insert(C).values({ tenantId, ...set }).onConflictDoUpdate({ target: C.tenantId, set }));
+}
+
+export async function saveSearchConsoleRefreshToken(tenantId: string, refreshToken: string): Promise<void> {
+  const set = { refreshTokenEnc: encryptSecret(refreshToken), lastError: null, updatedAt: new Date() };
+  await withTenant(tenantId, (tx) => tx.insert(C).values({ tenantId, ...set }).onConflictDoUpdate({ target: C.tenantId, set }));
+}
+export async function setSearchConsoleError(tenantId: string, error: string | null): Promise<void> {
+  const set = { lastError: error?.slice(0, 500) ?? null, updatedAt: new Date() };
+  await withTenant(tenantId, (tx) => tx.insert(C).values({ tenantId, ...set }).onConflictDoUpdate({ target: C.tenantId, set }));
+}
+/** Bağlantıyı kaldırır; site eşlemeleri ve toplanmış veri KALIR (yeniden bağlanınca kaldığı yerden sürer). */
+export async function disconnectSearchConsole(tenantId: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(C).set({ refreshTokenEnc: null, lastError: null, updatedAt: new Date() }).where(eq(C.tenantId, tenantId)));
+}
+
+// ── Siteler ────────────────────────────────────────────────────────────────
+
+export interface GscSiteRow {
+  channelId: string; name: string; storeUrl: string; purpose: string;
+  property: string | null; country: string; syncedThrough: string | null; syncedAt: string | null; running: boolean;
+  lastError: string | null; rowsLast: number;
+}
+
+/** Sistemdeki WooCommerce siteleri (mağaza + affiliate) + varsa Search Console eşlemesi. */
+export async function listGscSiteRows(tenantId: string): Promise<GscSiteRow[]> {
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    SELECT c.id, c.name, c.store_url, c.purpose, s.property, coalesce(s.country, 'tur') AS country, s.synced_through::text AS synced_through,
+           to_char(s.synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS synced_at,
+           (s.running_since IS NOT NULL AND s.running_since > now() - interval '30 minutes') AS running, s.last_error, coalesce(s.rows_last, 0) AS rows_last
+    FROM channels c LEFT JOIN gsc_sites s ON s.channel_id = c.id
+    WHERE c.tenant_id = ${tenantId}::uuid AND c.type = 'woocommerce' AND c.store_url <> ''
+    ORDER BY c.purpose, c.name`))) as any[];
+  return r.map((x) => ({
+    channelId: String(x.id), name: String(x.name), storeUrl: String(x.store_url), purpose: String(x.purpose),
+    property: x.property ?? null, country: String(x.country), syncedThrough: x.synced_through ?? null, syncedAt: x.synced_at ?? null,
+    running: !!x.running, lastError: x.last_error ?? null, rowsLast: Number(x.rows_last ?? 0),
+  }));
+}
+
+/** Mülk/ülke değişirse eski veri silinir ve eşitleme baştan başlar (karışık veri olmasın). */
+export async function saveGscSite(tenantId: string, channelId: string, property: string, country: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const ch = (await tx.select({ id: schema.channels.id }).from(schema.channels).where(and(eq(schema.channels.id, channelId), eq(schema.channels.tenantId, tenantId))).limit(1))[0];
+    if (!ch) throw new Error("Site bulunamadı.");
+    const old = (await tx.select().from(S).where(eq(S.channelId, channelId)).limit(1))[0];
+    if (old && old.property === property && old.country === country) return;
+    if (old) await tx.delete(D).where(eq(D.channelId, channelId));
+    const set = { property, country, syncedThrough: null, syncedAt: null, lastError: null, errorAt: null, rowsLast: 0, updatedAt: new Date() };
+    await tx.insert(S).values({ channelId, tenantId, ...set }).onConflictDoUpdate({ target: S.channelId, set });
+  });
+}
+
+export async function removeGscSite(tenantId: string, channelId: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.delete(D).where(eq(D.channelId, channelId));
+    await tx.delete(S).where(eq(S.channelId, channelId));
+  });
+}
+
+export interface GscSiteClaim { channelId: string; property: string; country: string; syncedThrough: string | null; storeUrl: string }
+
+/** Eşitleme kilidi (30 dk sonra bayat sayılır). Başka tur sürüyorsa null. */
+export async function claimGscSite(tenantId: string, channelId: string): Promise<GscSiteClaim | null> {
+  const r = (await withTenant(tenantId, (tx) => tx.execute(sql`
+    UPDATE gsc_sites s SET running_since = now() FROM channels c
+    WHERE s.channel_id = ${channelId}::uuid AND c.id = s.channel_id AND (s.running_since IS NULL OR s.running_since < now() - interval '30 minutes')
+    RETURNING s.channel_id, s.property, s.country, s.synced_through::text AS synced_through, c.store_url`))) as any[];
+  const x = r[0];
+  return x ? { channelId: String(x.channel_id), property: String(x.property), country: String(x.country), syncedThrough: x.synced_through ?? null, storeUrl: String(x.store_url) } : null;
+}
+
+export async function finishGscSite(tenantId: string, channelId: string, res: { through?: string | null; rows?: number; error?: string | null }): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(S).set({
+    runningSince: null, updatedAt: new Date(),
+    ...(res.error ? { lastError: res.error.slice(0, 500), errorAt: new Date() } : { lastError: null, errorAt: null, syncedAt: new Date() }),
+    ...(res.through ? { syncedThrough: res.through } : {}),
+    ...(res.rows != null ? { rowsLast: res.rows } : {}),
+  }).where(eq(S.channelId, channelId)));
+}
+
+export interface GscRowInput { day: string; page: string; query: string; clicks: number; impressions: number; position: number }
+
+/** [start, end] aralığını tek işlemde değiştirir (yarım tur eski veriyi silmez). */
+export async function replaceGscRows(tenantId: string, channelId: string, start: string, end: string, input: GscRowInput[]): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.delete(D).where(and(eq(D.channelId, channelId), sql`${D.day} BETWEEN ${start}::date AND ${end}::date`));
+    for (let i = 0; i < input.length; i += 1000) {
+      await tx.insert(D).values(input.slice(i, i + 1000).map((r) => ({ tenantId, channelId, day: r.day, page: r.page, query: r.query, clicks: Math.round(r.clicks), impressions: Math.round(r.impressions), position: r.position })))
+        .onConflictDoNothing();
+    }
+  });
+}
+
+export async function pruneGscRows(tenantId: string, channelId: string, before: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(D).where(and(eq(D.channelId, channelId), sql`${D.day} < ${before}::date`)));
+}
+
+/** Worker (RLS-bypass): bağlı hesapların eşitleme zamanı gelmiş siteleri. */
+export async function listDueGscSites(maxAgeMs: number): Promise<{ tenantId: string; channelId: string }[]> {
+  const r = (await getDb().execute(sql`
+    SELECT s.tenant_id, s.channel_id FROM gsc_sites s
+    JOIN tenant_search_console t ON t.tenant_id = s.tenant_id AND t.refresh_token_enc IS NOT NULL
+    JOIN channels c ON c.id = s.channel_id AND c.status = true
+    WHERE (s.running_since IS NULL OR s.running_since < now() - interval '30 minutes')
+      AND (s.synced_at IS NULL OR s.synced_at < now() - (${maxAgeMs} || ' milliseconds')::interval)
+      AND (s.error_at IS NULL OR s.error_at < now() - interval '2 hours')`)) as any[];
+  return r.map((x) => ({ tenantId: String(x.tenant_id), channelId: String(x.channel_id) }));
+}
+
+// ── Özet ───────────────────────────────────────────────────────────────────
+
+export interface GscTotals { clicks: number; impressions: number; position: number | null; pages: number; queries: number }
+export interface GscTopRow { key: string; clicks: number; impressions: number; position: number | null }
+export interface GscSummary { from: string | null; to: string | null; current: GscTotals; previous: GscTotals; topPages: GscTopRow[]; topQueries: GscTopRow[] }
+
+/** Son `days` gün (eşitlenen son güne göre) + önceki eş dönem; en çok tıklanan sayfa/sorgular. */
+export async function getGscSummary(tenantId: string, channelId: string, days = 28): Promise<GscSummary> {
+  return withTenant(tenantId, async (tx) => {
+    const s = (await tx.select({ to: S.syncedThrough }).from(S).where(eq(S.channelId, channelId)).limit(1))[0];
+    const empty: GscTotals = { clicks: 0, impressions: 0, position: null, pages: 0, queries: 0 };
+    if (!s?.to) return { from: null, to: null, current: empty, previous: empty, topPages: [], topQueries: [] };
+    const to = s.to;
+    const totals = async (endOffset: number): Promise<GscTotals> => {
+      const x = ((await tx.execute(sql`
+        SELECT coalesce(sum(clicks),0) AS c, coalesce(sum(impressions),0) AS i,
+               sum(position * impressions) / nullif(sum(impressions),0) AS p, count(DISTINCT page) AS pg, count(DISTINCT query) AS q
+        FROM gsc_page_query_daily WHERE channel_id = ${channelId}::uuid
+          AND day BETWEEN (${to}::date - ${endOffset + days - 1}::int) AND (${to}::date - ${endOffset}::int)`)) as any[])[0] ?? {};
+      return { clicks: Number(x.c ?? 0), impressions: Number(x.i ?? 0), position: x.p == null ? null : Math.round(Number(x.p) * 10) / 10, pages: Number(x.pg ?? 0), queries: Number(x.q ?? 0) };
+    };
+    const top = async (col: "page" | "query"): Promise<GscTopRow[]> => {
+      const r = (await tx.execute(sql`
+        SELECT ${sql.raw(col)} AS k, sum(clicks) AS c, sum(impressions) AS i, sum(position * impressions) / nullif(sum(impressions),0) AS p
+        FROM gsc_page_query_daily WHERE channel_id = ${channelId}::uuid AND day > (${to}::date - ${days}::int)
+        GROUP BY 1 ORDER BY 2 DESC, 3 DESC LIMIT 100`)) as any[];
+      return r.map((x) => ({ key: String(x.k), clicks: Number(x.c), impressions: Number(x.i), position: x.p == null ? null : Math.round(Number(x.p) * 10) / 10 }));
+    };
+    const fromD = new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+    return { from: fromD, to, current: await totals(0), previous: await totals(days), topPages: await top("page"), topQueries: await top("query") };
+  });
+}

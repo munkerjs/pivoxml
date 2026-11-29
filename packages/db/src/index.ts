@@ -335,3 +335,8 @@ export * from "./sales-analytics";
 export { listPendingMscIdsForChannel } from "./msc-publications";
 export { setMpStoreBuybox, listMpScheduledChannels, listMpStoreStrongSuggestions, getMpStoreProduct, claimMpStoreSync, upsertMpStoreProducts, finishMpStoreSync, getMpStoreSync, listDueMpStoreChannels, listMpStoreGrid, getMpStoreSummary, listMpBuyboxCandidates, setMpAutoPrices, touchMpAutoNotes, clearMpAutoPrices, countMpAutoPrices, findMpStoreMscByTitle, listMpCreateCandidates, setMpMarkups, listMpMatchedPrices, listMpHealthRows, countMpAdoptable, adoptMpStoreAsManual, type MpAdoptFilter, type MpCreateCandidate, type MpMatchedPrice, type MpHealthRow } from "./mp-store";
 export type { MpStoreBuyboxInput, MpBuyboxFilter, MpMatchKind, MpStoreStatus, MpStoreProductInput, MpStoreSyncState, MpStoreLink, MpStoreRow, MpStoreFilter, MpStoreSummary, MpBuyboxCandidate } from "./mp-store";
+export {
+  getSearchConsoleView, getSearchConsoleClient, getSearchConsoleConfig, saveSearchConsoleClient, saveSearchConsoleRefreshToken, setSearchConsoleError,
+  disconnectSearchConsole, listGscSiteRows, saveGscSite, removeGscSite, claimGscSite, finishGscSite, replaceGscRows, pruneGscRows, listDueGscSites, getGscSummary,
+} from "./search-console";
+export type { SearchConsoleView, SearchConsoleConfig, GscSiteRow, GscSiteClaim, GscRowInput, GscTotals, GscTopRow, GscSummary } from "./search-console";

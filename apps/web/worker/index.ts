@@ -44,6 +44,8 @@ import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
 import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels, listMpScheduledChannels, listPendingMscIdsForChannel, setChannelSettings } from "@velocity/db";
 import { refreshMpStore } from "../src/lib/marketplace/storeMirror";
+import { listDueGscSites } from "@velocity/db";
+import { syncGscSite } from "../src/lib/searchConsole/sync";
 import { mpScheduleDue, normalizeMpSchedule, withMpWindow } from "../src/lib/marketplace/schedule";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
 import { AUTOPILOT_QUEUE, enqueueAutopilot, type AutopilotJob } from "../src/lib/affiliate/autopilotQueue";
@@ -351,6 +353,24 @@ setInterval(async () => {
   } catch (e) { console.error("[mp-store]", (e as Error).message); }
   finally { mpStoreRunning = false; }
 }, 5 * 60_000);
+
+// SEO > Search Console: eşlenen siteler 12 saatte bir kesin veriyle tazelenir (ilk eşitleme 90 gün). Yalnız resmi API'den OKUR;
+// kuyruksuz + tekrar-güvenli (pencere tek işlemde değişir, yarıda kalan tur 30 dk sonra yeniden alınır) → deploy'u bekletmez.
+let gscRunning = false;
+setInterval(async () => {
+  if (gscRunning) return;
+  gscRunning = true;
+  try {
+    for (const s of await listDueGscSites(12 * 3_600_000)) {
+      for (let i = 0; i < 3; i++) {
+        const r = await syncGscSite(s.tenantId, s.channelId, 6);
+        if (!r.ok) { if (!r.busy) console.warn(`[gsc] ${s.channelId}`, r.error); break; }
+        if (r.done) break;
+      }
+    }
+  } catch (e) { console.error("[gsc]", (e as Error).message); }
+  finally { gscRunning = false; }
+}, 10 * 60_000);
 
 // Pazaryeri gönderim zamanlaması (Ayarlar > Gönderim zamanlaması): "X saatte bir" / "belirli saatlerde" kanallarda otomatik
 // senkron değişikliği bekletir (pending); zamanı gelince pencere açılıp o kanalın bekleyenleri toplu gönderilir.

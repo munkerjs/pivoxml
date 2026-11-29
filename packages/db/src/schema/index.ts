@@ -44,3 +44,4 @@ export * from "./affiliate";
 export * from "./product-videos";
 export * from "./color-variants";
 export * from "./site-customers";
+export * from "./search-console";

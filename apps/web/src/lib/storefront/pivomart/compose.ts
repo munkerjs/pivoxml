@@ -126,7 +126,7 @@ export function menus(plan: PmPlan, ctx: ComposeCtx): PivomartPackage["menus"] {
   const top = cats.filter((c) => !c.parentRef || !ctx.catSlug[c.parentRef]).sort((a, b) => b.count - a.count);
   const page = (slug: string, title: string): PmMenuItem | null => (ctx.pages.some((p) => p.slug === slug) ? { title, page: slug } : null);
   const main = [...top.slice(0, 8).map((c) => node(c.ref, 0)), ...plan.lists.filter((l) => l.type === "sale" || l.type === "new").slice(0, 2).map((l) => ({ title: l.title, list: l.slug }))];
-  const topbar = [page("siparis-takip", "Sipariş takibi"), page("yardim", "Yardım"), page("iletisim", "İletişim")].filter((x): x is PmMenuItem => !!x);
+  const topbar = [page("siparis-takip", "Sipariş takibi"), page("blog", "Blog"), page("yardim", "Yardım"), page("iletisim", "İletişim")].filter((x): x is PmMenuItem => !!x);
   const legal = ctx.pages.filter((p) => p.legal).map((p) => ({ title: p.title, page: p.slug }));
   const out: PivomartPackage["menus"] = [
     { location: "main", name: "Ana Menü", items: main },

@@ -513,12 +513,19 @@ export async function pmBuildPhase(channelId: string, bpIn: PmBlueprint, phase: 
       const lang = bp.rules.language ?? "tr_TR";
       const L = legacy(bp);
       const facts = storeFacts(L);
-      const put = async (slug: string, title: string, content: string, legal = false, wcPage?: string) => {
-        const r = await vst("/page", { slug, title, content, status: "publish", ...(wcPage ? { wc_page: wcPage } : {}) }, "POST", 60_000);
+      const put = async (slug: string, title: string, content: string, legal = false, wcPage?: string, role?: "front" | "posts") => {
+        const r = await vst("/page", { slug, title, content, status: "publish", ...(wcPage ? { wc_page: wcPage } : {}), ...(role === "front" ? { is_front: true } : role === "posts" ? { is_posts_page: true } : {}) }, "POST", 60_000);
         const id = Number(r.page_id ?? 0);
         if (id) st.pages = [...st.pages.filter((p) => p.slug !== slug), { slug: String(r.slug ?? slug), title, id, legal }];
       };
       await step("Mağaza (shop) sayfası", async () => { await put("magaza", "Mağaza", "", false, "shop"); });
+      // Blog: WordPress "yazılar sayfası" (page_for_posts). SIRA ÖNEMLİ: eklenti is_posts_page'de show_on_front='page' yapar;
+      // ana sayfa atanmamışsa kök adres blog listesine düşerdi → önce boş "Ana Sayfa" ön sayfa (front-page.php "home"
+      // düzenini çizer, içerik kullanılmaz), sonra "Blog". Site > Yazılar'dan gönderilen yazılar /blog/ altında listelenir.
+      await step("Ana sayfa + Blog sayfası", async () => {
+        await put("anasayfa", "Ana Sayfa", "", false, undefined, "front");
+        await put("blog", "Blog", "", false, undefined, "posts");
+      });
       const aiLegal = await Promise.race([
         generateLegalPages(tid, { storeName: plan!.storeName, storeUrl: cred.storeUrl, niche: bp.niche, company: bp.company, facts }, lang).catch(() => null),
         new Promise<null>((r) => setTimeout(() => r(null), 75_000)),
