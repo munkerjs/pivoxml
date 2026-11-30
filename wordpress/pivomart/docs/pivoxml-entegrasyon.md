@@ -229,6 +229,10 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.45 (30.11.2026) — ACİL: 0.2.44 ürün sayfası çökmesi düzeltildi
+0.2.44'te yeni `inc/core/Bulk.php` tema açılışında yüklenmiyordu (`inc/bootstrap.php` listesi) → ürün sayfası "Class Pivomart\Bulk not found"
+hatasıyla açılmıyordu. Liste düzeltildi; `pm_part_bulk` sınıf yoksa sessizce atlar; yeni test her `inc/core` dosyasının yüklendiğini denetler.
+
 ### 0.2.44 (30.11.2026) — ürün bazında "Toplu & Kurumsal Sipariş" kartı
 Yeni ürün meta'sı `_pm_bulk` (JSON: `mode` default|show|hide, `label`, `text`, `url`, `minQty`, `wa`). PivoXML ürün detayı >
 "Toplu & Kurumsal Sipariş" sekmesinden yazılır. default = site ayarı (`product.show_bulk` / `product.bulk`); show = site kapalı olsa

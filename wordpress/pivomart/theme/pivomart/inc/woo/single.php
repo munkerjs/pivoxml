@@ -452,7 +452,7 @@ function pm_part_actions(): void {
 
 function pm_part_bulk(): void {
 	global $product;
-	if ( ! $product instanceof \WC_Product ) {
+	if ( ! $product instanceof \WC_Product || ! class_exists( '\\Pivomart\\Bulk' ) ) {
 		return;
 	}
 	// Ürün bazında ayar (PivoXML > Toplu & Kurumsal Sipariş, meta _pm_bulk) site ayarını ezer.
