@@ -345,4 +345,4 @@ export {
 } from "./search-console";
 export type { SearchConsoleView, SearchConsoleConfig, GscSiteRow, GscSiteClaim, GscRowInput, GscTotals, GscTopRow, GscSummary, GscProductPageInput, GscProductPageRow, GscPageAggRow, GscQueryRow, GscPqRow, GscProductStat, MscSearchQuery, GscInspectClaim, GscInspectTarget, GscInspectionSave, GscIndexDbRow } from "./search-console";
 export { setMscPrintSource, getMscPrintSource, addMscPrintFile, removeMscPrintFile, findTenantPrintFile, getMscPrintSources, type MscPrintSource, type MscPrintFileRef } from "./msc-print-source";
-export { getMscPersonalization, setMscPersonalization, type MscPersonalizationConfig } from "./msc-personalization";
+export { getMscPersonalization, setMscPersonalization, getMscBulkOrder, setMscBulkOrder, type MscPersonalizationConfig, type MscBulkOrderConfig } from "./msc-personalization";

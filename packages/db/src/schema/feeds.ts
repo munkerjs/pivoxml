@@ -253,6 +253,7 @@ export type MscVideo =
   | { kind: "file"; url: string; name: string; size: number; mime: string; title?: string };
 
 /** Baskılı ürünün kaynak 3D modeli (lisans izlenebilirliği). */
+export interface MscBulkOrderConfig { mode: "default" | "show" | "hide"; label?: string; text?: string; url?: string; minQty?: number; wa?: string }
 export interface MscPersonalizationConfig {
   enabled: boolean;
   fields: { id: string; type: string; label: string; required: boolean; help?: string; placeholder?: string; maxLength?: number;
@@ -341,6 +342,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   printSource: jsonb("print_source").$type<MscPrintSource>(),
   /** Ürün kişiselleştirme alanları (0212; biçim apps/web lib/personalization/schema.ts). Siteye _vst_personalization. */
   personalization: jsonb("personalization").$type<MscPersonalizationConfig>(),
+  /** Ürün bazında "Toplu & Kurumsal Sipariş" kartı (0213; biçim apps/web lib/bulkOrder/schema.ts). Siteye _pm_bulk. */
+  bulkOrder: jsonb("bulk_order").$type<MscBulkOrderConfig>(),
   // Dönüşüm: adet-paketi teklifi (eklenti _vst_bundle ile aynı şekil; plugin'li sitelere REST ile push).
   bundle: jsonb("bundle").$type<{ enabled: boolean; heading: string; tiers: { qty: number; discType: "pct" | "fixed"; discVal: number; badge: string; gift: number }[] }>(),
   // Çöp kutusu: doluysa ürün silinmiş sayılır (listelerden ve senkrondan hariç). 30 gün sonra worker kalıcı siler.

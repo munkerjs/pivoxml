@@ -41,6 +41,7 @@ import { ProductHeader } from "./ProductHeader";
 import { OrdersTab } from "./OrdersTab";
 import { PrintFilesTab } from "./PrintFilesTab";
 import { PersonalizationTab } from "./PersonalizationTab";
+import { BulkOrderTab } from "./BulkOrderTab";
 import { normalizeSupplierRefreshFields, SUPPLIER_REFRESH_FIELDS, type SupplierRefreshField } from "@/lib/msc/supplierRefreshFields";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
@@ -402,6 +403,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="uyumlu">Uyumlu Ürünler</TabsTrigger>
             <TabsTrigger className={vTab} value="renk">Renk Varyantları</TabsTrigger>
             <TabsTrigger className={vTab} value="kisisel">Kişiselleştirme</TabsTrigger>
+            <TabsTrigger className={vTab} value="toplu">Toplu &amp; Kurumsal Sipariş</TabsTrigger>
             {isManual && <TabsTrigger className={vTab} value="baski">Baskı Dosyaları</TabsTrigger>}
             <TabsTrigger className={vTab} value="stok">Stok &amp; Sipariş</TabsTrigger>
             <TabsTrigger className={vTab} value="nakliye">Nakliye</TabsTrigger>
@@ -634,6 +636,9 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             {tab === "renk" && <ColorVariantsTab mscId={msc.id} name={msc.name} sku={msc.sku ?? null} image={(msc.images ?? []).find(Boolean) ?? null} />}
           </TabsContent>
 
+          <TabsContent value="toplu" className="pt-4">
+            {tab === "toplu" && <BulkOrderTab mscId={msc.id} productName={msc.name} />}
+          </TabsContent>
           <TabsContent value="kisisel" className="pt-4">
             {tab === "kisisel" && <PersonalizationTab mscId={msc.id} />}
           </TabsContent>
@@ -655,7 +660,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           </div>
         </Tabs>
 
-        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && tab !== "gecmis" && tab !== "uyumlu" && tab !== "renk" && tab !== "baski" && tab !== "kisisel" && !(tab === "iskonto" && !discountsEnabled) && (
+        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && tab !== "gecmis" && tab !== "uyumlu" && tab !== "renk" && tab !== "baski" && tab !== "kisisel" && tab !== "toplu" && !(tab === "iskonto" && !discountsEnabled) && (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
             <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
           </div>

@@ -300,6 +300,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   kopyalanır), farklı kişiselleştirme = ayrı sepet satırı, ek ücret ürün yüklenirken BİR kez eklenir (adet paketi satırında `after_bundle` 21),
   listelerde "Kişiselleştir" → ürün sayfası, Store API'de zorunlu alanlı ürün reddedilir. Sipariş kalemi görünür meta + gizli `_vst_pz` →
   `parseWooOrder` `items[].pz` (raw) → sipariş detayında "Kişiselleştirme" kutusu. Pazaryerine GİTMEZ.
+- **Toplu & Kurumsal Sipariş (ürün bazında)** (0213 `master_stock_cards.bulk_order`, Pivomart ≥0.2.44, 2026-11-30): ürün detayı > "Toplu &
+  Kurumsal Sipariş" sekmesi (`BulkOrderTab.tsx`, kendi Kaydet'i; `setMscBulkOrder` → Woo yayınlarına `bulkOrder` bekleyen alanı). mode default
+  (site ayarı `product.show_bulk`/`product.bulk`) | show (site kapalıyken de göster) | hide; başlık, alt satır, en az adet, bağlantı (https/mailto/tel//),
+  WhatsApp mesajı (`{urun}{kod}{adet}`). Woo meta `_pm_bulk` (`bulkOrderMetaFor`: ayarsız kartta GÖNDERİLMEZ). Saf kural TS `lib/bulkOrder/schema.ts`
+  ↔ PHP `inc/core/Bulk.php` (`pm_part_bulk`) — birini değiştirirsen ötekini de.
 - **Ücretsiz AI görsel: Cloudflare Workers AI** (Görsel Stüdyosu modeli `cf:flux-schnell`, FLUX.1 [schnell] Apache-2.0 → ticari kullanım serbest;
   günde 10.000 neuron ücretsiz): ayrı anahtar tablosu YOK — Entegrasyonlar > Ücretsiz Modeller > "Cloudflare Workers AI" bağlantısı (adres
   `…/client/v4/accounts/<hesap id>/ai/v1`, anahtar = API token) `getCloudflareAiCreds` ile görsel için de kullanılır. Model `textOnly`: ürün

@@ -451,20 +451,37 @@ function pm_part_actions(): void {
 }
 
 function pm_part_bulk(): void {
-	if ( ! Settings::get( 'product.show_bulk', true ) ) {
+	global $product;
+	if ( ! $product instanceof \WC_Product ) {
 		return;
 	}
-	$b   = (array) Settings::get( 'product.bulk', array() );
-	$url = \Pivomart\Schema::url( $b['url'] ?? '' );
+	// Ürün bazında ayar (PivoXML > Toplu & Kurumsal Sipariş, meta _pm_bulk) site ayarını ezer.
+	$card = \Pivomart\Bulk::resolve(
+		(bool) Settings::get( 'product.show_bulk', true ),
+		(array) Settings::get( 'product.bulk', array() ),
+		\Pivomart\Bulk::parse( (string) get_post_meta( $product->get_id(), \Pivomart\Bulk::META, true ) )
+	);
+	if ( ! $card ) {
+		return;
+	}
+	$url = \Pivomart\Schema::url( $card['url'] );
+	if ( '' === $url && preg_match( '#^(mailto:|tel:)#i', $card['url'] ) ) {
+		$url = $card['url'];
+	}
 	if ( '' === $url ) {
 		$wa = preg_replace( '/\D/', '', (string) Facts::get( 'whatsapp' ) );
 		if ( '' === $wa ) {
 			return;
 		}
-		global $product;
-		$url = 'https://wa.me/' . $wa . '?text=' . rawurlencode( pm_txt( 'pd_bulk_wa', array( 'urun' => $product->get_name(), 'kod' => $product->get_sku() ) ) );
+		$vars = array( 'urun' => $product->get_name(), 'kod' => $product->get_sku(), 'adet' => $card['minQty'] ? (string) $card['minQty'] : '' );
+		$msg  = '' !== $card['wa'] ? strtr( $card['wa'], array( '{urun}' => $vars['urun'], '{kod}' => $vars['kod'], '{adet}' => $vars['adet'] ) ) : pm_txt( 'pd_bulk_wa', $vars );
+		$url  = 'https://wa.me/' . $wa . '?text=' . rawurlencode( $msg );
 	}
-	echo '<a class="pm-pd__bulk" href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . pm_icon( 'package' ) . '<span>' . esc_html( (string) ( $b['label'] ?? 'Toplu alım için teklif alın' ) ) . '</span>' . pm_icon( 'chevron-right' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	$sub = $card['text'];
+	if ( $card['minQty'] ) {
+		$sub = trim( $card['minQty'] . '+ adet' . ( '' !== $sub ? ' · ' . $sub : '' ) );
+	}
+	echo '<a class="pm-pd__bulk" href="' . esc_url( $url, array( 'http', 'https', 'mailto', 'tel' ) ) . '" target="_blank" rel="noopener">' . pm_icon( 'package' ) . '<span>' . esc_html( $card['label'] ) . ( '' !== $sub ? '<small class="pm-pd__bulk-sub">' . esc_html( $sub ) . '</small>' : '' ) . '</span>' . pm_icon( 'chevron-right' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 }
 
 function pm_part_trust(): void {

@@ -1492,6 +1492,13 @@
 			"when": 1793107200000,
 			"tag": "0212_msc_personalization",
 			"breakpoints": true
+		},
+		{
+			"idx": 213,
+			"version": "7",
+			"when": 1793193600000,
+			"tag": "0213_msc_bulk_order",
+			"breakpoints": true
 		}
 	]
 }

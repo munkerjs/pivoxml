@@ -21,6 +21,7 @@ import { wooSeoMeta } from "./seoMeta";
 import { customFieldMeta } from "./customFieldMeta";
 import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage, saleFields, makerBrand, wooBrandTermId, cardGtin } from "./publishCore";
 import { personalizationMetaFor } from "../personalization/schema";
+import { bulkOrderMetaFor } from "../bulkOrder/schema";
 import { isMarketplace } from "../marketplace/registry";
 import type { PublishSettings } from "./publishTypes";
 import { normalizeMscVideos, videosHash, VIDEO_META } from "./videos";
@@ -255,7 +256,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
   const metaData: { key: string; value: string }[] = s.transientUpdateFields
     ? (want("price") || want("stock") ? excelOfferMeta(excel.offer, totalStock) : [])
-    : [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...personalizationMetaFor(msc, pub?.pendingFields), ...excelOfferMeta(excel.offer, totalStock)];
+    : [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...personalizationMetaFor(msc, pub?.pendingFields), ...bulkOrderMetaFor(msc, pub?.pendingFields), ...excelOfferMeta(excel.offer, totalStock)];
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
   // SEO meta yalnız kanalda eklenti seçiliyse + ilgili alan "Güncellenecek Alanlar"da işaretliyse gider
   // (oluşturmada want hepsini kapsar). Odak kelime meta başlık/açıklamadan biri seçiliyse eklenir.

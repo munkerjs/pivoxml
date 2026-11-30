@@ -229,6 +229,12 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.44 (30.11.2026) — ürün bazında "Toplu & Kurumsal Sipariş" kartı
+Yeni ürün meta'sı `_pm_bulk` (JSON: `mode` default|show|hide, `label`, `text`, `url`, `minQty`, `wa`). PivoXML ürün detayı >
+"Toplu & Kurumsal Sipariş" sekmesinden yazılır. default = site ayarı (`product.show_bulk` / `product.bulk`); show = site kapalı olsa
+da bu üründe görünür; hide = bu üründe gizli. Boş başlık/adres site ayarına, adres de yoksa WhatsApp'a düşer (`wa` = bu ürüne özel
+hazır mesaj; `{urun}` `{kod}` `{adet}`). `minQty` ve `text` başlığın altında küçük satır olarak görünür. Saf kural `inc/core/Bulk.php`.
+
 ### 0.2.43 (30.11.2026) — sepet önerilerinde öne çıkan ürünler
 Yeni ayar `cart.featured` (alan türü `products`: sıralı Woo ürün kimlikleri). PivoXML paneli Site > Tasarım > Pivomart >
 Sepet ve ödeme'de sitede yayındaki kartlardan seçilir/sıralanır. Sağdan açılan sepette ve sepet sayfasında önce bu ürünler
