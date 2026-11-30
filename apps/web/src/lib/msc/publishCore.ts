@@ -82,7 +82,7 @@ import { insertSyncLogs, createNotification, type SyncLogSource } from "@velocit
 /** Site push'u 404 döndü → ürün mağazadan silinmiş. Yayından düşür (draft) + geçmişe yaz + kullanıcıyı uyar.
  *  404 Monitörü XML-kaldırılanları listeler; sitede-silinenler burada bildirim + kanal Geçmişi'nde görünür. */
 async function handleSiteNotFound(tid: string, pub: { id: string; channelId: string }, mscId: string, sku: string, productName: string, channelType: string): Promise<void> {
-  await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], videosHash: null, status: "draft", lastPublishedAt: null });
+  await setPublicationResult(tid, pub.id, { wooProductId: null, wooParentId: null, mediaIds: [], videosHash: null, status: "draft", lastPublishedAt: null });
   await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku, action: "unpublish", source: "feed-sync", note: "Ürün sitede bulunamadı (404) — yayından düşürüldü" }]).catch(() => {});
   await createNotification(tid, { level: "warning", source: "system", title: `Ürün sitede bulunamadı: ${productName || sku}`, body: `${channelType} sitesinde ürün silinmiş görünüyor (404); yayından düşürüldü. Kanal > Geçmiş'ten görebilirsiniz.` }).catch(() => {});
 }
@@ -90,6 +90,7 @@ import { computeMscPricing, type MarginType } from "./pricing";
 import { applyPricingRules, type PrRule } from "./pricingRules";
 import { cleanBrand } from "../merchantPolicy";
 import { repriceForChannel } from "../scraper/sites";
+import { toVariationPatch, wooItemPath } from "../variants/variable";
 
 /** Kanalın eşleştirme alanına göre SmartStore OData alan adı (SKU ya da ManufacturerPartNumber). */
 export const smartMatchColumn = (c: ChannelCredentials) => (c.smartMatchField === "mpn" ? "ManufacturerPartNumber" : "Sku");
@@ -598,8 +599,10 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     try {
       if (excel?.managed && wooQty > 0) await requireExcelOfferSupport(c);
       if (msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock")) await requireAskPriceSupport(tid, pub.channelId, c);
-      await beginSending(wooPriceToSync, wantStock ? wooQty : null, body);
-      const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
+      // Varyasyonlu ürünün rengi (0209): yalnız varyasyon alanları, varyasyon adresine (ad/görsel/kategori ana üründe).
+      const sendBody = pub.wooParentId ? toVariationPatch(body) : body;
+      await beginSending(wooPriceToSync, wantStock ? wooQty : null, sendBody);
+      const r = await wooRequest(c, wooItemPath(pub), { method: "PUT", body: JSON.stringify(sendBody) });
       if (r.ok) {
         // YAZ-DOĞRULA: 2xx ≠ "uygulandı". Woo PUT yanıtı güncel ürünü (gerçek regular_price dahil)
         // döndürür; WAF/bakım/redirect sayfaları da 200 dönebilir (gövde ürün JSON'u olmaz) ve Woo
@@ -644,7 +647,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           }
           // XML feed aynası: fiyat/stok Woo yanıtından; içerik de gittiyse ürün siteden yeniden okunur.
           if (pub.wooProductId) {
-            await notePriceStock(tid, pub.channelId, pub.wooProductId, j);
+            if (!pub.wooParentId) await notePriceStock(tid, pub.channelId, pub.wooProductId, j);
             if (contentPending) await noteProductsChanged(tid, pub.channelId, [pub.wooProductId]);
           }
           // Görsel gönderildiyse medya defteri HER durumda (fiyat SAPMASINDA bile) güncellenir: Woo her
@@ -675,7 +678,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             }
             // Adet paketi: birim fiyat değiştiyse (ya da elle zorlanan senkronda) paket fiyatlarını da yeniden çöz + gönder.
             const bundle = wantPrice && (changed || force) ? await getMscBundle(tid, mscId).catch(() => null) : null;
-            if (bundle && pub.wooProductId) {
+            if (bundle && pub.wooProductId && !pub.wooParentId) {
               // Paket fiyatları NORMAL birim fiyattan (paket yalnız fiyat değişince yeniden gönderilir; indirimden
               // çözülürse indirim bitince paket indirimli kalırdı). İndirim dönemindeki "eski fiyat" eklentide canlı
               // birim fiyatla sınırlanır (class-vst-bundle).
@@ -686,7 +689,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             // Gerçekten değişti → sitenin tam-sayfa cache'ini temizle (WC REST güncellemesi cache eklentisini
             // tetiklemiyor → tekil fiyat/stok sayfada bayat kalıyordu). Eklenti yoksa 404 → sessiz atla.
             if (changed || contentPending) {
-              await purgeChannelPost(c, pub.channelId, pub.wooProductId); // eklenti yoksa 404'te atlar (boşuna yük yok)
+              await purgeChannelPost(c, pub.channelId, pub.wooParentId ?? pub.wooProductId); // eklenti yoksa 404'te atlar (boşuna yük yok)
             }
           }
         }
@@ -696,7 +699,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         // kaçırıp sonsuza dek yeniden deniyordu (14-17 deneme). Batch yolu (processWooBatchResults) zaten koda
         // bakıyor; tekli PUT da aynı davranmalı.
         const eb = await r.text().catch(() => "");
-        const productMissing = /woocommerce_rest_product_invalid_id|rest_post_invalid_id/.test(eb);
+        const productMissing = /woocommerce_rest_product(_variation)?_invalid_id|rest_post_invalid_id/.test(eb);
         if (productMissing) {
           // (a) ÜRÜN sitede silinmiş → yayından düşür (draft + wooProductId null) → sonsuz "Geçersiz kimlik" biter.
           detail = { ...detail, state: "removed", note: "Ürün sitede bulunamadığı için yayın bağlantısı kaldırıldı." }; await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce");
@@ -769,8 +772,8 @@ export async function markRemovedOnSites(tid: string, mscId: string, observation
         if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
         if (!(r.ok || r.status === 204)) continue; // sıfırlama UYGULANMADI (5xx/WAF) → 'removed' YAPMA, sonraki turda yeniden dene
       } else {
-        const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify({ manage_stock: true, stock_quantity: 0, stock_status: "outofstock", ...(offer ? { backorders: "no", meta_data: excelOfferMeta(offer, 0) } : {}) }) });
-        if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
+        const r = await wooRequest(c, wooItemPath(pub), { method: "PUT", body: JSON.stringify({ manage_stock: true, stock_quantity: 0, stock_status: "outofstock", ...(offer ? { backorders: "no", meta_data: excelOfferMeta(offer, 0) } : {}) }) });
+        if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, wooParentId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
         if (!r.ok) continue; // stok 0 uygulanmadı (5xx/WAF sahte-yanıt) → 'removed' YAPMA, sonraki feed turunda yeniden dene
       }
       // Ürünü SİLMEDEN yalnız yayın durumunu "removed" yap (wooProductId korunur).
@@ -813,7 +816,7 @@ type PubClass =
 /** Bir Woo yayınını sınıfla: batch'lenebilir fiyat/stok mı, atla mı (dedup/pasif), yoksa per-ürün yola mı düşsün.
  *  Fiyat/stok gövde mantığı syncPublishedPricesFor'un Woo dalıyla BİREBİR aynı tutulmalıdır. */
 function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials | null, rules: ReturnType<typeof toPrRules>, force: boolean, hasBundle = false, supplierAvgDays = 0): PubClass {
-  if (!c || c.type !== "woocommerce" || !pub.wooProductId) return { kind: "fallback" }; // Woo değil / kimlik yok / ürün bağsız → eski yol
+  if (!c || c.type !== "woocommerce" || !pub.wooProductId || pub.wooParentId) return { kind: "fallback" }; // varyasyon (0209) → tekli yol (varyasyon adresi) // Woo değil / kimlik yok / ürün bağsız → eski yol
   if (!c.status) return { kind: "skip", note: "Site pasif olduğu için gönderilmedi.", clearPend: { pubId: pub.id, pend: pub.pendingAt ?? null } }; // pasif kanal → gönderme + işareti temizle
   if (pub.status === "removed") return { kind: "skip" }; // kaldırılan ürün → dokunma
   const uf = pub.updateFields;
@@ -874,7 +877,7 @@ async function processWooBatchResults(tid: string, items: WooBatchItem[], respUp
     if (!j) { failed++; await bumpPublicationSyncAttempt(tid, it.pubId).catch(() => {}); await writeLog([{ channelId: it.channelId, mscId: it.mscId, sku: it.sku ?? String(it.wooProductId), action: "error", source, note: "Batch yanıtında ürün yok — yeniden denenecek" }]).catch(() => {}); continue; }
     if (j.error) {
       const code = String(j.error.code ?? "");
-      if (/woocommerce_rest_product_invalid_id|rest_post_invalid_id/.test(code)) { detail.state = "removed"; detail.note = "Ürün sitede bulunamadığı için yayın bağlantısı kaldırıldı."; await handleSiteNotFound(tid, { id: it.pubId, channelId: it.channelId }, it.mscId, it.sku ?? String(it.wooProductId), it.name ?? "", "WooCommerce"); await clearPublicationPending(tid, it.pubId, it.pend).catch(() => {}); }
+      if (/woocommerce_rest_product(_variation)?_invalid_id|rest_post_invalid_id/.test(code)) { detail.state = "removed"; detail.note = "Ürün sitede bulunamadığı için yayın bağlantısı kaldırıldı."; await handleSiteNotFound(tid, { id: it.pubId, channelId: it.channelId }, it.mscId, it.sku ?? String(it.wooProductId), it.name ?? "", "WooCommerce"); await clearPublicationPending(tid, it.pubId, it.pend).catch(() => {}); }
       else { failed++; await bumpPublicationSyncAttempt(tid, it.pubId).catch(() => {}); await writeLog([{ channelId: it.channelId, mscId: it.mscId, sku: it.sku ?? String(it.wooProductId), action: "error", source, note: `Batch öğe hatası: ${String(j.error.message ?? code).slice(0, 180)}` }]).catch(() => {}); }
       continue;
     }

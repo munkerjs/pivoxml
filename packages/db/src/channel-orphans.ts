@@ -20,7 +20,7 @@ async function listRows(tx: Database, channelId: string, rowId?: string): Promis
   const snapshot = rows(await tx.execute(sql`
     select c.* from channel_reconcile_items c where c.channel_id = ${channelId}::uuid
     ${rowId ? sql`and c.id = ${rowId}::uuid` : sql``}
-    and not exists (select 1 from msc_publications pub where pub.channel_id = c.channel_id and pub.woo_product_id = c.woo_id)
+    and not exists (select 1 from msc_publications pub where pub.channel_id = c.channel_id and (pub.woo_product_id = c.woo_id or pub.woo_parent_id = c.woo_id))
     order by c.woo_id, c.id
   `));
   if (!snapshot.length) return [];

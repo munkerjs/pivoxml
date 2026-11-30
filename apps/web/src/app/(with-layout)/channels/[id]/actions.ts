@@ -90,7 +90,7 @@ export interface WooOrder { id: number; number: string; status: string; total: s
 /** Woo sipariş line_items → kâr hesabı için {productId, sku, qty, total(KDV hariç satır tutarı)}. */
 function orderItems(o: Record<string, unknown>): WooOrderItem[] {
   const li = Array.isArray(o.line_items) ? (o.line_items as Record<string, unknown>[]) : [];
-  return li.map((l) => ({ productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(), qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0 }));
+  return li.map((l) => ({ productId: Number(l.product_id ?? 0) || 0, variationId: Number(l.variation_id ?? 0) || 0, sku: String(l.sku ?? "").trim(), qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0 }));
 }
 
 /** Woo sipariş meta'sından menşe (attribution) kaynağını çıkarır. */

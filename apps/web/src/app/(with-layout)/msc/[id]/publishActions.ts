@@ -568,6 +568,13 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   }
   if (!pub || !pub.wooProductId) return { ok: false, error: "Yayın kaydı yok." };
+  // Varyasyonlu ürünün rengi (0209): ana ürüne dokunulmaz; yalnız bu rengin varyasyonu gizlenir + stok 0, bağ çözülür.
+  if (pub.wooParentId) {
+    const { detachVariation } = await import("@/lib/variants/publishVariable");
+    await detachVariation(tid, mscId, channelId);
+    await insertSyncLogs(tid, [{ channelId, mscId, sku: pub.externalSku ?? "", action: "unpublish", quantity: 0, source: "manual", note: "Renk varyasyonu sitede gizlendi" }]).catch(() => {});
+    return { ok: true };
+  }
   // SmartStore: ürün müşteriye ait olabilir → silme, yalnız yayından kaldır (Published=false).
   if (c.type === "smartstore") {
     try {

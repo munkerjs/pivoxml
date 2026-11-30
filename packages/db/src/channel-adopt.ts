@@ -164,7 +164,7 @@ export async function adoptReconcileBatch(
     const stillPresent = new Set(rowsOf(await tx.execute(sql`select c.id from channel_reconcile_items c
       where c.channel_id = ${channelId}::uuid and c.id = any(${uuidArr(linked.map(l => l.id))})
         and c.adopted_msc_id is null
-        and not exists (select 1 from msc_publications p where p.channel_id = c.channel_id and p.woo_product_id = c.woo_id)
+        and not exists (select 1 from msc_publications p where p.channel_id = c.channel_id and (p.woo_product_id = c.woo_id or p.woo_parent_id = c.woo_id))
       for update of c`)).map(r => String(r.id)));
     const mscIds = [...new Set(linked.map((l) => l.mscId))];
     const pubs = rowsOf(await tx.execute(sql`

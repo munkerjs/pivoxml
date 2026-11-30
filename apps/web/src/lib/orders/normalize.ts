@@ -48,6 +48,7 @@ export interface NormalizedItem {
   productName: string | null; sku: string | null; barcode: string | null;
   quantity: number; unitPrice: number;
   externalProductId: number | null; // Woo ürün id'si (maliyet çözümü için); yoksa null
+  externalVariationId?: number | null; // Woo varyasyon id'si (0209 varyasyonlu ürün: renk kartı buna bağlı); kalıcı değil
   // Maliyet çözüm katmanı doldurur (senkron anı kart maliyeti + eşleşen MSC + kartın KDV oranı).
   unitCost: number | null; mscId: string | null; vatRate: number | null;
   costSource: "msc" | "pool" | null; // maliyet MSC kartından mı bekleme havuzundan mı geldi
@@ -69,7 +70,7 @@ export interface WooOrderInput {
   customer: string; email: string; date: string; phone?: string | null; taxId?: string | null;
   attribution?: { t: string; s: string; m: string } | null; // Menşe (WC Order Attribution) — raw'da saklanır
   shippingTotal?: number | null; // müşteriden alınan kargo (KDV dahil) — raw'da saklanır; siparişler gridi "Ücretsiz Kargo" etiketi
-  items?: { productId: number; sku: string; qty: number; total: number; excelOfferId?: string | null; excelOfferRevision?: string | null }[];
+  items?: { productId: number; variationId?: number; sku: string; qty: number; total: number; excelOfferId?: string | null; excelOfferRevision?: string | null }[];
 }
 
 const num = (v: unknown): number => { const n = parseFloat(String(v ?? "")); return Number.isFinite(n) ? n : 0; };
@@ -82,7 +83,7 @@ export function wooToOrder(order: WooOrderInput): NormalizedOrder {
       productName: null, sku: it.sku || null, barcode: null,
       excelOfferId: it.excelOfferId ?? null, excelOfferRevision: it.excelOfferRevision ?? null,
       quantity: qty, unitPrice: num(it.total) / qty,
-      externalProductId: it.productId || null, unitCost: null, mscId: null, vatRate: null, costSource: null, commissionRate: null, desi: null,
+      externalProductId: it.productId || null, externalVariationId: it.variationId || null, unitCost: null, mscId: null, vatRate: null, costSource: null, commissionRate: null, desi: null,
     };
   });
   return {

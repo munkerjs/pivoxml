@@ -1,4 +1,4 @@
-import { getExcelOfferForPublication, getMscColorRow } from "@velocity/db";
+import { getExcelOfferForPublication, getMscColorRow, findVariantParentForMsc } from "@velocity/db";
 import { colorMeta } from "../colorVariants/push";
 import { applyExcelOffer, excelOfferMeta, requireExcelOfferSupport } from "../excelManagement/runtime";
 // WooCommerce yayın-OLUŞTUR çekirdeği — WORKER-GÜVENLİ (relative import, "use server" YOK, currentTenantId YOK).
@@ -125,6 +125,15 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     return { ok: false, error: error instanceof Error ? error.message : "Yayın ayarları kaydedilemedi." };
   }
   const pub = await getPublication(tid, mscId, channelId);
+  // Varyasyonlu ürünün rengi (0209): kart bu sitede renk grubunun ANA ürününe bağlıysa ayrı ürün AÇILMAZ; grup yayını
+  // (ana ürün + tüm renk varyasyonları) güncellenir. Döngüsel içe aktarma olmasın diye dinamik.
+  let variant: Awaited<ReturnType<typeof findVariantParentForMsc>> = null;
+  try { variant = await findVariantParentForMsc(tid, mscId, channelId); } catch { variant = null; }
+  if (variant?.wooProductId) {
+    const { publishVariableGroup } = await import("../variants/publishVariable");
+    const r = await publishVariableGroup(tid, variant.groupKey, channelId);
+    return r.ok ? { ok: true, wooProductId: r.parentId } : { ok: false, error: r.error ?? "Varyasyonlu ürün güncellenemedi." };
+  }
   // Sipariş stok + damgayı atomik değiştirir: stok mutlaka damgadan sonra okunmalı.
   msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };

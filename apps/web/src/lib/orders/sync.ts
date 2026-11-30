@@ -63,7 +63,7 @@ export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
     shippingTotal: o.shipping_total == null ? null : (parseFloat(String(o.shipping_total)) || 0) + (parseFloat(String(o.shipping_tax ?? "0")) || 0),
     items: li.map((l) => ({
       ...wooLineExcelAttribution(l),
-      productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
+      productId: Number(l.product_id ?? 0) || 0, variationId: Number(l.variation_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
       qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0,
     })),
   };
@@ -118,7 +118,7 @@ export async function ingestWooOrders(tenantId: string, channelId: string, wooOr
 
 /** Woo siparişlerinin kalemlerine kart-tabanlı birim maliyet yazar (woo ürün-id → MSC; SKU yedek). */
 async function applyWooCosts(tenantId: string, channelId: string, orders: NormalizedOrder[]): Promise<void> {
-  const productIds = [...new Set(orders.flatMap((o) => o.items.map((i) => i.externalProductId).filter((x): x is number => !!x)))];
+  const productIds = [...new Set(orders.flatMap((o) => o.items.flatMap((i) => [i.externalProductId, i.externalVariationId]).filter((x): x is number => !!x)))];
   const skus = [...new Set(orders.flatMap((o) => o.items.map((i) => i.sku).filter((x): x is string => !!x)))];
   if (!productIds.length && !skus.length) return;
   const wooToMsc = await listChannelWooToMsc(tenantId, channelId);
@@ -133,7 +133,8 @@ async function applyWooCosts(tenantId: string, channelId: string, orders: Normal
   for (const m of mscs) { if (m.sku) bySku.set(m.sku, infoByMscId.get(m.id)!); }
   for (const o of orders) {
     for (const it of o.items) {
-      const hit = (it.externalProductId && byWoo.get(it.externalProductId)) || (it.sku && bySku.get(it.sku)) || null;
+      // Önce varyasyon (renk kartı, 0209), sonra ürün (devralınmış varyasyonlu ürün ana ürüne bağlı olabilir), sonra SKU.
+      const hit = (it.externalVariationId && byWoo.get(it.externalVariationId)) || (it.externalProductId && byWoo.get(it.externalProductId)) || (it.sku && bySku.get(it.sku)) || null;
       if (hit) { it.unitCost = hit.cost; it.mscId = hit.mscId; it.vatRate = hit.vat; it.desi = hit.desi; it.costSource = "msc"; }
     }
   }

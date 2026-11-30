@@ -14,6 +14,7 @@ import { swatchHex } from "@/lib/colorVariants/match";
 import { ColorGroupEditor, pushSummary, type EditorMember } from "../variants/ColorGroupEditor";
 import { clearCardColor, excludeCardColor, getCardColorState, type CardColorState } from "../variants/actions";
 import { ColorCopyButton } from "./ColorCopyDialog";
+import { VariablePublishPanel } from "./VariablePublishPanel";
 
 export function ColorVariantsTab({ mscId, name, sku, image }: { mscId: string; name: string; sku: string | null; image: string | null }) {
   const [st, setSt] = React.useState<CardColorState | null>(null);
@@ -101,6 +102,9 @@ export function ColorVariantsTab({ mscId, name, sku, image }: { mscId: string; n
             <p className="text-muted-foreground">Adından eşleşen başka renk bulunamadı{st.guess ? ` (bu ürünün rengi: ${st.guess})` : " (adında renk yok)"}. İsterseniz elle grup kurun: &quot;Elle grup&quot; → Ürün ekle.</p>
           )}
         </div>
+      )}
+      {st.mode === "group" && st.groupKey && !editing && (
+        <VariablePublishPanel groupKey={st.groupKey} memberCount={st.members.filter((m) => !m.deleted && m.color.trim()).length} />
       )}
     </div>
   );

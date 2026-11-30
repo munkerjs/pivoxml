@@ -228,11 +228,12 @@ export async function listFeedlessPublishedMscIds(tenantId: string): Promise<str
 export async function listChannelPublishedProductIds(tenantId: string, channelId: string): Promise<number[]> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.mscPublications;
-    const rows = await tx.select({ pid: p.wooProductId })
+    const rows = await tx.select({ pid: p.wooProductId, parent: p.wooParentId })
       .from(p)
       .where(and(eq(p.channelId, channelId), isNotNull(p.wooProductId)))
       .orderBy(asc(p.updatedAt));
-    return rows.map((r) => r.pid!).filter((v) => v != null);
+    // Varyasyon yayınlarında ana ürün (0209) de bizimdir — bağlantısız sayılmasın.
+    return [...new Set(rows.flatMap((r) => [r.pid, r.parent]).filter((v): v is number => v != null))];
   });
 }
 
@@ -562,6 +563,8 @@ export async function listPendingMscIdsForChannel(channelId: string, limit = 200
 export interface PublicationRow {
   id: string; tenantId: string; mscId: string; channelId: string;
   wooProductId: number | null; taxClass: string | null;
+  /** 0209: varyasyon yayını ise ana ürün id (woo_product_id = varyasyon). */
+  wooParentId: number | null;
   brandId: number | null; brandName: string | null; categoryId: number | null; categoryName: string | null;
   externalSku: string | null; quantityUnitId: number | null; taxCategoryId: number | null; updateFields: string[] | null;
   mpAttributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[] | null;
@@ -700,7 +703,7 @@ export async function listPublicationsForMsc(tenantId: string, mscId: string): P
   });
 }
 
-export async function setPublicationResult(tenantId: string, id: string, r: { wooProductId?: number | null; mediaIds?: number[]; videosHash?: string | null; status?: PublicationStatus; lastPublishedAt?: Date | null; mpBatchId?: string | null; mpBatchAt?: Date | null }): Promise<void> {
+export async function setPublicationResult(tenantId: string, id: string, r: { wooProductId?: number | null; wooParentId?: number | null; mediaIds?: number[]; videosHash?: string | null; status?: PublicationStatus; lastPublishedAt?: Date | null; mpBatchId?: string | null; mpBatchAt?: Date | null }): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.update(schema.mscPublications).set({ ...r, updatedAt: new Date() }).where(eq(schema.mscPublications.id, id));
   });

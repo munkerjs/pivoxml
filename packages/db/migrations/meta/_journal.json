@@ -1464,6 +1464,13 @@
 			"when": 1792761600000,
 			"tag": "0208_gsc_url_inspection",
 			"breakpoints": true
+		},
+		{
+			"idx": 209,
+			"version": "7",
+			"when": 1792848000000,
+			"tag": "0209_msc_variable_products",
+			"breakpoints": true
 		}
 	]
 }

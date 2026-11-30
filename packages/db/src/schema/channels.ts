@@ -51,6 +51,8 @@ export const mscPublications = pgTable("msc_publications", {
   mscId: uuid("msc_id").notNull().references(() => masterStockCards.id, { onDelete: "cascade" }),
   channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
   wooProductId: integer("woo_product_id"),
+  /** 0209: varyasyon yayınında ana (type=variable) ürün id; woo_product_id = varyasyon id. NULL = basit ürün. */
+  wooParentId: integer("woo_parent_id"),
   taxClass: text("tax_class"),            // "", "reduced-rate", "zero-rate"
   brandId: integer("brand_id"),
   brandName: text("brand_name"),

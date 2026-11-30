@@ -2,7 +2,7 @@
 // "none" = kartı renk eşleştirmesine katma. Kaydı olmayan kart sitede temanın addan otomatik eşleştirmesiyle çalışır.
 // Siteye yazım web lib/colorVariants/push.ts (Woo meta _pm_color_group/_pm_color/_pm_color_hex); yayında publishOne da yazar.
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -177,7 +177,8 @@ export async function mscColorPushTargets(tenantId: string, mscIds: string[]): P
     const t = schema.mscColorVariants, p = schema.mscPublications, ch = schema.channels;
     const rows = await tx.select({ mscId: t.mscId, groupKey: t.groupKey, color: t.color, hex: t.hex, pos: t.pos }).from(t)
       .where(and(eq(t.tenantId, tenantId), inArray(t.mscId, ids)));
-    const live = and(isNotNull(p.wooProductId), eq(ch.type, "woocommerce"), eq(ch.status, true), sql`${p.status} <> 'removed'`);
+    // Varyasyonlu ürünün renkleri (woo_parent_id dolu, 0209) hariç: renk orada varyasyon niteliğidir, _pm_color_* yazılmaz.
+    const live = and(isNotNull(p.wooProductId), isNull(p.wooParentId), eq(ch.type, "woocommerce"), eq(ch.status, true), sql`${p.status} <> 'removed'`);
     const sites = await tx.select({ msc: p.mscId, channelId: p.channelId, woo: p.wooProductId })
       .from(p).innerJoin(ch, eq(ch.id, p.channelId)).where(and(inArray(p.mscId, ids), live));
     return ids.map((id) => ({

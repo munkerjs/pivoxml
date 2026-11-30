@@ -553,6 +553,16 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `_pm_color_group/_pm_color/_pm_color_hex` — kaydedince `lib/colorVariants/push.ts` (/products/batch, yaz-doğrula; çıkarılan kartlara boş
   değer), yayında `publishOne` (yalnız kaydı olan kart). Elle grup otomatiği ezer. Alternatifler kutusu stokta (`show_alternatives`) /
   tükendiğinde (`show_alternatives_oos`) ayrı kapatılır.
+- **Varyasyonlu ürün** (0209, 2026-11-30; 1. adım): elle renk grubu bir WooCommerce sitesinde TEK ürün (type=variable) olur, her renk kartı
+  bir varyasyon (kendi fiyatı/stoğu/SKU'su/görseli). Kartlar ayrı MSC kalır → fiyat motoru/stok değişmez. Yayın kaydı varyasyona bağlıdır:
+  `msc_publications.woo_product_id` = VARYASYON id, `woo_parent_id` = ana ürün; ana ürün grup × site `msc_variant_parents`. Nitelik YEREL "Renk"
+  (global pa_renk değil). Yayın `lib/variants/publishVariable.ts` (worker-güvenli; ana ürün id'si varyasyonlardan ÖNCE kaydedilir, varyasyonlar
+  `/variations/batch`), saf gövdeler `lib/variants/variable.ts`. `woo_parent_id` dolu yayın: publishCore batch'e girmez, tekli PUT `wooItemPath`
+  (varyasyon adresi) + `toVariationPatch` (ad/görsel/kategori ana üründe); publishOne kartı grup yayınına devreder; yayından kaldırma =
+  `detachVariation` (varyasyon gizli + stok 0, SİLİNMEZ; bağ çözülür); renk `_pm_color_*` push'u varyasyonları atlar; sipariş kalemi önce
+  `variation_id` sonra `product_id` ile karta eşlenir. Grup değişince (`variants/actions.ts pushSafe`) çıkan renk gizlenir, grup yeniden gönderilir.
+  1. adımda üyesi o sitede AYRI ürün olarak yayında olan grup REDDEDİLİR (dönüştürme 2. adım). Woo'da ürünü ID ile tanıyan yeni kod `woo_parent_id`'yi
+  hesaba katmalı (yetim/devralma/mutabakat sorguları ana ürünü de "bağlı" sayar). Ekran: Ürün detayı > Renk Varyantları > "Sitede tek ürün olarak yayınla".
 - **Bildirimler** (Site > Satış > Bildirimler, `?tab=push`; eklenti ≥0.72.0 `VST_Push` + Pivomart ≥0.2.37): tarayıcı bildirimi
   aboneleri SİTEDE (`pm_push_subs`, panel saklamaz; `pushActions.ts` → `/velocity/v1/push*`). Abone, ziyaretçi alışveriş analizine
   (eklenti Canlı Alışveriş, modül `live_shopping` + `vst_live_settings.enabled`, onay sorulur) de onay verdiyse oturumuna bağlanır

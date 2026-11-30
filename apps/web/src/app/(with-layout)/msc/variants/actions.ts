@@ -6,7 +6,10 @@ import {
   clearMscColor, deleteMscColorGroup, excludeMscColor, getMscColorRow, listChannelsPage, listMscColorCandidates, listMscColorExcluded,
   listMscColorGroups, listMscColorMembers, listMscColorUngrouped, saveMscColorGroup, COLOR_NONE, type MscColorGroupRow, type MscColorMember,
   getMasterStockCard, createMasterStockCard, findMscBySkuOrBarcode, countMscCards, softDeleteMscs,
+  listVariantParents, findVariantParentForMsc, listPublicationsForMsc,
 } from "@velocity/db";
+import { detachVariation, publishVariableGroup } from "@/lib/variants/publishVariable";
+import { stripColorFromName } from "@/lib/variants/variable";
 import { limitBlock } from "@/lib/planLimits";
 import { colorCopyName, colorCopySku, colorLabel } from "@/lib/colorVariants/duplicate";
 import { currentTenantId } from "@/lib/tenant";
@@ -16,8 +19,38 @@ import { pushMscColors, type ColorPushResult } from "@/lib/colorVariants/push";
 import { getPivomartState, savePivomartSettings } from "../../channels/[id]/pivomartActions";
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-const pushSafe = (tid: string, ids: string[]): Promise<ColorPushResult> =>
+const pushSafeRaw = (tid: string, ids: string[]): Promise<ColorPushResult> =>
   pushMscColors(tid, ids).catch((e: Error) => ({ sites: 0, written: 0, failed: 1, errors: [e.message] }));
+
+/** Varyasyonlu ürün (0209) bakımı: gruptan çıkan kartın varyasyonu sitede gizlenir (bağ çözülür); grup bir sitede varyasyonlu
+ *  yayındaysa ana ürün + renkler yeniden gönderilir (yeni renk varyasyon olur). Hatalar renk push sonucuna eklenir. */
+async function syncVariableGroups(tid: string, ids: string[], out: ColorPushResult): Promise<void> {
+  const groups = new Map<string, Set<string>>(); // groupKey → kanal
+  for (const mscId of ids) {
+    for (const pub of await listPublicationsForMsc(tid, mscId).catch(() => [])) {
+      if (!pub.wooParentId) continue;
+      const vp = await findVariantParentForMsc(tid, mscId, pub.channelId).catch(() => null);
+      if (!vp || vp.wooProductId !== pub.wooParentId) await detachVariation(tid, mscId, pub.channelId).catch((e: Error) => { out.errors.push(e.message); });
+    }
+    const row = await getMscColorRow(tid, mscId).catch(() => null);
+    if (row && row.groupKey !== COLOR_NONE && !groups.has(row.groupKey)) {
+      const parents = await listVariantParents(tid, row.groupKey).catch(() => []);
+      groups.set(row.groupKey, new Set(parents.filter((p) => p.wooProductId).map((p) => p.channelId)));
+    }
+  }
+  for (const [groupKey, channels] of groups) {
+    for (const channelId of channels) {
+      const r = await publishVariableGroup(tid, groupKey, channelId);
+      if (!r.ok) { out.failed++; out.errors.push(r.error ?? "Varyasyonlu ürün güncellenemedi."); }
+      else if (r.warnings?.length) out.errors.push(...r.warnings);
+    }
+  }
+}
+const pushSafe = async (tid: string, ids: string[]): Promise<ColorPushResult> => {
+  const out = await pushSafeRaw(tid, ids);
+  await syncVariableGroups(tid, ids, out).catch((e: Error) => { out.errors.push(e.message); });
+  return out;
+};
 
 export interface CardColorSuggestion { id: string; name: string; sku: string | null; image: string | null; stock: number; color: string; inGroup: boolean }
 export interface CardColorState {
@@ -259,4 +292,45 @@ export async function saveColorSiteSettings(channelId: string, v: { enabled: boo
   if (!styles.includes(v.style)) return { ok: false, error: "Geçersiz görünüm." };
   const r = await savePivomartSettings(channelId, { "product.show_colors": v.enabled, "product.color_style": v.style });
   return r.ok ? { ok: true } : { ok: false, error: r.error };
+}
+
+// ── Varyasyonlu ürün (0209): renk grubu sitede TEK ürün, renkler varyasyon ───────────────────────────────────────────
+export interface VariableGroupState {
+  ok: boolean; error?: string; suggestedTitle: string;
+  sites: { channelId: string; name: string; storeUrl: string }[];
+  parents: { channelId: string; channelName: string; storeUrl: string | null; wooProductId: number | null; title: string; updatedAt: string }[];
+  /** Bu sitede ayrı (basit) ürün olarak yayında olan üyeler → o sitede tek ürün yayını yapılamaz (1. adım). */
+  blocked: Record<string, string[]>;
+}
+
+export async function getVariableGroupState(groupKey: string): Promise<VariableGroupState> {
+  const empty: VariableGroupState = { ok: false, suggestedTitle: "", sites: [], parents: [], blocked: {} };
+  const tid = await currentTenantId();
+  if (!tid || !isUuid(groupKey)) return { ...empty, error: "Geçersiz grup." };
+  try {
+    const [members, parents, sites] = await Promise.all([listMscColorMembers(tid, groupKey), listVariantParents(tid, groupKey), listColorSites()]);
+    const live = members.filter((m) => !m.deleted);
+    const blocked: Record<string, string[]> = {};
+    for (const m of live) {
+      for (const pub of await listPublicationsForMsc(tid, m.mscId)) {
+        if (pub.wooProductId && !pub.wooParentId && pub.status !== "removed") (blocked[pub.channelId] ??= []).push(m.color || m.name);
+      }
+    }
+    const first = live[0];
+    return {
+      ok: true, sites, blocked,
+      suggestedTitle: parents[0]?.title || (first ? stripColorFromName(first.name, first.color) : ""),
+      parents: parents.map((p) => ({ channelId: p.channelId, channelName: p.channelName, storeUrl: p.storeUrl, wooProductId: p.wooProductId, title: p.title, updatedAt: p.updatedAt.toISOString() })),
+    };
+  } catch (e) { return { ...empty, error: (e as Error).message || "Okunamadı." }; }
+}
+
+export async function publishColorGroupAsVariable(groupKey: string, channelId: string, title: string):
+  Promise<{ ok: boolean; error?: string; created?: number; updated?: number; warnings?: string[] }> {
+  const tid = await currentTenantId();
+  if (!tid || !isUuid(groupKey) || !isUuid(channelId)) return { ok: false, error: "Geçersiz istek." };
+  try {
+    const r = await publishVariableGroup(tid, groupKey, channelId, { title: title.slice(0, 200) });
+    return { ok: r.ok, error: r.error, created: r.created, updated: r.updated, warnings: r.warnings };
+  } catch (e) { return { ok: false, error: (e as Error).message || "Yayınlanamadı." }; }
 }
