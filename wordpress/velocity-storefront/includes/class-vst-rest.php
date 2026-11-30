@@ -100,6 +100,7 @@ class VST_REST {
 				'videos_v1'            => class_exists( 'VST_Videos' ), // POST /videos/sideload (≥0.70.0)
 				'customers_v1'         => class_exists( 'VST_Customers' ), // /customers/insight|consents|tiers (≥0.74.0)
 				'customers_activity_v1' => method_exists( 'VST_Customers', 'activity' ), // /customers/activity (≥0.75.0)
+				'redirects_v1'         => class_exists( 'VST_Redirects' ), // _vst_redirect_to → 301 (≥0.76.0)
 				'modules'              => VST_Modules::describe(),
 				'excel_offers_v1' => VST_Modules::on( 'excel_offers' ) && class_exists( 'VST_Excel_Offers' ) && function_exists( 'wc_get_page_id' ) && ! has_block( 'woocommerce/checkout', get_post( wc_get_page_id( 'checkout' ) ) ),
 				'wp_version'           => get_bloginfo( 'version' ),

@@ -232,8 +232,11 @@ export async function listChannelPublishedProductIds(tenantId: string, channelId
       .from(p)
       .where(and(eq(p.channelId, channelId), isNotNull(p.wooProductId)))
       .orderBy(asc(p.updatedAt));
-    // Varyasyon yayınlarında ana ürün (0209) de bizimdir — bağlantısız sayılmasın.
-    return [...new Set(rows.flatMap((r) => [r.pid, r.parent]).filter((v): v is number => v != null))];
+    // Varyasyon yayınlarında ana ürün (0209) de bizimdir; dönüştürmede taslağa alınıp yeni ürüne yönlenen eski ürünler (0210) de
+    // bağlantısız sayılmasın (silinirse yönlendirme kaybolur).
+    const vp = schema.mscVariantParents;
+    const retired = await tx.select({ ids: vp.retiredIds }).from(vp).where(eq(vp.channelId, channelId));
+    return [...new Set([...rows.flatMap((r) => [r.pid, r.parent]), ...retired.flatMap((r) => r.ids ?? [])].filter((v): v is number => v != null))];
   });
 }
 

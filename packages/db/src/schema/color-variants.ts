@@ -27,6 +27,7 @@ export const mscVariantParents = pgTable("msc_variant_parents", {
   title: text("title").notNull().default(""),
   attributeId: integer("attribute_id"),
   mediaIds: integer("media_ids").array().notNull().default([]),
+  retiredIds: integer("retired_ids").array().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

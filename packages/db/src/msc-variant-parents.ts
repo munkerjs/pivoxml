@@ -54,6 +54,16 @@ export async function findVariantParentForMsc(tenantId: string, mscId: string, c
   });
 }
 
+/** Dönüştürmede taslağa alınıp yeni ürüne yönlenen eski (basit) ürün id'lerini ekler (0210). */
+export async function addVariantRetired(tenantId: string, groupKey: string, channelId: string, ids: number[]): Promise<void> {
+  const clean = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))];
+  if (!clean.length) return;
+  return withTenant(tenantId, async (tx) => {
+    await tx.execute(sql`update msc_variant_parents set retired_ids = (select array(select distinct unnest(retired_ids || ${sql.raw(`'{${clean.join(",")}}'`)}::integer[]))), updated_at = now()
+      where group_key = ${groupKey} and channel_id = ${channelId}::uuid`);
+  });
+}
+
 /** Yayın kaydını varyasyona bağlar (ana ürün + varyasyon id) ve yayında işaretler. */
 export async function linkPublicationToVariation(tenantId: string, pubId: string, parentId: number, variationId: number, mediaIds: number[]): Promise<void> {
   return withTenant(tenantId, async (tx) => {

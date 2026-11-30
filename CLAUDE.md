@@ -561,7 +561,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (varyasyon adresi) + `toVariationPatch` (ad/görsel/kategori ana üründe); publishOne kartı grup yayınına devreder; yayından kaldırma =
   `detachVariation` (varyasyon gizli + stok 0, SİLİNMEZ; bağ çözülür); renk `_pm_color_*` push'u varyasyonları atlar; sipariş kalemi önce
   `variation_id` sonra `product_id` ile karta eşlenir. Grup değişince (`variants/actions.ts pushSafe`) çıkan renk gizlenir, grup yeniden gönderilir.
-  1. adımda üyesi o sitede AYRI ürün olarak yayında olan grup REDDEDİLİR (dönüştürme 2. adım). Woo'da ürünü ID ile tanıyan yeni kod `woo_parent_id`'yi
+  **Dönüştürme (2. adım, 0210, eklenti ≥0.76.0)**: renkler sitede ayrı ürünse `publishVariableGroup(..., {convertFrom: anaRenkMscId})` ana rengin
+  MEVCUT ürününü `type:"variable"`'a çevirir (adres/SEO/yorum kalır; `_pm_color_*` boşaltılır). Sıra: diğer eski ürünlerin SKU'su boşaltılır →
+  varyasyonlar açılır → açılan renkte eski ürün TASLAK + `_vst_redirect_to` = ana ürün (eklenti `VST_Redirects` 404'te 301 yapar, `/status.redirects_v1`);
+  açılamayanda SKU geri yazılır; hiç açılamazsa ana ürün basite döner (`revertConversion`). Eski id'ler `msc_variant_parents.retired_ids` →
+  yetim/devralma/`listChannelPublishedProductIds` onları bağlantısız SAYMAZ (silinirse yönlendirme kaybolur). Dönüştürme olmadan ayrı ürünlü grup reddedilir. Woo'da ürünü ID ile tanıyan yeni kod `woo_parent_id`'yi
   hesaba katmalı (yetim/devralma/mutabakat sorguları ana ürünü de "bağlı" sayar). Ekran: Ürün detayı > Renk Varyantları > "Sitede tek ürün olarak yayınla".
 - **Bildirimler** (Site > Satış > Bildirimler, `?tab=push`; eklenti ≥0.72.0 `VST_Push` + Pivomart ≥0.2.37): tarayıcı bildirimi
   aboneleri SİTEDE (`pm_push_subs`, panel saklamaz; `pushActions.ts` → `/velocity/v1/push*`). Abone, ziyaretçi alışveriş analizine

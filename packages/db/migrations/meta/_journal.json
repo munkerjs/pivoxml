@@ -1471,6 +1471,13 @@
 			"when": 1792848000000,
 			"tag": "0209_msc_variable_products",
 			"breakpoints": true
+		},
+		{
+			"idx": 210,
+			"version": "7",
+			"when": 1792934400000,
+			"tag": "0210_msc_variant_retired",
+			"breakpoints": true
 		}
 	]
 }

@@ -6,9 +6,10 @@ import {
   clearMscColor, deleteMscColorGroup, excludeMscColor, getMscColorRow, listChannelsPage, listMscColorCandidates, listMscColorExcluded,
   listMscColorGroups, listMscColorMembers, listMscColorUngrouped, saveMscColorGroup, COLOR_NONE, type MscColorGroupRow, type MscColorMember,
   getMasterStockCard, createMasterStockCard, findMscBySkuOrBarcode, countMscCards, softDeleteMscs,
-  listVariantParents, findVariantParentForMsc, listPublicationsForMsc,
+  listVariantParents, findVariantParentForMsc, listPublicationsForMsc, getChannelCredentials,
 } from "@velocity/db";
 import { detachVariation, publishVariableGroup } from "@/lib/variants/publishVariable";
+import { vstRequest } from "@/lib/woo/client";
 import { stripColorFromName } from "@/lib/variants/variable";
 import { limitBlock } from "@/lib/planLimits";
 import { colorCopyName, colorCopySku, colorLabel } from "@/lib/colorVariants/duplicate";
@@ -299,38 +300,45 @@ export interface VariableGroupState {
   ok: boolean; error?: string; suggestedTitle: string;
   sites: { channelId: string; name: string; storeUrl: string }[];
   parents: { channelId: string; channelName: string; storeUrl: string | null; wooProductId: number | null; title: string; updatedAt: string }[];
-  /** Bu sitede ayrı (basit) ürün olarak yayında olan üyeler → o sitede tek ürün yayını yapılamaz (1. adım). */
-  blocked: Record<string, string[]>;
+  /** Site başına ayrı (basit) ürün olarak yayında olan renkler → tek ürüne DÖNÜŞTÜRME gerekir (ana renk bunlardan seçilir). */
+  separate: Record<string, { mscId: string; color: string; name: string; wooProductId: number }[]>;
+  /** Site başına eklentinin eski adres yönlendirmesi (≥0.76.0) var mı; bilinmiyorsa yok. */
+  redirects: Record<string, boolean>;
 }
 
 export async function getVariableGroupState(groupKey: string): Promise<VariableGroupState> {
-  const empty: VariableGroupState = { ok: false, suggestedTitle: "", sites: [], parents: [], blocked: {} };
+  const empty: VariableGroupState = { ok: false, suggestedTitle: "", sites: [], parents: [], separate: {}, redirects: {} };
   const tid = await currentTenantId();
   if (!tid || !isUuid(groupKey)) return { ...empty, error: "Geçersiz grup." };
   try {
     const [members, parents, sites] = await Promise.all([listMscColorMembers(tid, groupKey), listVariantParents(tid, groupKey), listColorSites()]);
     const live = members.filter((m) => !m.deleted);
-    const blocked: Record<string, string[]> = {};
+    const separate: VariableGroupState["separate"] = {};
     for (const m of live) {
       for (const pub of await listPublicationsForMsc(tid, m.mscId)) {
-        if (pub.wooProductId && !pub.wooParentId && pub.status !== "removed") (blocked[pub.channelId] ??= []).push(m.color || m.name);
+        if (pub.wooProductId && !pub.wooParentId && pub.status !== "removed") (separate[pub.channelId] ??= []).push({ mscId: m.mscId, color: m.color || m.name, name: m.name, wooProductId: pub.wooProductId });
       }
+    }
+    const redirects: Record<string, boolean> = {};
+    for (const channelId of Object.keys(separate)) {
+      const c = await getChannelCredentials(tid, channelId).catch(() => null);
+      redirects[channelId] = c ? await vstRequest(c, "/status").then(async (r) => r.ok && !!((await r.json()) as { redirects_v1?: boolean }).redirects_v1).catch(() => false) : false;
     }
     const first = live[0];
     return {
-      ok: true, sites, blocked,
+      ok: true, sites, separate, redirects,
       suggestedTitle: parents[0]?.title || (first ? stripColorFromName(first.name, first.color) : ""),
       parents: parents.map((p) => ({ channelId: p.channelId, channelName: p.channelName, storeUrl: p.storeUrl, wooProductId: p.wooProductId, title: p.title, updatedAt: p.updatedAt.toISOString() })),
     };
   } catch (e) { return { ...empty, error: (e as Error).message || "Okunamadı." }; }
 }
 
-export async function publishColorGroupAsVariable(groupKey: string, channelId: string, title: string):
-  Promise<{ ok: boolean; error?: string; created?: number; updated?: number; warnings?: string[] }> {
+export async function publishColorGroupAsVariable(groupKey: string, channelId: string, title: string, convertFrom?: string | null):
+  Promise<{ ok: boolean; error?: string; created?: number; updated?: number; retired?: number; warnings?: string[] }> {
   const tid = await currentTenantId();
-  if (!tid || !isUuid(groupKey) || !isUuid(channelId)) return { ok: false, error: "Geçersiz istek." };
+  if (!tid || !isUuid(groupKey) || !isUuid(channelId) || (convertFrom && !isUuid(convertFrom))) return { ok: false, error: "Geçersiz istek." };
   try {
-    const r = await publishVariableGroup(tid, groupKey, channelId, { title: title.slice(0, 200) });
-    return { ok: r.ok, error: r.error, created: r.created, updated: r.updated, warnings: r.warnings };
+    const r = await publishVariableGroup(tid, groupKey, channelId, { title: title.slice(0, 200), ...(convertFrom ? { convertFrom } : {}) });
+    return { ok: r.ok, error: r.error, created: r.created, updated: r.updated, retired: r.retired, warnings: r.warnings };
   } catch (e) { return { ok: false, error: (e as Error).message || "Yayınlanamadı." }; }
 }

@@ -2,14 +2,16 @@
 // Elle renk grubu bir WooCommerce sitesinde TEK ana ürün (type=variable) olur; her renk kartı bir varyasyondur. Kartlar
 // ayrı MSC olarak kalır (fiyat motoru/stok aynı); yayın kaydı varyasyona bağlanır (woo_product_id = varyasyon,
 // woo_parent_id = ana ürün). Fiyat/stok senkronu publishCore'da varyasyon yoluna yönlenir (wooItemPath).
-// 1. adım: yalnız YENİ gruplar — üyelerden biri bu sitede ayrı (basit) ürün olarak yayındaysa reddedilir.
+// Ayrı (basit) ürün olarak yayında olan renkler yalnız `convertFrom` ile alınır (2. adım, 0210): ana rengin ürünü varyasyonlu
+// ürüne ÇEVRİLİR (adresi/SEO'su kalır), diğer renklerin eski ürünleri taslağa alınıp `_vst_redirect_to` ile yeni ürüne 301 yönlenir
+// (eklenti ≥0.76.0). Sıra güvenli: eski SKU boşaltılır → varyasyon açılır → başarılıysa eski ürün taslağa; açılamazsa SKU geri yazılır.
 import {
   getChannelCredentials, getMasterStockCard, getFeedProduct, listMscColorMembers, listActivePricingRules,
   upsertPublication, getPublication, setPublicationResult, completePublicationSync, insertSyncLogs,
-  getVariantParent, upsertVariantParent, linkPublicationToVariation, getExcelOfferForPublication,
+  getVariantParent, upsertVariantParent, linkPublicationToVariation, getExcelOfferForPublication, addVariantRetired,
   type MscRow, type PublicationRow,
 } from "@velocity/db";
-import { wooRequest, wooSideloadImages } from "../woo/client";
+import { vstRequest, wooRequest, wooSideloadImages } from "../woo/client";
 import { isMarketplace } from "../marketplace/registry";
 import { applyExcelOffer } from "../excelManagement/runtime";
 import { toPrRules, channelExVatPrice, channelStock, toAbsoluteImage, saleFields, makerBrand, wooBrandTermId } from "../msc/publishCore";
@@ -17,7 +19,13 @@ import { ensureWooCategoryPath, errMsg } from "../msc/publishOne";
 import { noteProductsChanged } from "../siteFeeds/notify";
 import { colorKey, parentAttributes, stripColorFromName, variationBody, type VariantMemberInput } from "./variable";
 
-export interface VariableResult { ok: boolean; error?: string; parentId?: number; created?: number; updated?: number; warnings?: string[] }
+export interface VariableResult { ok: boolean; error?: string; parentId?: number; created?: number; updated?: number; retired?: number; warnings?: string[] }
+
+/** Eklenti eski ürün → yeni ürün yönlendirmesini (≥0.76.0) biliyor mu. Bilinmiyorsa false (meta yine yazılır, güncellemeyle çalışır). */
+async function siteHasRedirects(c: Parameters<typeof vstRequest>[0]): Promise<boolean> {
+  try { const r = await vstRequest(c, "/status"); if (!r.ok) return false; const j = (await r.json()) as { redirects_v1?: boolean }; return !!j.redirects_v1; }
+  catch { return false; }
+}
 
 const dimsOf = (m: MscRow) => {
   const d = (v?: string | null) => { const n = parseFloat(v ?? "") || 0; return n > 0 ? String(n) : ""; };
@@ -33,7 +41,7 @@ async function firstImage(tid: string, m: MscRow): Promise<string | null> {
 }
 
 /** Renk grubunu bir sitede varyasyonlu ürün olarak yayınlar ya da günceller (ana ürün + tüm renkler). */
-export async function publishVariableGroup(tid: string, groupKey: string, channelId: string, opts: { title?: string } = {}): Promise<VariableResult> {
+export async function publishVariableGroup(tid: string, groupKey: string, channelId: string, opts: { title?: string; convertFrom?: string } = {}): Promise<VariableResult> {
   const c = await getChannelCredentials(tid, channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   if (c.type !== "woocommerce" || isMarketplace(c.type)) return { ok: false, error: "Varyasyonlu yayın yalnız WooCommerce sitelerinde çalışır." };
@@ -52,16 +60,26 @@ export async function publishVariableGroup(tid: string, groupKey: string, channe
   let parentId = parentRow?.wooProductId ?? null;
 
   // Kartlar + mevcut yayın kayıtları. Ayrı (basit) ürün olarak yayında olan üye → 1. adımda RED (dönüştürme 2. adım).
-  const cards: { m: (typeof members)[number]; msc: MscRow; pub: PublicationRow | null }[] = [];
+  const cards: { m: (typeof members)[number]; msc: MscRow; pub: PublicationRow | null; oldId: number | null }[] = [];
   for (const m of members) {
     const msc = await getMasterStockCard(tid, m.mscId);
     if (!msc) return { ok: false, error: `Ürün bulunamadı: ${m.name}` };
     const pub = await getPublication(tid, m.mscId, channelId).catch(() => null);
+    let oldId: number | null = null;
     if (pub?.wooProductId && pub.status !== "removed") {
-      if (!pub.wooParentId) return { ok: false, error: `"${m.name}" bu sitede ayrı bir ürün olarak yayında. Şimdilik yalnız sitede henüz olmayan renk grupları tek ürün olarak yayınlanabilir.` };
-      if (parentId && pub.wooParentId !== parentId) return { ok: false, error: `"${m.name}" bu sitede başka bir varyasyonlu ürüne bağlı.` };
+      if (!pub.wooParentId) {
+        if (!opts.convertFrom) return { ok: false, error: `"${m.name}" bu sitede ayrı bir ürün olarak yayında. Önce "Ayrı ürünleri tek ürüne dönüştür" ile birleştirin.` };
+        oldId = pub.wooProductId;
+      } else if (parentId && pub.wooParentId !== parentId) return { ok: false, error: `"${m.name}" bu sitede başka bir varyasyonlu ürüne bağlı.` };
     }
-    cards.push({ m, msc, pub });
+    cards.push({ m, msc, pub, oldId });
+  }
+  // Dönüştürme: grup bu sitede henüz varyasyonlu değilse ana rengin MEVCUT ürünü varyasyonlu ürüne çevrilir.
+  let convertId: number | null = null;
+  if (opts.convertFrom && !parentId) {
+    const anchor = cards.find((x) => x.msc.id === opts.convertFrom);
+    if (!anchor?.oldId) return { ok: false, error: "Seçilen ana renk bu sitede ayrı ürün olarak yayında değil; sitede yayında olan bir rengi seçin." };
+    convertId = anchor.oldId;
   }
 
   const rules = toPrRules(await listActivePricingRules(tid));
@@ -92,7 +110,22 @@ export async function publishVariableGroup(tid: string, groupKey: string, channe
   const title = (opts.title ?? "").trim() || parentRow?.title || stripColorFromName(first.name, cards[0].m.color);
   const attrs = parentAttributes(inputs.map((x) => x.input));
   try {
-    if (!parentId) {
+    if (convertId) {
+      // Ana rengin ürünü varyasyonlu ürüne çevrilir: adres/SEO/yorumlar korunur. SKU boşaltılır (o rengin varyasyonu alacak).
+      const res = await wooRequest(c, `/products/${convertId}`, { method: "PUT", body: JSON.stringify({ type: "variable", sku: "", ...attrs, status: "publish", ...(opts.title?.trim() ? { name: title } : {}),
+        // Pivomart renk kutucukları (_pm_color_*) eski ayrı ürünlere bağlıydı; artık renkler bu ürünün seçenekleri.
+        meta_data: [{ key: "_pm_color_group", value: "" }, { key: "_pm_color", value: "" }, { key: "_pm_color_hex", value: "" }] }) });
+      if (!res.ok) return { ok: false, error: `Ana ürün dönüştürülemedi: ${await errMsg(res)}` };
+      const j = (await res.json().catch(() => null)) as { id?: number; type?: string } | null;
+      if (!j || Number(j.id) !== convertId || j.type !== "variable") return { ok: false, error: "Site ana ürünü varyasyonlu ürüne çevirmedi (yanıt doğrulanamadı); hiçbir şey değiştirilmedi." };
+      parentId = convertId; // kayıt varyasyonlar açılınca yazılır (açılamazsa ürün basite geri döner)
+      const fresh = inputs.filter((x) => x.image);
+      for (const x of fresh) {
+        const own = x.card.oldId === convertId ? x.card.pub?.mediaIds?.[0] : undefined; // ana rengin görseli zaten sitede
+        if (own) { x.input.imageId = own; continue; }
+        const [id] = await wooSideloadImages(c, [x.image as string]); x.input.imageId = id ?? null;
+      }
+    } else if (!parentId) {
       // Görseller: her rengin ilk görseli bir kez yüklenir; galeri = hepsi, varyasyon görseli = kendi görseli.
       const urls = inputs.map((x) => x.image);
       const uniq = [...new Set(urls.filter((u): u is string => !!u))];
@@ -131,7 +164,15 @@ export async function publishVariableGroup(tid: string, groupKey: string, channe
 
     // Varyasyonlar: kayıtlı olanlar güncellenir, olmayanlar oluşturulur (tek batch, en çok 100).
     const upd = inputs.filter((x) => x.card.pub?.wooParentId === parentId && x.card.pub?.wooProductId);
-    const crt = inputs.filter((x) => !upd.includes(x));
+    let crt = inputs.filter((x) => !upd.includes(x));
+    // Dönüştürme: diğer renklerin eski ürünlerinin SKU'su boşaltılır (Woo SKU tekil; varyasyon aynı SKU'yu alacak).
+    // Boşaltılamayan renk bu turda atlanır (eski ürünü olduğu gibi kalır).
+    const retiring = crt.filter((x) => x.card.oldId && x.card.oldId !== parentId);
+    for (const x of retiring) {
+      if (!x.input.sku) continue;
+      const r = await wooRequest(c, `/products/${x.card.oldId}`, { method: "PUT", body: JSON.stringify({ sku: "" }) }).catch(() => null);
+      if (!r?.ok) { warnings.push(`${x.card.m.color}: eski ürünün stok kodu boşaltılamadı, bu renk dönüştürülmedi`); crt = crt.filter((y) => y !== x); }
+    }
     const res = await wooRequest(c, `/products/${parentId}/variations/batch`, {
       method: "POST",
       body: JSON.stringify({
@@ -139,7 +180,11 @@ export async function publishVariableGroup(tid: string, groupKey: string, channe
         update: upd.map((x) => ({ id: x.card.pub!.wooProductId, ...variationBody(x.input, false) })),
       }),
     });
-    if (!res.ok) return { ok: false, error: `Renkler gönderilemedi: ${await errMsg(res)}`, parentId };
+    if (!res.ok) {
+      const err = await errMsg(res);
+      if (convertId) await revertConversion(c, convertId, cards, retiring.filter((x) => crt.includes(x)));
+      return { ok: false, error: `Renkler gönderilemedi: ${err}${convertId ? " — ürünler eski haline döndürüldü" : ""}`, parentId: convertId ? undefined : parentId };
+    }
     type VarResp = { id?: number; sku?: string; stock_quantity?: number | null; regular_price?: string; attributes?: { name?: string; option?: string }[]; error?: { message?: string; code?: string } };
     const j = (await res.json()) as { create?: VarResp[]; update?: VarResp[] };
     let created = 0, updated = 0;
@@ -159,10 +204,49 @@ export async function publishVariableGroup(tid: string, groupKey: string, channe
     for (let i = 0; i < crt.length; i++) await handle(crt[i], j.create?.[i], true);
     for (let i = 0; i < upd.length; i++) await handle(upd[i], j.update?.[i], false);
 
-    await noteProductsChanged(tid, channelId, [parentId]);
-    return { ok: warnings.length === 0 || created + updated > 0, parentId, created, updated, warnings, ...(created + updated === 0 ? { error: warnings.join(" · ") } : {}) };
+    if (convertId) {
+      if (created === 0) {
+        await revertConversion(c, convertId, cards, retiring.filter((x) => crt.includes(x)));
+        return { ok: false, error: `Renkler açılamadı, ürünler eski haline döndürüldü: ${warnings.join(" · ")}` };
+      }
+      await upsertVariantParent(tid, { groupKey, channelId, wooProductId: parentId, title, attributeId: null });
+    }
+
+    // Eski ürünler: varyasyonu açılan renkte taslağa + yönlendirme; açılamayanda SKU geri yazılır (eski ürün yayında kalır).
+    const retired: number[] = [];
+    for (let i = 0; i < crt.length; i++) {
+      const x = crt[i];
+      if (!x.card.oldId || x.card.oldId === parentId) continue;
+      const ok = !!j.create?.[i]?.id && !j.create?.[i]?.error;
+      const body = ok
+        ? { status: "draft", meta_data: [{ key: "_vst_redirect_to", value: String(parentId) }] }
+        : (x.input.sku ? { sku: x.input.sku } : null);
+      if (!body) continue;
+      const r = await wooRequest(c, `/products/${x.card.oldId}`, { method: "PUT", body: JSON.stringify(body) }).catch(() => null);
+      if (ok) {
+        retired.push(x.card.oldId);
+        if (!r?.ok) warnings.push(`${x.card.m.color}: eski ürün taslağa alınamadı (sitede iki sayfa olabilir, elle taslağa alın: #${x.card.oldId})`);
+      }
+    }
+    if (retired.length) {
+      await addVariantRetired(tid, groupKey, channelId, retired);
+      await insertSyncLogs(tid, [{ channelId, mscId: cards[0].msc.id, sku: "", action: "publish", source: "manual", note: `Renkler tek ürüne dönüştürüldü (#${parentId}); eski ürünler taslakta, yeni ürüne yönleniyor: ${retired.map((n) => "#" + n).join(", ")}` }]).catch(() => {});
+      if (!(await siteHasRedirects(c))) warnings.push("Sitedeki Velocity eklentisi eski; eski ürün adresleri eklenti 0.76.0'a güncellenince yeni ürüne yönlenecek (o zamana kadar 'bulunamadı' verir).");
+    }
+
+    await noteProductsChanged(tid, channelId, [parentId, ...retired]);
+    return { ok: warnings.length === 0 || created + updated > 0, parentId, created, updated, retired: retired.length, warnings, ...(created + updated === 0 ? { error: warnings.join(" · ") } : {}) };
   } catch (e) {
     return { ok: false, error: (e as Error).message, parentId: parentId ?? undefined };
+  }
+}
+
+/** Dönüştürme yarıda kaldı: ana ürün basit ürüne + kendi SKU'suna, diğer eski ürünlerin SKU'ları geri yazılır. */
+async function revertConversion(c: Parameters<typeof wooRequest>[0], convertId: number, cards: { msc: MscRow; oldId: number | null }[], retiring: { card: { oldId: number | null }; input: { sku: string | null } }[]): Promise<void> {
+  const anchor = cards.find((x) => x.oldId === convertId);
+  await wooRequest(c, `/products/${convertId}`, { method: "PUT", body: JSON.stringify({ type: "simple", ...(anchor?.msc.sku ? { sku: anchor.msc.sku } : {}) }) }).catch(() => null);
+  for (const x of retiring) {
+    if (x.card.oldId && x.input.sku) await wooRequest(c, `/products/${x.card.oldId}`, { method: "PUT", body: JSON.stringify({ sku: x.input.sku }) }).catch(() => null);
   }
 }
 
