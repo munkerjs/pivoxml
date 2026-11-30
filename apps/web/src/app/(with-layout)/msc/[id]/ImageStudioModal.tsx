@@ -125,7 +125,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
   // Müşteriye gösterilen fiyat (yönetim belirler; yoksa gerçek maliyet).
   const price = (id: string, cost: number) => shownPrice(id, cost, ctx?.prices);
   const modelPrice = price(model.id, model.priceUsd);
-  const keyOk = model.provider === "fal" ? !!ctx?.falKeySet : !!ctx?.ideogramKeySet;
+  const keyOk = model.provider === "fal" ? !!ctx?.falKeySet : model.provider === "cloudflare" ? !!ctx?.cloudflareSet : !!ctx?.ideogramKeySet;
   const templates = AI_TEMPLATES.filter((t) => (role === "main" ? t.role === "main" : t.role === "alt"));
   React.useEffect(() => { setTplId(role === "main" ? "white" : (cur) => cur); }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => { if (role === "alt" && tplId === "white") setTplId("pedestal"); }, [role, tplId]);
@@ -609,7 +609,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                   <select className={cn(ctl, "w-full")} value={modelId} onChange={(e) => setModelId(e.target.value)}>
                     {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · ~${price(m.id, m.priceUsd).toFixed(3)}</option>)}
                   </select>
-                  <p className="text-[11px] text-muted-foreground">{model.note}.{!keyOk && <> <span className="text-amber-700">{model.provider === "fal" ? "fal.ai" : "Ideogram"} anahtarı yok —</span> <Link href="/tools/ai" className="underline">Entegrasyonlar</Link>.</>}</p>
+                  <p className="text-[11px] text-muted-foreground">{model.note}.{!keyOk && <> <span className="text-amber-700">{model.provider === "fal" ? "fal.ai anahtarı yok" : model.provider === "cloudflare" ? "Cloudflare bağlantısı yok (Ücretsiz Modeller)" : "Ideogram anahtarı yok"} —</span> <Link href="/tools/ai" className="underline">Entegrasyonlar</Link>.</>}</p>
                 </div>
                 <div className="border-t pt-3">
                   <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {n > 1 ? `En fazla ${n} görsel oluştur` : "Oluştur"} ({n > 1 ? "en fazla " : ""}~${(modelPrice * (n > 1 ? aiSlots : 1)).toFixed(3)})</Button>

@@ -275,6 +275,20 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `reprice_price/reprice_rule_id`'sini kaleme dondurur, sonraki senkronlarda taşır (`order_items`, 0177); liste `repriced-orders.ts`.
 - İçerik İçe Aktarma (`/msc/content-import`): JSON (ad/meta/açıklama) önizle → onaylananı karta yaz + içerik alanlarını kilitle + yalnız
   içeriği sitelere gönder; SEF URL değişmez. Ayrıştırıcı `lib/contentImport/parse.ts`.
+- **Baskılı ürün ekle** (Manuel Ürünler > "Baskılı Ürün Ekle", 2026-11-30; migration YOK): 3D model linki (MakerWorld/Printables/Thingiverse/
+  Cults3D/diğer) → `lib/printedProducts/parse.ts` SAF ayrıştırıcı (MakerWorld `__NEXT_DATA__` design → JSON-LD → og/meta → sayfa metni; başlık,
+  açıklama, etiket, malzeme, ölçü mm→cm, tasarımcı, lisans) → `license.ts classifyLicense` (SDFL / CC *-NC / Cults private = `forbidden`,
+  tanınmayan = `unknown`; ikisinde de kart ancak kullanıcının açık onayıyla açılır, sunucu da zorlar) → AI (`ai.ts` istem + `normalizePrintedAnalysis`:
+  Türkçe ad/açıklama/SEO, kategori = paneldeki manuel katalog yolu YA DA yeni yol (`addCatalogItem` zinciri), marka/karakter uyarısı, Merchant riskli
+  ifadeler atılır) → maliyet (KDV hariç) + satış (KDV dahil) → kart `marginType:"fixed"` (`pricing.ts printedMargin`, fiyat motoru aynı satışı üretir).
+  Sayfa tek sıradan istekle okunur; 403/429/503/robot doğrulaması (`isBotWall`) → kullanıcı sayfanın HTML'ini yükler (bot koruması AŞILMAZ).
+  Kaynak görseller karta/siteye GİTMEZ: yalnız AI'a biçim referansı (`buildAiPrompt printReference`); `applyPrintedImages` yalnız hesabın
+  `/uploads/studio/<tenant>/` dosyalarını yazar. İstemci `sites.ts`/`pricing.ts` import eder (parse.ts cheerio'lu — istemciye ALMA).
+- **Ücretsiz AI görsel: Cloudflare Workers AI** (Görsel Stüdyosu modeli `cf:flux-schnell`, FLUX.1 [schnell] Apache-2.0 → ticari kullanım serbest;
+  günde 10.000 neuron ücretsiz): ayrı anahtar tablosu YOK — Entegrasyonlar > Ücretsiz Modeller > "Cloudflare Workers AI" bağlantısı (adres
+  `…/client/v4/accounts/<hesap id>/ai/v1`, anahtar = API token) `getCloudflareAiCreds` ile görsel için de kullanılır. Model `textOnly`: ürün
+  fotoğrafını GÖRMEZ, tariften çizer (`visual`); ana görselde zemin tam beyaz değilse ücretsiz modelde reddetmek yerine kırparak doldurur.
+  Pollinations (koşulları belirsiz, artık anahtar ister) ve Hugging Face (ücretsiz kredi çok düşük) bilerek EKLENMEDİ.
 - Velocity tema/eklenti mağaza özellikleri (tema ≥1.9.0 / eklenti ≥0.66.0): canlı arama REST `velocity-theme/v1/search`
   (inc/search.php), arşiv AJAX gezinme `[data-vt-shop-region]` bölgeleri + opt-in filtreler (inc/filters.php; vst_settings
   `shop_ajax`/`filter_*`), favori hesap senkronu (inc/wishlist.php). Header parçaları `vt_header_*` fonksiyonları — eklentinin

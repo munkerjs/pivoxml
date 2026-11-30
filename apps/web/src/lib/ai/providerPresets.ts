@@ -89,6 +89,17 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     ],
   },
   {
+    // Workers AI: OpenAI uyumlu uç hesap kimliği ister (adresteki HESAP_ID formda doldurulur). Aynı bağlantı Görsel
+    // Stüdyosu'nda ÜCRETSİZ görsel üretimi de açar (FLUX.1 schnell, Apache-2.0 → ticari kullanım serbest).
+    id: "cloudflare", name: "Cloudflare Workers AI", baseUrl: "https://api.cloudflare.com/client/v4/accounts/HESAP_ID/ai/v1", keyUrl: "https://dash.cloudflare.com/profile/api-tokens",
+    tier: "free", rank: 7,
+    blurb: "Ücretsiz Cloudflare hesabıyla günlük kota; bu bağlantı Görsel Stüdyosu'nda ÜCRETSİZ AI görsel üretimini de açar (FLUX.1 schnell — ticari kullanım serbest). Token'a “Workers AI” izni verin.",
+    limits: "Ücretsiz: günde 10.000 “neuron” (≈ 1024 px'lik 100+ görsel). Aşınca istek reddedilir; ücretli plana geçmeden ücret kesilmez.",
+    models: [
+      { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Llama 3.3 70B", inputUsd: 0, outputUsd: 0, note: "Önerilen" },
+    ],
+  },
+  {
     id: "xai", name: "xAI Grok", baseUrl: "https://api.x.ai/v1", keyUrl: "https://console.x.ai",
     tier: "cheap", rank: 8,
     blurb: "Çok ucuz hızlı Grok modelleri; yeni hesaplara dönemsel ücretsiz kredi verilebiliyor.",

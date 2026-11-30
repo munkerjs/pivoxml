@@ -26,12 +26,16 @@ export const AI_TEMPLATES: AiTemplate[] = [
     scene: "with subtle festive seasonal decorations around it, warm cozy light, celebratory campaign mood" },
 ];
 
-export interface AiModel { id: string; label: string; provider: "fal" | "ideogram"; priceUsd: number; note: string; endpoint: string; multiImage: boolean }
+export type AiProvider = "fal" | "ideogram" | "cloudflare";
+/** textOnly: model ürün fotoğrafını GÖRMEZ, yalnız yazılı tariften çizer (gerçek ürünle birebir aynı olmayabilir). */
+export interface AiModel { id: string; label: string; provider: AiProvider; priceUsd: number; note: string; endpoint: string; multiImage: boolean; textOnly?: boolean; free?: boolean }
 /** Fiyatlar görsel başı yaklaşık (sağlayıcı fiyat listesine göre değişebilir). */
 export const AI_MODELS: AiModel[] = [
   { id: "fal:nano-banana", provider: "fal", endpoint: "fal-ai/nano-banana/edit", label: "Nano Banana (Gemini Flash Image)", priceUsd: 0.039, multiImage: true, note: "Ürünü koruyarak sahne — dengeli, önerilen" },
   { id: "fal:nano-banana-pro", provider: "fal", endpoint: "fal-ai/nano-banana-pro/edit", label: "Nano Banana Pro", priceUsd: 0.15, multiImage: true, note: "En yüksek kalite, daha pahalı" },
   { id: "fal:flux-kontext", provider: "fal", endpoint: "fal-ai/flux-pro/kontext", label: "FLUX.1 Kontext Pro", priceUsd: 0.04, multiImage: false, note: "Hızlı düzenleme (referans görsel kullanmaz)" },
+  // Ücretsiz: Cloudflare Workers AI günlük kotası; FLUX.1 [schnell] Apache-2.0 → üretilen görsel ticari kullanılabilir.
+  { id: "cf:flux-schnell", provider: "cloudflare", endpoint: "@cf/black-forest-labs/flux-1-schnell", label: "Cloudflare FLUX.1 schnell (ücretsiz)", priceUsd: 0, multiImage: false, textOnly: true, free: true, note: "Ücretsiz (günlük kota) — ürün fotoğrafını görmez, yalnız tariften çizer; baskılı/tasarım ürünlerde uygun" },
   { id: "ideogram:replace-bg", provider: "ideogram", endpoint: "https://api.ideogram.ai/v1/ideogram-v3/replace-background", label: "Ideogram — arka plan değiştir", priceUsd: 0.06, multiImage: true, note: "Ürüne dokunmaz, yalnız arka planı değiştirir" },
 ];
 export const DEFAULT_AI_MODEL = "fal:nano-banana";
@@ -59,9 +63,32 @@ export const SET_STYLE = "This image is part of a coherent product image set: ke
 const FIDELITY = "Use the FIRST image as the product and keep it IDENTICAL: same shape, proportions, colors, materials, labels, logos, printed text and barcode. Do not redraw, restyle, translate or add any text to the product. No watermark, no extra text, no frames.";
 
 /** Model istemi (İngilizce — modeller daha tutarlı). Ideogram yalnız arka plan tarifini alır. */
-export function buildAiPrompt(t: AiTemplate, opts: { userPrompt?: string; hasReference?: boolean; productName?: string; provider: "fal" | "ideogram"; direction?: string; inSet?: boolean }): string {
+export function buildAiPrompt(t: AiTemplate, opts: { userPrompt?: string; hasReference?: boolean; productName?: string; provider: AiProvider; direction?: string; inSet?: boolean; visual?: string; printReference?: boolean }): string {
   const extra = (opts.userPrompt ?? "").trim().slice(0, 600);
   const dir = (opts.direction ?? "").trim().slice(0, 400);
+  const visual = (opts.visual ?? "").trim().slice(0, 800);
+  if (opts.provider === "cloudflare") {
+    // Yalnız metin: nesne tarifi + sahne. Ürün fotoğrafı yok → tarif ne kadar somutsa sonuç o kadar isabetli.
+    return [
+      `Professional e-commerce product photograph of ${visual || (opts.productName ? `"${opts.productName.slice(0, 120)}"` : "the product")}${opts.printReference ? ", a physical object made by 3D printing with fine, clean layer texture" : ""}, ${t.scene}.`,
+      dir ? `Scene focus: ${dir}.` : "",
+      opts.inSet ? SET_STYLE : "",
+      "Photorealistic, sharp focus, true-to-life colors. No text, no letters, no logos, no watermark, no frame.",
+      extra ? `Additional direction: ${extra}` : "",
+    ].filter(Boolean).join(" ");
+  }
+  if (opts.printReference && opts.provider === "fal") {
+    // Baskılı ürün: kaynak sitedeki görsel YALNIZ nesnenin biçim referansı — arka plan/yazı/filigran/kişiler kopyalanmaz,
+    // sonuç yeni çekilmiş bir ürün fotoğrafıdır.
+    return [
+      `New professional product photograph of a physical 3D-printed object${opts.productName ? ` ("${opts.productName.slice(0, 120)}")` : ""}: ${t.scene}.`,
+      visual ? `The object: ${visual}.` : "",
+      dir ? `Scene focus for this image: ${dir}.` : "",
+      opts.inSet ? SET_STYLE : "",
+      "Use the FIRST image ONLY as a reference for the object's shape and proportions. Do NOT copy its background, lighting, props, people, hands, printer, text overlays, watermarks or logos. Render the object as a freshly photographed real item with clean, fine 3D-print layer texture. No text, no watermark, no frame.",
+      extra ? `Additional direction from the merchant: ${extra}` : "",
+    ].filter(Boolean).join(" ");
+  }
   if (opts.provider === "ideogram") return [`Background: ${t.scene}.`, dir && `Scene focus: ${dir}.`, opts.inSet ? SET_STYLE : "", extra && `Additional direction: ${extra}`].filter(Boolean).join(" ");
   return [
     `Professional product photograph of ${opts.productName ? `"${opts.productName.slice(0, 120)}"` : "the product"}: place the exact product ${t.scene}.`,

@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 
 const db = vi.hoisted(() => ({
-  keys: vi.fn(), limit: vi.fn(), count: vi.fn(), log: vi.fn(), insert: vi.fn(), cfg: vi.fn(),
+  keys: vi.fn(), limit: vi.fn(), count: vi.fn(), log: vi.fn(), insert: vi.fn(), cfg: vi.fn(), cf: vi.fn(),
 }));
+// Müşteriye gösterilen fiyat (yönetim tablosu) — testte gerçek maliyet.
+vi.mock("../ai/imagePricingServer", () => ({ billedPrice: async (_id: string, usd: number) => usd }));
 const gen = vi.hoisted(() => ({ text: vi.fn() }));
 vi.mock("../ai/generate", () => ({ generateText: gen.text }));
 vi.mock("@velocity/db", () => ({
   getImageProviderKeysForTenant: db.keys, getTenantLimit: db.limit, countAiRequestsThisMonth: db.count,
-  logAiUsage: db.log, insertStudioImage: db.insert, getActiveAiConfigForTenant: db.cfg,
+  logAiUsage: db.log, insertStudioImage: db.insert, getActiveAiConfigForTenant: db.cfg, getCloudflareAiCreds: db.cf,
 }));
 const io = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), rmbg: vi.fn() }));
 vi.mock("./io", () => ({ loadImageBytes: io.load, saveStudioFile: io.save, falRemoveBackground: io.rmbg }));
@@ -43,6 +45,27 @@ function mockFetch(result: Buffer) {
 }
 
 describe("AI ürün görseli", () => {
+  it("Cloudflare (ücretsiz, yalnız metin): ürün fotoğrafı indirilmez, tarif gider; bağlantı yoksa üretmez", async () => {
+    db.cf.mockResolvedValue({ accountId: "a".repeat(32), token: "cf-token" });
+    const img = await scene({ r: 90, g: 140, b: 200 }, 1024, 1024);
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      fetchBodies.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ success: true, result: { image: img.toString("base64") } }), { status: 200 });
+    }));
+    const r = await generateAiProductImage(TID, null, msc, { sourceUrl: "", role: "alt", templateId: "desk", modelId: "cf:flux-schnell", settings: DEFAULT_STUDIO, visual: "a hexagonal low poly planter", printReference: true });
+    expect(io.load).not.toHaveBeenCalled();
+    expect(fetchBodies[0].url).toBe(`https://api.cloudflare.com/client/v4/accounts/${"a".repeat(32)}/ai/run/@cf/black-forest-labs/flux-1-schnell`);
+    expect((fetchBodies[0].body as { prompt: string }).prompt).toContain("hexagonal low poly planter");
+    expect((fetchBodies[0].body as { prompt: string }).prompt).toContain("3D printing");
+    expect(r.costUsd).toBe(0);
+    db.cf.mockResolvedValue(null);
+    await expect(generateAiProductImage(TID, null, msc, { sourceUrl: "", role: "alt", templateId: "desk", modelId: "cf:flux-schnell", settings: DEFAULT_STUDIO })).rejects.toThrow(/Cloudflare bağlantısı yok/);
+  });
+  it("baskılı ürün referansı (fal): kaynak görsel yalnız biçim referansı — arka plan/yazı kopyalanmaz", () => {
+    const p = buildAiPrompt(AI_TEMPLATES[0], { provider: "fal", printReference: true, productName: "Saksı", visual: "a planter" });
+    expect(p).toContain("ONLY as a reference");
+    expect(p).not.toContain("keep it IDENTICAL");
+  });
   it("kalıp istemi ürün sadakatini zorlar; referans ve ek tarif eklenir; Ideogram yalnız arka plan alır", () => {
     const t = AI_TEMPLATES.find((x) => x.id === "desk")!;
     const p = buildAiPrompt(t, { userPrompt: "ahşap masa", hasReference: true, productName: "Kraf", provider: "fal" });

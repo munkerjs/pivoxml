@@ -87,6 +87,20 @@ export async function getAiConnectionSecret(tenantId: string, id: string): Promi
   });
 }
 
+/** Cloudflare Workers AI hesabı (ücretsiz görsel üretimi için): Ücretsiz Modeller'deki etkin Cloudflare bağlantısı
+ *  (adres …/client/v4/accounts/<hesap id>/ai/v1, anahtar = API token). Yoksa null. Yalnız sunucu. */
+export async function getCloudflareAiCreds(tenantId: string): Promise<{ accountId: string; token: string } | null> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select().from(schema.tenantAiConnections).where(eq(schema.tenantAiConnections.tenantId, tenantId));
+    for (const r of rows) {
+      const m = /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/([0-9a-f]{32})\/ai(?:\/|$)/i.exec(r.baseUrl);
+      if (!r.enabled || !m || !r.apiKeyEnc) continue;
+      try { return { accountId: m[1], token: decryptSecret(r.apiKeyEnc) }; } catch { /* bozuk anahtar atlanır */ }
+    }
+    return null;
+  });
+}
+
 export async function getAiRouting(tenantId: string): Promise<AiRouting> {
   return withTenant(tenantId, async (tx) => {
     const [s] = await tx.select({ routing: schema.tenantAiSettings.routing }).from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId));

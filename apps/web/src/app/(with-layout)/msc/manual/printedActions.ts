@@ -1,0 +1,159 @@
+"use server";
+// "Baskılı ürün ekle": 3D model linki → sayfa okuma (engelde kullanıcı HTML yükler) → AI Türkçe içerik + kategori
+// önerisi → maliyet/satış fiyatı → manuel MSC kartı → AI görseller (kaynak görsel YALNIZ referans; karta gitmez).
+import { listAllCatalog, addCatalogItem, createMasterStockCard, getMasterStockCard, updateMasterStockCard, countMscCards, getStudioDefaults, getTenantAiSettings, getCloudflareAiCreds } from "@velocity/db";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
+import { limitBlock } from "@/lib/planLimits";
+import { fetchPrintPage, analyzePrintedPage, detectPrintSource, parsePrintPage, type PrintedImport } from "@/lib/printedProducts/analyze";
+import { isBotWall } from "@/lib/printedProducts/parse";
+import { classifyLicense, type CommercialUse } from "@/lib/printedProducts/license";
+import { printedMargin } from "@/lib/printedProducts/pricing";
+import { cleanHtml, slugifyTr } from "@/lib/printedProducts/ai";
+import { generateAiProductImage } from "@/lib/imageStudio/ai";
+import { AI_MODELS, AI_TEMPLATES } from "@/lib/imageStudio/aiCatalog";
+import { sanitizeStudio } from "@/lib/imageStudio/process";
+import { AiFreeExhaustedError } from "@/lib/ai/generate";
+
+export type PrintedAnalyzeResult = { ok: boolean; blocked?: boolean; error?: string; data?: PrintedImport };
+
+async function analyzeHtml(tid: string, url: string, html: string, note?: string): Promise<PrintedAnalyzeResult> {
+  const source = detectPrintSource(url);
+  if (!source) return { ok: false, error: "Geçerli bir link girin (https://…)." };
+  const page = parsePrintPage(html, source.url);
+  if (!page.title) return { ok: false, error: "Sayfada model bilgisi bulunamadı. Model sayfasının kendisini (liste/arama sayfası değil) kullanın." };
+  const catalog = await listAllCatalog(tid);
+  try {
+    const analysis = await analyzePrintedPage(tid, source, page, catalog.categoryOptions, note);
+    return { ok: true, data: { source, page, analysis } };
+  } catch (e) {
+    if (e instanceof AiFreeExhaustedError) return { ok: false, error: e.message };
+    return { ok: false, error: "AI analizi yapılamadı: " + (e as Error).message.slice(0, 200) };
+  }
+}
+
+/** Linki okur + analiz eder. Site engellerse blocked=true → arayüz HTML yükleme ister (bot koruması AŞILMAZ). */
+export async function analyzePrintedLink(url: string, note?: string): Promise<PrintedAnalyzeResult> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const source = detectPrintSource(String(url ?? ""));
+  if (!source) return { ok: false, error: "Geçerli bir link girin (https://…)." };
+  const got = await fetchPrintPage(source.url);
+  if (got.blocked) return { ok: false, blocked: true, error: got.error };
+  if (!got.html) return { ok: false, error: got.error ?? "Sayfa okunamadı." };
+  return analyzeHtml(tid, source.url, got.html, note);
+}
+
+/** Kullanıcının tarayıcıdan kaydettiği sayfa HTML'i ile analiz (site otomatik okumayı engellediğinde). */
+export async function analyzePrintedHtml(url: string, html: string, note?: string): Promise<PrintedAnalyzeResult> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const h = String(html ?? "");
+  if (h.length < 200) return { ok: false, error: "Yüklenen dosya boş ya da HTML değil." };
+  if (isBotWall(h)) return { ok: false, error: "Yüklenen dosya bir robot doğrulama sayfası. Model sayfasını tarayıcıda açıp (Kaydet → “Web sayfası, yalnızca HTML”) tekrar kaydedin." };
+  return analyzeHtml(tid, url, h.slice(0, 8_000_000), note);
+}
+
+export interface PrintedCardInput {
+  name: string; shortDescription: string; longDescription: string;
+  metaTitle: string; metaDescription: string; metaKeywords: string[]; sefUrl: string;
+  /** Mevcut kategori değeri ya da açılacak yeni yol (kökten yaprağa). */
+  categoryValue?: string; newCategoryPath?: string[];
+  brand?: string; unit?: string; sku?: string;
+  cost: number; salePrice: number; vatRate: number; stock: number;
+  en?: number | null; boy?: number | null; yukseklik?: number | null;
+  /** Kaynak lisans (sunucuda yeniden sınıflandırılır) + kullanıcının “riskini anladım” onayı. */
+  licenseRaw: string; licenseAck: boolean;
+}
+
+/** Kartı açar. Lisans ticari kullanıma açık değilse (yasak/bilinmiyor) kullanıcının açık onayı ŞART. */
+export async function createPrintedMsc(input: PrintedCardInput): Promise<{ ok: boolean; id?: string; error?: string; commercial?: CommercialUse }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const name = String(input.name ?? "").trim().slice(0, 200);
+  if (!name) return { ok: false, error: "Ürün adı zorunlu." };
+  const lic = classifyLicense(input.licenseRaw);
+  if (lic.commercial !== "allowed" && !input.licenseAck) return { ok: false, commercial: lic.commercial, error: "Model lisansı ticari kullanıma açık görünmüyor. Kartı açmak için uyarıyı onaylamanız gerekir." };
+  const vat = Number(input.vatRate);
+  const price = printedMargin(Number(input.cost), Number(input.salePrice), vat);
+  if (!price.ok) return { ok: false, error: price.error };
+  const lim = await limitBlock(tid, "maxMscCards", () => countMscCards(tid), "satış kartı");
+  if (lim) return { ok: false, error: lim };
+
+  // Kategori: mevcut değer ya da yeni yol (her düzey ekle/var olanı kullan — addCatalogItem tekilleştirir).
+  let category: string | null = String(input.categoryValue ?? "").trim() || null;
+  const path = (input.newCategoryPath ?? []).map((p) => String(p).trim().slice(0, 60)).filter(Boolean).slice(0, 3);
+  if (!category && path.length) {
+    let parent: string | null = null;
+    for (const part of path) { const r = await addCatalogItem(tid, "category", part, parent); parent = r.id; category = r.value; }
+  }
+  const dim = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n < 1000 ? String(Math.round(n * 100) / 100) : null; };
+  try {
+    const { id } = await createMasterStockCard(tid, {
+      name, sku: String(input.sku ?? "").trim() || null,
+      brand: String(input.brand ?? "").trim() || null, category, unit: String(input.unit ?? "").trim() || null,
+      shortDescription: cleanHtml(String(input.shortDescription ?? "")).slice(0, 4000) || null,
+      longDescription: cleanHtml(String(input.longDescription ?? "")).slice(0, 20000) || null,
+      metaTitle: String(input.metaTitle ?? "").trim().slice(0, 70) || null,
+      metaDescription: String(input.metaDescription ?? "").trim().slice(0, 170) || null,
+      metaKeywords: (Array.isArray(input.metaKeywords) ? input.metaKeywords : []).map((k) => String(k).trim().slice(0, 60)).filter(Boolean).slice(0, 12),
+      sefUrl: slugifyTr(String(input.sefUrl ?? "") || name) || null,
+      listPrice: String(Number(input.cost)), marginType: "fixed", marginValue: String(price.marginValue), vatRate: String(vat),
+      costCurrency: "TRY", saleCurrency: "TRY", fxRate: "1", published: false,
+      stock: Number.isFinite(input.stock) && input.stock >= 0 ? Math.floor(input.stock) : 0,
+      en: dim(input.en), boy: dim(input.boy), yukseklik: dim(input.yukseklik),
+      aiFilledAt: new Date(),
+    });
+    return { ok: true, id };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Karta AI görseli üretir. referenceUrl = kaynak sitedeki görsel (yalnız biçim referansı; karta KONMAZ).
+ *  Yalnız-metin (ücretsiz) modelde referans kullanılmaz, visual tarifi çizilir. Sonuç Görsel Stüdyosu geçmişine düşer. */
+export async function generatePrintedImage(mscId: string, input: { modelId: string; templateId: string; role: "main" | "alt"; referenceUrl?: string | null; visual?: string; direction?: string }): Promise<{ ok: boolean; url?: string; error?: string; costUsd?: number }> {
+  const tid = await currentTenantId();
+  if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok." };
+  const card = await getMasterStockCard(tid, mscId);
+  if (!card) return { ok: false, error: "Ürün bulunamadı." };
+  const model = AI_MODELS.find((m) => m.id === input.modelId);
+  if (!model) return { ok: false, error: "Model bulunamadı." };
+  if (!AI_TEMPLATES.some((t) => t.id === input.templateId)) return { ok: false, error: "Kalıp bulunamadı." };
+  const ref = typeof input.referenceUrl === "string" && /^https:\/\//i.test(input.referenceUrl) ? input.referenceUrl : null;
+  if (!model.textOnly && !ref) return { ok: false, error: "Bu model bir referans görsel ister; ücretsiz (yalnız tarif) modeli seçin ya da referans görsel seçin." };
+  if (!model.textOnly && model.provider === "ideogram") return { ok: false, error: "Ideogram yalnız arka planı değiştirir (kaynak görsel karta kopyalanmış olurdu). Nano Banana ya da ücretsiz modeli seçin." };
+  try {
+    const defs = sanitizeStudio((await getStudioDefaults(tid)) as never);
+    const r = await generateAiProductImage(tid, await currentUserId().catch(() => null), card, {
+      sourceUrl: ref ?? "", role: input.role === "main" ? "main" : "alt", templateId: input.templateId, modelId: model.id,
+      settings: defs, visual: String(input.visual ?? "").slice(0, 800), direction: String(input.direction ?? "").slice(0, 300), printReference: true,
+    });
+    return { ok: true, url: r.url, costUsd: r.costUsd };
+  } catch (e) { return { ok: false, error: (e as Error).message.slice(0, 300) }; }
+}
+
+/** Seçilen AI görsellerini karta yazar (yalnız bu hesabın /uploads/studio dosyaları — kaynak site görseli YAZILAMAZ). */
+export async function applyPrintedImages(mscId: string, urls: string[]): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok." };
+  const prefix = `/uploads/studio/${tid}/`;
+  const clean = (Array.isArray(urls) ? urls : []).filter((u) => typeof u === "string" && u.startsWith(prefix) && !u.includes("..")).slice(0, 12);
+  if (!clean.length) return { ok: false, error: "Uygulanacak görsel yok." };
+  const card = await getMasterStockCard(tid, mscId);
+  if (!card) return { ok: false, error: "Ürün bulunamadı." };
+  await updateMasterStockCard(tid, mscId, { images: Array.from(new Set([...clean, ...(card.images ?? [])])) });
+  return { ok: true };
+}
+
+/** Arayüz için: kullanılabilir görsel modelleri (anahtar/bağlantı durumu ile). */
+export async function printedImageOptions(): Promise<{ models: { id: string; label: string; note: string; free: boolean; textOnly: boolean; ready: boolean; priceUsd: number }[] }> {
+  const tid = await currentTenantId();
+  if (!tid) return { models: [] };
+  const [ai, cf] = await Promise.all([getTenantAiSettings(tid), getCloudflareAiCreds(tid).catch(() => null)]);
+  return {
+    models: AI_MODELS.filter((m) => m.provider !== "ideogram").map((m) => ({
+      id: m.id, label: m.label, note: m.note, free: !!m.free, textOnly: !!m.textOnly, priceUsd: m.priceUsd,
+      ready: m.provider === "fal" ? ai.falKeySet : m.provider === "cloudflare" ? !!cf : false,
+    })),
+  };
+}

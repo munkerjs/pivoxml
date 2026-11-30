@@ -1,0 +1,339 @@
+"use client";
+// "Baskılı ürün ekle": 3D model linki → analiz (engelde HTML yükleme) → içerik + kategori + fiyat → kart → AI görseller.
+// Kaynak sitenin görselleri karta/siteye GİTMEZ; yalnız AI'a biçim referansı olarak verilir.
+import React from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { Printer, Loader2, Upload, ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles, Check, ExternalLink } from "lucide-react";
+import type { CatalogSets } from "@velocity/db";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Modal } from "@/components/ui/Modal";
+import { SearchSelect, type SelectOption } from "@/components/ui/SearchSelect";
+import { cn } from "@/lib/utils";
+import { printedMargin } from "@/lib/printedProducts/pricing";
+import { PRINT_SITE_LABEL } from "@/lib/printedProducts/sites";
+import type { PrintedImport } from "@/lib/printedProducts/analyze";
+import { fetchAllCatalog } from "./catalogActions";
+import { analyzePrintedLink, analyzePrintedHtml, createPrintedMsc, generatePrintedImage, applyPrintedImages, printedImageOptions } from "./printedActions";
+
+type Step = "link" | "edit" | "images";
+type ImgModel = Awaited<ReturnType<typeof printedImageOptions>>["models"][number];
+const ALT_TEMPLATES = [
+  { id: "lifestyle", label: "Kullanım ortamında" },
+  { id: "desk", label: "Masa üstü" },
+  { id: "pedestal", label: "Stüdyo kaidesi" },
+  { id: "hand", label: "Elde" },
+  { id: "flatlay", label: "Üstten" },
+];
+
+export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { catalog: CatalogSets; onCreated?: () => void }) {
+  const [open, setOpen] = React.useState(false);
+  const [step, setStep] = React.useState<Step>("link");
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [catalog, setCatalog] = React.useState<CatalogSets>(initialCatalog);
+  // 1) link
+  const [url, setUrl] = React.useState("");
+  const [note, setNote] = React.useState("");
+  const [blocked, setBlocked] = React.useState<string | null>(null);
+  // 2) içerik
+  const [data, setData] = React.useState<PrintedImport | null>(null);
+  const [f, setF] = React.useState({ name: "", shortDescription: "", longDescription: "", metaTitle: "", metaDescription: "", metaKeywords: "", sefUrl: "", brand: "", unit: "", sku: "", cost: "", salePrice: "", vatRate: "", stock: "0", en: "", boy: "", yukseklik: "" });
+  const [catMode, setCatMode] = React.useState<"existing" | "new">("existing");
+  const [catValue, setCatValue] = React.useState("");
+  const [newPath, setNewPath] = React.useState("");
+  const [ack, setAck] = React.useState(false);
+  // 3) görseller
+  const [mscId, setMscId] = React.useState<string | null>(null);
+  const [models, setModels] = React.useState<ImgModel[]>([]);
+  const [modelId, setModelId] = React.useState("");
+  const [refUrl, setRefUrl] = React.useState<string | null>(null);
+  const [visual, setVisual] = React.useState("");
+  const [altTpl, setAltTpl] = React.useState("lifestyle");
+  const [gen, setGen] = React.useState<{ url: string; picked: boolean }[]>([]);
+
+  const reset = () => {
+    setStep("link"); setUrl(""); setNote(""); setBlocked(null); setData(null); setAck(false); setMscId(null); setGen([]); setRefUrl(null);
+  };
+  const openModal = () => { reset(); setOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {}); };
+  const close = () => { if (busy) return; setOpen(false); if (mscId) onCreated?.(); };
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
+
+  const take = (d: PrintedImport) => {
+    const a = d.analysis;
+    const vats = catalog.vats.map((v) => v.value);
+    setData(d);
+    setF((s) => ({
+      ...s, name: a.name, shortDescription: a.shortDescription, longDescription: a.longDescription, metaTitle: a.metaTitle, metaDescription: a.metaDescription,
+      metaKeywords: a.metaKeywords.join(", "), sefUrl: a.sefUrl,
+      vatRate: vats.includes("20") ? "20" : vats[0] ?? "20",
+      en: d.page.dimensions ? String(d.page.dimensions.en) : "", boy: d.page.dimensions ? String(d.page.dimensions.boy) : "", yukseklik: d.page.dimensions ? String(d.page.dimensions.yukseklik) : "",
+    }));
+    if (a.category.existing) { setCatMode("existing"); setCatValue(a.category.existing.value); setNewPath(""); }
+    else { setCatMode(a.category.newPath.length ? "new" : "existing"); setCatValue(""); setNewPath(a.category.newPath.join(" › ")); }
+    setVisual(a.visualPrompt);
+    setRefUrl(d.page.images[0] ?? null);
+    setAck(false);
+    setStep("edit");
+  };
+
+  const analyze = async () => {
+    if (!url.trim()) { toast.error("Model linkini yapıştırın."); return; }
+    setBusy("analyze"); setBlocked(null);
+    const r = await analyzePrintedLink(url.trim(), note).catch((e) => ({ ok: false, error: (e as Error).message, blocked: false, data: undefined }));
+    setBusy(null);
+    if (r.ok && r.data) take(r.data);
+    else if (r.blocked) setBlocked(r.error ?? "Site otomatik okumaya izin vermedi.");
+    else toast.error(r.error ?? "Analiz yapılamadı");
+  };
+  const uploadHtml = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 8_000_000) { toast.error("Dosya 8 MB'den büyük."); return; }
+    setBusy("upload");
+    const html = await file.text();
+    const r = await analyzePrintedHtml(url.trim(), html, note).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
+    setBusy(null);
+    if (r.ok && r.data) { setBlocked(null); take(r.data); } else toast.error(r.error ?? "Analiz yapılamadı");
+  };
+
+  const lic = data?.page.license;
+  const needsAck = !!lic && lic.commercial !== "allowed";
+  const price = printedMargin(Number(f.cost.replace(",", ".")), Number(f.salePrice.replace(",", ".")), Number(f.vatRate || 0));
+
+  const create = async () => {
+    if (!data) return;
+    if (!f.name.trim()) { toast.error("Ürün adı zorunlu."); return; }
+    if (!price.ok) { toast.error(price.error ?? "Fiyatı kontrol edin."); return; }
+    if (needsAck && !ack) { toast.error("Lisans uyarısını onaylamadan kart açılamaz."); return; }
+    if (catMode === "existing" && !catValue && !confirm("Kategori seçmediniz. Kategorisiz devam edilsin mi?")) return;
+    setBusy("create");
+    const num = (v: string) => (v.trim() ? Number(v.replace(",", ".")) : null);
+    const r = await createPrintedMsc({
+      name: f.name, shortDescription: f.shortDescription, longDescription: f.longDescription, metaTitle: f.metaTitle, metaDescription: f.metaDescription,
+      metaKeywords: f.metaKeywords.split(",").map((k) => k.trim()).filter(Boolean), sefUrl: f.sefUrl,
+      categoryValue: catMode === "existing" ? catValue : undefined,
+      newCategoryPath: catMode === "new" ? newPath.split(/›|>|\//).map((p) => p.trim()).filter(Boolean) : undefined,
+      brand: f.brand, unit: f.unit, sku: f.sku,
+      cost: Number(f.cost.replace(",", ".")), salePrice: Number(f.salePrice.replace(",", ".")), vatRate: Number(f.vatRate || 0), stock: parseInt(f.stock, 10) || 0,
+      en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik),
+      licenseRaw: data.page.license.raw, licenseAck: ack,
+    }).catch((e) => ({ ok: false, error: (e as Error).message, id: undefined }));
+    setBusy(null);
+    if (!r.ok || !r.id) { toast.error(r.error ?? "Kart oluşturulamadı"); return; }
+    toast.success("Kart oluşturuldu — İşlem Bekleyenler'e eklendi");
+    setMscId(r.id);
+    const opts = await printedImageOptions().catch(() => ({ models: [] as ImgModel[] }));
+    setModels(opts.models);
+    setModelId((opts.models.find((m) => m.ready && m.free) ?? opts.models.find((m) => m.ready) ?? opts.models[0])?.id ?? "");
+    setStep("images");
+  };
+
+  const model = models.find((m) => m.id === modelId);
+  const generate = async (role: "main" | "alt") => {
+    if (!mscId || !model) return;
+    setBusy(role);
+    const r = await generatePrintedImage(mscId, { modelId: model.id, templateId: role === "main" ? "white" : altTpl, role, referenceUrl: model.textOnly ? null : refUrl, visual })
+      .catch((e) => ({ ok: false, error: (e as Error).message, url: undefined }));
+    setBusy(null);
+    if (r.ok && r.url) setGen((g) => [...g, { url: r.url!, picked: true }]); else toast.error(r.error ?? "Görsel üretilemedi");
+  };
+  const apply = async () => {
+    if (!mscId) return;
+    const urls = gen.filter((g) => g.picked).map((g) => g.url);
+    if (!urls.length) { toast.error("Karta eklenecek görsel seçin."); return; }
+    setBusy("apply");
+    const r = await applyPrintedImages(mscId, urls).catch((e) => ({ ok: false, error: (e as Error).message }));
+    setBusy(null);
+    if (r.ok) { toast.success(`${urls.length} görsel karta eklendi`); setOpen(false); onCreated?.(); } else toast.error(r.error ?? "Eklenemedi");
+  };
+
+  const opts = (arr: { value: string }[]): SelectOption[] => arr.map((i) => ({ value: i.value, label: i.value }));
+  const categoryOpts: SelectOption[] = catalog.categoryOptions.map((o) => ({ value: o.value, label: o.label }));
+  const vatOpts: SelectOption[] = catalog.vats.map((i) => ({ value: i.value, label: `%${i.value}` }));
+
+  return (
+    <>
+      <Button variant="outline" onClick={openModal}><Printer className="size-4" /> Baskılı Ürün Ekle</Button>
+      <Modal open={open} onClose={close} title="Baskılı Ürün Ekle (3D model linkinden)" className="max-w-3xl">
+        <div className="mb-4 flex gap-2 text-xs">
+          {(["link", "edit", "images"] as Step[]).map((s, i) => (
+            <span key={s} className={cn("rounded-full border px-2.5 py-0.5", step === s ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground")}>{i + 1}. {s === "link" ? "Link" : s === "edit" ? "İçerik ve fiyat" : "AI görseller"}</span>
+          ))}
+        </div>
+
+        {step === "link" && (
+          <div className="space-y-3">
+            <Field label="Model linki">
+              <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://makerworld.com/en/models/… · printables.com · thingiverse.com · cults3d.com" autoFocus
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); analyze(); } }} />
+            </Field>
+            <Field label="Notunuz (isteğe bağlı)">
+              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ör. PLA ile basıyoruz, 3 renk seçeneği var, boyu 15 cm" />
+            </Field>
+            <p className="text-xs text-muted-foreground">Sayfadaki başlık, açıklama, etiketler, ölçü/malzeme ve model lisansı okunur; AI Türkçe ad, açıklama, SEO ve kategori önerir. Kaynak sitenin görselleri ürüne <strong>konmaz</strong> — görseller sonraki adımda AI ile yeniden üretilir.</p>
+            {blocked && (
+              <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                <p><strong>{blocked}</strong> Otomatik okumayı zorlamıyoruz. Model sayfasını tarayıcınızda açın, <em>Kaydet → “Web sayfası, yalnızca HTML”</em> ile bilgisayarınıza kaydedip buraya yükleyin.</p>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm">
+                  {busy === "upload" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} HTML dosyasını yükle
+                  <input type="file" accept=".html,.htm,text/html" className="hidden" disabled={!!busy} onChange={(e) => uploadHtml(e.target.files?.[0])} />
+                </label>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={close} disabled={!!busy}>Vazgeç</Button>
+              <Button onClick={analyze} disabled={!!busy}>{busy === "analyze" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Analiz et</Button>
+            </div>
+          </div>
+        )}
+
+        {step === "edit" && data && lic && (
+          <div className="space-y-4">
+            <div className={cn("rounded-md border p-3 text-sm",
+              lic.commercial === "allowed" ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+              : lic.commercial === "forbidden" ? "border-red-300 bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200"
+              : "border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200")}>
+              <div className="flex items-center gap-2 font-semibold">
+                {lic.commercial === "allowed" ? <ShieldCheck className="size-4" /> : lic.commercial === "forbidden" ? <ShieldAlert className="size-4" /> : <ShieldQuestion className="size-4" />}
+                Model lisansı: {lic.label}
+                <span className="ml-auto text-xs font-normal">{PRINT_SITE_LABEL[data.source.site]}{data.page.designer ? ` · Tasarımcı: ${data.page.designer}` : ""}
+                  {" "}<a href={data.source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 underline">kaynak <ExternalLink className="size-3" /></a></span>
+              </div>
+              <p className="mt-1">{lic.note}</p>
+              {lic.attribution && data.page.designer && <p className="mt-1 text-xs">Atıf için açıklamaya ekleyebilirsiniz: “Tasarım: {data.page.designer} ({lic.label})”.</p>}
+              {needsAck && (
+                <label className="mt-2 flex items-start gap-2 font-medium">
+                  <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5" />
+                  {lic.commercial === "forbidden"
+                    ? "Bu modelin ticari kullanıma kapalı olduğunu biliyorum; tasarımcıdan ayrıca ticari izin aldım / alacağım. Sorumluluk bende."
+                    : "Lisansı kendim kontrol ettim; bu modelin baskısını satma hakkım var."}
+                </label>
+              )}
+            </div>
+            {data.analysis.warnings.length > 0 && (
+              <ul className="list-disc space-y-0.5 rounded-md border border-amber-300 bg-amber-50 p-3 pl-7 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                {data.analysis.warnings.map((w, i) => <li key={i}>{w}</li>)}
+              </ul>
+            )}
+
+            <Field label="Ürün adı *"><Input value={f.name} onChange={set("name")} /></Field>
+            <Field label="Kısa açıklama"><textarea value={f.shortDescription} onChange={set("shortDescription")} rows={3} className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field>
+            <Field label="Uzun açıklama (HTML)"><textarea value={f.longDescription} onChange={set("longDescription")} rows={6} className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs" /></Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={`SEO başlığı (${f.metaTitle.length}/60)`}><Input value={f.metaTitle} onChange={set("metaTitle")} /></Field>
+              <Field label="SEF URL"><Input value={f.sefUrl} onChange={set("sefUrl")} /></Field>
+            </div>
+            <Field label={`SEO açıklaması (${f.metaDescription.length}/160)`}><Input value={f.metaDescription} onChange={set("metaDescription")} /></Field>
+            <Field label="Anahtar kelimeler (virgülle)"><Input value={f.metaKeywords} onChange={set("metaKeywords")} /></Field>
+
+            <div className="space-y-2 rounded-md border p-3">
+              <Label>Kategori</Label>
+              {data.analysis.category.reason && <p className="text-xs text-muted-foreground">AI: {data.analysis.category.reason}</p>}
+              <div className="flex flex-wrap gap-4 text-sm">
+                <label className="flex items-center gap-1.5"><input type="radio" checked={catMode === "existing"} onChange={() => setCatMode("existing")} /> Paneldeki kategoriden seç</label>
+                <label className="flex items-center gap-1.5"><input type="radio" checked={catMode === "new"} onChange={() => setCatMode("new")} /> Yeni kategori aç</label>
+              </div>
+              {catMode === "existing"
+                ? <SearchSelect value={catValue} onChange={setCatValue} options={categoryOpts} allLabel="— Seçiniz —" placeholder="Kategori seçin" />
+                : <div className="space-y-1">
+                    <Input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder="Ana Kategori › Alt Kategori" />
+                    <p className="text-[11px] text-muted-foreground">Kaydedince bu yol Manuel Ürünler &gt; Kategoriler ağacına eklenir (var olan düzeyler yeniden kullanılır).</p>
+                  </div>}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Marka"><SearchSelect value={f.brand} onChange={(v) => setF((s) => ({ ...s, brand: v }))} options={opts(catalog.brands)} allLabel="— Yok —" placeholder="Marka" /></Field>
+              <Field label="Stok birimi"><SearchSelect value={f.unit} onChange={(v) => setF((s) => ({ ...s, unit: v }))} options={opts(catalog.units)} allLabel="—" placeholder="Birim" /></Field>
+              <Field label="Stok kodu (SKU)"><Input value={f.sku} onChange={set("sku")} /></Field>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <Field label="Maliyet (₺, KDV hariç) *"><Input inputMode="decimal" value={f.cost} onChange={set("cost")} placeholder="0,00" /></Field>
+              <Field label="Satış fiyatı (₺, KDV dahil) *"><Input inputMode="decimal" value={f.salePrice} onChange={set("salePrice")} placeholder="0,00" /></Field>
+              <Field label="KDV"><SearchSelect value={f.vatRate} onChange={(v) => setF((s) => ({ ...s, vatRate: v }))} options={vatOpts.length ? vatOpts : [{ value: "20", label: "%20" }]} allLabel="—" placeholder="KDV" /></Field>
+              <Field label="Stok"><Input type="number" min="0" step="1" value={f.stock} onChange={set("stock")} /></Field>
+            </div>
+            {f.cost && f.salePrice && (
+              <p className={cn("text-xs", price.ok ? "text-muted-foreground" : "text-[var(--sev-critical)]")}>
+                {price.ok ? `KDV hariç satış ₺${price.saleExVat.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} · kâr ₺${price.profit.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} (%${price.profitPct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })})` : price.error}
+              </p>
+            )}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="En (cm)"><Input inputMode="decimal" value={f.en} onChange={set("en")} /></Field>
+              <Field label="Boy (cm)"><Input inputMode="decimal" value={f.boy} onChange={set("boy")} /></Field>
+              <Field label="Yükseklik (cm)"><Input inputMode="decimal" value={f.yukseklik} onChange={set("yukseklik")} /></Field>
+            </div>
+            {data.page.materials.length > 0 && <p className="text-xs text-muted-foreground">Sayfada geçen malzeme: {data.page.materials.join(", ")}</p>}
+
+            <div className="flex justify-between gap-2">
+              <Button variant="outline" onClick={() => setStep("link")} disabled={!!busy}>Geri</Button>
+              <Button onClick={create} disabled={!!busy || (needsAck && !ack)}>{busy === "create" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Kartı oluştur</Button>
+            </div>
+          </div>
+        )}
+
+        {step === "images" && mscId && (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">Kart oluşturuldu. Ürün görsellerini AI ile üretin — kaynak sitenin fotoğrafları karta ve siteye <strong>gitmez</strong>.</p>
+            <Field label="Görsel modeli">
+              <select value={modelId} onChange={(e) => setModelId(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+                {models.map((m) => <option key={m.id} value={m.id} disabled={!m.ready}>{m.label}{m.free ? "" : ` · ~$${m.priceUsd.toFixed(3)}`}{m.ready ? "" : " — anahtar/bağlantı yok"}</option>)}
+              </select>
+            </Field>
+            {model && <p className="text-[11px] text-muted-foreground">{model.note}.{!models.some((m) => m.free && m.ready) && <> Ücretsiz seçenek için <Link href="/tools/ai" className="underline">Entegrasyonlar &gt; Ücretsiz Modeller</Link>&apos;den Cloudflare Workers AI bağlayın (FLUX.1 schnell, ticari kullanım serbest).</>}</p>}
+
+            {model && !model.textOnly && (
+              <div className="space-y-1.5">
+                <Label>Biçim referansı (yalnız AI görür)</Label>
+                {data && data.page.images.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {data.page.images.map((u) => (
+                      <button key={u} type="button" onClick={() => setRefUrl(u)} className={cn("size-16 overflow-hidden rounded border-2", refUrl === u ? "border-primary" : "border-transparent opacity-70")}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={u} alt="" className="size-full object-cover" referrerPolicy="no-referrer" />
+                      </button>
+                    ))}
+                  </div>
+                ) : <p className="text-xs text-muted-foreground">Sayfada görsel bulunamadı — ücretsiz (yalnız tarif) modeli kullanın.</p>}
+              </div>
+            )}
+            <Field label="Nesne tarifi (İngilizce, AI'a gider)"><textarea value={visual} onChange={(e) => setVisual(e.target.value)} rows={2} className="w-full rounded-md border bg-background px-3 py-2 text-xs" /></Field>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => generate("main")} disabled={!!busy || !model?.ready}>{busy === "main" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Ana görsel (beyaz zemin)</Button>
+              <select value={altTpl} onChange={(e) => setAltTpl(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
+                {ALT_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+              <Button variant="outline" onClick={() => generate("alt")} disabled={!!busy || !model?.ready}>{busy === "alt" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Ek görsel üret</Button>
+            </div>
+
+            {gen.length > 0 && (
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {gen.map((g, i) => (
+                  <button key={g.url} type="button" onClick={() => setGen((arr) => arr.map((x, j) => (j === i ? { ...x, picked: !x.picked } : x)))}
+                    className={cn("relative aspect-square overflow-hidden rounded border-2", g.picked ? "border-primary" : "border-transparent opacity-60")}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={g.url} alt="" className="size-full object-cover" />
+                    {g.picked && <span className="absolute right-1 top-1 rounded-full bg-primary p-0.5 text-primary-foreground"><Check className="size-3" /></span>}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-between gap-2">
+              <Link href={`/msc/${mscId}`} className="inline-flex items-center gap-1 text-sm text-[var(--link)] hover:underline">Ürün kartını aç <ExternalLink className="size-3.5" /></Link>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={close} disabled={!!busy}>Görselsiz bitir</Button>
+                <Button onClick={apply} disabled={!!busy || !gen.some((g) => g.picked)}>{busy === "apply" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Seçilenleri karta ekle</Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+}

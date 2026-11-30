@@ -7,7 +7,7 @@ import { unlink } from "node:fs/promises";
 import path from "node:path";
 import {
   getMasterStockCard, listStudioImages, insertStudioImage, markStudioImagesApplied, deleteStudioImage, getStudioDefaults, setStudioDefaults,
-  categoryMaxDimension, getTenantAiSettings, getImageProviderKeysForTenant, listCategoryPeers, type StudioImageRow,
+  categoryMaxDimension, getTenantAiSettings, getImageProviderKeysForTenant, getCloudflareAiCreds, listCategoryPeers, type StudioImageRow,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { generateAiProductImage, planImageSet } from "@/lib/imageStudio/ai";
@@ -26,6 +26,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface StudioContext {
   ok: boolean; error?: string;
   defaults: StudioSettings; falKeySet: boolean; ideogramKeySet: boolean;
+  /** Ücretsiz Modeller'de Cloudflare Workers AI bağlantısı var mı (ücretsiz FLUX görsel modeli). */
+  cloudflareSet: boolean;
   history: StudioImageRow[];
   hasDimensions: boolean;
   /** Ürün adından/adet artışından algılanan paket (koli/paket/kutu) — set üretiminde son görsel teslim hâli. */
@@ -38,12 +40,12 @@ export interface StudioContext {
 
 export async function getStudioContext(mscId: string): Promise<StudioContext> {
   const tid = await currentTenantId();
-  const empty = { defaults: sanitizeStudio(null), falKeySet: false, ideogramKeySet: false, history: [], hasDimensions: false, packaging: null, dims: null, specs: [], prices: {} };
+  const empty = { defaults: sanitizeStudio(null), falKeySet: false, ideogramKeySet: false, cloudflareSet: false, history: [], hasDimensions: false, packaging: null, dims: null, specs: [], prices: {} };
   if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok.", ...empty };
-  const [card, defs, ai, history, prices] = await Promise.all([getMasterStockCard(tid, mscId), getStudioDefaults(tid), getTenantAiSettings(tid), listStudioImages(tid, mscId), getImagePriceMap()]);
+  const [card, defs, ai, history, prices, cf] = await Promise.all([getMasterStockCard(tid, mscId), getStudioDefaults(tid), getTenantAiSettings(tid), listStudioImages(tid, mscId), getImagePriceMap(), getCloudflareAiCreds(tid).catch(() => null)]);
   if (!card) return { ok: false, error: "Ürün bulunamadı.", ...empty };
   return {
-    ok: true, defaults: sanitizeStudio(defs as Partial<StudioSettings>), falKeySet: ai.falKeySet, ideogramKeySet: ai.ideogramKeySet, history,
+    ok: true, defaults: sanitizeStudio(defs as Partial<StudioSettings>), falKeySet: ai.falKeySet, ideogramKeySet: ai.ideogramKeySet, cloudflareSet: !!cf, history,
     hasDimensions: [card.en, card.boy, card.yukseklik].some((v) => Number(v) > 0),
     packaging: detectPackaging(card.name ?? "", card.orderIncrement),
     dims: detectDimensions(card.name ?? "", card), specs: detectSpecs(card.name ?? "", card.weight), prices,

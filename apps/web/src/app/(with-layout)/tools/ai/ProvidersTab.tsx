@@ -269,6 +269,18 @@ function ConnectionForm({ preset, conn, onDone }: { preset: ProviderPreset; conn
         <div className="space-y-1.5"><Label>Ad</Label><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="ör. Groq (kişisel)" /></div>
         <div className="space-y-1.5"><Label>API anahtarı</Label><Input type="password" autoComplete="new-password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={conn?.keySet ? "•••••• kayıtlı — değiştirmek için yazın" : "Anahtarı yapıştırın"} /></div>
       </div>
+      {preset.id === "cloudflare" && (
+        <div className="space-y-1.5">
+          <Label>Cloudflare hesap kimliği (Account ID)</Label>
+          <Input
+            value={/accounts\/([0-9a-f]{32})\//i.exec(baseUrl)?.[1] ?? ""}
+            onChange={(e) => setBaseUrl(`https://api.cloudflare.com/client/v4/accounts/${e.target.value.trim()}/ai/v1`)}
+            placeholder="32 karakterlik kimlik — Cloudflare panelinde sağ altta"
+            className="font-mono text-xs"
+          />
+          <p className="text-[11px] text-muted-foreground">Bu bağlantı kaydedilince Görsel Stüdyosu&apos;nda “Cloudflare FLUX (ücretsiz)” modeli de kullanılabilir.</p>
+        </div>
+      )}
       <div className="space-y-1.5">
         <Label>Adres (OpenAI uyumlu)</Label>
         <Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} readOnly={preset.id !== "custom"} className={preset.id !== "custom" ? "bg-muted/40 font-mono text-xs" : "font-mono text-xs"} />

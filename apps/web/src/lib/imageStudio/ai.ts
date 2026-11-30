@@ -1,7 +1,7 @@
 // AI ürün görseli üretimi (fal.ai / Ideogram). Ürünün kendi fotoğrafı düzenlenir; sonuç Görsel Stüdyosu motorundan
 // geçer: ana görsel → beyaz zemin standardı (kırp + eşit doluluk + kesin px), alternatif → kesin px'e kırparak doldur.
 // Sonuç /uploads/studio altına kaydedilir, geçmişe "ai" olarak düşer, maliyet AI kullanım loguna yazılır.
-import { getImageProviderKeysForTenant, getTenantLimit, countAiRequestsThisMonth, logAiUsage, insertStudioImage, getActiveAiConfigForTenant, type MscRow } from "@velocity/db";
+import { getImageProviderKeysForTenant, getCloudflareAiCreds, getTenantLimit, countAiRequestsThisMonth, logAiUsage, insertStudioImage, getActiveAiConfigForTenant, type MscRow } from "@velocity/db";
 import { AI_MODELS, AI_TEMPLATES, ANGLE_DIRECTIONS, MAX_SET, buildAiPrompt, nearestRatio, type AiRole, type AiSetMode } from "./aiCatalog";
 import { generateText } from "../ai/generate";
 import { stripHtml } from "../siteFeeds/xml";
@@ -16,6 +16,10 @@ export interface AiGenerateInput {
   userPrompt?: string; referenceUrl?: string | null; settings: StudioSettings;
   /** Set üretiminde bu görselin odağı (özellik/senaryo/açı) — set üyeleri aynı stilde tutulur. */
   direction?: string; inSet?: boolean;
+  /** Ürünün İngilizce görsel tarifi (yalnız-metin modeller + baskılı ürün; yoksa ad + kısa açıklama). */
+  visual?: string;
+  /** Baskılı ürün: kaynak görsel yalnız biçim referansı — arka plan/yazı/filigran kopyalanmaz (istem değişir). */
+  printReference?: boolean;
 }
 export interface AiGenerateOutput { url: string; historyId: string; result: StudioResult; costUsd: number; model: string; prompt: string }
 
@@ -66,7 +70,24 @@ async function callIdeogram(key: string, endpoint: string, prompt: string, src: 
   return decodeResultUrl(d.url);
 }
 
-export async function generateAiProductImage(tid: string, userId: string | null, msc: Pick<MscRow, "id" | "name">, input: AiGenerateInput): Promise<AiGenerateOutput> {
+/** Cloudflare Workers AI FLUX.1 schnell (yalnız metin → görsel, ücretsiz günlük kota). Yanıt {result:{image: base64}}. */
+async function callCloudflare(accountId: string, token: string, model: string, prompt: string): Promise<Buffer> {
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: prompt.slice(0, 2048), steps: 8 }), signal: AbortSignal.timeout(120_000),
+  });
+  if (res.status === 401 || res.status === 403) throw new Error("Cloudflare token'ı geçersiz ya da “Workers AI” izni yok.");
+  if (res.status === 429) throw new Error("Cloudflare günlük ücretsiz kotası doldu ya da istek sınırı — yarın (UTC gece yarısı) yenilenir.");
+  const j = (await res.json().catch(() => null)) as { success?: boolean; result?: { image?: string }; errors?: { message?: string }[] } | null;
+  if (!res.ok || !j?.result?.image) {
+    const msg = j?.errors?.[0]?.message ?? "";
+    if (/neuron|quota|limit|capacity/i.test(msg)) throw new Error("Cloudflare günlük ücretsiz kotası doldu — yarın yenilenir.");
+    throw new Error(`Cloudflare görsel üretemedi${msg ? `: ${msg.slice(0, 160)}` : ` (HTTP ${res.status})`}.`);
+  }
+  return Buffer.from(j.result.image, "base64");
+}
+
+export async function generateAiProductImage(tid: string, userId: string | null, msc: Pick<MscRow, "id" | "name"> & { shortDescription?: string | null }, input: AiGenerateInput): Promise<AiGenerateOutput> {
   const model = AI_MODELS.find((m) => m.id === input.modelId);
   if (!model) throw new Error("Model bulunamadı.");
   const tpl = AI_TEMPLATES.find((t) => t.id === input.templateId);
@@ -75,21 +96,27 @@ export async function generateAiProductImage(tid: string, userId: string | null,
   const s = sanitizeStudio(input.settings);
 
   const keys = await getImageProviderKeysForTenant(tid);
-  const key = model.provider === "fal" ? keys.fal : keys.ideogram;
+  const cf = model.provider === "cloudflare" ? await getCloudflareAiCreds(tid) : null;
+  if (model.provider === "cloudflare" && !cf) throw new Error("Cloudflare bağlantısı yok — Entegrasyonlar > Ücretsiz Modeller > Cloudflare Workers AI (hesap kimliği + token).");
+  const key = model.provider === "fal" ? keys.fal : model.provider === "ideogram" ? keys.ideogram : cf!.token;
   if (!key) throw new Error(`${model.provider === "fal" ? "fal.ai" : "Ideogram"} anahtarı tanımlı değil — Entegrasyonlar > AI Ürün Görselleri.`);
   // Aylık AI istek kotası (paket) — metin üretimiyle ortak.
   const limit = await getTenantLimit(tid, "maxAiRequestsPerMonth");
   if (limit != null && (await countAiRequestsThisMonth(tid)) >= limit) throw new Error(`Aylık AI istek kotanız doldu (${limit}).`);
 
-  const src = await loadImageBytes(input.sourceUrl);
-  const ref = input.referenceUrl ? await loadImageBytes(input.referenceUrl) : null;
-  const prompt = buildAiPrompt(tpl, { userPrompt: input.userPrompt, hasReference: !!ref && model.multiImage, productName: msc.name, provider: model.provider, direction: input.direction, inSet: input.inSet });
+  // Yalnız-metin model ürün fotoğrafını görmez → kaynak indirilmez (sourceUrl boş olabilir).
+  const src = model.textOnly ? null : await loadImageBytes(input.sourceUrl);
+  const ref = !model.textOnly && input.referenceUrl ? await loadImageBytes(input.referenceUrl) : null;
+  const visual = (input.visual ?? "").trim() || (model.textOnly ? `"${msc.name.slice(0, 120)}"${msc.shortDescription ? ` — ${stripHtml(msc.shortDescription).slice(0, 300)}` : ""}` : "");
+  const prompt = buildAiPrompt(tpl, { userPrompt: input.userPrompt, hasReference: !!ref && model.multiImage, productName: msc.name, provider: model.provider, direction: input.direction, inSet: input.inSet, visual, printReference: input.printReference });
 
   let raw: Buffer;
   try {
-    raw = model.provider === "fal"
-      ? await callFal(key, model.endpoint, model.multiImage, prompt, src, model.multiImage ? ref : null, nearestRatio(s.width, s.height))
-      : await callIdeogram(key, model.endpoint, prompt, src, ref);
+    raw = model.provider === "cloudflare"
+      ? await callCloudflare(cf!.accountId, cf!.token, model.endpoint, prompt)
+      : model.provider === "fal"
+      ? await callFal(key, model.endpoint, model.multiImage, prompt, src!, model.multiImage ? ref : null, nearestRatio(s.width, s.height))
+      : await callIdeogram(key, model.endpoint, prompt, src!, ref);
   } catch (e) {
     await logAiUsage({ tenantId: tid, userId, feature: "product_image", status: "error", provider: model.provider, modelId: model.id, inputTokens: 0, outputTokens: 0, inputUsdPer1m: 0, outputUsdPer1m: 0 }).catch(() => {});
     throw e;
@@ -103,8 +130,10 @@ export async function generateAiProductImage(tid: string, userId: string | null,
     try {
       result = await standardizeImage(raw, s, { removeBg: keys.fal ? (b) => falRemoveBackground(keys.fal!, b) : undefined });
     } catch (e) {
-      if (e instanceof StudioSkip && e.code === "not_white") throw new Error("Model beyaz zemin üretmedi ve arka plan silinemedi — tekrar deneyin ya da fal.ai anahtarı ekleyin.");
-      throw e;
+      if (e instanceof StudioSkip && e.code === "not_white") {
+        if (model.free) result = await fitExact(raw, s); // ücretsiz model: zemin tam beyaz değilse kırparak doldur (kullanıcı görür, isterse tekrarlar)
+        else throw new Error("Model beyaz zemin üretmedi ve arka plan silinemedi — tekrar deneyin ya da fal.ai anahtarı ekleyin.");
+      } else throw e;
     }
   } else {
     result = await fitExact(raw, s);
