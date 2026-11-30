@@ -13,7 +13,7 @@ import { Modal } from "@/components/ui/Modal";
 import { SearchSelect, type SelectOption } from "@/components/ui/SearchSelect";
 import { cn } from "@/lib/utils";
 import { printedMargin } from "@/lib/printedProducts/pricing";
-import { PRINT_SITE_LABEL } from "@/lib/printedProducts/sites";
+import { PRINT_SITE_LABEL, PRINT_PLATFORMS } from "@/lib/printedProducts/sites";
 import type { PrintedImport } from "@/lib/printedProducts/analyze";
 import { fetchAllCatalog } from "./catalogActions";
 import { analyzePrintedLink, analyzePrintedHtml, createPrintedMsc, generatePrintedImage, applyPrintedImages, printedImageOptions } from "./printedActions";
@@ -119,7 +119,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
       brand: f.brand, unit: f.unit, sku: f.sku,
       cost: Number(f.cost.replace(",", ".")), salePrice: Number(f.salePrice.replace(",", ".")), vatRate: Number(f.vatRate || 0), stock: parseInt(f.stock, 10) || 0,
       en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik),
-      licenseRaw: data.page.license.raw, licenseAck: ack,
+      licenseRaw: data.page.license.raw, licenseAck: ack, sourceUrl: data.source.url, designer: data.page.designer,
     }).catch((e) => ({ ok: false, error: (e as Error).message, id: undefined }));
     setBusy(null);
     if (!r.ok || !r.id) { toast.error(r.error ?? "Kart oluşturulamadı"); return; }
@@ -199,6 +199,20 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={close} disabled={!!busy}>Vazgeç</Button>
               <Button onClick={analyze} disabled={!!busy}>{busy === "analyze" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Analiz et</Button>
+            </div>
+            <div className="border-t pt-3">
+              <p className="mb-2 text-xs text-muted-foreground">Model bulmak için platformlar (yeni sekmede açılır) — beğendiğiniz modelin linkini kopyalayıp yukarı yapıştırın:</p>
+              <div className="flex flex-wrap gap-2">
+                {PRINT_PLATFORMS.map((p) => (
+                  <a key={p.site} href={p.url} target="_blank" rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm hover:bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.icon} alt="" className="size-4 rounded-sm" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                    {PRINT_SITE_LABEL[p.site]}
+                    <ExternalLink className="size-3 text-muted-foreground" />
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
         )}

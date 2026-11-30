@@ -433,7 +433,7 @@ export function AllOrders({ channels, portalEnabled = false, hiddenSources: init
                     <div>{o.customerName || "—"}</div>
                     {o.customerEmail && <div className="text-xs text-muted-foreground">{o.customerEmail}</div>}
                   </td>
-                  <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge><ShipDeadlineBadge shipBy={o.shipBy} status={o.normalizedStatus} /></td>
+                  <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge>{o.printed && <Badge variant="outline" className="ml-1 gap-1 border-violet-300 text-violet-700 dark:text-violet-300" title="Siparişte 3D baskı ile üretilecek ürün var"><Printer className="size-3" /> Baskılı</Badge>}<ShipDeadlineBadge shipBy={o.shipBy} status={o.normalizedStatus} /></td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
                     {shipCut > 0
                       ? <div title={`Gösterimde kargo düşüldü: ${fmtMoney(o.totalAmount, o.currency)} − ${fmtMoney(shipCut, o.currency)}`}>{fmtMoney((parseFloat(o.totalAmount ?? "0") || 0) - shipCut, o.currency)}</div>

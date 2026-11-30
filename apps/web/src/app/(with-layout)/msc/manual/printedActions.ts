@@ -1,7 +1,7 @@
 "use server";
 // "Baskılı ürün ekle": 3D model linki → sayfa okuma (engelde kullanıcı HTML yükler) → AI Türkçe içerik + kategori
 // önerisi → maliyet/satış fiyatı → manuel MSC kartı → AI görseller (kaynak görsel YALNIZ referans; karta gitmez).
-import { listAllCatalog, addCatalogItem, createMasterStockCard, getMasterStockCard, updateMasterStockCard, countMscCards, getStudioDefaults, getTenantAiSettings, getCloudflareAiCreds } from "@velocity/db";
+import { listAllCatalog, addCatalogItem, setMscPrintSource, createMasterStockCard, getMasterStockCard, updateMasterStockCard, countMscCards, getStudioDefaults, getTenantAiSettings, getCloudflareAiCreds } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { limitBlock } from "@/lib/planLimits";
 import { fetchPrintPage, analyzePrintedPage, detectPrintSource, parsePrintPage, type PrintedImport } from "@/lib/printedProducts/analyze";
@@ -63,6 +63,8 @@ export interface PrintedCardInput {
   en?: number | null; boy?: number | null; yukseklik?: number | null;
   /** Kaynak lisans (sunucuda yeniden sınıflandırılır) + kullanıcının “riskini anladım” onayı. */
   licenseRaw: string; licenseAck: boolean;
+  /** Kaynak model sayfası + tasarımcı (kartta print_source olarak saklanır; siteye gitmez). */
+  sourceUrl?: string; designer?: string;
 }
 
 /** Kartı açar. Lisans ticari kullanıma açık değilse (yasak/bilinmiyor) kullanıcının açık onayı ŞART. */
@@ -102,6 +104,11 @@ export async function createPrintedMsc(input: PrintedCardInput): Promise<{ ok: b
       stock: Number.isFinite(input.stock) && input.stock >= 0 ? Math.floor(input.stock) : 0,
       en: dim(input.en), boy: dim(input.boy), yukseklik: dim(input.yukseklik),
       aiFilledAt: new Date(),
+    });
+    const src = detectPrintSource(String(input.sourceUrl ?? ""));
+    await setMscPrintSource(tid, id, {
+      url: src?.url ?? "", site: src?.site ?? "other", license: lic.label, commercial: lic.commercial,
+      designer: String(input.designer ?? "").slice(0, 80) || undefined, licenseAck: lic.commercial !== "allowed" ? true : undefined, at: new Date().toISOString(),
     });
     return { ok: true, id };
   } catch (e) { return { ok: false, error: (e as Error).message }; }

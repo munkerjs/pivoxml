@@ -252,6 +252,9 @@ export type MscVideo =
   | { kind: "youtube"; id: string; title?: string }
   | { kind: "file"; url: string; name: string; size: number; mime: string; title?: string };
 
+/** Baskılı ürünün kaynak 3D modeli (lisans izlenebilirliği). */
+export interface MscPrintSource { url: string; site: string; license: string; commercial: "allowed" | "forbidden" | "unknown"; designer?: string; licenseAck?: boolean; at: string }
+
 export const masterStockCards = pgTable("master_stock_cards", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
@@ -326,6 +329,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   /** Son "AI ile Doldur" (içerik + SEO) zamanı; null = hiç AI ile doldurulmadı. */
   aiFilledAt: timestamp("ai_filled_at", { withTimezone: true }),
   customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
+  /** Baskılı ürün kaynağı (0211; "Baskılı Ürün Ekle"). Dolu = baskılı ürün → siparişlerde rozet. Siteye GİTMEZ. */
+  printSource: jsonb("print_source").$type<MscPrintSource>(),
   // Dönüşüm: adet-paketi teklifi (eklenti _vst_bundle ile aynı şekil; plugin'li sitelere REST ile push).
   bundle: jsonb("bundle").$type<{ enabled: boolean; heading: string; tiers: { qty: number; discType: "pct" | "fixed"; discVal: number; badge: string; gift: number }[] }>(),
   // Çöp kutusu: doluysa ürün silinmiş sayılır (listelerden ve senkrondan hariç). 30 gün sonra worker kalıcı siler.

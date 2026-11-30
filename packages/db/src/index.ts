@@ -344,3 +344,4 @@ export {
   claimGscInspect, listGscInspectTargets, saveGscInspections, finishGscInspect, setGscInspectCap, listDueGscInspections, listGscIndexRows,
 } from "./search-console";
 export type { SearchConsoleView, SearchConsoleConfig, GscSiteRow, GscSiteClaim, GscRowInput, GscTotals, GscTopRow, GscSummary, GscProductPageInput, GscProductPageRow, GscPageAggRow, GscQueryRow, GscPqRow, GscProductStat, MscSearchQuery, GscInspectClaim, GscInspectTarget, GscInspectionSave, GscIndexDbRow } from "./search-console";
+export { setMscPrintSource, type MscPrintSource } from "./msc-print-source";

@@ -54,6 +54,8 @@ export interface OrderPoolRow {
   posCommission?: string | null;
   /** Pazaryeri siparişinde kargoya teslim son tarihi (ISO, raw.shipBy); yoksa null. */
   shipBy?: string | null;
+  /** Kalemlerinden biri "Baskılı Ürün Ekle" ile açılmış karta (print_source dolu) bağlı mı. */
+  printed?: boolean;
   shopMatch?: boolean; // kalemlerinden biri (barkod/sku) aktif bir dükkânın ürünüyle eşleşiyor mu (portal açıksa hesaplanır)
 }
 export interface OrderPoolItemRow {
@@ -294,6 +296,14 @@ const shopMatchExpr = sql<boolean>`exists (
   where i.order_id = "orders"."id" and po.status = 'active' and sp.status <> 'rejected'
 )`;
 
+// Baskılı ürün: kalemlerden biri baskılı karta (master_stock_cards.print_source dolu) eşlenmiş mi. Sayfa başına ≤ pageSize
+// satır; order_items(order_id) indeksi + kart PK ile ucuz.
+const printedExpr = sql<boolean>`exists (
+  select 1 from order_items i
+  join master_stock_cards m on m.id = i.msc_id
+  where i.order_id = "orders"."id" and m.print_source is not null
+)`;
+
 export async function listOrderPoolPage(
   tenantId: string,
   q: { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean } },
@@ -306,7 +316,7 @@ export async function listOrderPoolPage(
     const where = conds.length ? and(...conds) : undefined;
     const sortCol = (q.sort && SORT_COLS[q.sort.id as keyof typeof SORT_COLS]) || o.orderDate;
     const dir = q.sort ? (q.sort.desc ? desc : asc) : desc;
-    const cols = opts.withShopMatch ? { ...LIST_COLS, shopMatch: shopMatchExpr } : LIST_COLS;
+    const cols = opts.withShopMatch ? { ...LIST_COLS, printed: printedExpr, shopMatch: shopMatchExpr } : { ...LIST_COLS, printed: printedExpr };
     const rows = await tx.select(cols).from(o).where(where)
       .orderBy(dir(sortCol), desc(o.id))
       .limit(q.pageSize).offset(q.pageIndex * q.pageSize);
