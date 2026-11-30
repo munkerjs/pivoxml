@@ -16,6 +16,7 @@ import { printedMargin } from "@/lib/printedProducts/pricing";
 import { PRINT_SITE_LABEL, PRINT_PLATFORMS } from "@/lib/printedProducts/sites";
 import type { PrintedImport } from "@/lib/printedProducts/analyze";
 import { fetchAllCatalog } from "./catalogActions";
+import { uploadMscImages } from "../actions";
 import { analyzePrintedLink, analyzePrintedHtml, createPrintedMsc, generatePrintedImage, applyPrintedImages, printedImageOptions } from "./printedActions";
 
 type Step = "link" | "edit" | "images";
@@ -89,14 +90,29 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
     else if (r.blocked) setBlocked(r.error ?? "Site otomatik okumaya izin vermedi.");
     else toast.error(r.error ?? "Analiz yapılamadı");
   };
+  const analyzeHtml = async (html: string) => {
+    setBusy("upload");
+    const r = await analyzePrintedHtml(url.trim(), html, note).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
+    setBusy(null);
+    if (r.ok && r.data) { setBlocked(null); setPasted(""); take(r.data); } else toast.error(r.error ?? "Analiz yapılamadı");
+  };
   const uploadHtml = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 8_000_000) { toast.error("Dosya 8 MB'den büyük."); return; }
-    setBusy("upload");
-    const html = await file.text();
-    const r = await analyzePrintedHtml(url.trim(), html, note).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
+    if (!/\.(html?|mhtml?)$/i.test(file.name) && !/html/.test(file.type)) { toast.error("HTML dosyası seçin (.html)."); return; }
+    await analyzeHtml(await file.text());
+  };
+  const [pasted, setPasted] = React.useState("");
+  const [dragOver, setDragOver] = React.useState(false);
+  // Referans görseli: site görsel sunucusu da engelleyebilir → kullanıcı kendi ekran görüntüsünü yükler (yalnız AI görür).
+  const [ownRefs, setOwnRefs] = React.useState<string[]>([]);
+  const uploadRef = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy("ref");
+    const fd = new FormData(); fd.append("files", file);
+    const r = await uploadMscImages(fd).catch((e) => ({ ok: false, error: (e as Error).message, urls: undefined }));
     setBusy(null);
-    if (r.ok && r.data) { setBlocked(null); take(r.data); } else toast.error(r.error ?? "Analiz yapılamadı");
+    if (r.ok && r.urls?.[0]) { setOwnRefs((a) => [...a, r.urls![0]]); setRefUrl(r.urls[0]); } else toast.error(r.error ?? "Yüklenemedi");
   };
 
   const lic = data?.page.license;
@@ -188,12 +204,28 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
             </Field>
             <p className="text-xs text-muted-foreground">Sayfadaki başlık, açıklama, etiketler, ölçü/malzeme ve model lisansı okunur; AI Türkçe ad, açıklama, SEO ve kategori önerir. Kaynak sitenin görselleri ürüne <strong>konmaz</strong> — görseller sonraki adımda AI ile yeniden üretilir.</p>
             {blocked && (
-              <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-                <p><strong>{blocked}</strong> Otomatik okumayı zorlamıyoruz. Model sayfasını tarayıcınızda açın, <em>Kaydet → “Web sayfası, yalnızca HTML”</em> ile bilgisayarınıza kaydedip buraya yükleyin.</p>
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm">
-                  {busy === "upload" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} HTML dosyasını yükle
+              <div className="space-y-3 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
+                <p>Bu site sayfalarını sunucuların okumasına kapatmış (robot koruması) — bu bir hata değil, siteler böyle çalışıyor; korumayı aşmıyoruz. Sayfayı <strong>siz</strong> açıp bize verin, gerisi aynı:</p>
+                <ol className="list-decimal space-y-1 pl-5 text-xs">
+                  <li><a href={url.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">Model sayfasını yeni sekmede açın <ExternalLink className="size-3" /></a> (sayfa tamamen yüklensin).</li>
+                  <li>Ya <strong>Ctrl+S</strong> (Mac: <strong>⌘+S</strong>) → “Web sayfası, yalnızca HTML” ile kaydedip dosyayı aşağı sürükleyin;</li>
+                  <li>ya da sayfada sağ tık → <strong>Sayfa kaynağını görüntüle</strong> → <strong>Ctrl+A</strong>, <strong>Ctrl+C</strong> → aşağıdaki kutuya yapıştırın.</li>
+                </ol>
+                <label
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => { e.preventDefault(); setDragOver(false); uploadHtml(e.dataTransfer.files?.[0]); }}
+                  className={cn("flex cursor-pointer flex-col items-center gap-1 rounded-md border-2 border-dashed bg-background p-4 text-center text-sm", dragOver && "border-primary bg-primary/5")}>
+                  {busy === "upload" ? <Loader2 className="size-5 animate-spin" /> : <Upload className="size-5" />}
+                  <span>Kaydettiğiniz .html dosyasını buraya sürükleyin ya da tıklayıp seçin</span>
                   <input type="file" accept=".html,.htm,text/html" className="hidden" disabled={!!busy} onChange={(e) => uploadHtml(e.target.files?.[0])} />
                 </label>
+                <div className="space-y-1.5">
+                  <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={3} placeholder="…ya da sayfa kaynağını buraya yapıştırın" className="w-full rounded-md border bg-background px-3 py-2 font-mono text-[11px]" />
+                  <div className="flex justify-end">
+                    <Button size="sm" onClick={() => analyzeHtml(pasted)} disabled={!!busy || pasted.trim().length < 200}>{busy === "upload" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Yapıştırılanı analiz et</Button>
+                  </div>
+                </div>
               </div>
             )}
             <div className="flex justify-end gap-2">
@@ -315,9 +347,14 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
             {model && !model.textOnly && (
               <div className="space-y-1.5">
                 <Label>Biçim referansı (yalnız AI görür)</Label>
-                {data && data.page.images.length > 0 ? (
+                <p className="text-[11px] text-muted-foreground">Sitenin görselleri de engellenirse (“görsel indirilemedi”), modelin ekran görüntüsünü kendiniz yükleyin — yalnız AI&apos;a referans olur, karta konmaz.</p>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs">
+                  {busy === "ref" ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />} Referans görsel yükle
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={!!busy} onChange={(e) => uploadRef(e.target.files?.[0])} />
+                </label>
+                {data && data.page.images.length + ownRefs.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    {data.page.images.map((u) => (
+                    {[...ownRefs, ...data.page.images].map((u) => (
                       <button key={u} type="button" onClick={() => setRefUrl(u)} className={cn("size-16 overflow-hidden rounded border-2", refUrl === u ? "border-primary" : "border-transparent opacity-70")}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={u} alt="" className="size-full object-cover" referrerPolicy="no-referrer" />

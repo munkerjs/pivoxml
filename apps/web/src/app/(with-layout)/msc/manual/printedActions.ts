@@ -126,7 +126,8 @@ export async function generatePrintedImage(mscId: string, input: { modelId: stri
   const model = AI_MODELS.find((m) => m.id === input.modelId);
   if (!model) return { ok: false, error: "Model bulunamadı." };
   if (!AI_TEMPLATES.some((t) => t.id === input.templateId)) return { ok: false, error: "Kalıp bulunamadı." };
-  const ref = typeof input.referenceUrl === "string" && /^https:\/\//i.test(input.referenceUrl) ? input.referenceUrl : null;
+  // Referans: kaynak sitedeki görsel (https) ya da kullanıcının kendi yüklediği ekran görüntüsü (/uploads/msc/…).
+  const ref = typeof input.referenceUrl === "string" && (/^https:\/\//i.test(input.referenceUrl) || (input.referenceUrl.startsWith("/uploads/") && !input.referenceUrl.includes(".."))) ? input.referenceUrl : null;
   if (!model.textOnly && !ref) return { ok: false, error: "Bu model bir referans görsel ister; ücretsiz (yalnız tarif) modeli seçin ya da referans görsel seçin." };
   if (!model.textOnly && model.provider === "ideogram") return { ok: false, error: "Ideogram yalnız arka planı değiştirir (kaynak görsel karta kopyalanmış olurdu). Nano Banana ya da ücretsiz modeli seçin." };
   try {
@@ -136,7 +137,12 @@ export async function generatePrintedImage(mscId: string, input: { modelId: stri
       settings: defs, visual: String(input.visual ?? "").slice(0, 800), direction: String(input.direction ?? "").slice(0, 300), printReference: true,
     });
     return { ok: true, url: r.url, costUsd: r.costUsd };
-  } catch (e) { return { ok: false, error: (e as Error).message.slice(0, 300) }; }
+  } catch (e) {
+    const msg = (e as Error).message;
+    // Site görsel sunucusu da sunucu isteklerini engelleyebilir → kullanıcıya kendi referansını yüklemesini söyle.
+    if (ref?.startsWith("https://") && /Görsel indirilemedi|abort|timeout|fetch failed/i.test(msg)) return { ok: false, error: "Kaynak sitenin görseli sunucumuza verilmedi (site engelliyor). “Referans görsel yükle” ile modelin ekran görüntüsünü yükleyin ya da ücretsiz (tarif) modeli seçin." };
+    return { ok: false, error: msg.slice(0, 300) };
+  }
 }
 
 /** Seçilen AI görsellerini karta yazar (yalnız bu hesabın /uploads/studio dosyaları — kaynak site görseli YAZILAMAZ). */
