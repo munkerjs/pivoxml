@@ -4,7 +4,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Printer, Loader2, Upload, ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles, Check, ExternalLink } from "lucide-react";
+import { Printer, Loader2, Upload, ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles, Check, ExternalLink, RefreshCw, X } from "lucide-react";
 import type { CatalogSets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,7 +51,9 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
   const [refUrl, setRefUrl] = React.useState<string | null>(null);
   const [visual, setVisual] = React.useState("");
   const [altTpl, setAltTpl] = React.useState("lifestyle");
-  const [gen, setGen] = React.useState<{ url: string; picked: boolean }[]>([]);
+  // Üretilen her görsel ONAY bekler; yalnız onaylananlar karta eklenir. Beğenilmeyen aynı ayarlarla yeniden üretilir.
+  const [gen, setGen] = React.useState<{ key: number; url: string; role: "main" | "alt"; tpl: string; status: "pending" | "approved" | "busy" }[]>([]);
+  const genKey = React.useRef(0);
 
   const reset = () => {
     setStep("link"); setUrl(""); setNote(""); setBlocked(null); setData(null); setAck(false); setMscId(null); setGen([]); setRefUrl(null);
@@ -130,18 +132,31 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
   };
 
   const model = models.find((m) => m.id === modelId);
+  const callGen = (role: "main" | "alt", tpl: string) => generatePrintedImage(mscId!, { modelId: model!.id, templateId: tpl, role, referenceUrl: model!.textOnly ? null : refUrl, visual })
+    .catch((e) => ({ ok: false, error: (e as Error).message, url: undefined }));
   const generate = async (role: "main" | "alt") => {
     if (!mscId || !model) return;
+    const tpl = role === "main" ? "white" : altTpl;
     setBusy(role);
-    const r = await generatePrintedImage(mscId, { modelId: model.id, templateId: role === "main" ? "white" : altTpl, role, referenceUrl: model.textOnly ? null : refUrl, visual })
-      .catch((e) => ({ ok: false, error: (e as Error).message, url: undefined }));
+    const r = await callGen(role, tpl);
     setBusy(null);
-    if (r.ok && r.url) setGen((g) => [...g, { url: r.url!, picked: true }]); else toast.error(r.error ?? "Görsel üretilemedi");
+    if (r.ok && r.url) setGen((g) => [...g, { key: ++genKey.current, url: r.url!, role, tpl, status: "pending" }]); else toast.error(r.error ?? "Görsel üretilemedi");
   };
+  /** Beğenilmedi → aynı rol/kalıpla yeniden üret, eskisinin yerine koy (yine onay bekler). */
+  const regenerate = async (key: number) => {
+    const item = gen.find((g) => g.key === key);
+    if (!item || !mscId || !model) return;
+    setGen((g) => g.map((x) => (x.key === key ? { ...x, status: "busy" } : x)));
+    const r = await callGen(item.role, item.tpl);
+    if (r.ok && r.url) setGen((g) => g.map((x) => (x.key === key ? { ...x, url: r.url!, status: "pending" } : x)));
+    else { setGen((g) => g.map((x) => (x.key === key ? { ...x, status: "pending" } : x))); toast.error(r.error ?? "Görsel üretilemedi"); }
+  };
+  const setStatus = (key: number, status: "pending" | "approved") => setGen((g) => g.map((x) => (x.key === key ? { ...x, status } : x)));
+  const approved = gen.filter((g) => g.status === "approved");
   const apply = async () => {
     if (!mscId) return;
-    const urls = gen.filter((g) => g.picked).map((g) => g.url);
-    if (!urls.length) { toast.error("Karta eklenecek görsel seçin."); return; }
+    const urls = approved.map((g) => g.url);
+    if (!urls.length) { toast.error("Önce en az bir görseli onaylayın."); return; }
     setBusy("apply");
     const r = await applyPrintedImages(mscId, urls).catch((e) => ({ ok: false, error: (e as Error).message }));
     setBusy(null);
@@ -282,6 +297,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
             </Field>
             {model && <p className="text-[11px] text-muted-foreground">{model.note}.{!models.some((m) => m.free && m.ready) && <> Ücretsiz seçenek için <Link href="/tools/ai" className="underline">Entegrasyonlar &gt; Ücretsiz Modeller</Link>&apos;den Cloudflare Workers AI bağlayın (FLUX.1 schnell, ticari kullanım serbest).</>}</p>}
 
+            {model?.textOnly && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Bu ücretsiz model kaynak modelin fotoğrafını <strong>görmez</strong>; yalnız aşağıdaki tariften çizer, şekil birebir tutmayabilir. Modele birebir benzesin istiyorsanız Nano Banana gibi referans görsel kullanan bir model seçin.</p>}
             {model && !model.textOnly && (
               <div className="space-y-1.5">
                 <Label>Biçim referansı (yalnız AI görür)</Label>
@@ -308,15 +324,27 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
             </div>
 
             {gen.length > 0 && (
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {gen.map((g, i) => (
-                  <button key={g.url} type="button" onClick={() => setGen((arr) => arr.map((x, j) => (j === i ? { ...x, picked: !x.picked } : x)))}
-                    className={cn("relative aspect-square overflow-hidden rounded border-2", g.picked ? "border-primary" : "border-transparent opacity-60")}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={g.url} alt="" className="size-full object-cover" />
-                    {g.picked && <span className="absolute right-1 top-1 rounded-full bg-primary p-0.5 text-primary-foreground"><Check className="size-3" /></span>}
-                  </button>
-                ))}
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">Her görseli inceleyin: <strong>Onayla</strong> dediğiniz görseller karta eklenir; beğenmediğinizi <strong>Yeniden üret</strong> ile aynı ayarlarla tekrar ürettirin.</p>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {gen.map((g) => (
+                    <div key={g.key} className={cn("overflow-hidden rounded-md border-2", g.status === "approved" ? "border-emerald-500" : "border-border")}>
+                      <div className="relative aspect-square bg-muted">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={g.url} alt="" className={cn("size-full object-cover", g.status === "busy" && "opacity-40")} />
+                        {g.status === "busy" && <Loader2 className="absolute inset-0 m-auto size-6 animate-spin" />}
+                        <span className="absolute left-1 top-1 rounded bg-background/90 px-1.5 text-[10px]">{g.role === "main" ? "Ana görsel" : ALT_TEMPLATES.find((t) => t.id === g.tpl)?.label ?? "Ek görsel"}</span>
+                        {g.status === "approved" && <span className="absolute right-1 top-1 rounded-full bg-emerald-500 p-0.5 text-white"><Check className="size-3" /></span>}
+                      </div>
+                      <div className="flex gap-1 p-1.5">
+                        {g.status === "approved"
+                          ? <Button size="sm" variant="ghost" className="h-7 flex-1 text-xs" onClick={() => setStatus(g.key, "pending")}><X className="size-3.5" /> Onayı kaldır</Button>
+                          : <Button size="sm" variant="outline" className="h-7 flex-1 text-xs" disabled={g.status === "busy"} onClick={() => setStatus(g.key, "approved")}><Check className="size-3.5" /> Onayla</Button>}
+                        <Button size="sm" variant="ghost" className="h-7 flex-1 text-xs" disabled={g.status !== "pending" || !model?.ready} onClick={() => regenerate(g.key)}><RefreshCw className="size-3.5" /> Yeniden üret</Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -324,7 +352,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
               <Link href={`/msc/${mscId}`} className="inline-flex items-center gap-1 text-sm text-[var(--link)] hover:underline">Ürün kartını aç <ExternalLink className="size-3.5" /></Link>
               <div className="flex gap-2">
                 <Button variant="outline" onClick={close} disabled={!!busy}>Görselsiz bitir</Button>
-                <Button onClick={apply} disabled={!!busy || !gen.some((g) => g.picked)}>{busy === "apply" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Seçilenleri karta ekle</Button>
+                <Button onClick={apply} disabled={!!busy || !approved.length || gen.some((g) => g.status === "busy")}>{busy === "apply" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Onaylananları karta ekle ({approved.length})</Button>
               </div>
             </div>
           </div>
