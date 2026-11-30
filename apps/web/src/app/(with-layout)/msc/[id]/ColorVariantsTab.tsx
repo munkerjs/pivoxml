@@ -13,6 +13,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { swatchHex } from "@/lib/colorVariants/match";
 import { ColorGroupEditor, pushSummary, type EditorMember } from "../variants/ColorGroupEditor";
 import { clearCardColor, excludeCardColor, getCardColorState, type CardColorState } from "../variants/actions";
+import { ColorCopyButton } from "./ColorCopyDialog";
 
 export function ColorVariantsTab({ mscId, name, sku, image }: { mscId: string; name: string; sku: string | null; image: string | null }) {
   const [st, setSt] = React.useState<CardColorState | null>(null);
@@ -61,12 +62,15 @@ export function ColorVariantsTab({ mscId, name, sku, image }: { mscId: string; n
             renkleri addan otomatik bulur. Görünüm ve aç/kapa: <Link href="/msc/variants" className="underline">Ürünler &gt; Ürün Varyantları</Link>.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <ColorCopyButton mscId={mscId} onDone={() => void load()} />
         <div className="flex rounded-md border p-0.5 text-sm" role="radiogroup" aria-label="Renk eşleştirme türü">
           {([["auto", "Otomatik"], ["group", "Elle grup"], ["none", "Katma"]] as const).map(([k, l]) => (
             <button key={k} type="button" role="radio" aria-checked={(editing ? "group" : st.mode) === k} disabled={busy}
               onClick={() => { if (k === "group") setEditing(true); else if (k === "auto" && st.mode !== "auto") void toAuto(); else if (k === "none" && st.mode !== "none") void toNone(); else setEditing(false); }}
               className={`rounded px-3 py-1.5 transition ${(editing ? "group" : st.mode) === k ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{l}</button>
           ))}
+        </div>
         </div>
       </div>
 

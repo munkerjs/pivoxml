@@ -5,7 +5,10 @@
 import {
   clearMscColor, deleteMscColorGroup, excludeMscColor, getMscColorRow, listChannelsPage, listMscColorCandidates, listMscColorExcluded,
   listMscColorGroups, listMscColorMembers, listMscColorUngrouped, saveMscColorGroup, COLOR_NONE, type MscColorGroupRow, type MscColorMember,
+  getMasterStockCard, createMasterStockCard, findMscBySkuOrBarcode, countMscCards, softDeleteMscs,
 } from "@velocity/db";
+import { limitBlock } from "@/lib/planLimits";
+import { colorCopyName, colorCopySku, colorLabel } from "@/lib/colorVariants/duplicate";
 import { currentTenantId } from "@/lib/tenant";
 import { guessColor, suggestSiblings } from "@/lib/colorVariants/match";
 import { seriesGroups } from "@/lib/colorVariants/series";
@@ -64,6 +67,103 @@ export async function saveColorGroup(groupKey: string | null, members: { mscId: 
     return { ok: true, groupKey: r.groupKey, push: await pushSafe(tid, r.affected) };
   } catch (e) {
     return { ok: false, error: (e as Error).message || "Kaydedilemedi." };
+  }
+}
+
+export interface ColorCopyInput { color: string; hex?: string | null; listPrice?: string; stock?: number; sku?: string | null; barcode?: string | null }
+export interface ColorCopyInfo { ok: boolean; error?: string; manual: boolean; name: string; sku: string | null; listPrice: string | null; stock: number; selfColor: string; groupColors: string[] }
+
+/** "Renk olarak çoğalt" penceresinin başlangıç bilgisi. */
+export async function getColorCopyInfo(mscId: string): Promise<ColorCopyInfo> {
+  const empty: ColorCopyInfo = { ok: false, manual: false, name: "", sku: null, listPrice: null, stock: 0, selfColor: "", groupColors: [] };
+  const tid = await currentTenantId();
+  if (!tid || !isUuid(mscId)) return { ...empty, error: "Oturum yok." };
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc || msc.deletedAt) return { ...empty, error: "Kart bulunamadı." };
+  const row = await getMscColorRow(tid, mscId);
+  const members = row && row.groupKey !== COLOR_NONE ? await listMscColorMembers(tid, row.groupKey) : [];
+  const self = members.find((m) => m.mscId === mscId);
+  return {
+    ok: true, manual: !msc.feedId && !msc.sourceFeedProductId, name: msc.name, sku: msc.sku ?? null, listPrice: msc.listPrice ?? null,
+    stock: msc.stock ?? 0, selfColor: self?.color ?? guessColor(msc.name), groupColors: members.filter((m) => m.mscId !== mscId).map((m) => m.color),
+  };
+}
+
+/**
+ * Manuel kartı seçilen renkler kadar KOPYALAR (her kopya ayrı manuel kart: kendi fiyatı/stoğu/SKU'su, yayında değil →
+ * İşlem Bekleyenler) ve hepsini kaynakla aynı renk grubuna koyar. Kaynak zaten bir gruptaysa yeni renkler o gruba eklenir.
+ * İçerik (açıklama, görseller, kategori, marka, ölçüler, fiyat ayarları) kaynaktan kopyalanır; SEO başlık/açıklama/URL kopyalanmaz
+ * (aynı metin iki sayfada olmasın). Bir hata olursa açılan kopyalar çöpe atılır.
+ */
+export async function duplicateAsColors(mscId: string, selfColor: string, items: ColorCopyInput[]):
+  Promise<{ ok: true; created: { id: string; name: string }[]; push: ColorPushResult } | { ok: false; error: string }> {
+  const tid = await currentTenantId();
+  if (!tid || !isUuid(mscId)) return { ok: false, error: "Oturum yok." };
+  const list = items.map((x) => ({ ...x, color: colorLabel(String(x.color ?? "")) })).filter((x) => x.color);
+  if (!list.length) return { ok: false, error: "En az bir renk girin." };
+  if (list.length > 20) return { ok: false, error: "Tek seferde en çok 20 renk eklenebilir." };
+  const self = colorLabel(selfColor ?? "");
+  if (!self) return { ok: false, error: "Bu ürünün rengini yazın." };
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc || msc.deletedAt) return { ok: false, error: "Kart bulunamadı." };
+  if (msc.feedId || msc.sourceFeedProductId) return { ok: false, error: "Yalnız manuel (XML'siz) ürünler çoğaltılabilir." };
+
+  const row = await getMscColorRow(tid, mscId);
+  const groupKey = row && row.groupKey !== COLOR_NONE ? row.groupKey : null;
+  const members = groupKey ? await listMscColorMembers(tid, groupKey) : [];
+  const key = (c: string) => c.trim().toLocaleLowerCase("tr-TR");
+  const taken = new Set([self, ...members.filter((m) => m.mscId !== mscId).map((m) => m.color)].map(key));
+  for (const x of list) {
+    if (taken.has(key(x.color))) return { ok: false, error: `"${x.color}" rengi bu grupta zaten var.` };
+    taken.add(key(x.color));
+  }
+  if (members.length + (groupKey ? 0 : 1) + list.length > 30) return { ok: false, error: "Bir renk grubunda en çok 30 ürün olabilir." };
+  const lim = await limitBlock(tid, "maxMscCards", () => countMscCards(tid), "satış kartı", list.length);
+  if (lim) return { ok: false, error: lim };
+
+  const num = (v: string | undefined, fb: string | null) => {
+    if (v == null || String(v).trim() === "") return fb;
+    const n = parseFloat(String(v).replace(",", "."));
+    return Number.isFinite(n) && n >= 0 ? String(n) : fb;
+  };
+  const plan = list.map((x) => ({
+    ...x,
+    name: colorCopyName(msc.name, self, x.color),
+    sku: (x.sku ?? "").trim() || colorCopySku(msc.sku, x.color),
+    barcode: (x.barcode ?? "").trim() || null,
+  }));
+  const codes = new Set<string>();
+  for (const p of plan) {
+    for (const c of [p.sku, p.barcode]) if (c) { if (codes.has(c)) return { ok: false, error: `"${c}" iki renkte aynı.` }; codes.add(c); }
+    const dup = await findMscBySkuOrBarcode(tid, p.sku, p.barcode);
+    if (dup) return { ok: false, error: `${p.color}: ${p.sku && dup.sku === p.sku ? `stok kodu "${p.sku}"` : `barkod "${p.barcode}"`} zaten "${dup.name}" ürününde kayıtlı.` };
+  }
+
+  const created: { id: string; name: string }[] = [];
+  try {
+    for (const p of plan) {
+      const { id } = await createMasterStockCard(tid, {
+        name: p.name, sku: p.sku, barcode: p.barcode, modelNo: msc.modelNo, brand: msc.brand, category: msc.category,
+        shortDescription: msc.shortDescription, longDescription: msc.longDescription, published: false,
+        listPrice: num(p.listPrice, msc.listPrice ?? null), costCurrency: msc.costCurrency, fxRate: msc.fxRate,
+        discount1: msc.discount1, discount2: msc.discount2, discount3: msc.discount3, discount4: msc.discount4, discount5: msc.discount5,
+        supplierMargin: msc.supplierMargin, marginValue: msc.marginValue, marginType: msc.marginType, vatRate: msc.vatRate, saleCurrency: msc.saleCurrency,
+        askPriceWhenOutOfStock: msc.askPriceWhenOutOfStock, freeShipping: msc.freeShipping, contentOwner: msc.contentOwner,
+        stock: Number.isFinite(p.stock) && (p.stock as number) >= 0 ? Math.floor(p.stock as number) : 0,
+        minStock: msc.minStock, maxStock: msc.maxStock, orderIncrement: msc.orderIncrement, unit: msc.unit,
+        weight: msc.weight, en: msc.en, boy: msc.boy, yukseklik: msc.yukseklik, extraShipping: msc.extraShipping, deliveryDays: msc.deliveryDays,
+        images: [...(msc.images ?? [])], metaKeywords: [...(msc.metaKeywords ?? [])], customValues: { ...(msc.customValues ?? {}) },
+      });
+      created.push({ id, name: p.name });
+    }
+    const groupMembers = groupKey
+      ? [...members.map((m) => ({ mscId: m.mscId, color: m.color, hex: m.hex })), ...created.map((c, i) => ({ mscId: c.id, color: plan[i].color, hex: plan[i].hex ?? null }))]
+      : [{ mscId, color: self, hex: null }, ...created.map((c, i) => ({ mscId: c.id, color: plan[i].color, hex: plan[i].hex ?? null }))];
+    const r = await saveMscColorGroup(tid, groupKey, groupMembers);
+    return { ok: true, created, push: await pushSafe(tid, r.affected) };
+  } catch (e) {
+    if (created.length) await softDeleteMscs(tid, created.map((c) => c.id)).catch(() => {});
+    return { ok: false, error: (e as Error).message || "Çoğaltılamadı." };
   }
 }
 
