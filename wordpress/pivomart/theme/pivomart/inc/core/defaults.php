@@ -272,6 +272,7 @@ return array(
 	'cart'         => array(
 		'drawer_suggest'         => 4,
 		'page_suggest'           => 4,
+		'featured'               => array(), // Sepet önerilerinde öne çıkan ürünler (Woo kimlikleri, sıralı; PivoXML panelinden seçilir).
 		'simple_shipping'        => true,
 		'checkout_coupon_hidden' => true,
 		'bacs_cancel_days'       => 0,

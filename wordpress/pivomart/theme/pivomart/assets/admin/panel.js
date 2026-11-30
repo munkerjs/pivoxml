@@ -256,7 +256,7 @@
 			case 'toggle': return v === true || v === 1 || v === '1' || v === 'true';
 			case 'number': return v === '' || v == null ? '' : Number(v);
 			case 'image': return Number(v) || 0;
-			case 'text': case 'textarea': case 'code': case 'select': case 'color':
+			case 'text': case 'textarea': case 'code': case 'select': case 'color': case 'products':
 				return Array.isArray(v) ? v.join(', ') : (v == null ? '' : String(v));
 			case 'richtext': return v == null ? '' : String(v).trim();
 			default: return JSON.stringify(v == null ? null : v);
@@ -340,6 +340,7 @@
 			default:
 				w = el('input', fd.secret ? { type: 'password', id: id, 'class': 'regular-text', autocomplete: 'new-password', spellcheck: 'false' } : { type: 'text', id: id, 'class': 'regular-text' });
 				w.value = Array.isArray(v) ? v.join(', ') : (v == null ? '' : v);
+				if (fd.placeholder && !fd.secret) w.placeholder = fd.placeholder;
 				w.addEventListener('input', function () { set(w.value); });
 				return w;
 		}

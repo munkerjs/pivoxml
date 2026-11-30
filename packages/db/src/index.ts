@@ -334,6 +334,7 @@ export { capitalizeWordsTR, titleWordTR, alignNameToBrand, applyNameWordFixes, s
 export { listNameCaseSuggestions, applyNameCaseFixes, ignoreNameCaseWords, unignoreNameCaseWords, getNameCaseSettings, buildNameCaseSuggestions, type NameCaseSuggestion, type NameCaseSettings } from "./name-case";
 export * from "./sales-analytics";
 export { listPendingMscIdsForChannel } from "./msc-publications";
+export { searchChannelProductPicks, getChannelProductPicks, type ChannelProductPick } from "./channel-product-picks";
 export { setMpStoreBuybox, listMpScheduledChannels, listMpStoreStrongSuggestions, getMpStoreProduct, claimMpStoreSync, upsertMpStoreProducts, finishMpStoreSync, getMpStoreSync, listDueMpStoreChannels, listMpStoreGrid, getMpStoreSummary, listMpBuyboxCandidates, setMpAutoPrices, touchMpAutoNotes, clearMpAutoPrices, countMpAutoPrices, findMpStoreMscByTitle, listMpCreateCandidates, setMpMarkups, listMpMatchedPrices, listMpHealthRows, countMpAdoptable, adoptMpStoreAsManual, type MpAdoptFilter, type MpCreateCandidate, type MpMatchedPrice, type MpHealthRow } from "./mp-store";
 export type { MpStoreBuyboxInput, MpBuyboxFilter, MpMatchKind, MpStoreStatus, MpStoreProductInput, MpStoreSyncState, MpStoreLink, MpStoreRow, MpStoreFilter, MpStoreSummary, MpBuyboxCandidate } from "./mp-store";
 export {

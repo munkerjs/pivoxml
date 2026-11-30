@@ -2,7 +2,7 @@
 // Site > Tasarım > Pivomart: temanın durumu (kurulu/aktif/sürüm), uzaktan kurulum/güncelleme/etkinleştirme ve
 // ayarları (pm_settings). Ayarlar panelde SAKLANMAZ — tek gerçek kaynak sitedir; eklenti (≥0.67.0) temanın kendi
 // şemasıyla doğrulayıp yazar (`/velocity/v1/pivomart*`, VST_Pivomart).
-import { getChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getChannelProductPicks, searchChannelProductPicks, type ChannelProductPick } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { vstRequest } from "@/lib/woo/client";
 import { PIVOMART_THEME_SLUG, PIVOMART_THEME_VERSION, pivomartZipUrl } from "@/lib/storefront/theme";
@@ -243,4 +243,18 @@ export async function restorePivomart(channelId: string): Promise<{ ok: boolean;
 export async function dropPivomartSnapshot(channelId: string): Promise<{ ok: boolean; error?: string }> {
   const r = await postSnap(channelId, "/pivomart/snapshot", { method: "DELETE" });
   return { ok: r.ok, error: r.error };
+}
+
+/** "products" türündeki tema ayarları (ör. sepet önerilerinde öne çıkan ürünler): sitede yayındaki kartlardan arama. */
+export async function searchPivomartProducts(channelId: string, q: string): Promise<ChannelProductPick[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  try { return await searchChannelProductPicks(tid, channelId, q); } catch { return []; }
+}
+
+/** Seçili Woo kimliklerinin kart adları/görselleri (sırayla; panelde karşılığı olmayanlar dönmez). */
+export async function getPivomartProducts(channelId: string, wooIds: number[]): Promise<ChannelProductPick[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  try { return await getChannelProductPicks(tid, channelId, wooIds.slice(0, 100)); } catch { return []; }
 }

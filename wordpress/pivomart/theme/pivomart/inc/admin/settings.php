@@ -217,6 +217,7 @@ function pm_admin_schema(): array {
 			'fields' => array(
 				$f( 'cart.page_suggest', 'number', 'Sepet sayfasında önerilen ürün sayısı ("Ücretsiz kargo için … kaldı", 0 = gizli)', array( 'min' => 0, 'max' => 12 ) ),
 				$f( 'cart.drawer_suggest', 'number', 'Sağdan açılan sepette önerilen ürün sayısı (0 = gizli)', array( 'min' => 0, 'max' => 8 ) ),
+				$f( 'cart.featured', 'products', 'Sepet önerilerinde öne çıkan ürünler (sağdan açılan sepet ve sepet sayfası). Stokta olup sepette olmayanlar önce gösterilir; ücretsiz kargoya kalan tutarı tamamlayanlar öne alınır, kalan yerleri otomatik öneriler doldurur', array( 'max' => 24, 'placeholder' => 'Ürün kimlikleri, virgülle (ör. 120, 87)' ) ),
 				$f( 'cart.drawer_freebar', 'toggle', 'Sağdan açılan sepette "Ücretsiz kargoya X kaldı" çubuğu' ),
 				$f( 'cart.pop', 'toggle', 'Sepette ilgi mesajları — ürün satırında birkaç saniyede bir değişen "Son 7 günde N kişi sepetine ekledi", "Son 30 günde N adet satıldı", "N kişi favorilerine ekledi", "Stokta son N adet". Yalnız gerçek veri; sayaçlar açıldıktan sonra birikir' ),
 				$f( 'cart.pop_min', 'number', 'İlgi mesajı en az sayı (altındaysa o mesaj gösterilmez)', array( 'min' => 1, 'max' => 100 ) ),

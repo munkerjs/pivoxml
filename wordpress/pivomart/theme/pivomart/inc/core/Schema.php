@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product', 'product_source', 'repeater', 'order', 'checks' );
+	const TYPES = array( 'text', 'textarea', 'richtext', 'number', 'toggle', 'select', 'color', 'image', 'link', 'icon', 'menu', 'term', 'product', 'products', 'product_source', 'repeater', 'order', 'checks' );
 
 	const SOURCE_TYPES = array( 'latest', 'best_selling', 'most_viewed', 'low_stock', 'on_sale', 'featured', 'category', 'brand', 'tag', 'ids', 'upsells', 'cross_sells', 'related' );
 
@@ -57,6 +57,7 @@ final class Schema {
 			case 'repeater':
 			case 'order':
 			case 'checks':
+			case 'products':
 				return array();
 			default:
 				return '';
@@ -121,6 +122,25 @@ final class Schema {
 			case 'product':
 				// Tek ürün kimliği (ör. kategori vitrininde "görsel için ürün"). Var olmayan/ürün olmayan kimlik → 0.
 				return self::id_check( $v, $ctx['product_exists'] ?? null, $is_default );
+			case 'products':
+				// Elle seçilen ürün listesi (ör. sepet önerilerinde öne çıkanlar): sıralı, tekrarsız kimlikler; olmayan ürün atılır.
+				if ( is_string( $v ) ) {
+					$j = json_decode( $v, true );
+					$v = is_array( $j ) ? $j : explode( ',', $v );
+				}
+				$cb  = $ctx['product_exists'] ?? null;
+				$max = isset( $f['max'] ) ? max( 1, (int) $f['max'] ) : 24;
+				$out = array();
+				foreach ( is_array( $v ) ? array_values( $v ) : array() as $id ) {
+					$id = is_numeric( is_string( $id ) ? trim( $id ) : $id ) ? (int) $id : 0;
+					if ( $id > 0 && ! in_array( $id, $out, true ) && ( $is_default || ! is_callable( $cb ) || $cb( $id ) ) ) {
+						$out[] = $id;
+						if ( count( $out ) >= $max ) {
+							break;
+						}
+					}
+				}
+				return $out;
 			case 'icon':
 				$icons = $ctx['icons'] ?? null;
 				if ( ! is_string( $v ) || ! preg_match( '/^[a-z0-9-]{1,40}$/', $v ) ) {

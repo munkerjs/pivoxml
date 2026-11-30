@@ -4,7 +4,7 @@
 // Yalnız değiştirilen alanlar gönderilir; doğrulama sitede temanın kendi kurallarıyla yapılır.
 import React from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, History, Puzzle, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRightLeft, ArrowUp, Search, X, CheckCircle2, History, Puzzle, DownloadCloud, Eraser, Loader2, Plus, Power, RefreshCw, Save, Store, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,7 +15,7 @@ import { RichEditor } from "@/components/ui/RichEditor";
 import { confirmDialog } from "@/lib/confirm";
 import { PivomartMigrateModal } from "./PivomartMigrate";
 import { PivomartPluginsModal } from "./PivomartPlugins";
-import { dropPivomartSnapshot, flushPivomartCache, getPivomartState, installPivomart, restorePivomart, savePivomartSettings, type PivomartField, type PivomartState } from "./pivomartActions";
+import { dropPivomartSnapshot, flushPivomartCache, getPivomartProducts, getPivomartState, installPivomart, searchPivomartProducts, restorePivomart, savePivomartSettings, type PivomartField, type PivomartState } from "./pivomartActions";
 
 const cmpVer = (a?: string | null, b?: string | null) => {
   const pa = String(a ?? "0").split(".").map(Number), pb = String(b ?? "0").split(".").map(Number);
@@ -153,6 +153,88 @@ function OrderInput({ field, value, onChange, hide }: { field: PivomartField; va
   );
 }
 
+type Pick = { wooId: number; name: string; sku: string | null; image: string | null; stock: number | null };
+const asIds = (v: unknown): number[] => {
+  const raw = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : [];
+  return [...new Set(raw.map((x) => Number(String(x).trim())).filter((n) => Number.isInteger(n) && n > 0))];
+};
+
+/** Ürün listesi ("products"): sitede yayındaki PivoXML kartlarından seçilir, sıralanır; değer = Woo ürün kimlikleri. */
+function ProductsInput({ field, value, channelId, onChange }: { field: PivomartField; value: unknown; channelId: string; onChange: (v: number[]) => void }) {
+  const ids = asIds(value);
+  const max = field.max ?? 24;
+  const [info, setInfo] = React.useState<Record<number, Pick>>({});
+  const [q, setQ] = React.useState("");
+  const [hits, setHits] = React.useState<Pick[]>([]);
+  const [searching, setSearching] = React.useState(false);
+  const key = ids.join(",");
+  React.useEffect(() => {
+    const need = key ? key.split(",").map(Number).filter((i) => !info[i]) : [];
+    if (!need.length) return;
+    let live = true;
+    void getPivomartProducts(channelId, need).then((rows) => { if (live) setInfo((m) => ({ ...m, ...Object.fromEntries(rows.map((r) => [r.wooId, r])) })); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channelId, key]);
+  React.useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setHits([]); return; }
+    let live = true;
+    setSearching(true);
+    const t = setTimeout(() => {
+      void searchPivomartProducts(channelId, term).then((rows) => { if (live) { setHits(rows); setSearching(false); } });
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [channelId, q]);
+  const move = (i: number, d: number) => { const n = [...ids]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+  const add = (p: Pick) => { setInfo((m) => ({ ...m, [p.wooId]: p })); if (!ids.includes(p.wooId) && ids.length < max) onChange([...ids, p.wooId]); };
+  return (
+    <div className="space-y-2">
+      {ids.length > 0 ? (
+        <ol className="divide-y rounded-md border">
+          {ids.map((id, i) => {
+            const p = info[id];
+            return (
+              <li key={id} className="flex items-center gap-2 px-2 py-1.5 text-sm">
+                <span className="w-5 text-right text-xs text-muted-foreground">{i + 1}</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {p?.image ? <img src={p.image} alt="" className="size-8 rounded border bg-white object-contain" /> : <span className="size-8 rounded border bg-muted" />}
+                <span className="min-w-0 flex-1 truncate">{p ? p.name : `Site ürünü #${id}`}
+                  <span className="ml-1 text-xs text-muted-foreground">{p ? (p.sku ? `· ${p.sku}` : "") : "· panelde karşılığı yok"}{p && p.stock !== null && p.stock <= 0 ? " · stokta yok (gösterilmez)" : ""}</span>
+                </span>
+                <Button type="button" size="icon" variant="ghost" className="size-7" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Yukarı"><ArrowUp className="size-3.5" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="size-7" disabled={i === ids.length - 1} onClick={() => move(i, 1)} aria-label="Aşağı"><ArrowDown className="size-3.5" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => onChange(ids.filter((x) => x !== id))} aria-label="Çıkar"><X className="size-3.5" /></Button>
+              </li>
+            );
+          })}
+        </ol>
+      ) : <p className="text-xs text-muted-foreground">Seçili ürün yok — öneriler tamamen otomatik.</p>}
+      {ids.length < max ? (
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+          <Input className="pl-8" placeholder="Bu sitede yayındaki ürünlerde ara (ad, SKU, barkod)…" value={q} onChange={(e) => setQ(e.target.value)} />
+          {q.trim().length >= 2 && (
+            <div className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border bg-popover shadow-md">
+              {searching && !hits.length ? <p className="px-3 py-2 text-xs text-muted-foreground">Aranıyor…</p>
+                : !hits.length ? <p className="px-3 py-2 text-xs text-muted-foreground">Bu sitede yayında eşleşen ürün yok.</p>
+                : hits.map((h) => (
+                  <button key={h.wooId} type="button" disabled={ids.includes(h.wooId)} onClick={() => { add(h); setQ(""); }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {h.image ? <img src={h.image} alt="" className="size-7 rounded border bg-white object-contain" /> : <span className="size-7 rounded border bg-muted" />}
+                    <span className="min-w-0 flex-1 truncate">{h.name}</span>
+                    <span className="text-xs text-muted-foreground">{ids.includes(h.wooId) ? "seçili" : h.sku ?? ""}</span>
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+      ) : <p className="text-xs text-muted-foreground">En çok {max} ürün seçilebilir.</p>}
+    </div>
+  );
+}
+
 /** Çoklu seçim ("checks"): işaretlenen seçeneklerin listesi (seçenek sırasıyla). */
 function ChecksInput({ field, value, onChange }: { field: PivomartField; value: unknown; onChange: (v: string[]) => void }) {
   const opts = field.options ?? [];
@@ -170,7 +252,7 @@ function ChecksInput({ field, value, onChange }: { field: PivomartField; value: 
   );
 }
 
-function FieldInput({ field, value, image, onChange, hide }: { field: PivomartField; value: unknown; image?: string; onChange: (v: unknown) => void; hide?: HideCtl }) {
+function FieldInput({ field, value, image, onChange, hide, channelId }: { field: PivomartField; value: unknown; image?: string; onChange: (v: unknown) => void; hide?: HideCtl; channelId: string }) {
   switch (field.type) {
     case "textarea":
       return <textarea className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" value={String(value ?? "")} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
@@ -214,6 +296,8 @@ function FieldInput({ field, value, image, onChange, hide }: { field: PivomartFi
       return <OrderInput field={field} value={value} onChange={onChange} hide={hide} />;
     case "checks":
       return <ChecksInput field={field} value={value} onChange={onChange} />;
+    case "products":
+      return <ProductsInput field={field} value={value} channelId={channelId} onChange={onChange} />;
     default:
       return <Input value={String(value ?? "")} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
   }
@@ -420,9 +504,9 @@ export function PivomartCard({ channelId, appPassword, affiliate = false }: { ch
               {current.fields.filter((f) => !embedded.has(f.path) && (!activeGroup || groupOf(f) === activeGroup)).map((f) => {
                 const h = hideOf(f);
                 return (
-                  <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "order" || f.type === "checks" || f.type === "textarea" || f.type === "richtext" || f.type === "link" ? "md:col-span-2" : ""}`}>
+                  <div key={f.path} className={`space-y-1.5 ${f.type === "repeater" || f.type === "order" || f.type === "checks" || f.type === "products" || f.type === "textarea" || f.type === "richtext" || f.type === "link" ? "md:col-span-2" : ""}`}>
                     <Label className="text-sm">{f.label}</Label>
-                    <FieldInput field={f} value={val(f.path)} image={st.images[f.path]} onChange={(v) => setField(f.path, v)}
+                    <FieldInput field={f} value={val(f.path)} image={st.images[f.path]} channelId={channelId} onChange={(v) => setField(f.path, v)}
                       hide={h ? { field: h, value: val(h.path), onChange: (v) => setField(h.path, v) } : undefined} />
                   </div>
                 );

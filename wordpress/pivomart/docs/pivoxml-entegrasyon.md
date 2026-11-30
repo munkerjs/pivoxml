@@ -229,6 +229,13 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.43 (30.11.2026) — sepet önerilerinde öne çıkan ürünler
+Yeni ayar `cart.featured` (alan türü `products`: sıralı Woo ürün kimlikleri). PivoXML paneli Site > Tasarım > Pivomart >
+Sepet ve ödeme'de sitede yayındaki kartlardan seçilir/sıralanır. Sağdan açılan sepette ve sepet sayfasında önce bu ürünler
+(görünür + satın alınabilir + stokta + sepette değil) gelir; ücretsiz kargoya kalan tutarı tamamlayan fiyattakiler öne alınır
+(otomatik önerilerle aynı pencere: kalan/1,18 … kalan×2,2), boş kalan yerleri otomatik öneriler doldurur. Saf kural
+`inc/core/CartSuggest.php`. Başka siteden yedek içe aktarılırken liste taşınmaz (kimlikler siteye özgü).
+
 ### 0.2.42 (23.11.2026) — renk seçeneklerinde ürün görseli kırpılmaz
 Ürün sayfasındaki renk kutucukları artık kare kırpılmış küçük resmi değil, oranı korunan görseli kullanır; dikey
 ürünlerin (hesap makinesi vb.) tamamı kutuya sığar.

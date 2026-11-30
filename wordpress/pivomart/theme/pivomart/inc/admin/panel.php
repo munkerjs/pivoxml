@@ -497,6 +497,9 @@ function pm_panel_localize( array $set, array $layouts, array $refs ): array {
 			$set['account'][ $k ] = (string) $page( $set['account'][ $k ] );
 		}
 	}
+	if ( isset( $set['cart']['featured'] ) ) { // Ürün kimlikleri siteye özgü: başka sitede başka ürünlere denk gelir.
+		unset( $set['cart']['featured'] );
+	}
 	foreach ( array( 'brand.logo', 'push.icon' ) as $path ) { // Görsel kimlikleri bu sitede başka dosyalar.
 		list( $a, $b ) = explode( '.', $path );
 		if ( isset( $set[ $a ][ $b ] ) ) {

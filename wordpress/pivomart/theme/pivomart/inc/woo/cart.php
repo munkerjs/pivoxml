@@ -130,7 +130,33 @@ function pm_cart_suggest_ids( int $limit = 4 ): array {
 			}
 		}
 	}
-	return $out;
+	return \Pivomart\CartSuggest::merge( pm_cart_featured_ids( $in_cart, $prog ), $out, $in_cart, $limit );
+}
+
+/**
+ * Mağaza sahibinin seçtiği öne çıkan ürünler (cart.featured): görünür + satın alınabilir + stokta + sepette değil.
+ * Ücretsiz kargoya kalan tutarı tamamlayanlar öne (CartSuggest::order_featured).
+ *
+ * @return int[]
+ */
+function pm_cart_featured_ids( array $in_cart, ?array $prog ): array {
+	$list = Settings::get( 'cart.featured', array() );
+	if ( ! is_array( $list ) || ! $list ) {
+		return array();
+	}
+	$prices = array();
+	foreach ( array_slice( $list, 0, 24 ) as $id ) {
+		$id = (int) $id;
+		if ( $id <= 0 || in_array( $id, $in_cart, true ) || isset( $prices[ $id ] ) ) {
+			continue;
+		}
+		$p = wc_get_product( $id );
+		if ( $p && $p->is_visible() && $p->is_purchasable() && $p->is_in_stock() ) {
+			$prices[ $id ] = (float) pm_display_price( $p );
+		}
+	}
+	$rem = $prog && 'progress' === $prog['state'] ? (float) $prog['remaining'] : null;
+	return \Pivomart\CartSuggest::order_featured( $prices, $rem );
 }
 
 /** Çekmece için öneri verisi (istemcide textContent ile basılır). */
