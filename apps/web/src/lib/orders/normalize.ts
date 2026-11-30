@@ -1,3 +1,4 @@
+import type { PzValue } from "../personalization/schema";
 // Sipariş normalleştirme (SAF, worker-güvenli): kanal sağlayıcı sipariş gövdelerini
 // (Woo / pazaryeri) havuzun ortak modeline indirger + durum sözlüklerini tek enum'a eşler.
 // DİKKAT: yalnız tip import'u kullan (runtime bağımlılığı yok) — worker tsx "@/" çözmez.
@@ -70,7 +71,7 @@ export interface WooOrderInput {
   customer: string; email: string; date: string; phone?: string | null; taxId?: string | null;
   attribution?: { t: string; s: string; m: string } | null; // Menşe (WC Order Attribution) — raw'da saklanır
   shippingTotal?: number | null; // müşteriden alınan kargo (KDV dahil) — raw'da saklanır; siparişler gridi "Ücretsiz Kargo" etiketi
-  items?: { productId: number; variationId?: number; sku: string; qty: number; total: number; excelOfferId?: string | null; excelOfferRevision?: string | null }[];
+  items?: { productId: number; variationId?: number; sku: string; qty: number; total: number; excelOfferId?: string | null; excelOfferRevision?: string | null; pz?: PzValue[] }[];
 }
 
 const num = (v: unknown): number => { const n = parseFloat(String(v ?? "")); return Number.isFinite(n) ? n : 0; };

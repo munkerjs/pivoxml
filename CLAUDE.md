@@ -291,6 +291,15 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (`/uploads` rotası `private/` altını SERVİS ETMEZ). İndirme oturumsuz, 2 sa imzalı `/api/print-files/<token>` (`printToken.ts`, AUTH_SECRET;
   middleware PUBLIC) → "Bambu Studio'da aç" = `bambustudio://open?file=<imzalı adres>`. Sipariş detayında baskılı kalemde model sayfası + dosya
   düğmeleri (`orderPrintInfoAction`, `PrintFileButtons.tsx`). Dosyalar siteye GİTMEZ.
+- **Ürün kişiselleştirme** (0212 `master_stock_cards.personalization`, eklenti ≥0.77.0 `VST_Personalization`, 2026-11-30): kart > "Kişiselleştirme"
+  sekmesi (`PersonalizationTab.tsx`, kendi Kaydet'i; `setMscPersonalization` değişince Woo yayınlarına `personalization` bekleyen alanı yazar,
+  varyasyon yayınları HARİÇ). Alan türleri text/textarea/select/color/checkbox/image/file (saf `lib/personalization/schema.ts`; ≤10 alan, ek ücret
+  sitenin para biriminde KDV dahil). Woo meta `_vst_personalization` (JSON; `personalizationMetaFor`: ayarsız kartta GÖNDERİLMEZ — binlerce boş
+  meta satırı açılmasın; kaldırılınca bir kez ""). Eklenti: "Sepete ekle" üstünde alanlar, AJAX yükleme `vst_pz_upload` (nonce + IP başına saatte 40 +
+  uzantı/içerik denetimi + rastgele ad, `uploads/vst-personalization/` PHP kapalı; siparişe girmeyen 3 günde silinir, sipariş dosyası `o/` altına
+  kopyalanır), farklı kişiselleştirme = ayrı sepet satırı, ek ücret ürün yüklenirken BİR kez eklenir (adet paketi satırında `after_bundle` 21),
+  listelerde "Kişiselleştir" → ürün sayfası, Store API'de zorunlu alanlı ürün reddedilir. Sipariş kalemi görünür meta + gizli `_vst_pz` →
+  `parseWooOrder` `items[].pz` (raw) → sipariş detayında "Kişiselleştirme" kutusu. Pazaryerine GİTMEZ.
 - **Ücretsiz AI görsel: Cloudflare Workers AI** (Görsel Stüdyosu modeli `cf:flux-schnell`, FLUX.1 [schnell] Apache-2.0 → ticari kullanım serbest;
   günde 10.000 neuron ücretsiz): ayrı anahtar tablosu YOK — Entegrasyonlar > Ücretsiz Modeller > "Cloudflare Workers AI" bağlantısı (adres
   `…/client/v4/accounts/<hesap id>/ai/v1`, anahtar = API token) `getCloudflareAiCreds` ile görsel için de kullanılır. Model `textOnly`: ürün

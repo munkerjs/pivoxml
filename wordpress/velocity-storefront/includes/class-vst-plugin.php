@@ -153,6 +153,8 @@ final class VST_Plugin {
 		VST_Growth::hooks();
 		require_once VST_DIR . 'includes/class-vst-videos.php';
 		VST_Videos::hooks();
+		require_once VST_DIR . 'includes/class-vst-personalization.php';
+		VST_Personalization::hooks(); // ürün kişiselleştirme: isim/not/seçim/renk/görsel/dosya alanları (≥0.77.0)
 		require_once VST_DIR . 'includes/class-vst-marketing-contacts.php';
 		VST_Marketing_Contacts::hooks();
 		require_once VST_DIR . 'includes/class-vst-customers.php';

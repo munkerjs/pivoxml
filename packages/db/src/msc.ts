@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, or,
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTenant, getDb, type Database } from "./client";
 import * as schema from "./schema";
-import type { MscVideo } from "./schema";
+import type { MscVideo, MscPersonalizationConfig } from "./schema";
 import { mscSalePriceExpression, mscPriceSql, type MscPriceFilterRule } from "./msc-sale-price-filter";
 import { categoryPathCond, CATEGORY_COUNT_LIMIT, type CategoryCount } from "./category-path";
 import { foldTR } from "./feeds-name-case";
@@ -510,6 +510,7 @@ export interface MscInput {
 export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images" | "videos">> {
   videos: MscVideo[];
   excelManaged?: boolean;
+  personalization?: MscPersonalizationConfig | null;
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
   supplierName?: string | null; // tedarikçi adı (liste sorgusu doldurur)

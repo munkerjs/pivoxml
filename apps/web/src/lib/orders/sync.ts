@@ -14,6 +14,7 @@ import { getMarketplaceAdapter } from "../marketplace/registry";
 import { computeMscPricing, type MarginType } from "../msc/pricing";
 import { computeDesi } from "../shipping/desi";
 import { wooLineExcelAttribution, wooToOrder, mpToOrder, type WooOrderInput, type NormalizedOrder } from "./normalize";
+import { parseWooPersonalization } from "../personalization/schema";
 import { runAutomationsForNewOrders, type AutomationEntry } from "./run-automations";
 import { dateWindows } from "./dateWindows";
 
@@ -65,6 +66,7 @@ export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
       ...wooLineExcelAttribution(l),
       productId: Number(l.product_id ?? 0) || 0, variationId: Number(l.variation_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
       qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0,
+      ...(() => { const pz = parseWooPersonalization(l); return pz.length ? { pz } : {}; })(),
     })),
   };
 }

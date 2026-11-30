@@ -253,6 +253,11 @@ export type MscVideo =
   | { kind: "file"; url: string; name: string; size: number; mime: string; title?: string };
 
 /** Baskılı ürünün kaynak 3D modeli (lisans izlenebilirliği). */
+export interface MscPersonalizationConfig {
+  enabled: boolean;
+  fields: { id: string; type: string; label: string; required: boolean; help?: string; placeholder?: string; maxLength?: number;
+    options?: { label: string; price?: number; hex?: string }[]; price?: number; accept?: string[]; maxMb?: number }[];
+}
 export interface MscPrintFileRef { id: string; name: string; ext: string; size: number; at: string }
 /** Baskılı ürünün kaynak 3D modeli (lisans izlenebilirliği) + kartın kendi üretim dosyaları (gizli klasör). Elle yüklenen
  *  dosyayla açılan kartta url/site boş olabilir. */
@@ -334,6 +339,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
   /** Baskılı ürün kaynağı (0211; "Baskılı Ürün Ekle"). Dolu = baskılı ürün → siparişlerde rozet. Siteye GİTMEZ. */
   printSource: jsonb("print_source").$type<MscPrintSource>(),
+  /** Ürün kişiselleştirme alanları (0212; biçim apps/web lib/personalization/schema.ts). Siteye _vst_personalization. */
+  personalization: jsonb("personalization").$type<MscPersonalizationConfig>(),
   // Dönüşüm: adet-paketi teklifi (eklenti _vst_bundle ile aynı şekil; plugin'li sitelere REST ile push).
   bundle: jsonb("bundle").$type<{ enabled: boolean; heading: string; tiers: { qty: number; discType: "pct" | "fixed"; discVal: number; badge: string; gift: number }[] }>(),
   // Çöp kutusu: doluysa ürün silinmiş sayılır (listelerden ve senkrondan hariç). 30 gün sonra worker kalıcı siler.

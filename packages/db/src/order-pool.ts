@@ -63,9 +63,11 @@ export interface OrderPoolItemRow {
   quantity: number; unitPrice: string | null; mscId: string | null; unitCost: string | null; lineProfit: string | null;
   mscName: string | null; // eşleşen ürün kartı adı (productName boşsa gösterim + detay linki için)
 }
+/** Kişiselleştirme değeri (Woo kalemi `_vst_pz`; biçim apps/web lib/personalization/schema.ts PzValue). */
+export interface OrderPzValue { id: string; label: string; type: string; value: string; url?: string; price?: number }
 export interface OrderPoolDetailRow extends OrderPoolRow { shippingAddress: string | null; note: string | null; items: OrderPoolItemRow[];
   /** Woo siparişinin ham kalemleri (ürün id + SKU) — "Siteden Kaldırıldı" kontrolü için. Woo dışı → []. */
-  sourceLines: { productId: number; sku: string }[] }
+  sourceLines: { productId: number; sku: string; pz?: OrderPzValue[] }[] }
 
 export interface OrderPoolFilters {
   source?: OrderSourceKind; normalizedStatus?: OrderStatusKind; channelId?: string;
@@ -562,7 +564,7 @@ export async function getOrderWithItems(tenantId: string, id: string): Promise<O
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.select({
       ...LIST_COLS, shippingAddress: o.shippingAddress, note: o.note,
-      sourceLines: sql<{ productId: number; sku: string }[]>`(select coalesce(jsonb_agg(jsonb_build_object('productId', coalesce((li->>'productId')::bigint, 0), 'sku', coalesce(li->>'sku', ''))), '[]'::jsonb)
+      sourceLines: sql<{ productId: number; sku: string; pz?: OrderPzValue[] }[]>`(select coalesce(jsonb_agg(jsonb_build_object('productId', coalesce((li->>'productId')::bigint, 0), 'sku', coalesce(li->>'sku', ''), 'pz', coalesce(li->'pz', '[]'::jsonb))), '[]'::jsonb)
         from jsonb_array_elements(case when ${o.source} = 'woocommerce' and jsonb_typeof(${o.raw}->'items') = 'array' then ${o.raw}->'items' else '[]'::jsonb end) li)`,
     }).from(o).where(eq(o.id, id)).limit(1);
     if (!row) return null;

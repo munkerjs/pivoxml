@@ -626,6 +626,15 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
     if (!ids.length) return;
     orderPrintInfoAction(ids).then(setPrintInfo).catch(() => {});
   }, [detail]);
+  // Kişiselleştirme (eklenti ≥0.77.0, kalem `_vst_pz`): aynı SKU'lu ham kalemlerin değerleri o havuz kalemine.
+  const pzFor = React.useMemo(() => {
+    const out = new Map<string, NonNullable<OrderPoolDetailRow["sourceLines"][number]["pz"]>[]>();
+    for (const it of detail?.items ?? []) {
+      const sets = (detail?.sourceLines ?? []).filter((l) => (l.sku ?? "") === (it.sku ?? "") && Array.isArray(l.pz) && l.pz.length).map((l) => l.pz!);
+      if (sets.length) out.set(it.id, sets);
+    }
+    return out;
+  }, [detail]);
   // Havuz kalemi ↔ ham Woo kalemi: SKU ile sırayla eşleşir (aynı SKU birden çok satırda olabilir).
   const lineStateFor = React.useMemo(() => {
     const left = [...(detail?.sourceLines ?? [])];
@@ -771,6 +780,20 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
                         : <span>{it.productName || it.mscName || it.sku || it.barcode || "—"}</span>}
                       {lineStateFor.get(it.id) === "removed" && <div><Badge variant="destructive" className="mt-1 text-[10px] font-medium" title="Bu ürün artık sitede yok (silinmiş ya da çöpte)">Siteden Kaldırıldı</Badge></div>}
                       {lineStateFor.get(it.id) === "unpublished" && <div><Badge variant="secondary" className="mt-1 text-[10px] font-medium" title="Ürün sitede duruyor ama yayında değil (taslak/özel)">Yayında Değil</Badge></div>}
+                      {(pzFor.get(it.id) ?? []).map((set, si) => (
+                        <div key={si} className="mt-1.5 space-y-0.5 rounded-md border border-sky-200 bg-sky-50/60 px-2 py-1.5 text-xs dark:border-sky-900 dark:bg-sky-950/30">
+                          <div className="font-medium text-sky-800 dark:text-sky-300">Kişiselleştirme{(pzFor.get(it.id)?.length ?? 0) > 1 ? ` ${si + 1}` : ""}</div>
+                          {set.map((v, vi) => (
+                            <div key={vi} className="flex flex-wrap gap-1">
+                              <span className="text-muted-foreground">{v.label}:</span>
+                              {v.url
+                                ? <a href={v.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">{v.type === "image" ? "🖼 " : "📎 "}{v.value || "Dosya"}</a>
+                                : <span className="whitespace-pre-wrap font-medium">{v.value}</span>}
+                              {v.price ? <span className="text-muted-foreground">(+{v.price})</span> : null}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
                       {it.mscId && printInfo[it.mscId] && (
                         <div className="mt-1.5 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
