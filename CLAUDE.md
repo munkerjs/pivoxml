@@ -286,6 +286,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   `/uploads/studio/<tenant>/` dosyalarını yazar. İstemci `sites.ts`/`pricing.ts` import eder (parse.ts cheerio'lu — istemciye ALMA).
   Kart `master_stock_cards.print_source` (0211, jsonb: url/site/lisans/tasarımcı/onay; siteye GİTMEZ) → dolu = baskılı ürün; Siparişler grid'i
   `listOrderPoolPage` `printed` (kalem → kart print_source) ile Durum'un yanında "Baskılı" rozeti. Görseller onaya sunulur, beğenilmeyen yeniden üretilir.
+  **Baskı dosyaları** (migration YOK, `print_source.files`): kart > "Baskı Dosyaları" (yalnız manuel kart; `PrintFilesTab.tsx`) .3mf/.stl/.step/.obj/.gcode
+  ≤300 MB, 6 MB parçalı `/api/msc/print-files/upload` (içerik imzası `sniffPrintFile`) → GİZLİ `public/uploads/private/print-files/<tenant>/<id>.<ext>`
+  (`/uploads` rotası `private/` altını SERVİS ETMEZ). İndirme oturumsuz, 2 sa imzalı `/api/print-files/<token>` (`printToken.ts`, AUTH_SECRET;
+  middleware PUBLIC) → "Bambu Studio'da aç" = `bambustudio://open?file=<imzalı adres>`. Sipariş detayında baskılı kalemde model sayfası + dosya
+  düğmeleri (`orderPrintInfoAction`, `PrintFileButtons.tsx`). Dosyalar siteye GİTMEZ.
 - **Ücretsiz AI görsel: Cloudflare Workers AI** (Görsel Stüdyosu modeli `cf:flux-schnell`, FLUX.1 [schnell] Apache-2.0 → ticari kullanım serbest;
   günde 10.000 neuron ücretsiz): ayrı anahtar tablosu YOK — Entegrasyonlar > Ücretsiz Modeller > "Cloudflare Workers AI" bağlantısı (adres
   `…/client/v4/accounts/<hesap id>/ai/v1`, anahtar = API token) `getCloudflareAiCreds` ile görsel için de kullanılır. Model `textOnly`: ürün

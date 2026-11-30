@@ -30,6 +30,8 @@ const PUBLIC_PREFIXES = [
   "/api/feeds",
   // Affiliate "Amazon'dan satın al" tıklaması: müşteri sitesinden sendBeacon (imzalı token, oturumsuz).
   "/api/affiliate/click",
+  // Baskı dosyası indirme: süreli imzalı belirteç; dilimleyici (Bambu Studio vb.) oturumsuz indirir.
+  "/api/print-files",
 ];
 
 export default auth((req) => {

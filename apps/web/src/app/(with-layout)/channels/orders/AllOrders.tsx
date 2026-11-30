@@ -17,6 +17,8 @@ import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind
 import { confirmDialog } from "@/lib/confirm";
 import { shipDeadlineState, shipDeadlineText } from "@/lib/orders/shipDeadline";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
+import { orderPrintInfoAction, type PrintInfo } from "../../msc/[id]/printFileActions";
+import { PrintFileRow, ModelPageLink } from "../../msc/[id]/PrintFileButtons";
 import { fetchOrderProductSiteState } from "../[id]/actions";
 import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, saveOrdersViewAction, trendyolOrderDetailAction, tyInvoiceLinkAction, tyInvoiceFileAction, tySplitPackageAction, type OrderGridFilters, type TyPackageDetail } from "./orderPoolActions";
 
@@ -616,6 +618,14 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
     if (!detail || detail.source !== "woocommerce" || !detail.channelId || !detail.sourceLines?.length) return;
     fetchOrderProductSiteState(detail.channelId, detail.sourceLines.map((l) => l.productId)).then(setSiteState).catch(() => {});
   }, [detail]);
+  // Baskılı ürün kalemleri: model sayfası + kartın baskı dosyaları (İndir / Bambu Studio'da aç).
+  const [printInfo, setPrintInfo] = React.useState<Record<string, PrintInfo>>({});
+  React.useEffect(() => {
+    setPrintInfo({});
+    const ids = (detail?.items ?? []).map((it) => it.mscId).filter((x): x is string => !!x);
+    if (!ids.length) return;
+    orderPrintInfoAction(ids).then(setPrintInfo).catch(() => {});
+  }, [detail]);
   // Havuz kalemi ↔ ham Woo kalemi: SKU ile sırayla eşleşir (aynı SKU birden çok satırda olabilir).
   const lineStateFor = React.useMemo(() => {
     const left = [...(detail?.sourceLines ?? [])];
@@ -761,6 +771,16 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
                         : <span>{it.productName || it.mscName || it.sku || it.barcode || "—"}</span>}
                       {lineStateFor.get(it.id) === "removed" && <div><Badge variant="destructive" className="mt-1 text-[10px] font-medium" title="Bu ürün artık sitede yok (silinmiş ya da çöpte)">Siteden Kaldırıldı</Badge></div>}
                       {lineStateFor.get(it.id) === "unpublished" && <div><Badge variant="secondary" className="mt-1 text-[10px] font-medium" title="Ürün sitede duruyor ama yayında değil (taslak/özel)">Yayında Değil</Badge></div>}
+                      {it.mscId && printInfo[it.mscId] && (
+                        <div className="mt-1.5 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline" className="border-violet-300 text-[10px] font-medium text-violet-700 dark:text-violet-300"><Printer className="mr-1 size-3" /> Baskılı</Badge>
+                            <ModelPageLink url={printInfo[it.mscId].url} site={printInfo[it.mscId].site} />
+                          </div>
+                          {printInfo[it.mscId].files.map((f) => <PrintFileRow key={f.id} file={f} />)}
+                          {printInfo[it.mscId].files.length === 0 && <p className="text-[11px] text-muted-foreground">Baskı dosyası yok — ürün kartı &gt; Baskı Dosyaları&apos;ndan .3mf yükleyebilirsiniz.</p>}
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-1.5 text-xs text-muted-foreground">{it.sku || it.barcode || "—"}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{it.quantity}</td>

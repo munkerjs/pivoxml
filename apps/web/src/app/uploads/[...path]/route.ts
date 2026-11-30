@@ -32,6 +32,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
     return new Response("Forbidden", { status: 403 });
   }
 
+  // Gizli dosyalar (baskı dosyaları vb.) yalnız imzalı uçtan iner.
+  if (rel.split("/")[0] === "private") return new Response("Not found", { status: 404 });
+
   try {
     const info = await stat(filePath);
     if (!info.isFile()) return new Response("Not found", { status: 404 });

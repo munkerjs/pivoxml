@@ -153,3 +153,31 @@ describe("normalizePrintedAnalysis", () => {
     expect(p).toContain("Malzeme: PLA");
   });
 });
+
+import { printExtOf, sniffPrintFile, slicerOpenUrl } from "./printFiles";
+import { signPrintToken, verifyPrintToken } from "./printToken";
+
+describe("baskı dosyaları", () => {
+  it("uzantı + içerik imzası", () => {
+    expect(printExtOf("Kalemlik.gcode.3mf")).toBe("3mf");
+    expect(printExtOf("a.STL")).toBe("stl");
+    expect(printExtOf("virus.exe")).toBeNull();
+    expect(sniffPrintFile("3mf", new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBe(true);
+    expect(sniffPrintFile("3mf", new TextEncoder().encode("solid x"))).toBe(false);
+    expect(sniffPrintFile("step", new TextEncoder().encode("ISO-10303-21;\nHEADER;"))).toBe(true);
+    expect(sniffPrintFile("gcode", new TextEncoder().encode("; generated\nG28\nG1 X10"))).toBe(true);
+    expect(sniffPrintFile("gcode", new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0]))).toBe(false);
+    expect(sniffPrintFile("stl", new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBe(false);
+  });
+  it("imzalı belirteç: doğrular, süresi geçeni/değiştirileni reddeder", () => {
+    const tid = "11111111-1111-4111-8111-111111111111", fid = "a".repeat(32), sec = "s3cret";
+    const t = signPrintToken(tid, fid, 2_000_000_000, sec);
+    expect(verifyPrintToken(t, sec, 1_900_000_000)).toEqual({ tenantId: tid, fileId: fid });
+    expect(verifyPrintToken(t, sec, 2_100_000_000)).toBeNull();
+    expect(verifyPrintToken(t, "baska", 1_900_000_000)).toBeNull();
+    expect(verifyPrintToken(t.replace("aaaa", "aaab"), sec, 1_900_000_000)).toBeNull();
+  });
+  it("dilimleyici adresi", () => {
+    expect(slicerOpenUrl("bambu", "https://x.com/api/print-files/t?n=a b.3mf")).toBe("bambustudio://open?file=https%3A%2F%2Fx.com%2Fapi%2Fprint-files%2Ft%3Fn%3Da%20b.3mf");
+  });
+});

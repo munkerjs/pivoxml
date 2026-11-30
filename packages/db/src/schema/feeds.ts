@@ -253,7 +253,10 @@ export type MscVideo =
   | { kind: "file"; url: string; name: string; size: number; mime: string; title?: string };
 
 /** Baskılı ürünün kaynak 3D modeli (lisans izlenebilirliği). */
-export interface MscPrintSource { url: string; site: string; license: string; commercial: "allowed" | "forbidden" | "unknown"; designer?: string; licenseAck?: boolean; at: string }
+export interface MscPrintFileRef { id: string; name: string; ext: string; size: number; at: string }
+/** Baskılı ürünün kaynak 3D modeli (lisans izlenebilirliği) + kartın kendi üretim dosyaları (gizli klasör). Elle yüklenen
+ *  dosyayla açılan kartta url/site boş olabilir. */
+export interface MscPrintSource { url: string; site: string; license: string; commercial: "allowed" | "forbidden" | "unknown"; designer?: string; licenseAck?: boolean; at: string; files?: MscPrintFileRef[] }
 
 export const masterStockCards = pgTable("master_stock_cards", {
   id: uuid("id").primaryKey().defaultRandom(),
