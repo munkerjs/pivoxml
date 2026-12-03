@@ -22,7 +22,7 @@ const Sep = () => <div className="mx-0.5 my-1 w-px bg-border" />;
  * injectNonce her değiştiğinde injectHtml editöre programatik yazılır (ör. AI ile Doldur).
  * injectImageNonce her değiştiğinde injectImage ({src, alt}) imleç konumuna görsel olarak eklenir.
  */
-export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce, injectImage, injectImageNonce, onChange }: { name: string; defaultValue?: string; injectHtml?: string; injectNonce?: number; injectImage?: { src: string; alt?: string }; injectImageNonce?: number; /** Denetimli kullanım (form dışı, ör. tema ayarları): her değişiklikte HTML. */ onChange?: (html: string) => void }) {
+export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce, injectImage, injectImageNonce, minHeightClass, onChange }: { name: string; defaultValue?: string; injectHtml?: string; injectNonce?: number; injectImage?: { src: string; alt?: string }; injectImageNonce?: number; /** Düzenleme alanı en az yüksekliği (Tailwind sınıfı); varsayılan min-h-[220px]. */ minHeightClass?: string; /** Denetimli kullanım (form dışı, ör. tema ayarları): her değişiklikte HTML. */ onChange?: (html: string) => void }) {
   const [html, setHtmlState] = React.useState(defaultValue);
   const onChangeRef = React.useRef(onChange);
   onChangeRef.current = onChange;
@@ -37,7 +37,7 @@ export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce, i
     content: defaultValue,
     immediatelyRender: false,
     onUpdate: ({ editor }) => setHtml(editor.getHTML()),
-    editorProps: { attributes: { class: "prose prose-sm max-w-none min-h-[220px] p-3 focus:outline-none dark:prose-invert" } },
+    editorProps: { attributes: { class: cn("prose prose-sm max-w-none p-3 focus:outline-none dark:prose-invert", minHeightClass ?? "min-h-[220px]") } },
   });
 
   React.useEffect(() => {

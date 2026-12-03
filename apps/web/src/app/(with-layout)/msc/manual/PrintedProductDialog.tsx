@@ -5,23 +5,32 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Printer, Loader2, Upload, ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles, Check, ExternalLink, RefreshCw, X } from "lucide-react";
+import { Printer, Loader2, Upload, ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles, Check, ExternalLink, RefreshCw, X, Undo2 } from "lucide-react";
 import type { CatalogSets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
+import { RichEditor } from "@/components/ui/RichEditor";
 import { SearchSelect, type SelectOption } from "@/components/ui/SearchSelect";
 import { cn } from "@/lib/utils";
 import { printedMargin } from "@/lib/printedProducts/pricing";
 import { PRINT_SITE_LABEL, PRINT_PLATFORMS } from "@/lib/printedProducts/sites";
 import { BRIDGE_OK, BRIDGE_READY, bridgeOriginKind, buildPrintBookmarklet, parseBridgeMessage } from "@/lib/printedProducts/bookmarklet";
 import type { PrintedImport } from "@/lib/printedProducts/analyze";
+import { PRINTED_EDIT_PRESETS, type PrintedEditField } from "@/lib/printedProducts/ai";
 import { fetchAllCatalog } from "./catalogActions";
 import { uploadMscImages } from "../actions";
-import { analyzePrintedLink, analyzePrintedHtml, createPrintedMsc, generatePrintedImage, applyPrintedImages, printedImageOptions } from "./printedActions";
+import { analyzePrintedLink, analyzePrintedHtml, rewritePrintedText, createPrintedMsc, generatePrintedImage, applyPrintedImages, printedImageOptions } from "./printedActions";
 
 type Step = "link" | "edit" | "images";
+type EditTab = "content" | "seo" | "catalog" | "price";
+const EDIT_TABS: { id: EditTab; label: string }[] = [
+  { id: "content", label: "İçerik" },
+  { id: "seo", label: "SEO" },
+  { id: "catalog", label: "Kategori, marka, birim" },
+  { id: "price", label: "Fiyat, stok, ölçü" },
+];
 type ImgModel = Awaited<ReturnType<typeof printedImageOptions>>["models"][number];
 const ALT_TEMPLATES = [
   { id: "lifestyle", label: "Kullanım ortamında" },
@@ -47,6 +56,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
   const [catValue, setCatValue] = React.useState("");
   const [newPath, setNewPath] = React.useState("");
   const [ack, setAck] = React.useState(false);
+  const [editTab, setEditTab] = React.useState<EditTab>("content");
   // 3) görseller
   const [mscId, setMscId] = React.useState<string | null>(null);
   const [models, setModels] = React.useState<ImgModel[]>([]);
@@ -80,6 +90,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
     setVisual(a.visualPrompt);
     setRefUrl(d.page.images[0] ?? null);
     setAck(false);
+    setEditTab("content");
     setStep("edit");
   };
 
@@ -145,11 +156,14 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
   const needsAck = !!lic && lic.commercial !== "allowed";
   const price = printedMargin(Number(f.cost.replace(",", ".")), Number(f.salePrice.replace(",", ".")), Number(f.vatRate || 0));
 
+  const tabMissing = (t: EditTab) => (t === "content" ? !f.name.trim() : t === "price" ? !(f.cost && f.salePrice) || !price.ok : false);
+
   const create = async () => {
     if (!data) return;
-    if (!f.name.trim()) { toast.error("Ürün adı zorunlu."); return; }
-    if (!price.ok) { toast.error(price.error ?? "Fiyatı kontrol edin."); return; }
+    if (!f.name.trim()) { setEditTab("content"); toast.error("Ürün adı zorunlu."); return; }
+    if (!price.ok) { setEditTab("price"); toast.error(price.error ?? "Fiyatı kontrol edin."); return; }
     if (needsAck && !ack) { toast.error("Lisans uyarısını onaylamadan kart açılamaz."); return; }
+    if (catMode === "existing" && !catValue) setEditTab("catalog");
     if (catMode === "existing" && !catValue && !confirm("Kategori seçmediniz. Kategorisiz devam edilsin mi?")) return;
     setBusy("create");
     const num = (v: string) => (v.trim() ? Number(v.replace(",", ".")) : null);
@@ -212,7 +226,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
   return (
     <>
       <Button variant="outline" onClick={openModal}><Printer className="size-4" /> Baskılı Ürün Ekle</Button>
-      <Modal open={open} onClose={close} title="Baskılı Ürün Ekle (3D model linkinden)" className="max-w-3xl">
+      <Modal open={open} onClose={close} title="Baskılı Ürün Ekle (3D model linkinden)" className={step === "edit" ? "max-w-5xl" : "max-w-3xl"}>
         <div className="mb-4 flex gap-2 text-xs">
           {(["link", "edit", "images"] as Step[]).map((s, i) => (
             <span key={s} className={cn("rounded-full border px-2.5 py-0.5", step === s ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground")}>{i + 1}. {s === "link" ? "Link" : s === "edit" ? "İçerik ve fiyat" : "AI görseller"}</span>
@@ -307,53 +321,74 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
               </ul>
             )}
 
-            <Field label="Ürün adı *"><Input value={f.name} onChange={set("name")} /></Field>
-            <Field label="Kısa açıklama"><textarea value={f.shortDescription} onChange={set("shortDescription")} rows={3} className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field>
-            <Field label="Uzun açıklama (HTML)"><textarea value={f.longDescription} onChange={set("longDescription")} rows={6} className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs" /></Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={`SEO başlığı (${f.metaTitle.length}/60)`}><Input value={f.metaTitle} onChange={set("metaTitle")} /></Field>
-              <Field label="SEF URL"><Input value={f.sefUrl} onChange={set("sefUrl")} /></Field>
+            <div className="flex flex-wrap gap-1 border-b">
+              {EDIT_TABS.map((t) => (
+                <button key={t.id} type="button" onClick={() => setEditTab(t.id)}
+                  className={cn("-mb-px border-b-2 px-3 py-2 text-sm", editTab === t.id ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+                  {t.label}{tabMissing(t.id) && <span className="ml-1 text-[var(--sev-critical)]">•</span>}
+                </button>
+              ))}
             </div>
-            <Field label={`SEO açıklaması (${f.metaDescription.length}/160)`}><Input value={f.metaDescription} onChange={set("metaDescription")} /></Field>
-            <Field label="Anahtar kelimeler (virgülle)"><Input value={f.metaKeywords} onChange={set("metaKeywords")} /></Field>
 
-            <div className="space-y-2 rounded-md border p-3">
-              <Label>Kategori</Label>
-              {data.analysis.category.reason && <p className="text-xs text-muted-foreground">AI: {data.analysis.category.reason}</p>}
-              <div className="flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-1.5"><input type="radio" checked={catMode === "existing"} onChange={() => setCatMode("existing")} /> Paneldeki kategoriden seç</label>
-                <label className="flex items-center gap-1.5"><input type="radio" checked={catMode === "new"} onChange={() => setCatMode("new")} /> Yeni kategori aç</label>
+            {/* Sekmeler hep bağlı kalır (gizlenir): editör içeriği ve AI geri alma kaybolmasın. */}
+            <div className={cn("space-y-4", editTab !== "content" && "hidden")}>
+              <Field label="Ürün adı *"><Input value={f.name} onChange={set("name")} /></Field>
+              <AiRichField label="Kısa açıklama" field="short" name="printed_short" value={f.shortDescription} productName={f.name} minHeightClass="min-h-[110px]"
+                onChange={(v) => setF((s) => ({ ...s, shortDescription: v }))} />
+              <AiRichField label="Uzun açıklama" field="long" name="printed_long" value={f.longDescription} productName={f.name} minHeightClass="min-h-[260px]"
+                onChange={(v) => setF((s) => ({ ...s, longDescription: v }))} />
+            </div>
+
+            <div className={cn("space-y-4", editTab !== "seo" && "hidden")}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={`SEO başlığı (${f.metaTitle.length}/60)`}><Input value={f.metaTitle} onChange={set("metaTitle")} /></Field>
+                <Field label="SEF URL"><Input value={f.sefUrl} onChange={set("sefUrl")} /></Field>
               </div>
-              {catMode === "existing"
-                ? <SearchSelect value={catValue} onChange={setCatValue} options={categoryOpts} allLabel="— Seçiniz —" placeholder="Kategori seçin" />
-                : <div className="space-y-1">
-                    <Input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder="Ana Kategori › Alt Kategori" />
-                    <p className="text-[11px] text-muted-foreground">Kaydedince bu yol Manuel Ürünler &gt; Kategoriler ağacına eklenir (var olan düzeyler yeniden kullanılır).</p>
-                  </div>}
+              <Field label={`SEO açıklaması (${f.metaDescription.length}/160)`}><textarea value={f.metaDescription} onChange={set("metaDescription")} rows={3} className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field>
+              <Field label="Anahtar kelimeler (virgülle)"><Input value={f.metaKeywords} onChange={set("metaKeywords")} /></Field>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Marka"><SearchSelect value={f.brand} onChange={(v) => setF((s) => ({ ...s, brand: v }))} options={opts(catalog.brands)} allLabel="— Yok —" placeholder="Marka" /></Field>
-              <Field label="Stok birimi"><SearchSelect value={f.unit} onChange={(v) => setF((s) => ({ ...s, unit: v }))} options={opts(catalog.units)} allLabel="—" placeholder="Birim" /></Field>
-              <Field label="Stok kodu (SKU)"><Input value={f.sku} onChange={set("sku")} /></Field>
+            <div className={cn("space-y-4", editTab !== "catalog" && "hidden")}>
+              <div className="space-y-2 rounded-md border p-3">
+                <Label>Kategori</Label>
+                {data.analysis.category.reason && <p className="text-xs text-muted-foreground">AI: {data.analysis.category.reason}</p>}
+                <div className="flex flex-wrap gap-4 text-sm">
+                  <label className="flex items-center gap-1.5"><input type="radio" checked={catMode === "existing"} onChange={() => setCatMode("existing")} /> Paneldeki kategoriden seç</label>
+                  <label className="flex items-center gap-1.5"><input type="radio" checked={catMode === "new"} onChange={() => setCatMode("new")} /> Yeni kategori aç</label>
+                </div>
+                {catMode === "existing"
+                  ? <SearchSelect value={catValue} onChange={setCatValue} options={categoryOpts} allLabel="— Seçiniz —" placeholder="Kategori seçin" />
+                  : <div className="space-y-1">
+                      <Input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder="Ana Kategori › Alt Kategori" />
+                      <p className="text-[11px] text-muted-foreground">Kaydedince bu yol Manuel Ürünler &gt; Kategoriler ağacına eklenir (var olan düzeyler yeniden kullanılır).</p>
+                    </div>}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Marka"><SearchSelect value={f.brand} onChange={(v) => setF((s) => ({ ...s, brand: v }))} options={opts(catalog.brands)} allLabel="— Yok —" placeholder="Marka" /></Field>
+                <Field label="Stok birimi"><SearchSelect value={f.unit} onChange={(v) => setF((s) => ({ ...s, unit: v }))} options={opts(catalog.units)} allLabel="—" placeholder="Birim" /></Field>
+                <Field label="Stok kodu (SKU)"><Input value={f.sku} onChange={set("sku")} /></Field>
+              </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Field label="Maliyet (₺, KDV hariç) *"><Input inputMode="decimal" value={f.cost} onChange={set("cost")} placeholder="0,00" /></Field>
-              <Field label="Satış fiyatı (₺, KDV dahil) *"><Input inputMode="decimal" value={f.salePrice} onChange={set("salePrice")} placeholder="0,00" /></Field>
-              <Field label="KDV"><SearchSelect value={f.vatRate} onChange={(v) => setF((s) => ({ ...s, vatRate: v }))} options={vatOpts.length ? vatOpts : [{ value: "20", label: "%20" }]} allLabel="—" placeholder="KDV" /></Field>
-              <Field label="Stok"><Input type="number" min="0" step="1" value={f.stock} onChange={set("stock")} /></Field>
+
+            <div className={cn("space-y-4", editTab !== "price" && "hidden")}>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <Field label="Maliyet (₺, KDV hariç) *"><Input inputMode="decimal" value={f.cost} onChange={set("cost")} placeholder="0,00" /></Field>
+                <Field label="Satış fiyatı (₺, KDV dahil) *"><Input inputMode="decimal" value={f.salePrice} onChange={set("salePrice")} placeholder="0,00" /></Field>
+                <Field label="KDV"><SearchSelect value={f.vatRate} onChange={(v) => setF((s) => ({ ...s, vatRate: v }))} options={vatOpts.length ? vatOpts : [{ value: "20", label: "%20" }]} allLabel="—" placeholder="KDV" /></Field>
+                <Field label="Stok"><Input type="number" min="0" step="1" value={f.stock} onChange={set("stock")} /></Field>
+              </div>
+              {f.cost && f.salePrice && (
+                <p className={cn("text-xs", price.ok ? "text-muted-foreground" : "text-[var(--sev-critical)]")}>
+                  {price.ok ? `KDV hariç satış ₺${price.saleExVat.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} · kâr ₺${price.profit.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} (%${price.profitPct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })})` : price.error}
+                </p>
+              )}
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="En (cm)"><Input inputMode="decimal" value={f.en} onChange={set("en")} /></Field>
+                <Field label="Boy (cm)"><Input inputMode="decimal" value={f.boy} onChange={set("boy")} /></Field>
+                <Field label="Yükseklik (cm)"><Input inputMode="decimal" value={f.yukseklik} onChange={set("yukseklik")} /></Field>
+              </div>
+              {data.page.materials.length > 0 && <p className="text-xs text-muted-foreground">Sayfada geçen malzeme: {data.page.materials.join(", ")}</p>}
             </div>
-            {f.cost && f.salePrice && (
-              <p className={cn("text-xs", price.ok ? "text-muted-foreground" : "text-[var(--sev-critical)]")}>
-                {price.ok ? `KDV hariç satış ₺${price.saleExVat.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} · kâr ₺${price.profit.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} (%${price.profitPct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })})` : price.error}
-              </p>
-            )}
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="En (cm)"><Input inputMode="decimal" value={f.en} onChange={set("en")} /></Field>
-              <Field label="Boy (cm)"><Input inputMode="decimal" value={f.boy} onChange={set("boy")} /></Field>
-              <Field label="Yükseklik (cm)"><Input inputMode="decimal" value={f.yukseklik} onChange={set("yukseklik")} /></Field>
-            </div>
-            {data.page.materials.length > 0 && <p className="text-xs text-muted-foreground">Sayfada geçen malzeme: {data.page.materials.join(", ")}</p>}
 
             <div className="flex justify-between gap-2">
               <Button variant="outline" onClick={() => setStep("link")} disabled={!!busy}>Geri</Button>
@@ -469,6 +504,56 @@ function BookmarkletInstall({ highlight }: { highlight?: boolean }) {
           <li>Model sayfasında yer imine tıklayınca sayfa bilgileri (başlık, açıklama, etiketler, lisans, ölçüler) <strong>yalnız PivoXML sekmenize</strong> aktarılır; başka bir yere gönderilmez.</li>
         </ul>
       )}
+    </div>
+  );
+}
+
+/** Zengin metin alanı + "AI ile Düzenle" (hazır talimatlar ya da serbest istek; sonuç editöre yazılır, "Geri al" ile döner). */
+function AiRichField({ label, field, name, value, productName, minHeightClass, onChange }: { label: string; field: PrintedEditField; name: string; value: string; productName: string; minHeightClass: string; onChange: (html: string) => void }) {
+  const [initial] = React.useState(value);
+  const [inject, setInject] = React.useState<{ html: string; nonce: number }>({ html: "", nonce: 0 });
+  const [open, setOpen] = React.useState(false);
+  const [custom, setCustom] = React.useState("");
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [prev, setPrev] = React.useState<string | null>(null);
+  const put = (html: string) => { setInject((s) => ({ html, nonce: s.nonce + 1 })); onChange(html); };
+  const run = async (id: string, instruction: string) => {
+    if (!instruction.trim()) { toast.error("Ne yapılacağını yazın."); return; }
+    setBusy(id);
+    const r = await rewritePrintedText({ field, html: value, instruction, name: productName }).catch((e) => ({ ok: false, error: (e as Error).message, html: undefined }));
+    setBusy(null);
+    if (!r.ok || !r.html) { toast.error(r.error ?? "AI düzenleyemedi"); return; }
+    setPrev(value); put(r.html); toast.success(`${label} düzenlendi`);
+  };
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Label>{label}</Label>
+        <div className="ml-auto flex items-center gap-1">
+          {prev !== null && !busy && <Button type="button" variant="ghost" size="sm" onClick={() => { put(prev); setPrev(null); }}><Undo2 className="size-4" /> Geri al</Button>}
+          <Button type="button" variant={open ? "secondary" : "outline"} size="sm" onClick={() => setOpen((v) => !v)} disabled={!!busy}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4 text-[var(--brand)]" />} AI ile Düzenle
+          </Button>
+        </div>
+      </div>
+      {open && (
+        <div className="space-y-2 rounded-md border bg-muted/30 p-2">
+          <div className="flex flex-wrap gap-1.5">
+            {PRINTED_EDIT_PRESETS.map((p) => (
+              <Button key={p.id} type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={!!busy} onClick={() => run(p.id, p.instruction)}>
+                {busy === p.id && <Loader2 className="size-3 animate-spin" />} {p.label}
+              </Button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <Input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Kendi isteğiniz: ör. kullanım alanlarını öne çıkar, 2 paragrafa indir…"
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void run("custom", custom); } }} disabled={!!busy} />
+            <Button type="button" size="sm" onClick={() => run("custom", custom)} disabled={!!busy || !custom.trim()}>{busy === "custom" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Uygula</Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">AI metinde olmayan özellik eklemez; Google Merchant&apos;ta riskli ifadeler (orijinal, en ucuz…) otomatik çıkarılır.</p>
+        </div>
+      )}
+      <RichEditor name={name} defaultValue={initial} injectHtml={inject.html} injectNonce={inject.nonce} minHeightClass={minHeightClass} onChange={onChange} />
     </div>
   );
 }

@@ -105,3 +105,47 @@ export function normalizePrintedAnalysis(raw: unknown, options: { value: string;
     warnings,
   };
 }
+
+// ── "AI ile Düzenle": kullanıcının yazdığı / AI'ın ürettiği kısa ya da uzun açıklamayı bir talimata göre yeniden yazar. ──
+export type PrintedEditField = "short" | "long";
+export const PRINTED_EDIT_PRESETS = [
+  { id: "shorter", label: "Kısalt", instruction: "Metni anlamını koruyarak belirgin biçimde kısalt." },
+  { id: "longer", label: "Genişlet", instruction: "Metni daha ayrıntılı ve açıklayıcı yap; yalnız metinde zaten olan bilgileri aç, yeni özellik uydurma." },
+  { id: "bullets", label: "Maddele", instruction: "Öne çıkan bilgileri madde işaretli liste (<ul><li>) olarak düzenle." },
+  { id: "warm", label: "Samimi", instruction: "Tonu daha sıcak ve samimi yap, abartıya kaçma." },
+  { id: "pro", label: "Profesyonel", instruction: "Tonu daha profesyonel ve net yap." },
+  { id: "seo", label: "SEO uyumlu", instruction: "Ürün adındaki ana arama ifadelerini doğal biçimde metne yerleştir; anahtar kelime doldurma yapma." },
+  { id: "fix", label: "Yazım düzelt", instruction: "Yalnız yazım, noktalama ve dil bilgisi hatalarını düzelt; içeriği değiştirme." },
+] as const;
+
+export const PRINTED_EDIT_SYSTEM = `Sen Türkiye'de 3D yazıcıyla üretilmiş ürün satan bir e-ticaret mağazasının Türkçe içerik editörüsün.
+Sana bir ürün açıklaması (HTML) ve bir düzenleme talimatı verilir. Talimata göre metni yeniden yaz.
+
+KURALLAR:
+- Talimat yalnız üslup/biçim/uzunluk içindir; aşağıdaki kuralları EZEMEZ.
+- Uydurma yok: metinde olmayan ölçü, malzeme, ağırlık, dayanıklılık, gıdaya uygunluk, su geçirmezlik, sertifika, garanti bilgisi EKLEME.
+- Google Merchant uyumu: "orijinal", "lisanslı", "resmi ürün", "en ucuz", "aynı gün kargo", "ücretsiz iade" gibi iddialar YASAK.
+- Yapay zeka klişelerinden kaçın ("dünyasına adım atın", "olmazsa olmaz").
+- İzinli HTML: h2, h3, p, ul, ol, li, strong, em, br. Bağlantı (<a>), görsel, stil KOYMA.
+- Kısa açıklama 1-3 kısa paragraf ya da kısa bir liste olsun, başlık (h2/h3) kullanma.
+
+ÇIKTI: SADECE geçerli JSON: {"html":"..."}`;
+
+export function buildPrintedEditPrompt(input: { field: PrintedEditField; html: string; instruction: string; name?: string }): string {
+  return [
+    `ALAN: ${input.field === "short" ? "Kısa açıklama" : "Uzun açıklama"}`,
+    input.name ? `ÜRÜN ADI: ${input.name.slice(0, 200)}` : "",
+    `TALİMAT: ${input.instruction.slice(0, 600)}`,
+    "METİN:",
+    input.html.slice(0, 12000) || "(boş — ürün adına göre yeni metin yaz)",
+  ].filter(Boolean).join("\n");
+}
+
+/** AI yanıtı → temiz HTML (izinli etiketler, riskli ifadeler atılır; kısa açıklamada başlık paragrafa döner). */
+export function normalizePrintedEdit(raw: unknown, field: PrintedEditField): string {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  let html = cleanHtml(str(o.html, field === "short" ? 3000 : 14000));
+  html = html.replace(/>([^<]+)</g, (_m, t: string) => `>${t.replace(RISKY, "").replace(/[ \t]{2,}/g, " ")}<`);
+  if (field === "short") html = html.replace(/<(\/?)h[2-4]>/g, "<$1p>");
+  return html.trim();
+}

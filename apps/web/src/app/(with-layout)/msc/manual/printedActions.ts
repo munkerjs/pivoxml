@@ -1,18 +1,18 @@
 "use server";
 // "Baskılı ürün ekle": 3D model linki → sayfa okuma (engelde kullanıcı HTML yükler) → AI Türkçe içerik + kategori
 // önerisi → maliyet/satış fiyatı → manuel MSC kartı → AI görseller (kaynak görsel YALNIZ referans; karta gitmez).
-import { listAllCatalog, addCatalogItem, setMscPrintSource, createMasterStockCard, getMasterStockCard, updateMasterStockCard, countMscCards, getStudioDefaults, getTenantAiSettings, getCloudflareAiCreds } from "@velocity/db";
+import { getActiveAiConfigForTenant, listAllCatalog, addCatalogItem, setMscPrintSource, createMasterStockCard, getMasterStockCard, updateMasterStockCard, countMscCards, getStudioDefaults, getTenantAiSettings, getCloudflareAiCreds } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { limitBlock } from "@/lib/planLimits";
 import { fetchPrintPage, analyzePrintedPage, detectPrintSource, parsePrintPage, type PrintedImport } from "@/lib/printedProducts/analyze";
 import { isBotWall } from "@/lib/printedProducts/parse";
 import { classifyLicense, type CommercialUse } from "@/lib/printedProducts/license";
 import { printedMargin } from "@/lib/printedProducts/pricing";
-import { cleanHtml, slugifyTr } from "@/lib/printedProducts/ai";
+import { cleanHtml, slugifyTr, PRINTED_EDIT_SYSTEM, buildPrintedEditPrompt, normalizePrintedEdit, type PrintedEditField } from "@/lib/printedProducts/ai";
 import { generateAiProductImage } from "@/lib/imageStudio/ai";
 import { AI_MODELS, AI_TEMPLATES } from "@/lib/imageStudio/aiCatalog";
 import { sanitizeStudio } from "@/lib/imageStudio/process";
-import { AiFreeExhaustedError } from "@/lib/ai/generate";
+import { AiFreeExhaustedError, generateText, extractJson } from "@/lib/ai/generate";
 
 export type PrintedAnalyzeResult = { ok: boolean; blocked?: boolean; error?: string; data?: PrintedImport };
 
@@ -54,6 +54,27 @@ export async function analyzePrintedHtml(input: { url: string; html: string; not
   if (h.length < 200) return { ok: false, error: "Sayfadan içerik gelmedi; sayfa tamamen yüklendikten sonra yer imine yeniden tıklayın." };
   if (isBotWall(h)) return { ok: false, error: "Sayfa henüz robot doğrulamasında. Tarayıcınızda doğrulama bitip model sayfası açılınca yer imine yeniden tıklayın." };
   return analyzeHtml(tid, url, h.slice(0, 8_000_000), note);
+}
+
+/** "AI ile Düzenle": kısa/uzun açıklamayı talimata göre yeniden yazar (tek nesne argüman — bkz. analyzePrintedHtml). */
+export async function rewritePrintedText(input: { field: PrintedEditField; html: string; instruction: string; name?: string }): Promise<{ ok: boolean; html?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const field: PrintedEditField = input?.field === "short" ? "short" : "long";
+  const instruction = String(input?.instruction ?? "").trim();
+  if (!instruction) return { ok: false, error: "Ne yapılacağını yazın ya da hazır bir seçenek seçin." };
+  try {
+    const cfg = await getActiveAiConfigForTenant(tid);
+    if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Entegrasyonlar." };
+    const raw = await generateText({ ...cfg, tenantId: tid }, PRINTED_EDIT_SYSTEM,
+      buildPrintedEditPrompt({ field, html: String(input.html ?? ""), instruction, name: input.name ? String(input.name) : undefined }),
+      field === "short" ? 900 : 3200, { feature: "product-content", json: true });
+    const html = normalizePrintedEdit(extractJson<unknown>(raw), field);
+    if (!html) return { ok: false, error: "AI boş yanıt döndü; yeniden deneyin." };
+    return { ok: true, html };
+  } catch (e) {
+    return { ok: false, error: e instanceof AiFreeExhaustedError ? "Ücretsiz AI kotası doldu; biraz sonra yeniden deneyin." : (e as Error).message || "AI yanıt veremedi." };
+  }
 }
 
 export interface PrintedCardInput {
