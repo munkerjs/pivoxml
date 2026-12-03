@@ -1,5 +1,6 @@
 "use client";
-// "Baskılı ürün ekle": 3D model linki → analiz (engelde HTML yükleme) → içerik + kategori + fiyat → kart → AI görseller.
+// "Baskılı ürün ekle": 3D model linki → analiz (robot korumalı sitede "PivoXML'e gönder" yer imi — sayfayı kullanıcının
+// tarayıcısı aktarır, korumayı aşmıyoruz; bkz. lib/printedProducts/bookmarklet.ts) → içerik + kategori + fiyat → kart → AI görseller.
 // Kaynak sitenin görselleri karta/siteye GİTMEZ; yalnız AI'a biçim referansı olarak verilir.
 import React from "react";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { SearchSelect, type SelectOption } from "@/components/ui/SearchSelect";
 import { cn } from "@/lib/utils";
 import { printedMargin } from "@/lib/printedProducts/pricing";
 import { PRINT_SITE_LABEL, PRINT_PLATFORMS } from "@/lib/printedProducts/sites";
+import { BRIDGE_OK, BRIDGE_READY, bridgeOriginKind, buildPrintBookmarklet, parseBridgeMessage } from "@/lib/printedProducts/bookmarklet";
 import type { PrintedImport } from "@/lib/printedProducts/analyze";
 import { fetchAllCatalog } from "./catalogActions";
 import { uploadMscImages } from "../actions";
@@ -90,20 +92,44 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
     else if (r.blocked) setBlocked(r.error ?? "Site otomatik okumaya izin vermedi.");
     else toast.error(r.error ?? "Analiz yapılamadı");
   };
-  const analyzeHtml = async (html: string) => {
+  const analyzeHtml = async (pageUrl: string, html: string) => {
     setBusy("upload");
-    const r = await analyzePrintedHtml(url.trim(), html, note).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
+    const r = await analyzePrintedHtml(pageUrl, html, note).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
     setBusy(null);
-    if (r.ok && r.data) { setBlocked(null); setPasted(""); take(r.data); } else toast.error(r.error ?? "Analiz yapılamadı");
+    if (r.ok && r.data) { setBlocked(null); setBridge(null); take(r.data); } else toast.error(r.error ?? "Analiz yapılamadı");
   };
-  const uploadHtml = async (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > 8_000_000) { toast.error("Dosya 8 MB'den büyük."); return; }
-    if (!/\.(html?|mhtml?)$/i.test(file.name) && !/html/.test(file.type)) { toast.error("HTML dosyası seçin (.html)."); return; }
-    await analyzeHtml(await file.text());
-  };
-  const [pasted, setPasted] = React.useState("");
-  const [dragOver, setDragOver] = React.useState(false);
+
+  // Yer imi köprüsü: model sayfasındaki "PivoXML'e gönder" bu sekmeyi ?printed=bridge ile açar; içerik postMessage ile gelir.
+  const [bridge, setBridge] = React.useState<null | { state: "waiting" } | { state: "noopener" } | { state: "confirm"; url: string; html: string; origin: string }>(null);
+  React.useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("printed") !== "bridge") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    reset(); setOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {});
+    const opener = window.opener as Window | null;
+    if (!opener) { setBridge({ state: "noopener" }); return; }
+    setBridge({ state: "waiting" });
+    let got = false;
+    const onMsg = (e: MessageEvent) => {
+      if (got || e.source !== opener) return;
+      const kind = bridgeOriginKind(e.origin);
+      const msg = kind ? parseBridgeMessage(e.data, e.origin) : null;
+      if (!msg) return;
+      got = true;
+      try { opener.postMessage({ type: BRIDGE_OK }, e.origin); } catch { /* sekme kapanmış olabilir */ }
+      setUrl(msg.url);
+      if (kind === "known") { setBridge({ state: "waiting" }); void analyzeHtml(msg.url, msg.html); }
+      else setBridge({ state: "confirm", url: msg.url, html: msg.html, origin: e.origin });
+    };
+    window.addEventListener("message", onMsg);
+    // "Hazırım" sinyali (veri içermez); yer imi yalnız bizim origin'imizden gelen sinyale yanıt verir.
+    let n = 0;
+    const t = window.setInterval(() => {
+      if (got || ++n > 30) { window.clearInterval(t); if (!got) setBridge({ state: "noopener" }); return; }
+      try { opener.postMessage({ type: BRIDGE_READY }, "*"); } catch { /* yok say */ }
+    }, 700);
+    return () => { window.removeEventListener("message", onMsg); window.clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Referans görseli: site görsel sunucusu da engelleyebilir → kullanıcı kendi ekran görüntüsünü yükler (yalnız AI görür).
   const [ownRefs, setOwnRefs] = React.useState<string[]>([]);
   const uploadRef = async (file: File | undefined) => {
@@ -203,31 +229,34 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ör. PLA ile basıyoruz, 3 renk seçeneği var, boyu 15 cm" />
             </Field>
             <p className="text-xs text-muted-foreground">Sayfadaki başlık, açıklama, etiketler, ölçü/malzeme ve model lisansı okunur; AI Türkçe ad, açıklama, SEO ve kategori önerir. Kaynak sitenin görselleri ürüne <strong>konmaz</strong> — görseller sonraki adımda AI ile yeniden üretilir.</p>
-            {blocked && (
-              <div className="space-y-3 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
-                <p>Bu site sayfalarını sunucuların okumasına kapatmış (robot koruması) — bu bir hata değil, siteler böyle çalışıyor; korumayı aşmıyoruz. Sayfayı <strong>siz</strong> açıp bize verin, gerisi aynı:</p>
-                <ol className="list-decimal space-y-1 pl-5 text-xs">
-                  <li><a href={url.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">Model sayfasını yeni sekmede açın <ExternalLink className="size-3" /></a> (sayfa tamamen yüklensin).</li>
-                  <li>Ya <strong>Ctrl+S</strong> (Mac: <strong>⌘+S</strong>) → “Web sayfası, yalnızca HTML” ile kaydedip dosyayı aşağı sürükleyin;</li>
-                  <li>ya da sayfada sağ tık → <strong>Sayfa kaynağını görüntüle</strong> → <strong>Ctrl+A</strong>, <strong>Ctrl+C</strong> → aşağıdaki kutuya yapıştırın.</li>
-                </ol>
-                <label
-                  onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-                  onDragLeave={() => setDragOver(false)}
-                  onDrop={(e) => { e.preventDefault(); setDragOver(false); uploadHtml(e.dataTransfer.files?.[0]); }}
-                  className={cn("flex cursor-pointer flex-col items-center gap-1 rounded-md border-2 border-dashed bg-background p-4 text-center text-sm", dragOver && "border-primary bg-primary/5")}>
-                  {busy === "upload" ? <Loader2 className="size-5 animate-spin" /> : <Upload className="size-5" />}
-                  <span>Kaydettiğiniz .html dosyasını buraya sürükleyin ya da tıklayıp seçin</span>
-                  <input type="file" accept=".html,.htm,text/html" className="hidden" disabled={!!busy} onChange={(e) => uploadHtml(e.target.files?.[0])} />
-                </label>
-                <div className="space-y-1.5">
-                  <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={3} placeholder="…ya da sayfa kaynağını buraya yapıştırın" className="w-full rounded-md border bg-background px-3 py-2 font-mono text-[11px]" />
-                  <div className="flex justify-end">
-                    <Button size="sm" onClick={() => analyzeHtml(pasted)} disabled={!!busy || pasted.trim().length < 200}>{busy === "upload" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Yapıştırılanı analiz et</Button>
-                  </div>
+            {bridge?.state === "waiting" && (
+              <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-3 text-sm"><Loader2 className="size-4 animate-spin" /> Model sayfasından bilgiler alınıyor ve analiz ediliyor…</div>
+            )}
+            {bridge?.state === "noopener" && (
+              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+                Model sayfasıyla bağlantı kurulamadı. Model sayfasına dönüp yer imine yeniden tıklayın; bu sekme o zaman kendiliğinden dolar.
+                (Site açılır pencereyi engelliyorsa adres çubuğundaki uyarıdan izin verin.)
+              </div>
+            )}
+            {bridge?.state === "confirm" && (
+              <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
+                <p><strong>{new URL(bridge.origin).hostname}</strong> sayfasından bilgi geldi. Bu site tanıdığımız 3D model sitelerinden değil; analiz edilsin mi?</p>
+                <div className="flex justify-end gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setBridge(null)}>Vazgeç</Button>
+                  <Button size="sm" onClick={() => analyzeHtml(bridge.url, bridge.html)} disabled={!!busy}>{busy === "upload" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Analiz et</Button>
                 </div>
               </div>
             )}
+            {blocked && (
+              <div className="space-y-2 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
+                <p>Bu site, sayfalarını sunucuların okumasına kapatmış (robot koruması). Bu bir hata değil, siteler böyle çalışıyor; korumayı aşmıyoruz. Sayfayı tarayıcınız zaten açabildiği için <strong>yer imiyle</strong> tek tıkla aktarırsınız:</p>
+                <ol className="list-decimal space-y-1 pl-5 text-xs">
+                  <li><a href={url.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">Model sayfasını açın <ExternalLink className="size-3" /></a> ve tamamen yüklenmesini bekleyin.</li>
+                  <li>Yer imleri çubuğundaki <strong>PivoXML&apos;e gönder</strong>&apos;e tıklayın. PivoXML yeni sekmede açılır ve analiz kendiliğinden başlar.</li>
+                </ol>
+              </div>
+            )}
+            <BookmarkletInstall highlight={!!blocked} />
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={close} disabled={!!busy}>Vazgeç</Button>
               <Button onClick={analyze} disabled={!!busy}>{busy === "analyze" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Analiz et</Button>
@@ -415,4 +444,31 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+}
+
+/** "PivoXML'e gönder" yer imi: sürüklenerek yer imleri çubuğuna eklenir. React javascript: href'i engellediği için ref ile atanır. */
+function BookmarkletInstall({ highlight }: { highlight?: boolean }) {
+  const ref = React.useRef<HTMLAnchorElement>(null);
+  const [openHelp, setOpenHelp] = React.useState(false);
+  React.useEffect(() => { ref.current?.setAttribute("href", buildPrintBookmarklet(window.location.origin)); }, []);
+  return (
+    <div className={cn("rounded-md border p-3 text-sm", highlight ? "border-primary/50 bg-primary/5" : "bg-muted/30")}>
+      <div className="flex flex-wrap items-center gap-3">
+        {/* eslint-disable-next-line jsx-a11y/anchor-is-valid */}
+        <a ref={ref} draggable onClick={(e) => { e.preventDefault(); toast.message("Tıklamayın, sürükleyin", { description: "Bu düğmeyi tarayıcınızın yer imleri çubuğuna sürükleyip bırakın." }); }}
+          className="inline-flex cursor-grab items-center gap-1.5 rounded-md border border-primary bg-background px-3 py-1.5 font-medium text-primary shadow-sm active:cursor-grabbing">
+          <Printer className="size-4" /> PivoXML&apos;e gönder
+        </a>
+        <span className="text-xs text-muted-foreground">Bu düğmeyi bir kez <strong>yer imleri çubuğuna sürükleyin</strong>. Sonra herhangi bir model sayfasında ona tıklamanız yeterli.</span>
+        <button type="button" className="text-xs underline" onClick={() => setOpenHelp((v) => !v)}>{openHelp ? "Gizle" : "Nasıl?"}</button>
+      </div>
+      {openHelp && (
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+          <li>Yer imleri çubuğu görünmüyorsa açın: Chrome/Edge <strong>Ctrl+Shift+B</strong> (Mac: <strong>⌘+Shift+B</strong>), Firefox <strong>Ctrl+Shift+B</strong> → Araç çubuğu, Safari <strong>Görüntü → Sık Kullanılanlar Çubuğunu Göster</strong>.</li>
+          <li>Düğmeyi çubuğa sürükleyip bırakın. Kurulum bu kadar, her tarayıcıda bir kez yapılır.</li>
+          <li>Model sayfasında yer imine tıklayınca sayfa bilgileri (başlık, açıklama, etiketler, lisans, ölçüler) <strong>yalnız PivoXML sekmenize</strong> aktarılır; başka bir yere gönderilmez.</li>
+        </ul>
+      )}
+    </div>
+  );
 }

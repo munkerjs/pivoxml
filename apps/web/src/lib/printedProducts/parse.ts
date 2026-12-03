@@ -176,7 +176,17 @@ export function parsePrintPage(html: string, url: string): PrintPageData {
 
   let nd: ReturnType<typeof fromNextData> = {};
   const nextRaw = $("script#__NEXT_DATA__").text();
-  if (nextRaw) { try { nd = fromNextData(JSON.parse(nextRaw)); } catch { /* bozuk JSON → diğer kaynaklar */ } }
+  if (nextRaw) {
+    try {
+      const json = JSON.parse(nextRaw);
+      // Yer imi canlı DOM'u gönderir: kullanıcı sitede sayfa yenilemeden başka modele geçtiyse __NEXT_DATA__ İLK modelde kalır
+      // → model numarası adresle uyuşmuyorsa gömülü veri yok sayılır (DOM/meta kullanılır).
+      const want = detectPrintSource(url)?.id ?? null;
+      const d = findKey(json, ["design", "model", "print"]) as { id?: unknown } | undefined;
+      const have = d && typeof d === "object" && d.id != null ? String(d.id) : null;
+      if (!(want && have && want !== have)) nd = fromNextData(json);
+    } catch { /* bozuk JSON → diğer kaynaklar */ }
+  }
   const ld = fromJsonLd($);
 
   const ogTitle = meta('meta[property="og:title"]') || $("title").first().text().trim();

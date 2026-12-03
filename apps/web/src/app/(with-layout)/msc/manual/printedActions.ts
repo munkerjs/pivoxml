@@ -43,13 +43,13 @@ export async function analyzePrintedLink(url: string, note?: string): Promise<Pr
   return analyzeHtml(tid, source.url, got.html, note);
 }
 
-/** Kullanıcının tarayıcıdan kaydettiği sayfa HTML'i ile analiz (site otomatik okumayı engellediğinde). */
+/** "PivoXML'e gönder" yer iminin kullanıcının tarayıcısından aktardığı sayfa ile analiz (site sunucu okumasını engellediğinde). */
 export async function analyzePrintedHtml(url: string, html: string, note?: string): Promise<PrintedAnalyzeResult> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const h = String(html ?? "");
-  if (h.length < 200) return { ok: false, error: "Yüklenen dosya boş ya da HTML değil." };
-  if (isBotWall(h)) return { ok: false, error: "Yüklenen dosya bir robot doğrulama sayfası. Model sayfasını tarayıcıda açıp (Kaydet → “Web sayfası, yalnızca HTML”) tekrar kaydedin." };
+  if (h.length < 200) return { ok: false, error: "Sayfadan içerik gelmedi; sayfa tamamen yüklendikten sonra yer imine yeniden tıklayın." };
+  if (isBotWall(h)) return { ok: false, error: "Sayfa henüz robot doğrulamasında. Tarayıcınızda doğrulama bitip model sayfası açılınca yer imine yeniden tıklayın." };
   return analyzeHtml(tid, url, h.slice(0, 8_000_000), note);
 }
 

@@ -181,3 +181,32 @@ describe("baskı dosyaları", () => {
     expect(slicerOpenUrl("bambu", "https://x.com/api/print-files/t?n=a b.3mf")).toBe("bambustudio://open?file=https%3A%2F%2Fx.com%2Fapi%2Fprint-files%2Ft%3Fn%3Da%20b.3mf");
   });
 });
+
+describe("yer imi köprüsü", () => {
+  it("origin türü ve mesaj doğrulama", async () => {
+    const { bridgeOriginKind, parseBridgeMessage, buildPrintBookmarklet, BRIDGE_PAGE } = await import("./bookmarklet");
+    expect(bridgeOriginKind("https://makerworld.com")).toBe("known");
+    expect(bridgeOriginKind("https://www.printables.com")).toBe("known");
+    expect(bridgeOriginKind("https://evil-printables.com.attacker.io")).toBe("other");
+    expect(bridgeOriginKind("http://makerworld.com")).toBeNull();
+    const html = "<html>" + "x".repeat(300) + "</html>";
+    expect(parseBridgeMessage({ type: BRIDGE_PAGE, url: "https://makerworld.com/en/models/1", html }, "https://makerworld.com")?.url).toBe("https://makerworld.com/en/models/1");
+    expect(parseBridgeMessage({ type: BRIDGE_PAGE, url: "https://other.com/x", html }, "https://makerworld.com")).toBeNull();
+    expect(parseBridgeMessage({ type: "x", url: "https://makerworld.com/a", html }, "https://makerworld.com")).toBeNull();
+    const code = buildPrintBookmarklet("https://panel.pivoxml.com");
+    expect(code.startsWith("javascript:")).toBe(true);
+    const js = decodeURIComponent(code.slice(11));
+    expect(js).toContain('var A="https://panel.pivoxml.com"');
+    expect(() => new Function(js)).not.toThrow(); // sözdizimi geçerli
+  });
+});
+
+describe("yer imi: eskimiş __NEXT_DATA__", () => {
+  it("model numarası adresle uyuşmazsa gömülü veri yok sayılır", async () => {
+    const { parsePrintPage } = await import("./parse");
+    const nd = JSON.stringify({ props: { pageProps: { design: { id: 111, title: "Eski Model", summary: "eski" } } } });
+    const html = `<html><head><title>Yeni Vazo | MakerWorld</title><meta property="og:title" content="Yeni Vazo"></head><body><script id="__NEXT_DATA__" type="application/json">${nd}</script><main>yeni açıklama</main></body></html>`;
+    expect(parsePrintPage(html, "https://makerworld.com/en/models/222").title).toBe("Yeni Vazo");
+    expect(parsePrintPage(html, "https://makerworld.com/en/models/111").title).toBe("Eski Model");
+  });
+});

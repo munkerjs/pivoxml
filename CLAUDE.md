@@ -281,7 +281,10 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   tanınmayan = `unknown`; ikisinde de kart ancak kullanıcının açık onayıyla açılır, sunucu da zorlar) → AI (`ai.ts` istem + `normalizePrintedAnalysis`:
   Türkçe ad/açıklama/SEO, kategori = paneldeki manuel katalog yolu YA DA yeni yol (`addCatalogItem` zinciri), marka/karakter uyarısı, Merchant riskli
   ifadeler atılır) → maliyet (KDV hariç) + satış (KDV dahil) → kart `marginType:"fixed"` (`pricing.ts printedMargin`, fiyat motoru aynı satışı üretir).
-  Sayfa tek sıradan istekle okunur; 403/429/503/robot doğrulaması (`isBotWall`) → kullanıcı sayfanın HTML'ini yükler (bot koruması AŞILMAZ).
+  Sayfa tek sıradan istekle okunur; MakerWorld/Printables/Thingiverse/Cults3D sunucumuza Cloudflare doğrulaması döner (2026-12-03 ölçüldü) →
+  HTML yükleme/yapıştırma KALDIRILDI, yerine "PivoXML'e gönder" yer imi (`bookmarklet.ts`): kullanıcının tarayıcısı açık sayfanın temizlenmiş canlı
+  DOM'unu `/msc/manual?printed=bridge` sekmesine postMessage ile (hedef origin sabit) yollar; panel kaynak = window.opener + https denetler, bilinen
+  sitede analiz kendiliğinden, diğerinde onayla başlar (bot koruması AŞILMAZ). Canlı DOM'da eskimiş `__NEXT_DATA__` (site içi gezinme) model no ile ayıklanır.
   Kaynak görseller karta/siteye GİTMEZ: yalnız AI'a biçim referansı (`buildAiPrompt printReference`); `applyPrintedImages` yalnız hesabın
   `/uploads/studio/<tenant>/` dosyalarını yazar. İstemci `sites.ts`/`pricing.ts` import eder (parse.ts cheerio'lu — istemciye ALMA).
   Kart `master_stock_cards.print_source` (0211, jsonb: url/site/lisans/tasarımcı/onay; siteye GİTMEZ) → dolu = baskılı ürün; Siparişler grid'i
