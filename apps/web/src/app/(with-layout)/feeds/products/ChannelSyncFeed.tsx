@@ -24,7 +24,7 @@ const ACTION: Record<string, { label: string; variant: Variant }> = {
   error: { label: "Hata", variant: "destructive" },
 };
 const SOURCE: Record<string, string> = {
-  "feed-sync": "Feed senkronu", manual: "Manuel", publish: "Yayınlama", adopt: "Devralma", reprice: "Repricing",
+  "feed-sync": "Feed senkronu", manual: "Manuel", publish: "Yayınlama", adopt: "Devralma", reprice: "Repricing", "site-check": "Günlük site kontrolü",
 };
 const PLATFORM: Record<string, string> = {
   woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11",

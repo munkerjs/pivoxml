@@ -694,6 +694,11 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).
+- **Sitede açık kalmış ürün kontrolü** (worker, günde bir İstanbul 07:00 sonrası, site aynası taze siteler; migration YOK, 2026-12-03 Lider
+  olayı: panelde 'removed' ama sitede stokta 14 ürün + panele bağsız açık 2 ürün satıldı): `lib/siteStray/core.ts` (saf) + `run.ts` +
+  `site-stray.ts` (db). 'removed' + aynada satışta → canlı oku, stok 0, YENİDEN OKUYUP doğrula; site ürünü removed'dan sonra sitede düzenlenmişse
+  DOKUNMAZ (bildirir). Bağsız açık ürün: aynı SKU'lu TEK kart + o kartın bu sitedeki yayını bağsız taslak + kaynağı XML'den düşmüşse kapatıp
+  'removed' bağlar; diğerleri yalnız bildirim (Site > Bağlantısız Ürünler). Log kaynağı `site-check`, Redis `site-stray:last:<kanal>`. Kuyruksuz.
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
   "Havuzda Yok" = `SITE_ONLY_PENDING` (havuzda yok + HİÇBİR karta bağlı değil + varyasyona dönüştürmede emekliye ayrılan eski ürün değil);
   karta bağlı olanlar grid'de "kartı var" rozetiyle görünür. Manuel'e Al (`adoptSiteOnlyAsManual`, `SITE_ONLY_ADOPTABLE`) aynı stok kodlu

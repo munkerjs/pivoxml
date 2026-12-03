@@ -3,7 +3,7 @@ import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 
 export type SyncLogAction = "price-stock" | "publish" | "stock-zero" | "unpublish" | "link" | "error" | "auto-price" | "qna" | "claim";
-export type SyncLogSource = "feed-sync" | "manual" | "publish" | "adopt" | "reprice";
+export type SyncLogSource = "feed-sync" | "manual" | "publish" | "adopt" | "reprice" | "site-check";
 export interface SyncLogInput {
   channelId: string; mscId?: string | null; sku: string; action: SyncLogAction;
   salePrice?: number | null; quantity?: number | null; batchId?: string | null;

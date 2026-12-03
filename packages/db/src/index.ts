@@ -245,6 +245,8 @@ export {
 export type { TrackedLink, SuggestionWrite, CompetitorSuggestionRow, SuggestionFilters, SuggestionMatchWrite, SuggestionCheck } from "./competitor-discovery";
 export { getDailyTaskCounts } from "./daily-tasks";
 export { listProductWatchEvents } from "./product-watch";
+export { listStrayCheckChannels, listRemovedButOpen, listUnlinkedOpen, linkStrayAsRemoved } from "./site-stray";
+export type { StrayCheckChannel, RemovedOpenRow, UnlinkedOpenRow } from "./site-stray";
 export { listRepricedOrders } from "./repriced-orders";
 export { listContentExportRows } from "./content-export";
 export type { ContentExportRow } from "./content-export";

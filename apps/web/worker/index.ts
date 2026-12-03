@@ -48,6 +48,9 @@ import { listDueGscInspections, listDueGscSites } from "@velocity/db";
 import { listReconcileAutoChannels } from "@velocity/db";
 import { runAutoAdopt } from "../src/lib/reconcile/auto";
 import { isAutoAdoptDue } from "../src/lib/reconcile/autoSchedule";
+import { listStrayCheckChannels } from "@velocity/db";
+import { runStrayCheck } from "../src/lib/siteStray/run";
+import { isStrayCheckDue } from "../src/lib/siteStray/core";
 import { inspectGscSite, syncGscSite } from "../src/lib/searchConsole/sync";
 import { mpScheduleDue, normalizeMpSchedule, withMpWindow } from "../src/lib/marketplace/schedule";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
@@ -366,6 +369,32 @@ setInterval(async () => {
   } catch (e) { console.error("[reconcile-auto]", (e as Error).message); }
   finally { reconcileAutoRunning = false; }
 }, 10 * 60_000);
+
+// Sitede açık kalmış ürün kontrolü (günde bir, İstanbul 07:00 sonrası, site başına): panelde 'kaldırıldı' ama sitede satışta
+// kalanları stok 0 yapar (yeniden okuyup DOĞRULAR), panele bağsız + tedarikçide olmayan tek kartlıları karta bağlayıp kapatır,
+// kalan bağsız açık ürünleri bildirir. Site aynası (site_products) taze olan sitelerde çalışır. Kuyruksuz + tekrar-güvenli
+// (yarıda kalırsa ertesi gün kalanlar yeniden listelenir) → deploy'u bekletmez. lib/siteStray/*.
+let strayRunning = false;
+setInterval(async () => {
+  if (strayRunning) return;
+  strayRunning = true;
+  try {
+    const { date, hour } = istanbulClock(new Date());
+    for (const c of await listStrayCheckChannels()) {
+      const key = `site-stray:last:${c.channelId}`;
+      if (!isStrayCheckDue(await connection.get(key), date, hour)) continue;
+      const lock = await connection.set(`site-stray:lock:${c.channelId}`, "1", "EX", 3600, "NX");
+      if (lock !== "OK") continue;
+      try {
+        const r = await runStrayCheck(c.tenantId, c.channelId, c.name);
+        await connection.set(key, date, "EX", 3 * 86400);
+        console.log(`[site-stray] ${c.name}: kapatıldı ${r.zeroed.length + r.linkedClosed.length}, hata ${r.failed.length}, kontrol bekleyen ${r.unlinked.length}`);
+      } catch (e) { console.error(`[site-stray] ${c.channelId}`, (e as Error).message); }
+      finally { await connection.del(`site-stray:lock:${c.channelId}`); }
+    }
+  } catch (e) { console.error("[site-stray]", (e as Error).message); }
+  finally { strayRunning = false; }
+}, 30 * 60_000);
 
 // Pazaryeri mağaza aynası (Trendyol/Hepsiburada tüm ürünler): 30 dk'dan eski kanallar sırayla tazelenir. Yalnız OKUR,
 // pazaryerine yazmaz; kuyruksuz + tekrar-güvenli (yarıda kalan tur 15 dk sonra yeniden alınır) → deploy'u bekletmez.
