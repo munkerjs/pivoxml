@@ -700,6 +700,14 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   `competitorContext` ürün başına ≤1 arama, alınamazsa bağlamsız sürer; istem `competitorSerp` = yalnız ÖRÜNTÜ (kopyalama, rakip mağaza
   adı/fiyat/kargo/"en ucuz" iddiası, kaynakta olmayan özellik YOK — Merchant kuralları). Sıralama Takibi satırı "Google'da kimler var?"
   (`components/seo/SerpLookupModal.tsx`, `seo/serpActions.ts`). Kuyruksuz; Google'ı kendimiz kazımak ve bot korumasını aşmak YİNE YASAK.
+  **Site Sağlığı** (`/seo/health`, 0216 `seo_site_health`, 2026-12-03; SEO menüsünün ilk sayfası): site başına günde bir (worker gsc cron'u, kuyruksuz,
+  yalnız OKUR) robots.txt + site haritası (ürün / ürün kategorisi adres sayısı; `sitemapKind`) + Search Console site haritaları ve SAYFA boyutunda
+  28 günlük gösterim (sayfa×sorgu verisi anonim sorguları atar → gösterilen ürün sayısını küçük gösterir; bunu kullanma) + Dizin Durumu dağılımı +
+  30 örnek ürün sayfası (önce dizinde olmayanlar, 0,8 sn arayla) + panel içerik sayıları (`siteHealthContent`: boş/kısa açıklama, boş meta, aynı ad)
+  → `lib/siteHealth/core.ts` SAF `buildIssues` (kritik/önemli/bilgi, neden + ne yapmalı + eylem) + `healthScore`. İçerik ve "taranmış ama alınmamış"
+  sorunları tek tıkla Toplu SEO Editörü'ne (≤1000 kart, `siteHealthIssueMscIds`). 2026-12-03 ölçüm: Lider'de yayındaki 20.909 ürünün 16.463'ü
+  açıklamasız, 20.822'si meta açıklamasız; kategori sayfaları site haritasında yok. 0215: `msc_publications (channel_id, woo_product_id)`
+  dizini (Sıralama/Dizin sayfaları 2 dk → <1 sn) — Woo ürün id'siyle yayın arayan yeni sorgu bunu kullanır.
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

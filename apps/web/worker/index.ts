@@ -44,7 +44,7 @@ import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
 import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels, listMpScheduledChannels, listPendingMscIdsForChannel, setChannelSettings } from "@velocity/db";
 import { refreshMpStore } from "../src/lib/marketplace/storeMirror";
-import { listDueGscInspections, listDueGscSites } from "@velocity/db";
+import { listDueGscInspections, listDueGscSites, listDueSiteHealth } from "@velocity/db";
 import { listReconcileAutoChannels } from "@velocity/db";
 import { runAutoAdopt } from "../src/lib/reconcile/auto";
 import { isAutoAdoptDue } from "../src/lib/reconcile/autoSchedule";
@@ -52,6 +52,7 @@ import { listStrayCheckChannels } from "@velocity/db";
 import { runStrayCheck } from "../src/lib/siteStray/run";
 import { isStrayCheckDue } from "../src/lib/siteStray/core";
 import { inspectGscSite, syncGscSite } from "../src/lib/searchConsole/sync";
+import { runSiteHealth } from "../src/lib/siteHealth/run";
 import { mpScheduleDue, normalizeMpSchedule, withMpWindow } from "../src/lib/marketplace/schedule";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
 import { AUTOPILOT_QUEUE, enqueueAutopilot, type AutopilotJob } from "../src/lib/affiliate/autopilotQueue";
@@ -432,6 +433,11 @@ setInterval(async () => {
         if (!r.ok) { if (!r.busy) console.warn(`[gsc-inspect] ${s.channelId}`, r.error); break; }
         if (r.inspected === 0 || r.stopped) break;
       }
+    }
+    // Site Sağlığı: günde bir site denetimi (robots / site haritası / örnek sayfalar / Google / içerik). Yalnız okur.
+    for (const s of await listDueSiteHealth(24)) {
+      const r = await runSiteHealth(s.tenantId, s.channelId);
+      if (!r.ok && !r.busy) console.warn(`[site-health] ${s.channelId}`, r.error);
     }
   } catch (e) { console.error("[gsc]", (e as Error).message); }
   finally { gscRunning = false; }

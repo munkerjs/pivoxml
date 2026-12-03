@@ -82,3 +82,14 @@ export const gscProductPages = pgTable("gsc_product_pages", {
   idxError: text("idx_error"),
   idxInspectedAt: timestamp("idx_inspected_at", { withTimezone: true }),
 }, (t) => ({ pk: primaryKey({ columns: [t.channelId, t.wooId] }), tenantIdx: index("gsc_product_pages_tenant_idx").on(t.tenantId) }));
+
+/** SEO > Site Sağlığı (0216): site başına son denetim sonucu. */
+export const seoSiteHealth = pgTable("seo_site_health", {
+  channelId: uuid("channel_id").primaryKey().references(() => channels.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  result: jsonb("result"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  runningSince: timestamp("running_since", { withTimezone: true }),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("seo_site_health_tenant_idx").on(t.tenantId)]);

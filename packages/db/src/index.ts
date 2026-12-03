@@ -349,3 +349,4 @@ export type { SearchConsoleView, SearchConsoleConfig, GscSiteRow, GscSiteClaim, 
 export { setMscPrintSource, getMscPrintSource, addMscPrintFile, removeMscPrintFile, findTenantPrintFile, getMscPrintSources, type MscPrintSource, type MscPrintFileRef } from "./msc-print-source";
 export { getMscPersonalization, setMscPersonalization, getMscBulkOrder, setMscBulkOrder, type MscPersonalizationConfig, type MscBulkOrderConfig } from "./msc-personalization";
 export { getSerpView, saveSerpSettings, getSerpConfig, setSerpError, reserveSerpCredit, releaseSerpCredit, getCachedSerp, saveSerpResult, type SerpView } from "./serp";
+export { getSiteHealth, claimSiteHealth, finishSiteHealth, listDueSiteHealth, siteHealthContent, siteHealthIssueMscIds, type SiteHealthRecord, type SiteHealthContent, type SiteHealthContentKey } from "./site-health";
