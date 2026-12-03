@@ -44,7 +44,7 @@ import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
 import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels, listMpScheduledChannels, listPendingMscIdsForChannel, setChannelSettings } from "@velocity/db";
 import { refreshMpStore } from "../src/lib/marketplace/storeMirror";
-import { listDueGscInspections, listDueGscSites, listDueSiteHealth } from "@velocity/db";
+import { listDueGscInspections, listDueGscSites, listDueSiteHealth, listDueSeoAutopilots } from "@velocity/db";
 import { listReconcileAutoChannels } from "@velocity/db";
 import { runAutoAdopt } from "../src/lib/reconcile/auto";
 import { isAutoAdoptDue } from "../src/lib/reconcile/autoSchedule";
@@ -53,6 +53,8 @@ import { runStrayCheck } from "../src/lib/siteStray/run";
 import { isStrayCheckDue } from "../src/lib/siteStray/core";
 import { inspectGscSite, syncGscSite } from "../src/lib/searchConsole/sync";
 import { runSiteHealth } from "../src/lib/siteHealth/run";
+import { runSeoAutopilot } from "../src/lib/seoAutopilot/run";
+import { istanbulDay } from "../src/lib/seoAutopilot/core";
 import { mpScheduleDue, normalizeMpSchedule, withMpWindow } from "../src/lib/marketplace/schedule";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
 import { AUTOPILOT_QUEUE, enqueueAutopilot, type AutopilotJob } from "../src/lib/affiliate/autopilotQueue";
@@ -440,6 +442,14 @@ setInterval(async () => {
       if (!r.ok && !r.busy) console.warn(`[site-health] ${s.channelId}`, r.error);
     }
   } catch (e) { console.error("[gsc]", (e as Error).message); }
+  // SEO Otopilot: günde bir (İstanbul) site başına Toplu SEO planı kurar; üretim seo-content-runs kuyruğunda. Kuyruksuz, tekrar-güvenli.
+  try {
+    for (const a of await listDueSeoAutopilots(istanbulDay())) {
+      const r = await runSeoAutopilot(a.tenantId, a.channelId);
+      if (!r.ok) console.warn(`[seo-autopilot] ${a.channelId}`, r.error);
+      else if (r.planId) console.log(`[seo-autopilot] ${a.channelId} ${r.note}`);
+    }
+  } catch (e) { console.error("[seo-autopilot]", (e as Error).message); }
   finally { gscRunning = false; }
 }, 10 * 60_000);
 

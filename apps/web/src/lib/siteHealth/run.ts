@@ -1,12 +1,12 @@
 // SEO > Site Sağlığı denetimi (worker-güvenli: GÖRELİ import). Yalnız OKUR: sitenin robots.txt / site haritası / örnek ürün
 // sayfaları (kendi mağaza sitemiz, nazik: istekler arası bekleme, boyut ve süre sınırı), Search Console resmi API (site haritaları +
 // sayfa bazında gösterim), panel verisi. Sonuç seo_site_health'e yazılır. Kuyruksuz, tekrar-güvenli → deploy'u bekletmez.
-import { claimSiteHealth, finishSiteHealth, getSearchConsoleConfig, listGscIndexRows, listGscSiteRows, siteHealthContent } from "@velocity/db";
+import { claimSiteHealth, finishSiteHealth, getSiteHealth, getSearchConsoleConfig, listGscIndexRows, listGscSiteRows, siteHealthContent } from "@velocity/db";
 import { gscAccessToken } from "../searchConsole/sync";
 import { addDays, latestFinalDate, pageRegexFor } from "../searchConsole/core";
 import { indexStatusOf } from "../searchConsole/inspect";
 import { pagePath } from "../searchConsole/rank";
-import { analyzePage, buildIssues, healthScore, parseRobots, parseSitemap, pickSample, sitemapKind, type HealthInput, type HealthIssue, type PageCheck } from "./core";
+import { analyzePage, appendHistory, buildIssues, healthScore, shownBase, type HealthHistoryPoint, parseRobots, parseSitemap, pickSample, sitemapKind, type HealthInput, type HealthIssue, type PageCheck } from "./core";
 
 const UA = "Mozilla/5.0 (compatible; PivoXML-SiteHealth/1.0; +https://pivoxml.com)";
 const API = "https://www.googleapis.com/webmasters/v3";
@@ -20,7 +20,13 @@ export interface SiteHealthResult {
     published: number; shown: number | null; inspected: number; indexed: number; unknown: number; notIndexed: number;
     sitemapUrl: string | null; sitemapProducts: number | null; sitemapCategories: number | null; gscSitemaps: number | null;
     sampled: number; avgMs: number | null; noDesc: number; noMetaDesc: number;
+    /** Sitedeki ürün sayfası sayısı (Google oranının paydası). */
+    siteProducts?: number | null;
   };
+  /** Günlük denetim geçmişi (≤180 gün). */
+  history?: HealthHistoryPoint[];
+  /** Haftalık: 7 günde Google aramasında gösterilen ürün sayfası (son 12 hafta, `end` = haftanın son günü). */
+  weekly?: { end: string; shown: number }[];
   checkedAt: string;
 }
 
@@ -82,9 +88,9 @@ async function gscJson(token: string, path: string, body?: unknown): Promise<unk
   return JSON.parse(text);
 }
 
-/** Son 28 günde aramada gösterilen ürün sayfası sayısı (yalnız "sayfa" boyutu → anonim sorgular da sayılır). */
-async function shownProductPages(token: string, property: string, storeUrl: string, country: string, productPaths: Set<string>): Promise<number> {
-  const end = latestFinalDate(), start = addDays(end, -27);
+/** `end`e kadar `days` günde aramada gösterilen ürün sayfası sayısı (yalnız "sayfa" boyutu → anonim sorgular da sayılır). */
+async function shownProductPages(token: string, property: string, storeUrl: string, country: string, productPaths: Set<string>, end = latestFinalDate(), days = 28): Promise<number> {
+  const start = addDays(end, -(days - 1));
   const filters: { dimension: string; operator: string; expression: string }[] = [];
   const re = pageRegexFor(property, storeUrl);
   if (re) filters.push({ dimension: "page", operator: "includingRegex", expression: re });
@@ -117,7 +123,9 @@ export async function runSiteHealth(tenantId: string, channelId: string): Promis
 
     // 2) Google: dizin denetimi dağılımı + Search Console site haritaları + gösterilen ürün sayfası
     const idx = await listGscIndexRows(tenantId, channelId);
-    const g = { shown: null as number | null, inspected: 0, indexed: 0, unknown: 0, notIndexed: 0, excluded: 0, noindex: 0, notFound: 0, duplicate: 0 };
+    const prev = (await getSiteHealth(tenantId, channelId))?.result as Partial<SiteHealthResult> | null;
+    let weekly: { end: string; shown: number }[] = Array.isArray(prev?.weekly) ? prev.weekly : [];
+    const g = { shown: null as number | null, siteProducts: idx.length || null, inspected: 0, indexed: 0, unknown: 0, notIndexed: 0, excluded: 0, noindex: 0, notFound: 0, duplicate: 0 };
     const statuses = idx.map((r) => ({ url: r.url, status: indexStatusOf(r) as string, coverage: (r.coverage ?? "").toLowerCase() }));
     for (const s of statuses) {
       if (s.status === "pending" || s.status === "error" || s.status === "seen") continue;
@@ -139,7 +147,17 @@ export async function runSiteHealth(tenantId: string, channelId: string): Promis
         const token = await gscAccessToken(cfg);
         const sm = (await gscJson(token, `/sites/${encodeURIComponent(site.property)}/sitemaps`)) as { sitemap?: { path?: string; errors?: string | number; warnings?: string | number; lastDownloaded?: string; isPending?: boolean }[] };
         gscSitemaps = (sm.sitemap ?? []).map((s) => ({ path: s.path ?? "", errors: Number(s.errors ?? 0), warnings: Number(s.warnings ?? 0), lastDownloaded: s.lastDownloaded ?? null, isPending: !!s.isPending }));
-        g.shown = await shownProductPages(token, site.property, site.storeUrl, site.country, new Set(idx.map((r) => r.path)));
+        const paths = new Set(idx.map((r) => r.path));
+        g.shown = await shownProductPages(token, site.property, site.storeUrl, site.country, paths);
+        // Haftalık seri: eksik haftaları doldur (ilk turda 12, sonra haftada 1 istek).
+        const latest = latestFinalDate();
+        const ends = Array.from({ length: 12 }, (_, k) => addDays(latest, -7 * (11 - k)));
+        const have = new Map(weekly.map((w) => [w.end, w.shown]));
+        for (const end of ends) {
+          if (have.has(end)) continue;
+          try { have.set(end, await shownProductPages(token, site.property, site.storeUrl, site.country, paths, end, 7)); } catch { break; }
+        }
+        weekly = ends.filter((e) => have.has(e)).map((end) => ({ end, shown: have.get(end)! }));
       } catch (e) { console.warn("[site-health] gsc", channelId, (e as Error).message); }
     }
 
@@ -157,14 +175,19 @@ export async function runSiteHealth(tenantId: string, channelId: string): Promis
     const issues = buildIssues({ siteUrl: site.storeUrl, robots, sitemap, gscSitemaps, pages, content, google: g });
     const ok = pages.filter((p) => p.status === 200);
     const result: SiteHealthResult = {
-      score: healthScore(issues, g.shown != null && content.published ? g.shown / content.published : null),
+      score: healthScore(issues, g.shown != null && shownBase({ content, google: g }) ? g.shown / shownBase({ content, google: g }) : null),
       issues,
       stats: {
         published: content.published, shown: g.shown, inspected: g.inspected, indexed: g.indexed, unknown: g.unknown, notIndexed: g.notIndexed,
         sitemapUrl: sitemap.url, sitemapProducts: sitemap.productUrls, sitemapCategories: sitemap.productCatUrls, gscSitemaps: gscSitemaps?.length ?? null,
         sampled: pages.length, avgMs: ok.length ? Math.round(ok.reduce((a, p) => a + p.ms, 0) / ok.length) : null,
-        noDesc: content.noDesc, noMetaDesc: content.noMetaDesc,
+        noDesc: content.noDesc, noMetaDesc: content.noMetaDesc, siteProducts: g.siteProducts,
       },
+      history: appendHistory(prev?.history, {
+        day: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date()),
+        shown: g.shown, base: shownBase({ content, google: g }), published: content.published, noDesc: content.noDesc, indexed: g.indexed,
+      }),
+      weekly,
       checkedAt: new Date().toISOString(),
     };
     await finishSiteHealth(tenantId, channelId, { result });

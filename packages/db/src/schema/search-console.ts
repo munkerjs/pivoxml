@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, real, date, timestamp, index, primaryKey, bigint, jsonb, boolean } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, real, date, timestamp, index, primaryKey, bigint, jsonb, boolean, numeric } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
 
@@ -93,3 +93,20 @@ export const seoSiteHealth = pgTable("seo_site_health", {
   lastError: text("last_error"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("seo_site_health_tenant_idx").on(t.tenantId)]);
+
+/** SEO Otopilot (0217): site başına günlük otomatik Toplu SEO planı (varsayılan kapalı). */
+export const seoAutopilots = pgTable("seo_autopilots", {
+  channelId: uuid("channel_id").primaryKey().references(() => channels.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  dailyLimit: integer("daily_limit").notNull().default(300),
+  monthlyBudgetUsd: numeric("monthly_budget_usd", { precision: 10, scale: 2 }).notNull().default("20"),
+  enabledBy: uuid("enabled_by"),
+  trialPlanId: uuid("trial_plan_id"),
+  trialApproved: boolean("trial_approved").notNull().default(false),
+  lastPlanId: uuid("last_plan_id"),
+  lastRunDay: date("last_run_day"),
+  lastNote: text("last_note"),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("seo_autopilots_tenant_idx").on(t.tenantId)]);

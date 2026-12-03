@@ -107,7 +107,22 @@ export interface HealthInput {
   /** Panel: bu sitede yayındaki ürün sayısı + içerik eksikleri (kart verisi). */
   content: { published: number; noDesc: number; shortDesc: number; noMetaDesc: number; dupName: number };
   /** Google: son 28 günde aramada gösterilen ürün sayfası, dizin denetimi dağılımı. */
-  google: { shown: number | null; inspected: number; indexed: number; unknown: number; notIndexed: number; excluded: number; noindex: number; notFound: number; duplicate: number };
+  /** shown = son 28 günde gösterilen ürün sayfası; siteProducts = sitedeki ürün sayfası sayısı (oran paydası; yoksa panelde yayındaki). */
+  google: { shown: number | null; siteProducts?: number | null; inspected: number; indexed: number; unknown: number; notIndexed: number; excluded: number; noindex: number; notFound: number; duplicate: number };
+}
+
+/** "Google'da görünen" oranının paydası: sitedeki ürün sayfası (panele bağsız ürünler de gösterim alır), yoksa panelde yayındaki. */
+export function shownBase(i: Pick<HealthInput, "content" | "google">): number {
+  const sp = i.google.siteProducts ?? 0;
+  return Math.max(sp, i.content.published, i.google.shown ?? 0);
+}
+
+export interface HealthHistoryPoint { day: string; shown: number | null; base: number; published: number; noDesc: number; indexed: number }
+
+/** Günlük geçmişe ekle (aynı gün üzerine yazılır), en çok `keep` gün. */
+export function appendHistory(prev: unknown, p: HealthHistoryPoint, keep = 180): HealthHistoryPoint[] {
+  const arr = Array.isArray(prev) ? (prev as HealthHistoryPoint[]).filter((x) => x && typeof x.day === "string" && x.day !== p.day) : [];
+  return [...arr, p].sort((a, b) => a.day.localeCompare(b.day)).slice(-keep);
 }
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -161,8 +176,9 @@ export function buildIssues(i: HealthInput): HealthIssue[] {
 
   // Google verisi
   const g = i.google;
-  if (g.shown != null && P > 0 && pct(g.shown, P) < 30)
-    add({ key: "google_shown", severity: pct(g.shown, P) < 10 ? "critical" : "warning", title: `Ürünlerin yalnız %${pct(g.shown, P)}'i son 28 günde Google'da göründü`, count: g.shown, total: P, why: "Ürünlerin çoğu Google'da hiç çıkmıyor; satış ancak görünen sayfalardan gelir.", fix: "Aşağıdaki dizin ve içerik sorunlarını sırayla çözün.", action: { kind: "link", href: "/seo/indexing", label: "Dizin Durumu" } });
+  const SP = shownBase(i);
+  if (g.shown != null && SP > 0 && pct(g.shown, SP) < 30)
+    add({ key: "google_shown", severity: pct(g.shown, SP) < 10 ? "critical" : "warning", title: `Ürünlerin yalnız %${pct(g.shown, SP)}'i son 28 günde Google'da göründü`, count: g.shown, total: SP, why: "Ürünlerin çoğu Google'da hiç çıkmıyor; satış ancak görünen sayfalardan gelir.", fix: "Aşağıdaki dizin ve içerik sorunlarını sırayla çözün.", action: { kind: "link", href: "/seo/indexing", label: "Dizin Durumu" } });
   if (g.unknown > 0) add({ key: "google_unknown", severity: g.inspected && g.unknown > g.inspected * 0.3 ? "critical" : "warning", title: "Google'ın hiç bilmediği ürünler", count: g.unknown, total: g.inspected, why: "Google bu adresleri hiç görmemiş: site haritası okunmuyor ya da ürünlere siteden bağlantı yok.", fix: "Site haritası Google'a gönderilmiş ve güncel olmalı; kategori sayfaları ve blog yazıları bu ürünlere bağlantı vermeli. Yeni ürün çoksa Google'a zaman tanıyın.", action: { kind: "link", href: "/seo/indexing", label: "Ürünleri gör" } });
   if (g.notIndexed > 0) add({ key: "google_not_indexed", severity: "warning", title: "Taranmış ama dizine alınmamış ürünler", count: g.notIndexed, total: g.inspected, why: "Google sayfayı gördü ama zayıf ya da başka ürünlere çok benzer buldu.", fix: "Bu ürünlere özgün ad, açıklama ve meta yazın; Toplu SEO Editörü bunu otomatik yapar.", action: { kind: "seo-editor", key: "not_indexed", label: "Toplu SEO Editörü'ne gönder" } });
   if (g.noindex > 0) add({ key: "google_noindex", severity: "critical", title: "Google noindex etiketi görmüş", count: g.noindex, total: g.inspected, why: "Bu ürünler kendi ayarı yüzünden dizin dışı.", fix: "Ürünlerin SEO ayarında noindex'i kaldırın.", action: { kind: "link", href: "/seo/indexing", label: "Ürünleri gör" } });

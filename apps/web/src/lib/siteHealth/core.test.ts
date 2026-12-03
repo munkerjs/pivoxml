@@ -98,3 +98,19 @@ describe("pickSample", () => {
     expect(s.filter((x) => x.startsWith("u"))).toHaveLength(4);
   });
 });
+
+describe("Google oranı paydası + geçmiş", () => {
+  it("panele bağsız ürünler gösterim alınca oran %100'ü aşmaz", async () => {
+    const { shownBase } = await import("./core");
+    const g = { shown: 34, siteProducts: 56, inspected: 0, indexed: 0, unknown: 0, notIndexed: 0, excluded: 0, noindex: 0, notFound: 0, duplicate: 0 };
+    expect(shownBase({ content: { published: 6, noDesc: 0, shortDesc: 0, noMetaDesc: 0, dupName: 0 }, google: g })).toBe(56);
+    expect(shownBase({ content: { published: 6, noDesc: 0, shortDesc: 0, noMetaDesc: 0, dupName: 0 }, google: { ...g, siteProducts: null } })).toBe(34);
+  });
+  it("geçmiş aynı günü üzerine yazar, sıralı ve sınırlı tutar", async () => {
+    const { appendHistory } = await import("./core");
+    const p = (day: string, shown: number) => ({ day, shown, base: 10, published: 10, noDesc: 0, indexed: 0 });
+    const h = appendHistory([p("2026-12-02", 1), p("2026-12-01", 2), p("2026-12-03", 3)], p("2026-12-03", 9), 2);
+    expect(h.map((x) => [x.day, x.shown])).toEqual([["2026-12-02", 1], ["2026-12-03", 9]]);
+    expect(appendHistory(null, p("2026-12-03", 1))).toHaveLength(1);
+  });
+});

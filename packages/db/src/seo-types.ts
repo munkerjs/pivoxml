@@ -108,6 +108,8 @@ export interface SeoPlanConfig {
   internalLinks: string[];
   /** 0214: Google'da ilk 10 rakibin başlık/açıklaması (serper.dev) AI'a örüntü bağlamı olarak verilsin mi. */
   serp?: { enabled: boolean };
+  /** 0217: SEO Otopilot'un kurduğu plan (site + deneme mi). Elle planlarda yok. */
+  autopilot?: { channelId: string; trial?: boolean };
 }
 export interface SeoTargetSnapshot {
   publicationId: string;

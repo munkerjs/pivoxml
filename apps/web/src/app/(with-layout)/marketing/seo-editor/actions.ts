@@ -15,10 +15,6 @@ import {
   resolveSeoSelection,
   saveSeoTemplate,
   selectSeoProducts,
-  getActiveAiConfigForTenant,
-  resolveAiRoute,
-  getTenantAiSettings,
-  getAiModel,
   tenantHasModule,
   listChannelsPage,
   listFeedsPage,
@@ -33,6 +29,7 @@ import {
 } from "@velocity/db";
 import { buildSeoPrompt, estimateSeoPlan } from "@/lib/seo/content";
 import { seoDueDates } from "@/lib/seo/schedule";
+import { resolveSeoModel } from "../../../../lib/seo/model";
 import { seoCsv } from "./report";
 export type SeoEditorConfig = Omit<SeoPlanConfig, "model">;
 async function context() {
@@ -206,61 +203,12 @@ async function configuration(
       throw new Error("İç bağlantı adresi geçersiz.");
   }
   seoDueDates(1, input.schedule);
-  // Entegrasyonlar > Ücretsiz Modeller'de "Toplu SEO" rotası tanımlıysa ilk adımı (ör. ücretsiz model) kullanılır.
-  const [seoPrimary] = await resolveAiRoute(tenantId, "seo");
-  if (seoPrimary) {
-    const builtin = seoPrimary.ref?.startsWith("builtin:");
-    const inUsd = seoPrimary.inputUsd ?? 0, outUsd = seoPrimary.outputUsd ?? 0;
-    if (builtin && !(inUsd > 0 && outUsd > 0)) throw new Error("Model giriş/çıkış maliyet tarifesi eksik.");
-    return {
-      ...input,
-      prompt: normalizeSeoPrompt(input.prompt),
-      selection: await expandSelection(tenantId, input.selection),
-      model: {
-        provider: seoPrimary.provider, model: seoPrimary.modelId, ref: seoPrimary.ref, label: seoPrimary.label,
-        inputUsdPerMillion: inUsd, outputUsdPerMillion: outUsd, maxOutputTokens: 4096, capturedAt: new Date().toISOString(),
-      },
-    };
-  }
-  const [cfg, settings] = await Promise.all([
-    getActiveAiConfigForTenant(tenantId),
-    getTenantAiSettings(tenantId),
-  ]);
-  const model = settings.activeAiModelId
-    ? await getAiModel(settings.activeAiModelId)
-    : undefined;
-  if (
-    !cfg ||
-    !model?.isActive ||
-    cfg.provider !== model.provider ||
-    cfg.modelId !== model.modelId
-  )
-    throw new Error(
-      "Entegrasyonlar sayfasında aktif model ve API anahtarı tanımlayın."
-    );
-  const rates = [model.inputCostPer1m, model.outputCostPer1m];
-  if (
-    rates.some(
-      r =>
-        r == null ||
-        String(r).trim() === "" ||
-        !Number.isFinite(Number(r)) ||
-        Number(r) <= 0
-    )
-  )
-    throw new Error("Model giriş/çıkış maliyet tarifesi eksik.");
+  // Entegrasyonlar > Ücretsiz Modeller'de "Toplu SEO" rotası tanımlıysa ilk adımı (ör. ücretsiz model), yoksa aktif model.
   return {
     ...input,
     prompt: normalizeSeoPrompt(input.prompt),
     selection: await expandSelection(tenantId, input.selection),
-    model: {
-      provider: cfg.provider,
-      model: cfg.modelId,
-      inputUsdPerMillion: Number(rates[0]),
-      outputUsdPerMillion: Number(rates[1]),
-      maxOutputTokens: 4096,
-      capturedAt: new Date().toISOString(),
-    },
+    model: await resolveSeoModel(tenantId),
   };
 }
 export async function seoInitialData() {

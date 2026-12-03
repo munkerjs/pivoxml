@@ -29,6 +29,7 @@ vi.mock("@/lib/seo/content", () => ({
 vi.mock("@/lib/seo/schedule", () => ({ seoDueDates: mocks.dates }));
 vi.mock("@velocity/db", () => ({
   resolveAiRoute: async () => [],
+  getSerpView: async () => ({ keySet: false, usedThisMonth: 0, monthlyLimit: 0 }),
   approveSeoPlan: mocks.approve,
   controlSeoPlan: vi.fn(),
   createSeoPlan: mocks.create,

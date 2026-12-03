@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { AlertOctagon, AlertTriangle, Info, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { HealthIssue, Severity } from "@/lib/siteHealth/core";
+import { AutopilotCard } from "./AutopilotCard";
+import { WeeklyShownChart } from "./WeeklyShownChart";
 import { healthIssueIdsAction, healthRunAction, healthSitesAction, healthViewAction, type HealthSite, type HealthView } from "./actions";
 
 const nf = new Intl.NumberFormat("tr-TR");
@@ -80,6 +82,8 @@ export function HealthClient() {
   const site = sites.find((s) => s.channelId === channelId);
   const res = view?.result;
   const s = res?.stats;
+  // Oran paydası: sitedeki ürün sayfası (panele bağsız ürünler de gösterim alır) — Site Sağlığı puanıyla aynı kural.
+  const base = s ? Math.max(s.siteProducts ?? 0, s.published, s.shown ?? 0) : 0;
 
   return (
     <div className="space-y-4">
@@ -94,6 +98,7 @@ export function HealthClient() {
       </div>
       {site && !site.connected && <p className="rounded-lg border p-3 text-sm text-muted-foreground">Bu site Search Console&apos;a bağlı değil; Google verisi olmadan yalnız site ve içerik denetlenir. <Link className="underline" href="/seo/search-console">Bağla</Link></p>}
       {view?.lastError && <p className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">Son denetim hatası: {view.lastError}</p>}
+      {channelId && <AutopilotCard channelId={channelId} />}
       {!res && !view?.running && <p className="rounded-lg border p-4 text-sm text-muted-foreground">Bu site henüz denetlenmedi. <b>Şimdi denetle</b>&apos;ye basın.</p>}
 
       {res && s && (
@@ -105,8 +110,8 @@ export function HealthClient() {
             </div>
             <div className="rounded-xl border p-4">
               <div className="text-xs text-muted-foreground">Google&apos;da görünen ürün (28 gün)</div>
-              <div className="text-2xl font-semibold">{s.shown == null ? "—" : nf.format(s.shown)} <span className="text-sm text-muted-foreground">/ {nf.format(s.published)}</span></div>
-              {s.shown != null && s.published > 0 && <div className="text-xs text-muted-foreground">%{Math.round((s.shown / s.published) * 100)}</div>}
+              <div className="text-2xl font-semibold">{s.shown == null ? "—" : nf.format(s.shown)} <span className="text-sm text-muted-foreground">/ {nf.format(base)}</span></div>
+              {s.shown != null && base > 0 && <div className="text-xs text-muted-foreground">%{Math.round((s.shown / base) * 100)} · sitedeki ürün sayfalarına göre</div>}
             </div>
             <div className="rounded-xl border p-4">
               <div className="text-xs text-muted-foreground">Denetlenen ürünlerde dizinde olan</div>
@@ -124,6 +129,7 @@ export function HealthClient() {
             {s.gscSitemaps != null ? ` · Search Console'a gönderilmiş harita: ${s.gscSitemaps}` : ""} · {s.sampled} örnek ürün sayfası açıldı{s.avgMs != null ? ` (ortalama ${(s.avgMs / 1000).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} sn)` : ""}
           </p>
 
+          {!!res.weekly?.length && <WeeklyShownChart weekly={res.weekly} base={base} />}
           {!res.issues.length && <p className="rounded-lg border p-4 text-sm">Önemli bir sorun bulunmadı.</p>}
           <div className="space-y-3">
             {res.issues.map((x) => {

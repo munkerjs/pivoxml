@@ -708,6 +708,15 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   sorunları tek tıkla Toplu SEO Editörü'ne (≤1000 kart, `siteHealthIssueMscIds`). 2026-12-03 ölçüm: Lider'de yayındaki 20.909 ürünün 16.463'ü
   açıklamasız, 20.822'si meta açıklamasız; kategori sayfaları site haritasında yok. 0215: `msc_publications (channel_id, woo_product_id)`
   dizini (Sıralama/Dizin sayfaları 2 dk → <1 sn) — Woo ürün id'siyle yayın arayan yeni sorgu bunu kullanır.
+  **SEO Otopilot** (0217 `seo_autopilots`, site başına, varsayılan KAPALI; kart Site Sağlığı'nda): worker gsc cron'u (10 dk) `listDueSeoAutopilots`
+  → `lib/seoAutopilot/run.ts` günde bir (İstanbul) Toplu SEO planı KURAR + ONAYLAR (`createSeoPlan`/`approveSeoPlan`, `config.autopilot.channelId`);
+  üretim/kayıt/siteye gönderim mevcut motor (`seo-content-runs`). Seçim `pickSeoAutopilotMscIds` öncelik: taranmış/keşfedilmiş ama dizinde değil →
+  açıklamasız (tedarikçi kaynaklı önce) → kısa açıklama → boş meta; son 90 günde HERHANGİ bir SEO planına girmiş kart, açıklaması kilitli kart ve
+  içerik gönderimi kapalı yayın atlanır. İlk tur 20 ürünlük DENEME → kullanıcı "Beğendim" demeden günlük plan kurulmaz. Açık (running/paused/
+  budget_paused) plan varken yeni plan yok; aylık bütçe = otopilot planlarının known+reserved toplamı (ücretsiz rota bütçe harcamaz). Hata günü
+  kapatmaz (yarım taslak silinir). Model seçimi panel ile ortak `lib/seo/model.ts resolveSeoModel`. Kuyruksuz → deploy'u bekletmez (üretim kuyruğu bekletir).
+  Site Sağlığı sonucunda `weekly` (12 hafta, 7 günlük "Google'da görünen ürün", eksik haftalar doldurulur) + `history` (günlük); oran paydası
+  `shownBase` = sitedeki ürün sayfası (panele bağsız ürünler de gösterim alır).
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

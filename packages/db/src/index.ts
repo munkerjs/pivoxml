@@ -350,3 +350,4 @@ export { setMscPrintSource, getMscPrintSource, addMscPrintFile, removeMscPrintFi
 export { getMscPersonalization, setMscPersonalization, getMscBulkOrder, setMscBulkOrder, type MscPersonalizationConfig, type MscBulkOrderConfig } from "./msc-personalization";
 export { getSerpView, saveSerpSettings, getSerpConfig, setSerpError, reserveSerpCredit, releaseSerpCredit, getCachedSerp, saveSerpResult, type SerpView } from "./serp";
 export { getSiteHealth, claimSiteHealth, finishSiteHealth, listDueSiteHealth, siteHealthContent, siteHealthIssueMscIds, type SiteHealthRecord, type SiteHealthContent, type SiteHealthContentKey } from "./site-health";
+export { getSeoAutopilot, saveSeoAutopilot, approveSeoAutopilotTrial, resetSeoAutopilotTrial, listDueSeoAutopilots, markSeoAutopilotRun, seoAutopilotPlans, pickSeoAutopilotMscIds, seoAutopilotBacklog, SEO_AUTOPILOT_RANKS, type SeoAutopilotRecord, type SeoAutopilotPlanBrief } from "./seo-autopilot";
