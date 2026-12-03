@@ -15,6 +15,15 @@ export const CHANNEL_PURPOSES: readonly ChannelPurpose[] = ["store", "affiliate"
 export type ChannelAuthMethod = "rest_api" | "app_password";
 export type SmartMatchField = "sku" | "mpn";
 
+export interface ReconcileAutoSettings {
+  enabled?: boolean;
+  /** 24 = günde bir (hour saatinde, İstanbul); 12/6/3 = o kadar saatte bir. */
+  everyHours?: number; hour?: number;
+  /** Bir turda en çok kaç yeni kart açılır (kalan sonraki tura kalır). */
+  maxPerRun?: number;
+  lastRunAt?: string; lastStatus?: "ok" | "error" | "skipped"; lastError?: string;
+  lastResult?: { scanned: number; siteOnly: number; created: number; linked: number; remaining: number };
+}
 export interface ReconcileSummary {
   status: "idle" | "running" | "done" | "error";
   startedAt?: string; finishedAt?: string; fetched?: number;
@@ -48,6 +57,8 @@ export interface ChannelSettings {
   /** Tek çekim POS komisyonu (%, ör. 3): site siparişlerinde kârdan düşülür (Siparişler > "Komisyonu Düş" gösterimi). 0/boş = yok. */
   posCommissionPct?: number;
   reconcile?: ReconcileSummary;
+  /** Zamanlı otomatik devralma: siteyi tara → havuzda/kartlarda olmayan ürünleri manuel karta çevir (worker). */
+  reconcileAuto?: ReconcileAutoSettings;
   /** Velocity Storefront eklentisi tespit sonucu (getVstStatus). */
   velocityPlugin?: { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; theme?: string; checkedAt?: string };
   /** Site tasarımı: seçili marka kiti (palet id) + şablon stili + özelleştirilmiş renkler. */
@@ -298,10 +309,20 @@ export async function setChannelSettings(tenantId: string, id: string, patch: Ch
     if (patch.indexnow) merged.indexnow = { ...cur.indexnow, ...patch.indexnow };
     if (patch.freeShipping) merged.freeShipping = { ...cur.freeShipping, ...patch.freeShipping };
     if (patch.reconcile) merged.reconcile = { ...cur.reconcile, ...patch.reconcile };
+    if (patch.reconcileAuto) merged.reconcileAuto = { ...cur.reconcileAuto, ...patch.reconcileAuto };
     if (patch.velocityPlugin) merged.velocityPlugin = { ...cur.velocityPlugin, ...patch.velocityPlugin };
     if (patch.brandKit) merged.brandKit = { ...cur.brandKit, ...patch.brandKit };
     if (patch.sync) merged.sync = { ...cur.sync, ...patch.sync };
     if (patch.pivoseo) merged.pivoseo = { ...cur.pivoseo, ...patch.pivoseo };
     await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });
+}
+
+/** Worker (RLS-bypass): zamanlı otomatik devralması AÇIK, aktif WooCommerce mağaza siteleri. */
+export async function listReconcileAutoChannels(): Promise<{ id: string; tenantId: string; auto: ReconcileAutoSettings }[]> {
+  const rows = (await getDb().execute(sql`
+    select id, tenant_id, settings->'reconcileAuto' as auto from channels
+    where status and purpose = 'store' and type = 'woocommerce' and (settings->'reconcileAuto'->>'enabled') = 'true'
+  `)) as unknown as { id: string; tenant_id: string; auto: ReconcileAutoSettings | null }[];
+  return rows.map((r) => ({ id: String(r.id), tenantId: String(r.tenant_id), auto: r.auto ?? {} }));
 }

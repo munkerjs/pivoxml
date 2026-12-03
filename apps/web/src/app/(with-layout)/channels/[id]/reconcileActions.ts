@@ -8,7 +8,7 @@ import {
   getMasterStockCard, updateMasterStockCard, listPublicationsForMsc,
   listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
   applyNameSimilarity, listMatchCandidates, resolveReconcileMatch, listMscsByIdsOrSkus,
-  type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
+  type FeedMatchRow, type ReconcileSummary, type ReconcileAutoSettings, type ReconcileItemRow, type ReconcileItemInput,
   type AdoptBatchResult, type AdoptStats, type AdoptedGateStats, type AdoptedSiteContent, type MscRow, type MatchResolveView, type MatchResolveAction,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -18,10 +18,11 @@ import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
 import { toPrRules, channelExVatPrice, channelStock, mscPricingOf } from "@/lib/msc/publishCore";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
+import { normalizeEveryHours, normalizeHour, normalizeMaxPerRun } from "@/lib/reconcile/autoSchedule";
+import { scanReconcilePages, finalizeReconcileFor, wooTaxMap, wooVatOf, wooProductToContent, pullAdoptedSiteContent, SITE_CONTENT_FIELDS } from "@/lib/reconcile/scan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-const BATCH_PAGES = 3; // her çağrıda 3 Woo sayfası (300 ürün) → ~2-3 sn, canlı ilerleme.
 
 /** Taramayı başlat: eski satırları temizle + durumu 'running' yap. */
 export async function beginReconcileScan(channelId: string): Promise<{ ok: boolean; error?: string }> {
@@ -36,129 +37,17 @@ export async function beginReconcileScan(channelId: string): Promise<{ ok: boole
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Bir parça (BATCH_PAGES sayfa) tara: oku → eşleştir → sakla → ilerlemeyi güncelle.
- * targetMargin = feed/tedarikçide varsayılan kâr marjı YOKSA önerilen fiyat için kullanılacak yedek marj (%). */
-type ScanProduct = { id: number; name: string; sku: string; price: number | null; stock: number | null; vat: number | null; category: string | null };
-
-/** WooCommerce vergi sınıfı → oran(%) haritası. Ürün API'si sayısal KDV vermez (yalnız tax_class),
- *  oran /taxes'te durur. Sınıfsız (boş) ürünler "standard" sayılır. */
-async function wooTaxMap(c: Parameters<typeof wooRequest>[0]): Promise<Record<string, number>> {
-  const map: Record<string, number> = {};
-  try {
-    const res = await wooRequest(c, `/taxes?per_page=100`);
-    if (!res.ok) return map;
-    const arr = (await res.json()) as any[];
-    if (!Array.isArray(arr)) return map;
-    for (const t of arr) {
-      const cls = (String(t.class ?? "standard").trim()) || "standard";
-      const rate = parseFloat(String(t.rate));
-      if (!isNaN(rate) && !(cls in map)) map[cls] = rate; // sınıf başına ilk oran
-    }
-  } catch { /* vergi okunamadıysa vat null kalır (batch opts fallback devreye girer) */ }
-  return map;
-}
-
 export async function scanReconcileBatch(channelId: string, page: number, targetMargin?: number): Promise<{ ok: boolean; nextPage: number | null; fetched: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, nextPage: null, fetched: 0, error: "Oturum yok." };
-  const c = await getChannelCredentials(tid, channelId);
-  if (!c) return { ok: false, nextPage: null, fetched: 0, error: "Kimlik yok." };
-
-  const products: ScanProduct[] = [];
-  let more = true;
-  // PAZARYERİ (Trendyol vb.): adapter ile oku; eşleşme anahtarı BARKOD; fiyat KDV-HARİÇ nete çevrilir
-  // (havuz maliyeti KDV hariç — marj ancak böyle doğru; adopt geri-hesabı da bu net fiyatı kullanır).
-  if (isMarketplace(c.type)) {
-    try {
-      const adapter = getMarketplaceAdapter(c.type);
-      for (let p = page; p < page + BATCH_PAGES; p++) {
-        const r = await adapter.fetchProducts(c, p - 1, 100); // adapter sayfaları 0-tabanlı
-        for (const x of r.items) {
-          const vat = x.vatRate ?? 20;
-          const net = x.salePrice != null ? x.salePrice / (1 + vat / 100) : null;
-          products.push({ id: x.id, name: x.title, sku: (x.barcode || x.stockCode || "").trim(), price: net, stock: x.quantity, vat, category: null });
-        }
-        if (r.items.length < 100 || p * 100 >= r.total) { more = false; break; }
-      }
-    } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Pazaryerinden okunamadı: " + (e as Error).message }; }
-    return finishScanBatch(tid, channelId, page, products, more, targetMargin);
-  }
-  try {
-    const taxMap = await wooTaxMap(c); // vergi sınıfı → oran(%)
-    for (let p = page; p < page + BATCH_PAGES; p++) {
-      const res = await wooRequest(c, `/products?per_page=100&page=${p}`);
-      if (!res.ok) return { ok: false, nextPage: null, fetched: 0, error: `Woo ${res.status}: ${(await res.text().catch(() => "")).slice(0, 150)}` };
-      const arr = (await res.json()) as any[];
-      if (!Array.isArray(arr) || arr.length === 0) { more = false; break; }
-      for (const x of arr) {
-        // KDV: vergiye tabi değilse 0; değilse tax_class oranı (sınıfsız → standard).
-        const taxable = String(x.tax_status ?? "taxable") === "taxable";
-        const cls = (String(x.tax_class ?? "").trim()) || "standard";
-        const vat = !taxable ? 0 : (taxMap[cls] ?? taxMap["standard"] ?? null);
-        // Kategori: tüm kategori adları "," ile birleştirilir.
-        const category = Array.isArray(x.categories)
-          ? (x.categories.map((k: any) => String(k?.name ?? "").trim()).filter(Boolean).join(", ") || null)
-          : null;
-        products.push({
-          id: Number(x.id), name: String(x.name ?? ""), sku: String(x.sku ?? "").trim(),
-          price: x.price !== "" && x.price != null ? Number(x.price) : null,
-          stock: x.stock_quantity != null ? Number(x.stock_quantity) : null,
-          vat, category,
-        });
-      }
-      if (arr.length < 100) { more = false; break; }
-    }
-  } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Woo'ya bağlanılamadı: " + (e as Error).message }; }
-
-  return finishScanBatch(tid, channelId, page, products, more, targetMargin);
-}
-
-/** Ortak kuyruk: okunanları havuzla eşleştir + sakla + ilerlemeyi güncelle (Woo + pazaryeri). */
-async function finishScanBatch(
-  tid: string, channelId: string, page: number,
-  products: ScanProduct[],
-  more: boolean, targetMargin?: number,
-): Promise<{ ok: boolean; nextPage: number | null; fetched: number; error?: string }> {
-  const skus = [...new Set(products.map((p) => p.sku).filter(Boolean))];
-  let map: Record<string, FeedMatchRow> = {};
-  try { if (skus.length) map = await reconcileFeedMatch(tid, skus); } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Eşleştirme hatası: " + (e as Error).message }; }
-  const rows: ReconcileItemInput[] = products.map((p) => {
-    const m = p.sku ? map[p.sku] : undefined;
-    let marginPct: number | null = null;
-    if (m && m.costTry != null && m.costTry > 0 && p.price != null) marginPct = ((p.price - m.costTry) / m.costTry) * 100;
-    // Önerilen satış = net maliyet × (1 + bizim marj%). Marj = feed/tedarikçi varsayılanı, yoksa kullanıcı hedef marjı.
-    // Devralınca uygulanacak fiyat (KDV hariç, kuru-çalışma önizlemesi).
-    const feedMarginPct = m?.marginPct ?? (targetMargin != null && Number.isFinite(targetMargin) ? targetMargin : null);
-    const proposedPrice = m && m.costTry != null && feedMarginPct != null ? m.costTry * (1 + feedMarginPct / 100) : null;
-    return { wooId: p.id, wooName: p.name, sku: p.sku, wooPrice: p.price, wooStock: p.stock, wooVat: p.vat, wooCategory: p.category, matched: !!m, feedName: m?.feedName ?? null, feedSku: m?.feedSku ?? null, costTry: m?.costTry ?? null, listTry: m?.listTry ?? null, marginPct, feedMarginPct, proposedPrice, supplierCount: m?.supplierCount ?? 0 };
-  });
-  await insertReconcileItems(tid, channelId, rows);
-
-  const prev = (await getChannel(tid, channelId))?.settings?.reconcile;
-  const fetched = (prev?.fetched ?? 0) + products.length;
-  await setChannelSettings(tid, channelId, { reconcile: { status: "running", fetched } });
-  return { ok: true, nextPage: more ? page + BATCH_PAGES : null, fetched };
+  return scanReconcilePages(tid, channelId, page, targetMargin);
 }
 
 /** Tarama bittiğinde özet hesapla (medyan dahil) + durumu 'done' yap. */
 export async function finalizeReconcileScan(channelId: string): Promise<ReconcileSummary | null> {
   const tid = await currentTenantId();
   if (!tid) return null;
-  // KRİTİK: taramada reconcile satırları sıfırlandığı için, bu kanalda zaten yayında (devralınmış) olan
-  // ürünlerin devralma bağını msc_publications'tan geri doldur — yoksa zaten devralınanlar tekrar "aday"
-  // görünür ve yeniden devralınırsa duplice olur.
-  await linkExistingAdoptions(tid, channelId);
-  await applyNameSimilarity(tid, channelId); // isim benzerliği (yanlış eşleşme sezgisi) — agg'den ÖNCE
-  const agg = await getReconcileAgg(tid, channelId);
-  const summary: ReconcileSummary = {
-    status: "done", finishedAt: new Date().toISOString(),
-    total: agg.total, matched: agg.matched, siteOnly: agg.siteOnly, profitable: agg.profitable,
-    breakeven: agg.breakeven, loss: agg.loss, suspicious: agg.suspicious,
-    nameMismatch: agg.nameMismatch, multiSource: agg.multiSource, rejected: agg.rejected,
-    avgMarginPct: agg.avgMarginPct, medianMarginPct: agg.medianMarginPct,
-  };
-  await setChannelSettings(tid, channelId, { reconcile: summary });
-  return summary;
+  return finalizeReconcileFor(tid, channelId);
 }
 
 /** Hata/iptal durumunda durumu işaretle. */
@@ -216,7 +105,7 @@ export async function adoptBatch(channelId: string, ids?: string[], zeroMargin?:
  *  scope.ids → yalnız seçilenler. Marka/Kategori/Birim/KDV kullanıcıdan gelir (site metni taksonomimize uymaz). */
 export async function adoptSiteOnly(
   channelId: string, scope: { ids?: string[]; all?: boolean }, taxonomy: { brand?: string; category?: string; unit?: string; vat?: string },
-): Promise<{ ok: boolean; created?: number; remaining?: number; error?: string }> {
+): Promise<{ ok: boolean; created?: number; linked?: number; remaining?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!scope.all && !scope.ids?.length) return { ok: false, error: "Ürün seçilmedi." };
@@ -226,73 +115,12 @@ export async function adoptSiteOnly(
       brand: taxonomy.brand || null, category: taxonomy.category || null, unit: taxonomy.unit || null, vat: taxonomy.vat || null,
     });
     try { await pullAdoptedSiteContent(tid, channelId, r.adopted); } catch { /* içerik çekimi opsiyonel */ }
-    return { ok: true, created: r.created, remaining: r.remaining };
+    // Kayıtlı özetteki "Havuzda Yok" sayısını tazele (yoksa sayfa yenilenince eski sayı görünür).
+    try { const agg = await getReconcileAgg(tid, channelId); await setChannelSettings(tid, channelId, { reconcile: { status: "done", siteOnly: agg.siteOnly } }); } catch { /* özet opsiyonel */ }
+    return { ok: true, created: r.created, linked: r.linked, remaining: r.remaining };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-// Woo ürününden içerik/SEO/kimlik çıkarımı — hem devralma hem "Siteden Güncelle" kullanır.
-const SITE_CONTENT_FIELDS = "id,name,sku,description,short_description,slug,images,categories,brands,meta_data,global_unique_id,stock_quantity,tax_class,tax_status";
-
-/** Woo ürününün KDV oranı(%): vergiye tabi değilse 0; sınıfsız → standard; oran bilinmiyorsa null. */
-function wooVatOf(p: any, taxMap: Record<string, number>): number | null {
-  const taxable = String(p.tax_status ?? "taxable") === "taxable";
-  if (!taxable) return 0;
-  const cls = (String(p.tax_class ?? "").trim()) || "standard";
-  return taxMap[cls] ?? taxMap["standard"] ?? null;
-}
-// GTIN/barkod ve MPN farklı Woo sürüm/eklentilerinde farklı yerlerde durur → olası anahtarları tara.
-const GTIN_KEYS = ["_wc_gtin", "_global_unique_id", "hwp_var_gtin", "gtin", "barcode", "_barcode", "_gtin"];
-const MPN_KEYS = ["_mpn", "mpn", "_wpm_mpn", "_wc_mpn"];
-function wooProductToContent(mscId: string, p: any, seoK: ReturnType<typeof seoMetaKeys> | null, vatRate?: string | null): AdoptedSiteContent {
-  const metaArr: { key: string; value: unknown }[] = Array.isArray(p.meta_data) ? p.meta_data : [];
-  const metaGet = (key: string): string | null => { const m = metaArr.find((x) => x.key === key); return m && m.value != null && m.value !== "" ? String(m.value) : null; };
-  const metaFirst = (keys: string[]): string | null => { for (const k of keys) { const v = metaGet(k); if (v) return v; } return null; };
-  const focus = seoK ? metaGet(seoK.focus) : null;
-  return {
-    mscId,
-    name: typeof p.name === "string" ? p.name : null,
-    sku: typeof p.sku === "string" && p.sku ? p.sku : null,
-    longDescription: typeof p.description === "string" ? p.description : null,
-    shortDescription: typeof p.short_description === "string" ? p.short_description : null,
-    images: Array.isArray(p.images) ? p.images.map((im: any) => String(im?.src ?? "")).filter(Boolean) : null,
-    category: Array.isArray(p.categories) ? (p.categories.map((k: any) => String(k?.name ?? "").trim()).filter(Boolean).join(", ") || null) : null,
-    vatRate: vatRate ?? null,
-    brand: Array.isArray(p.brands) && p.brands[0]?.name ? String(p.brands[0].name) : null,
-    barcode: (typeof p.global_unique_id === "string" && p.global_unique_id) || metaFirst(GTIN_KEYS),
-    modelNo: metaFirst(MPN_KEYS),
-    sefUrl: typeof p.slug === "string" ? p.slug : null,
-    metaTitle: seoK ? metaGet(seoK.title) : null,
-    metaDescription: seoK ? metaGet(seoK.description) : null,
-    metaKeywords: focus ? focus.split(",").map((s) => s.trim()).filter(Boolean) : null,
-  };
-}
-
-/** Devralınan yeni MSC'lere WooCommerce ürününün içerik/SEO/görsel verisini yazar (sitedeki veri esas).
- *  Yalnız WooCommerce; barkodla eşlenen mevcut MSC'lere DOKUNMAZ (başka kaynağın içeriğini bozmamak için). */
-async function pullAdoptedSiteContent(tid: string, channelId: string, adoptedList: { wooId: number; mscId: string; isNew: boolean }[]): Promise<void> {
-  const newOnes = adoptedList.filter((a) => a.isNew && a.wooId > 0);
-  if (newOnes.length === 0) return;
-  const c = await getChannelCredentials(tid, channelId);
-  const ch = await getChannel(tid, channelId);
-  if (!c || !ch || c.type !== "woocommerce") return; // içerik çekimi şimdilik yalnız WooCommerce siteleri
-  const plugin = channelSeoPlugin({ settings: ch.settings });
-  const seoK = plugin ? seoMetaKeys(plugin) : null;
-  const byWoo = new Map(newOnes.map((a) => [a.wooId, a.mscId]));
-  const ids = [...byWoo.keys()];
-  const items: AdoptedSiteContent[] = [];
-  for (let i = 0; i < ids.length; i += 100) {
-    const chunk = ids.slice(i, i + 100);
-    const res = await wooRequest(c, `/products?include=${chunk.join(",")}&per_page=100&_fields=${SITE_CONTENT_FIELDS}`);
-    if (!res.ok) continue;
-    const arr = (await res.json()) as any[];
-    if (!Array.isArray(arr)) continue;
-    for (const p of arr) {
-      const mscId = byWoo.get(Number(p.id));
-      if (mscId) items.push(wooProductToContent(mscId, p, seoK));
-    }
-  }
-  if (items.length) await setAdoptedSiteContent(tid, items);
-}
 
 /** MANUEL (feed'siz) ürünü sitedeki güncel içerik/görsel/SEO/kimlik bilgisiyle günceller.
  *  Bağlı ilk WooCommerce yayınından okur. Fiyat/stok DEĞİŞMEZ (onlar bizden yönetilir);
@@ -470,4 +298,28 @@ export async function resolveMatch(itemId: string, action: MatchResolveAction): 
   if (!tid) return { ok: false, error: "Oturum yok." };
   try { await resolveReconcileMatch(tid, itemId, action); return { ok: true }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/* ============ ZAMANLI OTOMATİK DEVRALMA (ayar; çalıştırma worker'da: lib/reconcile/auto.ts) ============ */
+
+export async function getReconcileAuto(channelId: string): Promise<{ ok: boolean; auto?: ReconcileAutoSettings; isWoo?: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch) return { ok: false, error: "Site bulunamadı." };
+  return { ok: true, auto: ch.settings?.reconcileAuto ?? {}, isWoo: ch.type === "woocommerce" };
+}
+
+export async function saveReconcileAuto(channelId: string, input: { enabled: boolean; everyHours: number; hour: number; maxPerRun: number }): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch) return { ok: false, error: "Site bulunamadı." };
+  if (input.enabled && ch.type !== "woocommerce") return { ok: false, error: "Otomatik devralma yalnız WooCommerce sitelerinde çalışır." };
+  try {
+    await setChannelSettings(tid, channelId, { reconcileAuto: {
+      enabled: !!input.enabled, everyHours: normalizeEveryHours(input.everyHours), hour: normalizeHour(input.hour), maxPerRun: normalizeMaxPerRun(input.maxPerRun),
+    } });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

@@ -690,6 +690,13 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).
 - Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
+  "Havuzda Yok" = `SITE_ONLY_PENDING` (havuzda yok + HİÇBİR karta bağlı değil + varyasyona dönüştürmede emekliye ayrılan eski ürün değil);
+  karta bağlı olanlar grid'de "kartı var" rozetiyle görünür. Manuel'e Al (`adoptSiteOnlyAsManual`, `SITE_ONLY_ADOPTABLE`) aynı stok kodlu
+  kart varsa yeni kart AÇMAZ, ona bağlar; o kart bu sitede zaten yayındaysa (sitede çift ürün) atlar. Tarama çekirdeği worker-güvenli
+  `lib/reconcile/scan.ts` (panel eylemleri ince sarmalayıcı). **Zamanlı otomatik devralma** (2026-12-03, opt-in, yalnız WooCommerce):
+  `channels.settings.reconcileAuto` {enabled, everyHours 24|12|6|3, hour, maxPerRun} → worker 10 dk'da bir (`isAutoAdoptDue`, Redis kilidi
+  `reconcile-auto:lock:<kanal>`) `lib/reconcile/auto.ts runAutoAdopt`: tam tarama → yalnız havuzda/kartta olmayanları manuel karta çevirir
+  (havuzla eşleşenler otomatik devralınmaz) + bildirim. Siteye YAZMAZ, kuyruksuz → deploy'u bekletmez. Her tur tarama listesini yeniler.
 
 ## 🔴 Google Merchant "Yanlış Beyan" uyumu (kullanıcının kesin talimatı, 2026-10-27)
 

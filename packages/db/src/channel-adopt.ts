@@ -4,7 +4,7 @@ import * as schema from "./schema";
 import { bulkCreateMscFromProducts } from "./msc";
 import type { MscRow } from "./msc";
 import { isMarketplaceType } from "./channels";
-import { ADOPT_SUSP, ADOPT_NEEDS_REVIEW, ADOPT_ADOPTABLE, ADOPT_CANDIDATE } from "./channel-reconcile";
+import { ADOPT_SUSP, ADOPT_NEEDS_REVIEW, ADOPT_ADOPTABLE, ADOPT_CANDIDATE, SITE_ONLY_ADOPTABLE } from "./channel-reconcile";
 
 /**
  * MAĞAZA DEVRALMA — FAZ 2 (BAĞLAMA). Siteye SIFIR yazım: yalnız bizim DB'de MSC + yayın bağı kurar.
@@ -299,9 +299,9 @@ export interface SiteOnlyManualOpts { ids?: string[]; all?: boolean; limit?: num
  *  Dönüş: oluşturulan MSC sayısı + içerik çekimi için (wooId, mscId) çiftleri + kalan site-only sayısı (partili döngü için). */
 export async function adoptSiteOnlyAsManual(
   tenantId: string, channelId: string, opts: SiteOnlyManualOpts,
-): Promise<{ created: number; adopted: { wooId: number; mscId: string; isNew: boolean }[]; remaining: number }> {
+): Promise<{ created: number; linked: number; adopted: { wooId: number; mscId: string; isNew: boolean }[]; remaining: number }> {
   const ids = opts.ids ?? [];
-  if (!opts.all && ids.length === 0) return { created: 0, adopted: [], remaining: 0 };
+  if (!opts.all && ids.length === 0) return { created: 0, linked: 0, adopted: [], remaining: 0 };
   const limit = opts.limit ?? 200;
   const adopted: { wooId: number; mscId: string; isNew: boolean }[] = [];
   await withTenant(tenantId, async (tx) => {
@@ -310,7 +310,7 @@ export async function adoptSiteOnlyAsManual(
     const taxInc = !!ch.prices_tax_inclusive;
     // Batch-düzeyi (kullanıcının girdiği) fallback KDV — site ürününün kendi KDV'si yoksa kullanılır.
     const optsVat = opts.vat != null && opts.vat !== "" ? (Number(opts.vat) || 0) : null;
-    const base = sql`channel_id = ${channelId} and not matched and adopted_msc_id is null`;
+    const base = sql`channel_id = ${channelId} and ${SITE_ONLY_ADOPTABLE}`;
     const where = opts.all ? base : sql`${base} and id = any(${uuidArr(ids)})`;
     const rows = rowsOf(await tx.execute(sql`
       select id, sku, woo_id, woo_name, woo_price, woo_stock, woo_vat, woo_category from channel_reconcile_items
@@ -332,6 +332,22 @@ export async function adoptSiteOnlyAsManual(
       const category = (r.woo_category != null && String(r.woo_category).trim()) ? String(r.woo_category).trim() : (opts.category ?? null);
       // list_price = mevcut satışı verecek şekilde (KDV dahilse KDV'yi ayır). margin_type=fixed, margin_value=0.
       const listPrice = wooPrice == null ? null : (taxInc ? wooPrice / (1 + vatNum / 100) : wooPrice);
+      // Aynı stok kodlu kart ZATEN varsa (ör. manuel açılmış ama bu siteye bağlanmamış) yeni kart AÇMA → ona bağla.
+      // (Bu sitede yayında olan kart SITE_ONLY_ADOPTABLE ile zaten dışarıda kaldı.) Fiyat/stok/içerik o kartta kalır.
+      const existing = sku ? rowsOf(await tx.execute(sql`
+        select id from master_stock_cards where sku = ${sku} and deleted_at is null order by (feed_id is null) desc, created_at asc limit 1
+      `))[0] : undefined;
+      if (existing) {
+        const mscId = String(existing.id);
+        await tx.execute(sql`
+          insert into msc_publications (tenant_id, msc_id, channel_id, woo_product_id, status, update_fields, manual_stock)
+          values (${tenantId}::uuid, ${mscId}::uuid, ${channelId}::uuid, ${wooId}, 'published', null, 0)
+          on conflict (msc_id, channel_id) do nothing
+        `);
+        await tx.execute(sql`update channel_reconcile_items set adopted_msc_id = ${mscId}::uuid, adopted_created = false where id = ${r.id}`);
+        adopted.push({ wooId, mscId, isNew: false });
+        continue;
+      }
       const ins = rowsOf(await tx.execute(sql`
         insert into master_stock_cards
           (tenant_id, name, sku, min_stock, max_stock, brand, category, unit, vat_rate, list_price, cost_currency, sale_currency, fx_rate,
@@ -356,10 +372,10 @@ export async function adoptSiteOnlyAsManual(
   });
   // Kalan site-only sayısı (partili döngü all modunda buna göre durur).
   const remaining = await withTenant(tenantId, async (tx) => {
-    const r = rowsOf(await tx.execute(sql`select count(*)::int as c from channel_reconcile_items where channel_id = ${channelId} and not matched and adopted_msc_id is null`))[0];
+    const r = rowsOf(await tx.execute(sql`select count(*)::int as c from channel_reconcile_items where channel_id = ${channelId} and ${SITE_ONLY_ADOPTABLE}`))[0];
     return Number(r?.c ?? 0);
   });
-  return { created: adopted.length, adopted, remaining };
+  return { created: adopted.filter((a) => a.isNew).length, linked: adopted.filter((a) => !a.isNew).length, adopted, remaining };
 }
 
 /** Devralınmayı bekleyen aday sayısı (ids verilirse o kümede kalanlar). */

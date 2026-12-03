@@ -15,6 +15,7 @@ import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid, refreshReconcileFromPool, adoptBatch, getAdoptInfo, undoAdopt, adoptSiteOnly } from "./reconcileActions";
 import { fetchAllCatalog, addCatalog } from "../../msc/manual/catalogActions";
 import { MatchResolveModal } from "./MatchResolveModal";
+import { ReconcileAutoCard } from "./ReconcileAutoCard";
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | number | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
@@ -22,6 +23,13 @@ type Filt = "all" | "adoptable" | "matched" | "siteonly" | "needsreview" | "susp
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return <div className="rounded-lg border bg-card px-4 py-3"><div className="text-xs text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${tone ?? ""}`}>{value}</div></div>;
+}
+
+/** Manuel'e Al sonucu: yeni açılan kart + aynı stok kodlu mevcut karta bağlanan. */
+function manualMsg(created: number, linked: number): string {
+  const parts = [`${created.toLocaleString("tr-TR")} ürün manuel alana taşındı`];
+  if (linked) parts.push(`${linked.toLocaleString("tr-TR")} ürün aynı stok kodlu mevcut karta bağlandı`);
+  return parts.join(", ");
 }
 
 export function ReconcileTab({ channelId }: { channelId: string }) {
@@ -116,16 +124,16 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     setManualBusy(true); setManualDone(0);
     try {
       if (manualScope === "all") {
-        let total = 0;
+        let total = 0, linkedTotal = 0;
         for (;;) {
           const r = await adoptSiteOnly(channelId, { all: true }, tax);
           if (!r.ok) { toast.error(r.error ?? "Taşınamadı"); break; }
-          total += r.created ?? 0; setManualDone(total);
-          if ((r.created ?? 0) === 0 || (r.remaining ?? 0) <= 0) { toast.success(`${total.toLocaleString("tr-TR")} ürün manuel alana taşındı`); break; }
+          total += r.created ?? 0; linkedTotal += r.linked ?? 0; setManualDone(total + linkedTotal);
+          if ((r.created ?? 0) + (r.linked ?? 0) === 0 || (r.remaining ?? 0) <= 0) { toast.success(manualMsg(total, linkedTotal)); break; }
         }
       } else {
         const r = await adoptSiteOnly(channelId, { ids: selIds }, tax);
-        if (r.ok) toast.success(`${(r.created ?? 0).toLocaleString("tr-TR")} ürün manuel alana taşındı`);
+        if (r.ok) toast.success(manualMsg(r.created ?? 0, r.linked ?? 0));
         else { toast.error(r.error ?? "Taşınamadı"); setManualBusy(false); return; }
       }
     } catch (e) { toast.error("Hata: " + (e as Error).message); }
@@ -140,7 +148,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
   const columns = React.useMemo<ColumnDef<ReconcileItemRow, unknown>[]>(() => [
     { accessorKey: "wooName", header: "Site Ürünü", cell: ({ row }) => <button type="button" onClick={(e) => { e.stopPropagation(); setDetail(row.original); }} className="block max-w-[240px] truncate text-left hover:text-primary hover:underline" title="Detay özeti">{row.original.wooName}</button> },
-    { accessorKey: "feedName", header: "Havuz Ürünü", enableSorting: false, cell: ({ row }) => row.original.matched ? <span className="block max-w-[220px] truncate text-muted-foreground">{row.original.feedName ?? "—"}</span> : <Badge variant="outline">havuzda yok</Badge> },
+    { accessorKey: "feedName", header: "Havuz Ürünü", enableSorting: false, cell: ({ row }) => row.original.matched ? <span className="block max-w-[220px] truncate text-muted-foreground">{row.original.feedName ?? "—"}</span> : row.original.adoptedMscId ? <Badge variant="secondary" title="Havuzda yok ama bu site ürünü zaten bir ürün kartına bağlı">kartı var</Badge> : <Badge variant="outline">havuzda yok</Badge> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "wooPrice", header: "Site Fiyatı", cell: ({ row }) => <span className="tabular-nums">{tl(row.original.wooPrice)}</span> },
     { accessorKey: "costTry", header: "Net Maliyet", cell: ({ row }) => <span className="tabular-nums" title={row.original.adoptedMscId ? "Ürün kartının kendi net maliyeti" : row.original.listTry ? `Liste: ${tl(row.original.listTry)}` : undefined}>{tl(row.original.costTry)}</span> },
@@ -178,6 +186,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
   return (
     <div className="space-y-4">
+      <ReconcileAutoCard channelId={channelId} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
         <div>
           <div className="font-semibold">Mağaza Devralma</div>
@@ -273,7 +282,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
           </div>
           {filt === "siteonly" && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2">
-              <p className="text-xs text-muted-foreground">Havuzda karşılığı olmayan <strong>{(sum?.siteOnly ?? 0).toLocaleString("tr-TR")}</strong> ürün. Satır seçip <strong>Manuel&apos;e Al</strong> ya da hepsini birden taşıyın — feed&apos;siz ürün kartına çevrilir, fiyat/stok siteden korunur.</p>
+              <p className="text-xs text-muted-foreground">Havuzda karşılığı olmayan ve hiçbir ürün kartına bağlı olmayan <strong>{(sum?.siteOnly ?? 0).toLocaleString("tr-TR")}</strong> ürün. Satır seçip <strong>Manuel&apos;e Al</strong> ya da hepsini birden taşıyın — feed&apos;siz ürün kartına çevrilir, fiyat/stok siteden korunur.</p>
               {(sum?.siteOnly ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => openManual("all")}><PackagePlus className="size-4" /> Tümünü Manuel&apos;e Al ({(sum?.siteOnly ?? 0).toLocaleString("tr-TR")})</Button>}
             </div>
           )}

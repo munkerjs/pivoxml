@@ -45,6 +45,9 @@ import { listCompatAiTenantSettings } from "@velocity/db";
 import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels, listMpScheduledChannels, listPendingMscIdsForChannel, setChannelSettings } from "@velocity/db";
 import { refreshMpStore } from "../src/lib/marketplace/storeMirror";
 import { listDueGscInspections, listDueGscSites } from "@velocity/db";
+import { listReconcileAutoChannels } from "@velocity/db";
+import { runAutoAdopt } from "../src/lib/reconcile/auto";
+import { isAutoAdoptDue } from "../src/lib/reconcile/autoSchedule";
 import { inspectGscSite, syncGscSite } from "../src/lib/searchConsole/sync";
 import { mpScheduleDue, normalizeMpSchedule, withMpWindow } from "../src/lib/marketplace/schedule";
 import { runAffiliateRefresh } from "../src/lib/affiliate/refresh";
@@ -337,6 +340,31 @@ setInterval(async () => {
     }
   } catch (e) { console.error("[affiliate-refresh]", (e as Error).message); }
   finally { affRefreshRunning = false; }
+}, 10 * 60_000);
+
+// Zamanlı otomatik devralma (site > Devralma > "Otomatik devralma", opt-in): siteyi tarar, havuzda/kartlarda olmayan ürünleri
+// manuel karta çevirir. Siteye YAZMAZ, kuyruksuz + tekrar-güvenli (yarıda kalırsa sonraki tur baştan tarar) → deploy'u bekletmez.
+let reconcileAutoRunning = false;
+setInterval(async () => {
+  if (reconcileAutoRunning) return;
+  reconcileAutoRunning = true;
+  try {
+    const now = new Date();
+    const { date, hour } = istanbulClock(now);
+    for (const c of await listReconcileAutoChannels()) {
+      const lastDate = c.auto.lastRunAt ? istanbulClock(new Date(c.auto.lastRunAt)).date : null;
+      if (!isAutoAdoptDue(c.auto, now, date, hour, lastDate)) continue;
+      // Süreçler arası kilit: aynı kanal iki worker'da (ya da üst üste turda) aynı anda taranmasın.
+      const lock = await connection.set(`reconcile-auto:lock:${c.id}`, "1", "EX", 2 * 3600, "NX");
+      if (lock !== "OK") continue;
+      try {
+        const r = await runAutoAdopt(c.tenantId, c.id);
+        console.log(`[reconcile-auto] ${c.id}`, r);
+      } catch (e) { console.error(`[reconcile-auto] ${c.id}`, (e as Error).message); }
+      finally { await connection.del(`reconcile-auto:lock:${c.id}`); }
+    }
+  } catch (e) { console.error("[reconcile-auto]", (e as Error).message); }
+  finally { reconcileAutoRunning = false; }
 }, 10 * 60_000);
 
 // Pazaryeri mağaza aynası (Trendyol/Hepsiburada tüm ürünler): 30 dk'dan eski kanallar sırayla tazelenir. Yalnız OKUR,

@@ -46,7 +46,7 @@ export async function getReconcileAgg(tenantId: string, channelId: string): Prom
       select
         count(*)::int as total,
         count(*) filter (where matched)::int as matched,
-        count(*) filter (where not matched)::int as site_only,
+        count(*) filter (where ${SITE_ONLY_PENDING})::int as site_only,
         count(*) filter (where margin_pct >= ${LOW})::int as profitable,
         count(*) filter (where matched and margin_pct >= 0 and margin_pct < ${LOW})::int as breakeven,
         count(*) filter (where margin_pct < 0)::int as loss,
@@ -199,6 +199,16 @@ export const ADOPT_NEEDS_REVIEW = sql`(coalesce(name_sim, 1) < ${RECONCILE_NAME_
 // Reddedilmemiş + (kullanıcı doğruladı VEYA temiz otomatik).
 export const ADOPT_ADOPTABLE = sql`match_status <> 'rejected' and (match_status = 'confirmed' or (not ${ADOPT_SUSP} and not ${ADOPT_NEEDS_REVIEW}))`;
 /** "Devralınabilir" = "Tümünü Devral"ın alacağı satırlar: eşleşmiş, devralınmamış, SKU'lu, güvenli. */
+/** Havuzda karşılığı OLMAYAN ve henüz hiçbir karta BAĞLI OLMAYAN site ürünü ("Havuzda Yok" sayısı/süzgeci).
+ *  Zaten bir karta (manuel ya da feed) bağlı olanlar burada SAYILMAZ; varyasyonlu ürüne dönüştürmede taslağa alınan eski
+ *  ürünler (msc_variant_parents.retired_ids) de sayılmaz — onlar yönlendirme için duruyor, karta çevrilmemeli. */
+export const SITE_ONLY_PENDING = sql`(not channel_reconcile_items.matched and channel_reconcile_items.adopted_msc_id is null
+  and not exists (select 1 from msc_variant_parents vp where vp.channel_id = channel_reconcile_items.channel_id and channel_reconcile_items.woo_id = any(vp.retired_ids)))`;
+/** Manuel'e alınabilir: SITE_ONLY_PENDING + aynı stok kodlu kart bu sitede ZATEN yayında değil (sitede çift ürün;
+ *  yeni kart açmak ikinci bir kart üretirdi → kullanıcıya bırakılır). */
+export const SITE_ONLY_ADOPTABLE = sql`(${SITE_ONLY_PENDING} and not (channel_reconcile_items.sku <> '' and exists (
+  select 1 from master_stock_cards m join msc_publications p on p.msc_id = m.id and p.channel_id = channel_reconcile_items.channel_id
+  where m.sku = channel_reconcile_items.sku and m.deleted_at is null)))`;
 export const ADOPT_CANDIDATE = sql`matched and adopted_msc_id is null and sku <> '' and ${ADOPT_ADOPTABLE}`;
 
 function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: ReconcileFilter) {
@@ -207,7 +217,7 @@ function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: Reco
   if (search) conds.push(or(ilike(c.wooName, `%${search}%`), ilike(c.sku, `%${search}%`))!);
   if (filter?.channelId) conds.push(eq(c.channelId, filter.channelId));
   if (filter?.onlyMatched) conds.push(eq(c.matched, true));
-  if (filter?.onlySiteOnly) conds.push(eq(c.matched, false));
+  if (filter?.onlySiteOnly) conds.push(SITE_ONLY_PENDING);
   if (filter?.onlyLoss) conds.push(lt(c.marginPct, "0"));
   if (filter?.onlyLowMargin) conds.push(and(eq(c.matched, true), gte(c.marginPct, "0"), lt(c.marginPct, String(RECONCILE_LOW_MARGIN)))!);
   if (filter?.onlySuspicious) conds.push(and(eq(c.matched, true), or(gt(c.marginPct, String(RECONCILE_SUSPICIOUS_MARGIN)), lte(c.costTry, "0.01")))!);
