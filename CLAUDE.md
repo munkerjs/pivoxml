@@ -731,6 +731,9 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   `lib/blogAutopilot/core.ts` gün tablosu, 09:00 İstanbul), worker gsc cron'u (10 dk) → `lib/blogAutopilot/run.ts`: ürün = Search Console araması olan,
   ilk 10'da olmayan, stokta, daha önce yazılmamış (`pickBlogAutopilotProduct`) → `buildBlogBrief` (gerçek aramalar) → mevcut `generateOnePost`
   (contentType product, ürün sayfasına bağlantı, GEO citeStats/authorAuthority KAPALI) → WP yazısı. Hata günü kapatmaz; kilit `running_since` 30 dk. Kuyruksuz.
+  **SEO Gösterge Paneli** (`/seo/overview`, SEO menüsünün ilki, migration YOK): tek çağrı `overview/actions.ts dashViewAction` — Site Sağlığı sonucu
+  (puan, haftalık görünen ürün, 30 gün içerik ilerlemesi `historyDelta`), `seo-dashboard.ts seoDashboardTraffic` (gsc_page_query_daily: son 28 ↔ önceki
+  28 gün tıklama/gösterim/ağırlıklı sıra, 12 hafta, en çok tıklanan + sıra 4–20 ≥20 gösterim fırsat aramaları), iki otopilotun durumu. Yalnız okur, dış istek yok.
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

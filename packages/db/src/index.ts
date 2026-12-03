@@ -353,4 +353,5 @@ export { getSiteHealth, claimSiteHealth, finishSiteHealth, listDueSiteHealth, si
 export { getSeoAutopilot, saveSeoAutopilot, approveSeoAutopilotTrial, resetSeoAutopilotTrial, listDueSeoAutopilots, markSeoAutopilotRun, seoAutopilotPlans, pickSeoAutopilotMscIds, seoAutopilotBacklog, SEO_AUTOPILOT_RANKS, type SeoAutopilotRecord, type SeoAutopilotPlanBrief } from "./seo-autopilot";
 export { listSeoDuplicateCards, listSeoSupplierSuggestions, type SeoDupCardRow, type SeoSupplierSuggestion } from "./seo-duplicates";
 export { getBlogAutopilot, saveBlogAutopilot, listDueBlogAutopilots, claimBlogAutopilot, finishBlogAutopilot, pickBlogAutopilotProduct, logBlogAutopilotPost, listBlogAutopilotPosts, type BlogAutopilotRecord, type BlogAutopilotCandidate, type BlogAutopilotPostRow } from "./blog-autopilot";
+export { seoDashboardTraffic, type SeoTraffic, type SeoTrafficPeriod, type SeoQueryStat } from "./seo-dashboard";
 export { getPagespeedView, savePagespeedKey, getPagespeedKey, setPagespeedError, type PagespeedView } from "./pagespeed";
