@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, jsonb, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { masterStockCards } from "./feeds";
@@ -109,4 +110,6 @@ export const mscPublications = pgTable("msc_publications", {
   uniq: uniqueIndex("msc_publications_msc_channel_uniq").on(t.mscId, t.channelId),
   // Kanal-bazlı listeler/adopt sorguları (where channel_id = X) seq scan yapmasın (migration 0125).
   tenantChannelIdx: index("msc_publications_tenant_channel_idx").on(t.tenantId, t.channelId),
+  // SEO sayfa ↔ yayın eşleşmesi (0215).
+  channelWooPubIdx: index("msc_publications_channel_woo_pub_idx").on(t.channelId, t.wooProductId).where(sql`status = 'published'`),
 }));
