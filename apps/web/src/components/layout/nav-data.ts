@@ -130,6 +130,7 @@ export const appNav: NavGroup[] = [
       { label: "Search Console", href: "/seo/search-console", icon: Search },
       { label: "Sıralama Takibi", href: "/seo/rankings", icon: TrendingUp },
       { label: "Dizin Durumu", href: "/seo/indexing", icon: ScanSearch },
+      { label: "Aynı Adlı Ürünler", href: "/seo/duplicates", icon: GitMerge },
       { label: "Toplu SEO Editörü", href: "/marketing/seo-editor", icon: Sparkles },
     ],
   },
