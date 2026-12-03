@@ -285,7 +285,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   HTML yükleme/yapıştırma KALDIRILDI, yerine "PivoXML'e gönder" yer imi (`bookmarklet.ts`): kullanıcının tarayıcısı açık sayfanın temizlenmiş canlı
   DOM'unu `/msc/manual?printed=bridge` sekmesine postMessage ile (hedef origin sabit) yollar; panel kaynak = window.opener + https denetler, bilinen
   sitede analiz kendiliğinden, diğerinde onayla başlar (bot koruması AŞILMAZ). Canlı DOM'da eskimiş `__NEXT_DATA__` (site içi gezinme) model no ile ayıklanır.
-  Kaynak görseller karta/siteye GİTMEZ: yalnız AI'a biçim referansı (`buildAiPrompt printReference`); `applyPrintedImages` yalnız hesabın
+  Kaynak görseller/videolar varsayılan olarak AI'a biçim referansıdır (`buildAiPrompt printReference`); kullanıcı görsel adımında SEÇERSE
+  `importPrintedMedia` indirir (görsel → webp `/uploads/studio/<tenant>/`, mp4/webm ≤300 MB → `/uploads/videos/v-<hex>`, YouTube kimlik) ve kartın
+  listesinin SONUNA ekler. Videolar `parse.ts detectVideos` (ham HTML; yer imi iframe/video'yu SİLMEZ). `applyPrintedImages` yalnız hesabın
   `/uploads/studio/<tenant>/` dosyalarını yazar. İstemci `sites.ts`/`pricing.ts` import eder (parse.ts cheerio'lu — istemciye ALMA).
   Kart `master_stock_cards.print_source` (0211, jsonb: url/site/lisans/tasarımcı/onay; siteye GİTMEZ) → dolu = baskılı ürün; Siparişler grid'i
   `listOrderPoolPage` `printed` (kalem → kart print_source) ile Durum'un yanında "Baskılı" rozeti. Görseller onaya sunulur, beğenilmeyen yeniden üretilir.

@@ -148,7 +148,7 @@ describe("normalizePrintedAnalysis", () => {
   it("yardımcılar", () => {
     expect(slugifyTr("Çiçek Saksısı İç Mekân")).toBe("cicek-saksisi-ic-mekan");
     expect(cleanHtml('<p style="x">a</p><img src=x>')).toBe("<p>a</p>");
-    const p = buildPrintedPrompt("makerworld", { title: "Vase", description: "d", tags: ["a"], images: [], designer: "", license: { raw: "", label: "", commercial: "unknown", note: "", attribution: false }, materials: ["PLA"], dimensions: null, sourceCategory: "" }, ["Ev › Vazo"]);
+    const p = buildPrintedPrompt("makerworld", { title: "Vase", description: "d", tags: ["a"], images: [], videos: [], designer: "", license: { raw: "", label: "", commercial: "unknown", note: "", attribution: false }, materials: ["PLA"], dimensions: null, sourceCategory: "" }, ["Ev › Vazo"]);
     expect(p).toContain("- Ev › Vazo");
     expect(p).toContain("Malzeme: PLA");
   });
@@ -208,5 +208,27 @@ describe("yer imi: eskimiş __NEXT_DATA__", () => {
     const html = `<html><head><title>Yeni Vazo | MakerWorld</title><meta property="og:title" content="Yeni Vazo"></head><body><script id="__NEXT_DATA__" type="application/json">${nd}</script><main>yeni açıklama</main></body></html>`;
     expect(parsePrintPage(html, "https://makerworld.com/en/models/222").title).toBe("Yeni Vazo");
     expect(parsePrintPage(html, "https://makerworld.com/en/models/111").title).toBe("Eski Model");
+  });
+});
+
+describe("detectVideos", () => {
+  it("YouTube gömmeleri, izleme bağlantıları ve JSON içindeki mp4 bulunur; tekrarlar atılır", async () => {
+    const { detectVideos } = await import("./parse");
+    const html = `<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0"></iframe>
+      <a href="https://youtu.be/dQw4w9WgXcQ">x</a><a href="https://www.youtube.com/watch?feature=share&v=abcdefghijk">y</a>
+      <a href="https://www.youtube.com/@makerworld">kanal</a>
+      <script type="application/json">{"v":"https:\\/\\/cdn.example.com\\/clip.mp4?x=1"}</script>
+      <video src="//cdn.example.com/b.webm"></video>`;
+    expect(detectVideos(html, "https://makerworld.com/en/models/1")).toEqual([
+      { kind: "youtube", id: "dQw4w9WgXcQ" },
+      { kind: "youtube", id: "abcdefghijk" },
+      { kind: "file", url: "https://cdn.example.com/clip.mp4?x=1" },
+      { kind: "file", url: "https://cdn.example.com/b.webm" },
+    ]);
+  });
+  it("yer imi iframe ve videoları silmez (videolar okunabilsin)", async () => {
+    const { buildPrintBookmarklet } = await import("./bookmarklet");
+    const js = buildPrintBookmarklet("https://app.pivoxml.com");
+    expect(js).not.toMatch(/noscript,iframe|,video,/);
   });
 });

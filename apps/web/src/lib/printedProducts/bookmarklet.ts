@@ -36,7 +36,7 @@ export function parseBridgeMessage(data: unknown, origin: string): { url: string
 export function buildPrintBookmarklet(appOrigin: string): string {
   const A = JSON.stringify(appOrigin);
   const js = `(function(){var A=${A};var d=document.documentElement.cloneNode(true);` +
-    `d.querySelectorAll('script:not([type*="json"]),style,svg,noscript,iframe,video,canvas,link:not([rel="canonical"])').forEach(function(e){e.remove()});` +
+    `d.querySelectorAll('script:not([type*="json"]),style,svg,noscript,canvas,link:not([rel="canonical"])').forEach(function(e){e.remove()});` +
     `var h='<!doctype html>'+d.outerHTML;if(h.length>${BRIDGE_MAX_CHARS})h=h.slice(0,${BRIDGE_MAX_CHARS});` +
     `var w=window.open(A+${JSON.stringify(BRIDGE_PATH)},'pivoxml_printed');` +
     `if(!w){alert('PivoXML açılamadı: bu sitede açılır pencereye izin verin ve yeniden tıklayın.');return;}` +

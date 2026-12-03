@@ -32,8 +32,10 @@ export interface PrintPageData {
   /** Düz metin açıklama (HTML temizlenmiş, ≤4000). */
   description: string;
   tags: string[];
-  /** Referans görseller (yalnız AI'a girdi; karta gitmez). */
+  /** Sayfadaki model görselleri (AI biçim referansı; kullanıcı SEÇERSE karta da eklenir). */
   images: string[];
+  /** Sayfadaki videolar (YouTube gömmeleri / doğrudan mp4-webm); kullanıcı seçerse karta eklenir. */
+  videos: PrintVideo[];
   designer: string;
   license: PrintLicense;
   /** Sayfada geçen malzemeler (PLA, PETG…). */
@@ -49,6 +51,25 @@ export function isBotWall(html: string): boolean {
   const h = html.slice(0, 60_000).toLowerCase();
   return /<title>\s*(just a moment|attention required|access denied|verify you are human|robot check)/.test(h)
     || /cf-chl-|challenges\.cloudflare\.com|cf_chl_opt|captcha-delivery\.com|geo\.captcha|g-recaptcha|hcaptcha\.com\/1\/api|px-captcha/.test(h);
+}
+
+export type PrintVideo = { kind: "youtube"; id: string } | { kind: "file"; url: string };
+
+/** Ham HTML'deki videolar: YouTube gömme/izleme bağlantıları + doğrudan https .mp4/.webm (JSON'daki kaçışlı "\/" de). En çok 6. */
+export function detectVideos(html: string, base: string): PrintVideo[] {
+  const h = html.replace(/\\u002F/gi, "/").replace(/\\\//g, "/").replace(/&amp;/g, "&");
+  const out: PrintVideo[] = [];
+  const seen = new Set<string>();
+  const push = (v: PrintVideo) => { const k = v.kind === "youtube" ? `yt:${v.id}` : `f:${v.url}`; if (!seen.has(k) && out.length < 6) { seen.add(k); out.push(v); } };
+  const yt = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|shorts\/|watch\?(?:[^"'\s<>]*?&)?v=)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/g;
+  for (let m; (m = yt.exec(h)); ) push({ kind: "youtube", id: m[1] });
+  const file = /(?:https:)?\/\/[^\s"'<>()\\]+?\.(?:mp4|webm)(?:\?[^\s"'<>()\\]*)?(?=["'\s<>()\\]|$)/gi;
+  let files = 0;
+  for (let m; (m = file.exec(h)) && files < 3; ) {
+    const u = absUrl(m[0], base);
+    if (/^https:\/\//.test(u)) { push({ kind: "file", url: u }); files++; }
+  }
+  return out;
 }
 
 const MATERIALS = ["PLA+", "PLA", "PETG", "ABS", "ASA", "TPU", "Nylon", "PA-CF", "PLA-CF", "PETG-CF", "PC", "HIPS", "PVA", "Resin", "Silk PLA", "Wood PLA"];
@@ -172,6 +193,7 @@ function licenseFromPage($: cheerio.CheerioAPI, text: string): string {
 /** Model sayfası HTML'i → veri. Başlık bulunamazsa title boş döner (çağıran "okunamadı" der). */
 export function parsePrintPage(html: string, url: string): PrintPageData {
   const $ = cheerio.load(html);
+  const videos = detectVideos(html, url);
   const meta = (sel: string) => ($(sel).attr("content") ?? "").trim();
 
   let nd: ReturnType<typeof fromNextData> = {};
@@ -203,13 +225,13 @@ export function parsePrintPage(html: string, url: string): PrintPageData {
   const metaKw = meta('meta[name="keywords"]').split(",").map((s) => s.trim()).filter(Boolean);
   const tags = uniq([...(nd.tags ?? []), ...(ld.tags ?? []), ...metaKw].map((t) => String(t).replace(/^#/, "").trim()).filter((t) => t.length > 1 && t.length <= 40)).slice(0, 25);
   const images = uniq([...(nd.images ?? []), ...(ld.images ?? []), meta('meta[property="og:image"]'), meta('meta[name="twitter:image"]')]
-    .filter(Boolean).map((u) => absUrl(u, url)).filter((u) => /^https:\/\//.test(u))).slice(0, 8);
+    .filter(Boolean).map((u) => absUrl(u, url)).filter((u) => /^https:\/\//.test(u))).slice(0, 16);
   const designer = (nd.designer || ld.designer || meta('meta[name="author"]')).trim().slice(0, 80);
   const licenseRaw = nd.licenseRaw || ld.licenseRaw || licenseFromPage($, bodyText);
   const facts = `${description}\n${bodyText}`;
 
   return {
-    title, description, tags, images, designer,
+    title, description, tags, images, videos, designer,
     license: classifyLicense(licenseRaw),
     materials: detectMaterials(facts),
     dimensions: detectDimensions(facts),

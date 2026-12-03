@@ -1,11 +1,11 @@
 "use client";
 // "Baskılı ürün ekle": 3D model linki → analiz (robot korumalı sitede "PivoXML'e gönder" yer imi — sayfayı kullanıcının
 // tarayıcısı aktarır, korumayı aşmıyoruz; bkz. lib/printedProducts/bookmarklet.ts) → içerik + kategori + fiyat → kart → AI görseller.
-// Kaynak sitenin görselleri karta/siteye GİTMEZ; yalnız AI'a biçim referansı olarak verilir.
+// Kaynak sitenin görselleri/videoları yalnız kullanıcı SEÇERSE karta eklenir (importPrintedMedia); aksi halde yalnız AI'a biçim referansı.
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Printer, Loader2, Upload, ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles, Check, ExternalLink, RefreshCw, X, Undo2 } from "lucide-react";
+import { Printer, Loader2, Upload, ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles, Check, ExternalLink, RefreshCw, X, Undo2, PlayCircle, Film } from "lucide-react";
 import type { CatalogSets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,10 +18,11 @@ import { printedMargin } from "@/lib/printedProducts/pricing";
 import { PRINT_SITE_LABEL, PRINT_PLATFORMS } from "@/lib/printedProducts/sites";
 import { BRIDGE_OK, BRIDGE_READY, bridgeOriginKind, buildPrintBookmarklet, parseBridgeMessage } from "@/lib/printedProducts/bookmarklet";
 import type { PrintedImport } from "@/lib/printedProducts/analyze";
+import type { PrintVideo } from "@/lib/printedProducts/parse";
 import { PRINTED_EDIT_PRESETS, type PrintedEditField } from "@/lib/printedProducts/ai";
 import { fetchAllCatalog } from "./catalogActions";
 import { uploadMscImages } from "../actions";
-import { analyzePrintedLink, analyzePrintedHtml, rewritePrintedText, createPrintedMsc, generatePrintedImage, applyPrintedImages, printedImageOptions } from "./printedActions";
+import { analyzePrintedLink, analyzePrintedHtml, rewritePrintedText, importPrintedMedia, createPrintedMsc, generatePrintedImage, applyPrintedImages, printedImageOptions } from "./printedActions";
 
 type Step = "link" | "edit" | "images";
 type EditTab = "content" | "seo" | "catalog" | "price";
@@ -67,9 +68,14 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
   // Üretilen her görsel ONAY bekler; yalnız onaylananlar karta eklenir. Beğenilmeyen aynı ayarlarla yeniden üretilir.
   const [gen, setGen] = React.useState<{ key: number; url: string; role: "main" | "alt"; tpl: string; status: "pending" | "approved" | "busy" }[]>([]);
   const genKey = React.useRef(0);
+  // Kaynak sayfanın görselleri/videoları: yalnız kullanıcının SEÇTİKLERİ karta eklenir.
+  const [srcImgs, setSrcImgs] = React.useState<Set<string>>(new Set());
+  const [srcVids, setSrcVids] = React.useState<Set<number>>(new Set());
+  const [imported, setImported] = React.useState<{ images: number; videos: number }>({ images: 0, videos: 0 });
 
   const reset = () => {
     setStep("link"); setUrl(""); setNote(""); setBlocked(null); setData(null); setAck(false); setMscId(null); setGen([]); setRefUrl(null);
+    setSrcImgs(new Set()); setSrcVids(new Set()); setImported({ images: 0, videos: 0 });
   };
   const openModal = () => { reset(); setOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {}); };
   const close = () => { if (busy) return; setOpen(false); if (mscId) onCreated?.(); };
@@ -209,6 +215,22 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
   };
   const setStatus = (key: number, status: "pending" | "approved") => setGen((g) => g.map((x) => (x.key === key ? { ...x, status } : x)));
   const approved = gen.filter((g) => g.status === "approved");
+  const toggleSet = <T,>(set: React.Dispatch<React.SetStateAction<Set<T>>>, v: T) => set((s) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n; });
+  const importSource = async () => {
+    if (!mscId || !data) return;
+    const videos = data.page.videos.filter((_, i) => srcVids.has(i));
+    setBusy("source");
+    const r = await importPrintedMedia({ mscId, images: data.page.images.filter((u) => srcImgs.has(u)), videos })
+      .catch((e) => ({ ok: false, error: (e as Error).message, images: 0, videos: 0, failed: [] as string[] }));
+    setBusy(null);
+    if (!r.ok) { toast.error(r.error ?? "Eklenemedi", r.failed?.length ? { description: r.failed.join(" · ") } : undefined); return; }
+    setImported((s) => ({ images: s.images + (r.images ?? 0), videos: s.videos + (r.videos ?? 0) }));
+    setSrcImgs(new Set()); setSrcVids(new Set());
+    const parts = [r.images ? `${r.images} görsel` : "", r.videos ? `${r.videos} video` : ""].filter(Boolean).join(" + ");
+    if (r.failed?.length) toast.warning(`${parts} karta eklendi; bazıları indirilemedi`, { description: r.failed.join(" · ") });
+    else toast.success(`${parts} karta eklendi`);
+  };
+
   const apply = async () => {
     if (!mscId) return;
     const urls = approved.map((g) => g.url);
@@ -399,7 +421,60 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
 
         {step === "images" && mscId && (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Kart oluşturuldu. Ürün görsellerini AI ile üretin — kaynak sitenin fotoğrafları karta ve siteye <strong>gitmez</strong>.</p>
+            <p className="text-sm text-muted-foreground">Kart oluşturuldu. Kaynak sayfadaki görsel ve videolardan seçip karta ekleyebilir, ürün görsellerini AI ile de üretebilirsiniz.</p>
+            {data && (data.page.images.length > 0 || data.page.videos.length > 0) && (
+              <div className="space-y-2 rounded-md border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label>Kaynak sayfadaki görseller ve videolar</Label>
+                  {(imported.images > 0 || imported.videos > 0) && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">Eklendi: {imported.images} görsel{imported.videos ? `, ${imported.videos} video` : ""}</span>}
+                  {data.page.images.length > 0 && <button type="button" className="ml-auto text-xs underline" onClick={() => setSrcImgs((s) => (s.size === data.page.images.length ? new Set() : new Set(data.page.images)))}>{srcImgs.size === data.page.images.length ? "Seçimi kaldır" : "Tüm görselleri seç"}</button>}
+                </div>
+                <p className="text-[11px] text-muted-foreground">Bu fotoğraflar tasarımcıya aittir; yalnız lisansı izin veriyorsa kullanın{lic?.attribution && data.page.designer ? ` (atıf: ${data.page.designer})` : ""}. Seçtikleriniz sunucumuza indirilir, kartın görsel/video listesinin sonuna eklenir.</p>
+                {data.page.images.length > 0 && (
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8">
+                    {data.page.images.map((u) => {
+                      const on = srcImgs.has(u);
+                      return (
+                        <button key={u} type="button" onClick={() => toggleSet(setSrcImgs, u)} className={cn("relative aspect-square overflow-hidden rounded border-2", on ? "border-primary" : "border-transparent opacity-80 hover:opacity-100")}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={u} alt="" className="size-full object-cover" referrerPolicy="no-referrer" />
+                          {on && <span className="absolute right-1 top-1 rounded-full bg-primary p-0.5 text-primary-foreground"><Check className="size-3" /></span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {data.page.videos.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {data.page.videos.map((v, i) => {
+                      const on = srcVids.has(i);
+                      return (
+                        <label key={i} className={cn("flex cursor-pointer items-center gap-2 rounded-md border p-1.5 pr-3 text-xs", on && "border-primary bg-primary/5")}>
+                          <input type="checkbox" checked={on} onChange={() => toggleSet(setSrcVids, i)} />
+                          {v.kind === "youtube"
+                            ? <>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" className="h-10 w-16 rounded object-cover" />
+                                <span className="flex items-center gap-1"><PlayCircle className="size-3.5 text-red-600" /> YouTube</span>
+                                <a href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noopener noreferrer" className="underline" onClick={(e) => e.stopPropagation()}>izle</a>
+                              </>
+                            : <>
+                                <span className="flex h-10 w-16 items-center justify-center rounded bg-muted"><Film className="size-4" /></span>
+                                <span className="max-w-[180px] truncate">{decodeURIComponent(v.url.split("/").pop()?.split("?")[0] ?? "video")}</span>
+                                <a href={v.url} target="_blank" rel="noopener noreferrer" className="underline" onClick={(e) => e.stopPropagation()}>izle</a>
+                              </>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button size="sm" onClick={importSource} disabled={!!busy || (srcImgs.size === 0 && srcVids.size === 0)}>
+                    {busy === "source" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Seçilenleri karta ekle ({srcImgs.size + srcVids.size})
+                  </Button>
+                </div>
+              </div>
+            )}
             <Field label="Görsel modeli">
               <select value={modelId} onChange={(e) => setModelId(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
                 {models.map((m) => <option key={m.id} value={m.id} disabled={!m.ready}>{m.label}{m.free ? "" : ` · ~$${m.priceUsd.toFixed(3)}`}{m.ready ? "" : " — anahtar/bağlantı yok"}</option>)}
@@ -466,7 +541,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
             <div className="flex flex-wrap justify-between gap-2">
               <Link href={`/msc/${mscId}`} className="inline-flex items-center gap-1 text-sm text-[var(--link)] hover:underline">Ürün kartını aç <ExternalLink className="size-3.5" /></Link>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={close} disabled={!!busy}>Görselsiz bitir</Button>
+                <Button variant="outline" onClick={close} disabled={!!busy}>{imported.images || imported.videos ? "Bitir" : "Görselsiz bitir"}</Button>
                 <Button onClick={apply} disabled={!!busy || !approved.length || gen.some((g) => g.status === "busy")}>{busy === "apply" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Onaylananları karta ekle ({approved.length})</Button>
               </div>
             </div>

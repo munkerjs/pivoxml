@@ -5,7 +5,16 @@ import { getActiveAiConfigForTenant, listAllCatalog, addCatalogItem, setMscPrint
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { limitBlock } from "@/lib/planLimits";
 import { fetchPrintPage, analyzePrintedPage, detectPrintSource, parsePrintPage, type PrintedImport } from "@/lib/printedProducts/analyze";
-import { isBotWall } from "@/lib/printedProducts/parse";
+import { isBotWall, type PrintVideo } from "@/lib/printedProducts/parse";
+import { loadImageBytes, saveStudioFile } from "@/lib/imageStudio/io";
+import { normalizeMscVideos, parseYouTube } from "@/lib/msc/videos";
+import type { MscVideo } from "@velocity/db";
+import { safeFetch } from "@/lib/safeFetch";
+import sharp from "sharp";
+import { createWriteStream } from "node:fs";
+import { mkdir, unlink } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import path from "node:path";
 import { classifyLicense, type CommercialUse } from "@/lib/printedProducts/license";
 import { printedMargin } from "@/lib/printedProducts/pricing";
 import { cleanHtml, slugifyTr, PRINTED_EDIT_SYSTEM, buildPrintedEditPrompt, normalizePrintedEdit, type PrintedEditField } from "@/lib/printedProducts/ai";
@@ -193,4 +202,77 @@ export async function printedImageOptions(): Promise<{ models: { id: string; lab
       ready: m.provider === "fal" ? ai.falKeySet : m.provider === "cloudflare" ? !!cf : false,
     })),
   };
+}
+
+const SOURCE_VIDEO_MAX = 300 * 1024 * 1024;
+
+/** Kaynak sitedeki mp4/webm → public/uploads/videos/v-<hex>.<uzantı> (SSRF-güvenli, akışla, en çok 300 MB). */
+async function downloadSourceVideo(url: string): Promise<MscVideo> {
+  const res = await safeFetch(url, { signal: AbortSignal.timeout(180_000), headers: { "User-Agent": "Mozilla/5.0 (PivoXML)", Accept: "video/mp4,video/webm,*/*" } });
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  const type = (res.headers.get("content-type") ?? "").toLowerCase();
+  const ext = type.includes("webm") || (!type.includes("mp4") && /\.webm(\?|$)/i.test(url)) ? "webm" : "mp4";
+  if (type && !/video\/(mp4|webm)|octet-stream/.test(type)) throw new Error("video dosyası değil");
+  if (Number(res.headers.get("content-length") ?? 0) > SOURCE_VIDEO_MAX) throw new Error("300 MB'den büyük");
+  const dir = path.join(process.cwd(), "public", "uploads", "videos");
+  await mkdir(dir, { recursive: true });
+  const name = `v-${randomBytes(16).toString("hex")}.${ext}`;
+  const full = path.join(dir, name);
+  const out = createWriteStream(full);
+  let size = 0;
+  try {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > SOURCE_VIDEO_MAX) { await reader.cancel(); throw new Error("300 MB'den büyük"); }
+      if (!out.write(value)) await new Promise<void>((r) => out.once("drain", () => r()));
+    }
+    await new Promise<void>((resolve, reject) => out.end((e?: Error | null) => (e ? reject(e) : resolve())));
+  } catch (e) {
+    out.destroy(); await unlink(full).catch(() => {});
+    throw e;
+  }
+  if (size < 1024) { await unlink(full).catch(() => {}); throw new Error("dosya boş"); }
+  return { kind: "file", url: `/uploads/videos/${name}`, mime: ext === "webm" ? "video/webm" : "video/mp4", name: url.split("/").pop()?.split("?")[0]?.slice(0, 120) || name, size };
+}
+
+/**
+ * Kaynak model sayfasından kullanıcının SEÇTİĞİ görselleri ve videoları karta ekler (tek nesne argüman).
+ * Görseller bu hesabın /uploads/studio klasörüne indirilip webp'ye çevrilir (dış adrese bağlı kalmasın);
+ * YouTube kimlik olarak, mp4/webm dosya olarak eklenir. İndirilemeyenler atlanır ve bildirilir.
+ */
+export async function importPrintedMedia(input: { mscId: string; images: string[]; videos: PrintVideo[] }): Promise<{ ok: boolean; images?: number; videos?: number; failed?: string[]; error?: string }> {
+  const tid = await currentTenantId();
+  const mscId = String(input?.mscId ?? "");
+  if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok." };
+  const imgs = (Array.isArray(input.images) ? input.images : []).filter((u) => typeof u === "string" && /^https:\/\//i.test(u)).slice(0, 16);
+  const vids = (Array.isArray(input.videos) ? input.videos : []).slice(0, 6);
+  if (!imgs.length && !vids.length) return { ok: false, error: "Önce görsel ya da video seçin." };
+  const card = await getMasterStockCard(tid, mscId);
+  if (!card) return { ok: false, error: "Ürün bulunamadı." };
+
+  const failed: string[] = [];
+  const savedImgs: string[] = [];
+  for (const [i, u] of imgs.entries()) {
+    try {
+      const raw = await loadImageBytes(u);
+      const webp = await sharp(raw, { failOn: "none" }).rotate().resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true }).webp({ quality: 90 }).toBuffer();
+      savedImgs.push(await saveStudioFile(tid, webp, "webp"));
+    } catch (e) { failed.push(`Görsel ${i + 1}: ${(e as Error).message}`); }
+  }
+  const newVids: MscVideo[] = [];
+  for (const [i, v] of vids.entries()) {
+    if (v?.kind === "youtube") { const id = parseYouTube(String(v.id ?? "")); if (id) newVids.push({ kind: "youtube", id }); continue; }
+    if (v?.kind === "file" && typeof v.url === "string" && /^https:\/\//i.test(v.url)) {
+      try { newVids.push(await downloadSourceVideo(v.url)); } catch (e) { failed.push(`Video ${i + 1}: ${(e as Error).message}`); }
+    }
+  }
+  if (!savedImgs.length && !newVids.length) return { ok: false, failed, error: "Seçilenlerin hiçbiri indirilemedi (site sunucumuza izin vermiyor olabilir)." };
+  await updateMasterStockCard(tid, mscId, {
+    ...(savedImgs.length ? { images: Array.from(new Set([...(card.images ?? []), ...savedImgs])) } : {}),
+    ...(newVids.length ? { videos: normalizeMscVideos([...(card.videos ?? []), ...newVids]) } : {}),
+  });
+  return { ok: true, images: savedImgs.length, videos: newVids.length, failed };
 }
