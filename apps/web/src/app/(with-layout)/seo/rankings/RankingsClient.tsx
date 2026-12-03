@@ -10,7 +10,9 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
+import { SerpLookupModal } from "@/components/seo/SerpLookupModal";
 import { buildBlogBrief } from "@/lib/searchConsole/blogBrief";
+import { pickProductKeyword } from "@/lib/serp/core";
 import { BUCKETS, type ProductRank, type RankBucket, type RankFilter } from "@/lib/searchConsole/rank";
 import type { GscQueryRow } from "@velocity/db";
 import { productQueriesAction, rankingIdsAction, rankingsAction, rankSitesAction, refreshProductPagesAction, weeklyBlogCountAction, type RankPage, type RankSite } from "./actions";
@@ -32,6 +34,7 @@ export function RankingsClient() {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [detail, setDetail] = React.useState<ProductRank | null>(null);
+  const [serpQuery, setSerpQuery] = React.useState<string | null>(null);
   const [weekPosts, setWeekPosts] = React.useState<number | null>(null);
   const router = useRouter();
 
@@ -189,6 +192,7 @@ export function RankingsClient() {
         rowActions={(r) => [
           { label: "Blog yazısı yaz", onClick: () => writeBlog(r) },
           { label: "Aramalarını gör", onClick: () => setDetail(r) },
+          { label: "Google'da kimler var?", onClick: () => setSerpQuery(pickProductKeyword({ name: r.name, searchQueries: r.topQuery ? [{ q: r.topQuery, i: 1 }] : [] }) ?? r.name) },
         ]}
         reloadKey={reloadKey}
         searchPlaceholder="Ürün adı, stok kodu ya da arama…"
@@ -196,6 +200,7 @@ export function RankingsClient() {
         onRowClick={(r: ProductRank) => setDetail(r)}
       />
       <QueriesModal channelId={channelId} days={days} product={detail} onClose={() => setDetail(null)} />
+      <SerpLookupModal query={serpQuery} onClose={() => setSerpQuery(null)} />
     </div>
   );
 }

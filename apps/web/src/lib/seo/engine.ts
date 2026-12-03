@@ -22,6 +22,8 @@ import {
   validateSeoContent,
 } from "./content";
 import { syncSeoTarget, SeoSyncError } from "./sync";
+import { getSerp } from "../serp/get";
+import { pickProductKeyword, hostOf, serpPromptContext, type SerpPromptContext } from "../serp/core";
 import { seoTargetEligibility } from "./eligibility";
 import { nextSeoWorkTime } from "./schedule";
 
@@ -220,7 +222,7 @@ export async function runSeoItem(
         });
         return;
       }
-      const p = buildSeoAnalysisPrompt(item.snapshot, plan.config);
+      const p = buildSeoAnalysisPrompt(item.snapshot, plan.config, await competitorContext());
       const text = await call("analysis", p.system, p.user);
       if (text === null) return;
       if (!text.trim()) throw new SeoReviewError("Analiz boş döndü.");
@@ -234,7 +236,8 @@ export async function runSeoItem(
     const prompt = buildSeoPrompt(
       item.snapshot,
       plan.config,
-      item.analysis ?? undefined
+      item.analysis ?? undefined,
+      await competitorContext()
     );
     const raw = await call("generation", prompt.system, prompt.user);
     if (raw === null) return;
@@ -247,6 +250,20 @@ export async function runSeoItem(
     });
   }
 
+  /** Plan açıkça istediyse Google'daki rakip başlık/açıklamaları (serper.dev, 14 gün önbellek). Alınamazsa üretim bağlamsız sürer. */
+  async function competitorContext(): Promise<SerpPromptContext | null> {
+    if (!plan.config.serp?.enabled) return null;
+    const q = pickProductKeyword({ name: item.snapshot.name, brand: item.snapshot.brand, searchQueries: item.snapshot.searchQueries });
+    if (!q) return null;
+    try {
+      const r = await getSerp(tenantId, q);
+      if (!r.ok) return null;
+      const hosts = item.snapshot.targets.map((t) => hostOf(String(t.settings?.url ?? ""))).filter(Boolean);
+      return serpPromptContext(r.snapshot, hosts);
+    } catch {
+      return null;
+    }
+  }
   async function call(
     stage: "analysis" | "generation",
     system: string,

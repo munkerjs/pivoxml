@@ -1133,6 +1133,30 @@ export default function SeoEditor({
                   </Button>
                 </div>
               </details>
+              <div className="rounded-lg border p-4 text-sm">
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={config.serp?.enabled === true}
+                    disabled={!data.serp?.keySet}
+                    onChange={e =>
+                      change({ serp: e.target.checked ? { enabled: true } : undefined })
+                    }
+                  />
+                  <span>
+                    <span className="font-medium">Google'daki rakipleri incele</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Her ürünün aranan kelimesinde (Search Console'daki en çok gösterilen arama ya da ürün adı) Google'da
+                      ilk 10'daki rakip başlık ve açıklamaları yapay zekâya örnek olarak verilir. Kopyalanmaz; ortak kalıp ve
+                      rakiplerin eksik bıraktığı açı kullanılır. Ürün başına en çok 1 arama, aynı kelime 14 gün yeniden aranmaz.
+                      {data.serp?.keySet
+                        ? ` Bu ay ${data.serp.used} / ${data.serp.limit} arama kullanıldı.`
+                        : " Açmak için Entegrasyonlar > Google Arama Sonuçları (serper.dev) anahtarını girin."}
+                    </span>
+                  </span>
+                </label>
+              </div>
               <details className="rounded-lg border p-4">
                 <summary className="cursor-pointer text-sm font-medium">
                   Hedef kelimeler ve iç bağlantılar{" "}

@@ -102,3 +102,16 @@ it("ürün adı: yalnız seçilince üretilir, düz metin ve makul uzunlukta olm
   for (const bad of ["Kısa", "<b>Kraf A4 Fotokopi Kağıdı</b>", "Kraf A4 Kağıt https://x.com/kraf", "x".repeat(151)])
     expect(() => validateSeoContent(JSON.stringify({ conflicts: [], content: { name: bad } }), product, cfg)).toThrow();
 });
+it("rakip Google bağlamı (competitorSerp) yalnız verildiğinde istemde yer alır", () => {
+  const ctx = { query: "a4 fotokopi kağıdı", ourPosition: null, competitors: [{ position: 1, domain: "rakip.com", title: "Rakip Başlık", snippet: "Rakip açıklama" }], titleLengthMedian: 12, snippetLengthMedian: 14, questions: [], relatedSearches: [] };
+  const without = buildSeoPrompt(product, config);
+  expect(JSON.parse(without.user).competitorSerp).toBeNull();
+  const withSerp = buildSeoPrompt(product, config, undefined, ctx);
+  expect(JSON.parse(withSerp.user).competitorSerp.competitors[0].domain).toBe("rakip.com");
+  expect(withSerp.system).toContain("KOPYALAMA");
+});
+it("rakip bağlamı açık planın maliyet tahmini daha yüksektir", () => {
+  const off = estimateSeoPlan([product], config);
+  const on = estimateSeoPlan([product], { ...config, serp: { enabled: true } } as SeoPlanConfig);
+  expect(on.upperUsd).toBeGreaterThan(off.upperUsd);
+});

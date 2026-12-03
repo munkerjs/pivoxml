@@ -666,7 +666,7 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   HB/N11 eski `ReconcileTab`. Hakediş kargo: `fetchTrendyolCargoCharges` (otherfinancials DeductionInvoices "Kargo Fatura" → `cargo-invoice/{seri}/items`
   sipariş başına tutar/desi; fatura siparişten günler sonra kesilir → aralık sonu +21 gün taranır); gerçek kâra KDV hariç düşülür.
 - **SEO > Search Console** (0205, 2026-11-29; PivoSEO'dan taşıma Faz 1 — PivoSEO ayrı sunucuya KURULMAZ, modül modül PivoXML'e taşınır,
-  kaynak `~/Projects/pivoseo`): yalnız resmi API (`webmasters.readonly`; Google sonuç sayfası KAZINMAZ, ücretli SERP API YOK). Bağlantı
+  kaynak `~/Projects/pivoseo`): yalnız resmi API (`webmasters.readonly`; Google sonuç sayfası KENDİMİZ KAZINMAZ; rakip SERP yalnız serper.dev resmi ücretli API'siyle — aşağı bak). Bağlantı
   `tenant_search_console` (istemci boşsa Google Ads istemcisi kullanılır; callback `/api/oauth/search-console/callback`), site ↔ mülk
   `gsc_sites` (yalnız PivoXML'deki WooCommerce siteleri; mülk sitenin alan adını kapsamalı, `lib/searchConsole/core.ts` saf), ham veri
   `gsc_page_query_daily` (sayfa × sorgu × gün, kesin veri, ilk eşitleme 90 gün, 180 gün saklanır; alan adı mülkünde sayfa regex süzgeci).
@@ -691,6 +691,15 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   (varsayılan 1000, en çok 1800 — Google mülk başına 2000/gün), sayaç İstanbul günü (`inspect_day/count`), kilit `inspect_running_since` 15 dk.
   Worker gsc cron'unda (10 dk) site başına tur × 3 × 100, 4 paralel istek; 401/403/429'da durur (`inspect_error`, 2 sa bekler). Kuyruksuz →
   deploy'u bekletmez. Ekran: durum süzgeçleri, gerekçe + ne yapmalı, seçili ürünleri Toplu SEO Editörü'ne gönder / şimdi denetle (≤50).
+  **Google rakip sonuçları — serper.dev** (0214, 2026-12-03 kullanıcı kararı; eski "ücretli SERP API YOK" notunun yerine): hesap başına
+  anahtar `tenant_serp_settings` (şifreli, istemciye yalnız son 4 hane; Entegrasyonlar > "Google Arama Sonuçları" `SerpKeyCard`) + aylık
+  üst sınır/sayaç (İstanbul ayı; hak çekimden ÖNCE atomik ayrılır `reserveSerpCredit`, başarısız çekimde geri verilir). Sonuç önbelleği
+  `serp_results` (sorgu anahtarı × gl × hl, 14 gün, 60 günden eskisi silinir). `lib/serp/core.ts` SAF (ayrıştırma, `pickProductKeyword`:
+  odak → ürünle ortak kelimeli en çok gösterilen GSC araması → ad ilk 8 kelime; `serpPromptContext` kendi sitelerimizi ayırır),
+  `serper.ts` istemci, `get.ts getSerp` (worker-güvenli). Toplu SEO Editörü: plan seçeneği `config.serp.enabled` → `engine.ts`
+  `competitorContext` ürün başına ≤1 arama, alınamazsa bağlamsız sürer; istem `competitorSerp` = yalnız ÖRÜNTÜ (kopyalama, rakip mağaza
+  adı/fiyat/kargo/"en ucuz" iddiası, kaynakta olmayan özellik YOK — Merchant kuralları). Sıralama Takibi satırı "Google'da kimler var?"
+  (`components/seo/SerpLookupModal.tsx`, `seo/serpActions.ts`). Kuyruksuz; Google'ı kendimiz kazımak ve bot korumasını aşmak YİNE YASAK.
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

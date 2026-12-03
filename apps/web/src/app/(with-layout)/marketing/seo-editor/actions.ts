@@ -29,6 +29,7 @@ import {
   type SeoFilter,
   type SeoPagination,
   type SeoProductSnapshot,
+  getSerpView,
 } from "@velocity/db";
 import { buildSeoPrompt, estimateSeoPlan } from "@/lib/seo/content";
 import { seoDueDates } from "@/lib/seo/schedule";
@@ -154,6 +155,11 @@ async function configuration(
   tenantId: string,
   input: SeoEditorConfig
 ): Promise<SeoPlanConfig> {
+  // Google rakip bağlamı (serper.dev) yalnız açıkça seçildiyse ve anahtar kayıtlıysa.
+  const serpOn = input?.serp?.enabled === true;
+  if (serpOn && !(await getSerpView(tenantId)).keySet)
+    throw new Error("Google rakip analizi için Entegrasyonlar > Google Arama Sonuçları (serper.dev) anahtarını girin ya da seçeneği kapatın.");
+  if (input && typeof input === "object") input = { ...input, serp: serpOn ? { enabled: true } : undefined };
   if (
     !input ||
     typeof input !== "object" ||
@@ -280,14 +286,16 @@ export async function seoInitialData() {
       if (result.length >= page.total || !page.rows.length) return result;
     }
   }
-  const [plans, templates, channels, feeds, suppliers] = await Promise.all([
+  const [plans, templates, channels, feeds, suppliers, serpView] = await Promise.all([
     listSeoPlans(tenantId, { pageSize: 20 }),
     listSeoTemplates(tenantId),
     options(listChannelsPage),
     options(listFeedsPage),
     options(listSuppliersPage),
+    getSerpView(tenantId),
   ]);
   return {
+    serp: { keySet: serpView.keySet, used: serpView.usedThisMonth, limit: serpView.monthlyLimit },
     plans: { ...plans, rows: plans.rows.map(compactPlan) },
     templates,
     filterOptions: { channels, feeds, suppliers },

@@ -106,6 +106,8 @@ export interface SeoPlanConfig {
   };
   targetKeywords: string[];
   internalLinks: string[];
+  /** 0214: Google'da ilk 10 rakibin başlık/açıklaması (serper.dev) AI'a örüntü bağlamı olarak verilsin mi. */
+  serp?: { enabled: boolean };
 }
 export interface SeoTargetSnapshot {
   publicationId: string;
