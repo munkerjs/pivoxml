@@ -110,3 +110,34 @@ export const seoAutopilots = pgTable("seo_autopilots", {
   lastError: text("last_error"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("seo_autopilots_tenant_idx").on(t.tenantId)]);
+
+/** Blog Otopilotu (0219): site başına haftada N yazı (varsayılan KAPALI, TASLAK). */
+export const blogAutopilots = pgTable("blog_autopilots", {
+  channelId: uuid("channel_id").primaryKey().references(() => channels.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  postsPerWeek: integer("posts_per_week").notNull().default(2),
+  targetStatus: text("target_status").notNull().default("draft"),
+  lengthKey: text("length_key").notNull().default("normal"),
+  categoryIds: jsonb("category_ids").$type<number[]>().notNull().default([]),
+  enabledBy: uuid("enabled_by"),
+  lastRunDay: date("last_run_day"),
+  runningSince: timestamp("running_since", { withTimezone: true }),
+  lastNote: text("last_note"),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("blog_autopilots_tenant_idx").on(t.tenantId)]);
+
+/** Otopilotun yazdığı yazılar: ürün tekrar seçilmesin + panelde ilerleme. msc_id FK'si migration'da (SET NULL). */
+export const blogAutopilotPosts = pgTable("blog_autopilot_posts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  mscId: uuid("msc_id"),
+  wooId: bigint("woo_id", { mode: "number" }),
+  wpPostId: integer("wp_post_id"),
+  title: text("title").notNull(),
+  focusKeyword: text("focus_keyword"),
+  status: text("status").notNull().default("draft"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("blog_autopilot_posts_channel_idx").on(t.channelId, t.createdAt), index("blog_autopilot_posts_tenant_idx").on(t.tenantId)]);

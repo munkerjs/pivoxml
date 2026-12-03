@@ -44,7 +44,9 @@ import { runCompatAi } from "../src/lib/compat/aiRun";
 import { listCompatAiTenantSettings } from "@velocity/db";
 import { listAffiliateRefreshTenants, listDueAutopilots, listDueMpStoreChannels, listMpScheduledChannels, listPendingMscIdsForChannel, setChannelSettings } from "@velocity/db";
 import { refreshMpStore } from "../src/lib/marketplace/storeMirror";
-import { listDueGscInspections, listDueGscSites, listDueSiteHealth, listDueSeoAutopilots } from "@velocity/db";
+import { listDueGscInspections, listDueGscSites, listDueSiteHealth, listDueSeoAutopilots, listDueBlogAutopilots } from "@velocity/db";
+import { runBlogAutopilot } from "../src/lib/blogAutopilot/run";
+import { blogAutopilotDueToday } from "../src/lib/blogAutopilot/core";
 import { listReconcileAutoChannels } from "@velocity/db";
 import { runAutoAdopt } from "../src/lib/reconcile/auto";
 import { isAutoAdoptDue } from "../src/lib/reconcile/autoSchedule";
@@ -450,6 +452,17 @@ setInterval(async () => {
       else if (r.planId) console.log(`[seo-autopilot] ${a.channelId} ${r.note}`);
     }
   } catch (e) { console.error("[seo-autopilot]", (e as Error).message); }
+  // Blog Otopilotu: yazı gününde (haftada N, 09:00 sonrası İstanbul) site başına BİR yazı. Kuyruksuz, kilitli; yarıda kalırsa
+  // gün kapanmaz, sonraki turda yeniden dener (taslak/yazı yalnız başarıda kaydedilir) → deploy'u bekletmez.
+  try {
+    const today = istanbulDay();
+    for (const a of await listDueBlogAutopilots(today)) {
+      if (!blogAutopilotDueToday(a.postsPerWeek, today, new Date())) continue;
+      const r = await runBlogAutopilot(a.tenantId, a.channelId);
+      if (!r.ok) console.warn(`[blog-autopilot] ${a.channelId}`, r.error);
+      else if (r.title) console.log(`[blog-autopilot] ${a.channelId} ${r.note}`);
+    }
+  } catch (e) { console.error("[blog-autopilot]", (e as Error).message); }
   finally { gscRunning = false; }
 }, 10 * 60_000);
 

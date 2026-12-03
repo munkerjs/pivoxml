@@ -722,6 +722,15 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   rakip keşfiyle ortak `scraper/discoverParse`) ve **PageSpeed** (0218 `tenant_pagespeed`, hesap başına şifreli Google API anahtarı, Entegrasyonlar >
   `PagespeedKeyCard`; anahtar yoksa "no_key" bilgi sorunu): ana sayfa + açılabilen ilk 2 ürün sayfası mobil, `locale=tr`, sırayla; `parsePsi` (SAF)
   → puanlar, lab LCP/CLS/TBT, fırsatlar (≥100 ms), başarısız SEO maddeleri, `originLoadingExperience` gerçek kullanıcı CWV. 400/403/429'da durur.
+  **Aynı Adlı Ürünler** (`/seo/duplicates`, migration YOK, 2026-12-03): sitede adı birebir aynı yayınlar (`seo-duplicates.ts`) → saf `lib/seoDuplicates/core.ts`
+  tür: merge (manuel + tedarikçi kartı, stok kodu/barkod aynı) / twin (≤1 farklı barkod + tek tedarikçi ya da tek stok kodu) / distinct (barkodlar farklı)
+  / review. Kopyayı kapat = Woo ürünü TASLAK + `_vst_redirect_to` (eklenti ≥0.76.0 301) + okuyup doğrula + yayın 'removed' (SİLMEZ, kart çöpe gitmez);
+  birleştir = kopyayı kapat + `linkFeedSource(..., mergeDuplicate)`; distinct → Toplu SEO Editörü. "Manuel ürünler → tedarikçi": sitede yayındaki
+  tedarikçisiz kartlara havuzda aynı ad/barkod/stok kodlu feed ürünü (kart değerleri dizi → tek tarama, ~1 sn); yalnız ad eşleşmesinde birleştirme kapalı.
+  **Blog Otopilotu** (0219 `blog_autopilots` + `blog_autopilot_posts`, kart Site Sağlığı'nda, varsayılan KAPALI + TASLAK): haftada 1–7 yazı (saf
+  `lib/blogAutopilot/core.ts` gün tablosu, 09:00 İstanbul), worker gsc cron'u (10 dk) → `lib/blogAutopilot/run.ts`: ürün = Search Console araması olan,
+  ilk 10'da olmayan, stokta, daha önce yazılmamış (`pickBlogAutopilotProduct`) → `buildBlogBrief` (gerçek aramalar) → mevcut `generateOnePost`
+  (contentType product, ürün sayfasına bağlantı, GEO citeStats/authorAuthority KAPALI) → WP yazısı. Hata günü kapatmaz; kilit `running_since` 30 dk. Kuyruksuz.
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

@@ -8,6 +8,7 @@ import { AlertOctagon, AlertTriangle, Info, Loader2, RefreshCw } from "lucide-re
 import { Button } from "@/components/ui/button";
 import type { HealthIssue, Severity } from "@/lib/siteHealth/core";
 import { AutopilotCard } from "./AutopilotCard";
+import { BlogAutopilotCard } from "./BlogAutopilotCard";
 import { WeeklyShownChart } from "./WeeklyShownChart";
 import { SpeedPanel } from "./SpeedPanel";
 import { healthIssueIdsAction, healthRunAction, healthSitesAction, healthViewAction, type HealthSite, type HealthView } from "./actions";
@@ -100,6 +101,7 @@ export function HealthClient() {
       {site && !site.connected && <p className="rounded-lg border p-3 text-sm text-muted-foreground">Bu site Search Console&apos;a bağlı değil; Google verisi olmadan yalnız site ve içerik denetlenir. <Link className="underline" href="/seo/search-console">Bağla</Link></p>}
       {view?.lastError && <p className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">Son denetim hatası: {view.lastError}</p>}
       {channelId && <AutopilotCard channelId={channelId} />}
+      {channelId && <BlogAutopilotCard channelId={channelId} />}
       {!res && !view?.running && <p className="rounded-lg border p-4 text-sm text-muted-foreground">Bu site henüz denetlenmedi. <b>Şimdi denetle</b>&apos;ye basın.</p>}
 
       {res && s && (
