@@ -38,6 +38,8 @@ export function classifyLicense(input: string | null | undefined): PrintLicense 
   const t = norm(raw);
   const mk = (label: string, commercial: CommercialUse, note: string, attribution = false): PrintLicense => ({ raw, label, commercial, note, attribution });
   if (!t) return mk("Bulunamadı", "unknown", "Sayfada model lisansı okunamadı. Satmadan önce tasarımcının ticari kullanıma izin verdiğinden emin olun.");
+  // 3D Baskı Avcısı: modeli kendimiz tasarlıyoruz (dış kaynak yok).
+  if (/^own design\b/.test(t)) return mk("Kendi tasarımımız", "allowed", "Model sizin tasarımınız; lisans kısıtı yok.");
 
   // Açık ticari izin (MakerWorld "Commercial Use License", Cults "Commercial use", "commercial use allowed").
   if (/(?:^|\b)(?:commercial use license|commercial license|commercial use allowed|commercial use permitted|commercial - |cults - commercial)/.test(t) && !/non-?commercial|not allowed|no commercial|private/.test(t)) {

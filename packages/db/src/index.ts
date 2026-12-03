@@ -355,3 +355,4 @@ export { listSeoDuplicateCards, listSeoSupplierSuggestions, type SeoDupCardRow, 
 export { getBlogAutopilot, saveBlogAutopilot, listDueBlogAutopilots, claimBlogAutopilot, finishBlogAutopilot, pickBlogAutopilotProduct, logBlogAutopilotPost, listBlogAutopilotPosts, type BlogAutopilotRecord, type BlogAutopilotCandidate, type BlogAutopilotPostRow } from "./blog-autopilot";
 export { seoDashboardTraffic, type SeoTraffic, type SeoTrafficPeriod, type SeoQueryStat } from "./seo-dashboard";
 export { getPagespeedView, savePagespeedKey, getPagespeedKey, setPagespeedError, type PagespeedView } from "./pagespeed";
+export * from "./print-hunter";

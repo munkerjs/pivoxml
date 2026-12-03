@@ -296,6 +296,12 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   (`/uploads` rotası `private/` altını SERVİS ETMEZ). İndirme oturumsuz, 2 sa imzalı `/api/print-files/<token>` (`printToken.ts`, AUTH_SECRET;
   middleware PUBLIC) → "Bambu Studio'da aç" = `bambustudio://open?file=<imzalı adres>`. Sipariş detayında baskılı kalemde model sayfası + dosya
   düğmeleri (`orderPrintInfoAction`, `PrintFileButtons.tsx`). Dosyalar siteye GİTMEZ.
+- **3D Baskı Avcısı** (Pazarlama > `/marketing/print-hunter`, 0220 `print_hunter_ideas`, ayarlar `tenants.settings.printHunter`): satılan kartlar
+  (sipariş havuzu, son N gün; baskılı kartlar hariç) + aynı siparişte birlikte alınanlar → AI (`feature "print-hunter"`) tamamlayıcı, Bambu A1'de
+  (256³ mm, 4 renk) basılabilir fikirler → saf `lib/printHunter/core.ts` (maliyet = filament fireli + elektrik + yıpranma + ambalaj + işçilik,
+  önerilen satış …9, A1'e sığma, arama linkleri). Model sitelerine sunucudan İSTEK YOK — linkler kullanıcının tarayıcısında açılır. "Kart aç" →
+  `PrintedProductDialog` `hunter` bağlamıyla (link ya da linksiz "kendi tasarımımız" = `analyzeHunterIdeaAction`, lisans "Own design" → allowed;
+  yer imi yeni sekmesi için bağlam localStorage `print-hunter:pending`) → kart → `linkHunterCardAction` kaynak kartlara compat grubu kind `hunter`.
 - **Ürün kişiselleştirme** (0212 `master_stock_cards.personalization`, eklenti ≥0.77.0 `VST_Personalization`, 2026-11-30): kart > "Kişiselleştirme"
   sekmesi (`PersonalizationTab.tsx`, kendi Kaydet'i; `setMscPersonalization` değişince Woo yayınlarına `personalization` bekleyen alanı yazar,
   varyasyon yayınları HARİÇ). Alan türleri text/textarea/select/color/checkbox/image/file (saf `lib/personalization/schema.ts`; ≤10 alan, ek ücret

@@ -46,3 +46,4 @@ export * from "./color-variants";
 export * from "./site-customers";
 export * from "./search-console";
 export * from "./serp";
+export * from "./print-hunter";

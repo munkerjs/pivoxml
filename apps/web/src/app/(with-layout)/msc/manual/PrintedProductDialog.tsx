@@ -23,6 +23,18 @@ import { PRINTED_EDIT_PRESETS, type PrintedEditField } from "@/lib/printedProduc
 import { fetchAllCatalog } from "./catalogActions";
 import { uploadMscImages } from "../actions";
 import { analyzePrintedLink, analyzePrintedHtml, rewritePrintedText, importPrintedMedia, createPrintedMsc, generatePrintedImage, applyPrintedImages, printedImageOptions } from "./printedActions";
+import { analyzeHunterIdeaAction, linkHunterCardAction } from "../../marketing/print-hunter/actions";
+
+/** 3D Baskı Avcısı'ndan açılış: fikir bağlamı (kart açılınca kaynak ürünlere "tamamlayıcı" olarak bağlanır).
+ *  Yer imi köprüsü yeni sekmede /msc/manual açtığı için bağlam localStorage'da da tutulur (2 saat). */
+export interface HunterContext { ideaId: string; title: string; modelUrl: string | null; note: string; cost: number; salePrice: number; nonce: number }
+export const HUNTER_PENDING_KEY = "print-hunter:pending";
+function readPendingHunter(): HunterContext | null {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(HUNTER_PENDING_KEY) ?? "null") as (HunterContext & { at: number }) | null;
+    return v && typeof v.ideaId === "string" && Date.now() - Number(v.at) < 2 * 3600_000 ? v : null;
+  } catch { return null; }
+}
 
 type Step = "link" | "edit" | "images";
 type EditTab = "content" | "seo" | "catalog" | "price";
@@ -41,8 +53,9 @@ const ALT_TEMPLATES = [
   { id: "flatlay", label: "Üstten" },
 ];
 
-export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { catalog: CatalogSets; onCreated?: () => void }) {
+export function PrintedProductDialog({ catalog: initialCatalog, onCreated, hunter: hunterProp, hideTrigger }: { catalog: CatalogSets; onCreated?: () => void; hunter?: HunterContext | null; hideTrigger?: boolean }) {
   const [open, setOpen] = React.useState(false);
+  const [hunter, setHunter] = React.useState<HunterContext | null>(null);
   const [step, setStep] = React.useState<Step>("link");
   const [busy, setBusy] = React.useState<string | null>(null);
   const [catalog, setCatalog] = React.useState<CatalogSets>(initialCatalog);
@@ -77,7 +90,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
     setStep("link"); setUrl(""); setNote(""); setBlocked(null); setData(null); setAck(false); setMscId(null); setGen([]); setRefUrl(null);
     setSrcImgs(new Set()); setSrcVids(new Set()); setImported({ images: 0, videos: 0 });
   };
-  const openModal = () => { reset(); setOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {}); };
+  const openModal = () => { reset(); setHunter(null); setOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {}); };
   const close = () => { if (busy) return; setOpen(false); if (mscId) onCreated?.(); };
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
 
@@ -89,6 +102,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
       ...s, name: a.name, shortDescription: a.shortDescription, longDescription: a.longDescription, metaTitle: a.metaTitle, metaDescription: a.metaDescription,
       metaKeywords: a.metaKeywords.join(", "), sefUrl: a.sefUrl,
       vatRate: vats.includes("20") ? "20" : vats[0] ?? "20",
+      ...(hunter && !s.cost ? { cost: String(hunter.cost || ""), salePrice: String(hunter.salePrice || "") } : {}),
       en: d.page.dimensions ? String(d.page.dimensions.en) : "", boy: d.page.dimensions ? String(d.page.dimensions.boy) : "", yukseklik: d.page.dimensions ? String(d.page.dimensions.yukseklik) : "",
     }));
     if (a.category.existing) { setCatMode("existing"); setCatValue(a.category.existing.value); setNewPath(""); }
@@ -109,6 +123,21 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
     else if (r.blocked) setBlocked(r.error ?? "Site otomatik okumaya izin vermedi.");
     else toast.error(r.error ?? "Analiz yapılamadı");
   };
+  const analyzeOwn = async () => {
+    if (!hunter) return;
+    setBusy("own");
+    const r = await analyzeHunterIdeaAction({ ideaId: hunter.ideaId, note }).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
+    setBusy(null);
+    if (r.ok && r.data) take(r.data); else toast.error(r.error ?? "Analiz yapılamadı");
+  };
+  // Avcı'dan açılış (nonce her tıklamada değişir).
+  React.useEffect(() => {
+    if (!hunterProp) return;
+    reset(); setHunter(hunterProp); setUrl(hunterProp.modelUrl ?? ""); setNote(hunterProp.note); setOpen(true);
+    fetchAllCatalog().then(setCatalog).catch(() => {});
+    try { window.localStorage.setItem(HUNTER_PENDING_KEY, JSON.stringify({ ...hunterProp, at: Date.now() })); } catch { /* yok say */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hunterProp?.nonce]);
   const analyzeHtml = async (pageUrl: string, html: string) => {
     setBusy("upload");
     const r = await analyzePrintedHtml({ url: pageUrl, html, note }).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
@@ -122,6 +151,8 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
     if (new URLSearchParams(window.location.search).get("printed") !== "bridge") return;
     window.history.replaceState(null, "", window.location.pathname);
     reset(); setOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {});
+    const pending = readPendingHunter();
+    if (pending) { setHunter(pending); setNote(pending.note); }
     const opener = window.opener as Window | null;
     if (!opener) { setBridge({ state: "noopener" }); return; }
     setBridge({ state: "waiting" });
@@ -187,6 +218,13 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
     if (!r.ok || !r.id) { toast.error(r.error ?? "Kart oluşturulamadı"); return; }
     toast.success("Kart oluşturuldu — İşlem Bekleyenler'e eklendi");
     setMscId(r.id);
+    if (hunter) {
+      const l = await linkHunterCardAction({ ideaId: hunter.ideaId, mscId: r.id }).catch(() => null);
+      if (l?.ok) toast.success(`${l.anchors} kaynak ürüne "tamamlayıcı ürün" olarak bağlandı`);
+      else toast.error(l?.error ?? "Kaynak ürünlere bağlanamadı; Uyumlu Ürünler'den elle bağlayabilirsiniz.");
+      try { window.localStorage.removeItem(HUNTER_PENDING_KEY); } catch { /* yok say */ }
+      setHunter(null);
+    }
     const opts = await printedImageOptions().catch(() => ({ models: [] as ImgModel[] }));
     setModels(opts.models);
     setModelId((opts.models.find((m) => m.ready && m.free) ?? opts.models.find((m) => m.ready) ?? opts.models[0])?.id ?? "");
@@ -247,7 +285,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
 
   return (
     <>
-      <Button variant="outline" onClick={openModal}><Printer className="size-4" /> Baskılı Ürün Ekle</Button>
+      {!hideTrigger && <Button variant="outline" onClick={openModal}><Printer className="size-4" /> Baskılı Ürün Ekle</Button>}
       <Modal open={open} onClose={close} title="Baskılı Ürün Ekle (3D model linkinden)" className={step === "edit" ? "max-w-5xl" : "max-w-3xl"}>
         <div className="mb-4 flex gap-2 text-xs">
           {(["link", "edit", "images"] as Step[]).map((s, i) => (
@@ -257,6 +295,12 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
 
         {step === "link" && (
           <div className="space-y-3">
+            {hunter && (
+              <div className="flex flex-wrap items-center gap-3 rounded-md border border-violet-300 bg-violet-50 p-3 text-sm text-violet-950 dark:bg-violet-950/30 dark:text-violet-100">
+                <p className="min-w-0 flex-1">3D Baskı Avcısı fikri: <strong>{hunter.title}</strong>. Bulduğunuz modelin linkini yapıştırın ya da modeli kendiniz tasarlayacaksanız linksiz devam edin. Kart açılınca kaynak ürünlere bağlanır.</p>
+                <Button size="sm" variant="outline" onClick={analyzeOwn} disabled={!!busy}>{busy === "own" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Linksiz devam et (kendi tasarımımız)</Button>
+              </div>
+            )}
             <Field label="Model linki">
               <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://makerworld.com/en/models/… · printables.com · thingiverse.com · cults3d.com" autoFocus
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); analyze(); } }} />

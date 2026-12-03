@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { FileInput, ListChecks, Link2, BadgePercent, MailCheck,
   FileSpreadsheet, LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
-  ClipboardList, BarChart3, Gauge, PackagePlus, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, TrendingUp, ScanSearch, HeartPulse, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass, Zap, Megaphone, Wand2,
+  ClipboardList, BarChart3, Gauge, PackagePlus, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, TrendingUp, ScanSearch, HeartPulse, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass, Zap, Megaphone, Wand2, Printer,
   Bot, Share2, Rss, GalleryHorizontalEnd, Scale, Handshake, FolderTree, Clapperboard, Globe, Send, Palette, SpellCheck, Search,
 } from "lucide-react";
 
@@ -142,6 +142,7 @@ export const appNav: NavGroup[] = [
       { label: "Pivo Pazarlama Asistanı", href: "/dashboard/assistant/marketing", icon: Megaphone },
       { label: "AI Mağaza Kurucu", href: "/marketing/store-builder", icon: Wand2 },
       { label: "Potansiyel Ürünler", href: "/marketing/opportunities", icon: Rocket },
+      { label: "3D Baskı Avcısı", href: "/marketing/print-hunter", icon: Printer },
     ],
   },
   {

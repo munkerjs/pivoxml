@@ -1541,6 +1541,13 @@
 			"when": 1793712000000,
 			"tag": "0219_blog_autopilot",
 			"breakpoints": true
+		},
+		{
+			"idx": 220,
+			"version": "7",
+			"when": 1793798400000,
+			"tag": "0220_print_hunter",
+			"breakpoints": true
 		}
 	]
 }
