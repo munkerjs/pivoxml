@@ -1,12 +1,12 @@
 // SEO > Site Sağlığı denetimi (worker-güvenli: GÖRELİ import). Yalnız OKUR: sitenin robots.txt / site haritası / örnek ürün
 // sayfaları (kendi mağaza sitemiz, nazik: istekler arası bekleme, boyut ve süre sınırı), Search Console resmi API (site haritaları +
 // sayfa bazında gösterim), panel verisi. Sonuç seo_site_health'e yazılır. Kuyruksuz, tekrar-güvenli → deploy'u bekletmez.
-import { claimSiteHealth, finishSiteHealth, getSiteHealth, getSearchConsoleConfig, listGscIndexRows, listGscSiteRows, siteHealthContent } from "@velocity/db";
+import { claimSiteHealth, finishSiteHealth, getSiteHealth, getPagespeedKey, setPagespeedError, getSearchConsoleConfig, listGscIndexRows, listGscSiteRows, siteHealthContent } from "@velocity/db";
 import { gscAccessToken } from "../searchConsole/sync";
 import { addDays, latestFinalDate, pageRegexFor } from "../searchConsole/core";
 import { indexStatusOf } from "../searchConsole/inspect";
 import { pagePath } from "../searchConsole/rank";
-import { analyzePage, appendHistory, buildIssues, healthScore, shownBase, type HealthHistoryPoint, parseRobots, parseSitemap, pickSample, sitemapKind, type HealthInput, type HealthIssue, type PageCheck } from "./core";
+import { analyzePage, appendHistory, buildIssues, healthScore, llmsInfo, parsePsi, robotsExtra, shownBase, type HealthHistoryPoint, type LlmsInfo, type PsiPage, type PsiSummary, type RobotsExtra, parseRobots, parseSitemap, pickSample, sitemapKind, type HealthInput, type HealthIssue, type PageCheck } from "./core";
 
 const UA = "Mozilla/5.0 (compatible; PivoXML-SiteHealth/1.0; +https://pivoxml.com)";
 const API = "https://www.googleapis.com/webmasters/v3";
@@ -23,6 +23,10 @@ export interface SiteHealthResult {
     /** Sitedeki ürün sayfası sayısı (Google oranının paydası). */
     siteProducts?: number | null;
   };
+  /** AI botları + tarama tuzakları, llms.txt, PageSpeed (anahtar yoksa "no_key"). */
+  robotsExtra?: RobotsExtra | null;
+  llms?: LlmsInfo | null;
+  pagespeed?: PsiSummary | "no_key" | null;
   /** Günlük denetim geçmişi (≤180 gün). */
   history?: HealthHistoryPoint[];
   /** Haftalık: 7 günde Google aramasında gösterilen ürün sayfası (son 12 hafta, `end` = haftanın son günü). */
@@ -108,6 +112,35 @@ async function shownProductPages(token: string, property: string, storeUrl: stri
   return seen.size;
 }
 
+const PSI = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
+
+/** Google PageSpeed Insights (resmi API, mobil, Türkçe metinler): ana sayfa + en çok 2 ürün sayfası, sırayla. */
+async function pagespeed(tenantId: string, targets: { url: string; kind: PsiPage["kind"] }[]): Promise<PsiSummary | "no_key" | null> {
+  const key = await getPagespeedKey(tenantId);
+  if (!key) return "no_key";
+  const pages: PsiPage[] = [];
+  let field: PsiSummary["field"] = null;
+  let lastError: string | null = null;
+  for (const t of targets) {
+    const q = new URLSearchParams({ url: t.url, strategy: "mobile", locale: "tr", key });
+    for (const c of ["PERFORMANCE", "SEO", "ACCESSIBILITY", "BEST_PRACTICES"]) q.append("category", c);
+    try {
+      const res = await fetch(`${PSI}?${q}`, { signal: AbortSignal.timeout(120_000), cache: "no-store" });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        lastError = `PageSpeed (${res.status}): ${String((body as { error?: { message?: string } } | null)?.error?.message ?? "").slice(0, 200)}`;
+        if (res.status === 400 || res.status === 403 || res.status === 429) break; // anahtar/kota sorunu: diğer sayfaları deneme
+        continue;
+      }
+      const r = parsePsi(body, t.url, t.kind);
+      pages.push(r.page);
+      field ??= r.field;
+    } catch (e) { lastError = `PageSpeed: ${(e as Error).message}`; }
+  }
+  await setPagespeedError(tenantId, pages.length ? null : lastError).catch(() => {});
+  return pages.length ? { pages, field } : null;
+}
+
 export type SiteHealthRun = { ok: true; result: SiteHealthResult } | { ok: false; error: string; busy?: boolean };
 
 export async function runSiteHealth(tenantId: string, channelId: string): Promise<SiteHealthRun> {
@@ -120,6 +153,9 @@ export async function runSiteHealth(tenantId: string, channelId: string): Promis
     const rb = await get(`${origin}/robots.txt`, 500_000);
     const robots = parseRobots(rb.status === 200 ? rb.text : null);
     const sitemap = await readSitemap(origin, robots.sitemaps);
+    const rx = robotsExtra(rb.status === 200 ? rb.text : null);
+    const lt = await get(`${origin}/llms.txt`, 500_000);
+    const llms = lt.status === 0 ? null : llmsInfo(lt.status, lt.text, new URL(origin).hostname);
 
     // 2) Google: dizin denetimi dağılımı + Search Console site haritaları + gösterilen ürün sayfası
     const idx = await listGscIndexRows(tenantId, channelId);
@@ -170,9 +206,15 @@ export async function runSiteHealth(tenantId: string, channelId: string): Promis
       await sleep(800);
     }
 
-    // 4) panel içeriği + sorunlar
+    // 4) hız: PageSpeed (anahtar varsa) — ana sayfa + açılabilen ilk 2 ürün sayfası
+    const psi = await pagespeed(tenantId, [
+      { url: `${origin}/`, kind: "home" as const },
+      ...pages.filter((p) => p.status === 200 && !p.noindex).slice(0, 2).map((p) => ({ url: p.url, kind: "product" as const })),
+    ]);
+
+    // 5) panel içeriği + sorunlar
     const content = await siteHealthContent(tenantId, channelId);
-    const issues = buildIssues({ siteUrl: site.storeUrl, robots, sitemap, gscSitemaps, pages, content, google: g });
+    const issues = buildIssues({ siteUrl: site.storeUrl, robots, sitemap, gscSitemaps, pages, content, google: g, robotsExtra: rx, llms, pagespeed: psi });
     const ok = pages.filter((p) => p.status === 200);
     const result: SiteHealthResult = {
       score: healthScore(issues, g.shown != null && shownBase({ content, google: g }) ? g.shown / shownBase({ content, google: g }) : null),
@@ -188,6 +230,9 @@ export async function runSiteHealth(tenantId: string, channelId: string): Promis
         shown: g.shown, base: shownBase({ content, google: g }), published: content.published, noDesc: content.noDesc, indexed: g.indexed,
       }),
       weekly,
+      robotsExtra: rx,
+      llms,
+      pagespeed: psi,
       checkedAt: new Date().toISOString(),
     };
     await finishSiteHealth(tenantId, channelId, { result });

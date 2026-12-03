@@ -114,3 +114,54 @@ describe("Google oranı paydası + geçmiş", () => {
     expect(appendHistory(null, p("2026-12-03", 1))).toHaveLength(1);
   });
 });
+
+describe("robots.txt ekleri / llms.txt / PageSpeed", () => {
+  it("AI arama botu engeli uyarı, eğitim botu bilgi; tarama tuzağı açık", async () => {
+    const { robotsExtra } = await import("./core");
+    const x = robotsExtra("User-agent: *\nDisallow: /sepet/\n\nUser-agent: GPTBot\nDisallow: /\n\nUser-agent: PerplexityBot\nDisallow: /\n");
+    expect(x).toEqual({ answerBlocked: ["PerplexityBot"], trainingBlocked: ["GPTBot"], crawlTrapOpen: true });
+    expect(robotsExtra("User-agent: *\nDisallow: /*?add-to-cart=\n")?.crawlTrapOpen).toBe(false);
+    expect(robotsExtra(null)).toBeNull();
+  });
+  it("llms.txt: HTML 200 yok sayılır, bağlantılar sayılır", async () => {
+    const { llmsInfo } = await import("./core");
+    expect(llmsInfo(200, "<!doctype html><html>", "a.com")).toEqual({ found: false, links: 0 });
+    expect(llmsInfo(404, "", "a.com").found).toBe(false);
+    expect(llmsInfo(200, "# Mağaza\n- [Kalemler](https://a.com/kalem/)\n- https://www.a.com/iade\n- [Dış](https://b.com/x)", "a.com")).toEqual({ found: true, links: 2 });
+  });
+  it("PageSpeed yanıtını ayrıştırır", async () => {
+    const { parsePsi } = await import("./core");
+    const json = {
+      lighthouseResult: {
+        categories: { performance: { score: 0.42 }, seo: { score: 0.83, auditRefs: [{ id: "meta-description" }, { id: "document-title" }] }, accessibility: { score: 0.9 }, "best-practices": { score: 1 } },
+        audits: {
+          "largest-contentful-paint": { numericValue: 5200, score: 0.1, title: "LCP" },
+          "cumulative-layout-shift": { numericValue: 0.02, score: 1, title: "CLS" },
+          "total-blocking-time": { numericValue: 800, score: 0.2, title: "TBT" },
+          "render-blocking-resources": { score: 0.3, title: "Oluşturmayı engelleyen kaynakları kaldırın", details: { type: "opportunity", overallSavingsMs: 1500 } },
+          "uses-webp-images": { score: 0.5, title: "Görselleri yeni nesil biçimlerde sunun", metricSavings: { LCP: 600, FCP: 0 } },
+          "meta-description": { score: 0, title: "Dokümanda meta açıklama yok" },
+          "document-title": { score: 1, title: "Başlık var" },
+        },
+      },
+      originLoadingExperience: { metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: 3900, category: "SLOW" }, CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: 5, category: "FAST" } } },
+    };
+    const r = parsePsi(json, "https://a.com/urun/x/", "product");
+    expect(r.page.scores).toEqual({ performance: 42, seo: 83, accessibility: 90, bestPractices: 100 });
+    expect(r.page.lab).toEqual({ lcpMs: 5200, cls: 0.02, tbtMs: 800 });
+    expect(r.page.opportunities.map((o) => o.title)).toEqual(["Oluşturmayı engelleyen kaynakları kaldırın", "Görselleri yeni nesil biçimlerde sunun"]);
+    expect(r.page.seoFails).toEqual(["Dokümanda meta açıklama yok"]);
+    expect(r.field).toEqual({ lcp: { p: 3900, cat: "SLOW" }, inp: null, cls: { p: 5, cat: "FAST" } });
+  });
+  it("sorun listesine yansır", () => {
+    const before = buildIssues({ ...base });
+    const keys = buildIssues({
+      ...{ ...base },
+      robotsExtra: { answerBlocked: ["OAI-SearchBot"], trainingBlocked: [], crawlTrapOpen: true },
+      llms: { found: false, links: 0 },
+      pagespeed: { pages: [{ url: "u", kind: "product", scores: { performance: 40, seo: 80, accessibility: 90, bestPractices: 90 }, lab: { lcpMs: 1, cls: 0, tbtMs: 1 }, opportunities: [{ title: "T", savingsMs: 900 }], seoFails: ["S"] }], field: { lcp: { p: 4100, cat: "SLOW" }, inp: null, cls: null } },
+    }).map((x) => x.key).filter((k) => !before.some((b) => b.key === k));
+    expect(keys.sort()).toEqual(["llms_missing", "psi_field", "psi_perf", "psi_seo", "robots_ai_answer", "robots_crawl_trap"].sort());
+    expect(buildIssues({ ...{ ...base }, pagespeed: "no_key" }).some((x) => x.key === "psi_no_key")).toBe(true);
+  });
+});

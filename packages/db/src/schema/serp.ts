@@ -24,3 +24,11 @@ export const serpResults = pgTable("serp_results", {
   data: jsonb("data").notNull(),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.tenantId, t.queryKey, t.gl, t.hl] }), index("serp_results_fetched_idx").on(t.tenantId, t.fetchedAt)]);
+
+/** 0218: Google PageSpeed Insights API anahtarı (hesap başına, şifreli) — Site Sağlığı hız denetimi. */
+export const tenantPagespeed = pgTable("tenant_pagespeed", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  apiKeyEnc: text("api_key_enc"),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

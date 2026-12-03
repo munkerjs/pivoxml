@@ -717,6 +717,11 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   kapatmaz (yarım taslak silinir). Model seçimi panel ile ortak `lib/seo/model.ts resolveSeoModel`. Kuyruksuz → deploy'u bekletmez (üretim kuyruğu bekletir).
   Site Sağlığı sonucunda `weekly` (12 hafta, 7 günlük "Google'da görünen ürün", eksik haftalar doldurulur) + `history` (günlük); oran paydası
   `shownBase` = sitedeki ürün sayfası (panele bağsız ürünler de gösterim alır).
+  Site Sağlığı ayrıca: robots.txt AI botları (`robotsExtra`: arama botu OAI-SearchBot/ChatGPT-User/PerplexityBot engeli = uyarı, eğitim botu = bilgi;
+  `?add-to-cart/orderby/filter_` kapalı değilse "tarama tuzağı" uyarısı — Lider disk dolması kökü), `/llms.txt` (`llmsInfo`, HTML 200 sayılmaz; ayrıştırıcı
+  rakip keşfiyle ortak `scraper/discoverParse`) ve **PageSpeed** (0218 `tenant_pagespeed`, hesap başına şifreli Google API anahtarı, Entegrasyonlar >
+  `PagespeedKeyCard`; anahtar yoksa "no_key" bilgi sorunu): ana sayfa + açılabilen ilk 2 ürün sayfası mobil, `locale=tr`, sırayla; `parsePsi` (SAF)
+  → puanlar, lab LCP/CLS/TBT, fırsatlar (≥100 ms), başarısız SEO maddeleri, `originLoadingExperience` gerçek kullanıcı CWV. 400/403/429'da durur.
 - Pivomart kurucu blogu (2026-11-29): pages fazı önce boş "Ana Sayfa" (is_front) sonra "Blog" (is_posts_page) açar — SIRA ŞART (eklenti
   is_posts_page'de show_on_front='page' yapar; ön sayfa yoksa kök adres blog listesine düşer); üst şeritte "Blog" bağlantısı.
   Mevcut (taşınmış) sitelerde ön sayfaya DOKUNMA (Lider'in ön sayfası farklı olabilir).

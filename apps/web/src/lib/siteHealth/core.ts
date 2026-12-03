@@ -1,6 +1,7 @@
 // SEO > Site Sağlığı — SAF kurallar (ağ/DB yok; istemci de import edebilir). Girdi: robots/site haritası/örnek ürün sayfaları/
 // Google (Search Console) verisi/panel içerik sayıları → önem sırasına göre sorunlar + 0–100 puan. Her sorun "neden önemli" + "ne yapmalı" +
 // varsa toplu eylem taşır (ürün çok: tek tek değil, toplu/otomatik düzeltme).
+import { parseRobots as parseRobotsGroups, parseLlms } from "../scraper/discoverParse";
 
 export type Severity = "critical" | "warning" | "info";
 export type IssueAction =
@@ -18,6 +19,88 @@ export interface HealthIssue {
   fix: string;
   samples?: string[];
   action?: IssueAction;
+}
+
+// ---- robots.txt (AI botları + tarama tuzakları) / llms.txt / PageSpeed ----
+
+/** Yapay zekâ ARAMA/yanıt botları: engellenirse ürünler ChatGPT/Perplexity yanıtlarında görünmez. */
+export const AI_ANSWER_BOTS = ["OAI-SearchBot", "ChatGPT-User", "PerplexityBot"] as const;
+/** Model EĞİTİM botları: engellemek bilinçli bir tercih olabilir (arama görünürlüğünü etkilemez). */
+export const AI_TRAINING_BOTS = ["GPTBot", "ClaudeBot", "Claude-Web", "anthropic-ai", "Google-Extended", "Applebot-Extended", "Meta-ExternalAgent", "CCBot", "Bytespider"] as const;
+export interface RobotsExtra { answerBlocked: string[]; trainingBlocked: string[]; crawlTrapOpen: boolean }
+
+/** AI bot izinleri + WooCommerce tarama tuzakları (sepete ekle / sıralama / süzgeç parametreleri) kapalı mı. */
+export function robotsExtra(text: string | null): RobotsExtra | null {
+  if (text == null) return null;
+  const r = parseRobotsGroups(text);
+  const blocked = (b: string) => r.aiBots[b]?.access === "blocked";
+  return {
+    answerBlocked: AI_ANSWER_BOTS.filter(blocked),
+    trainingBlocked: AI_TRAINING_BOTS.filter(blocked),
+    crawlTrapOpen: !r.general.disallow.some((d) => /add-to-cart|orderby|filter_|\?/.test(d)),
+  };
+}
+
+export interface LlmsInfo { found: boolean; links: number }
+export function llmsInfo(status: number, text: string, host: string): LlmsInfo {
+  // Bazı siteler olmayan adrese 200 + HTML sayfa döner → yalnız düz metin/markdown sayılır.
+  if (status !== 200 || /^\s*</.test(text) || !text.trim()) return { found: false, links: 0 };
+  return { found: true, links: parseLlms(text, host).length };
+}
+
+export type FieldCategory = "FAST" | "AVERAGE" | "SLOW";
+export interface FieldMetric { p: number; cat: FieldCategory }
+export interface PsiPage {
+  url: string;
+  kind: "home" | "product";
+  scores: { performance: number | null; seo: number | null; accessibility: number | null; bestPractices: number | null };
+  lab: { lcpMs: number | null; cls: number | null; tbtMs: number | null };
+  opportunities: { title: string; savingsMs: number }[];
+  seoFails: string[];
+  error?: string;
+}
+export interface PsiSummary {
+  pages: PsiPage[];
+  /** Sitenin gerçek ziyaretçi verisi (Chrome UX, 28 gün; trafik azsa yok). */
+  field: { lcp: FieldMetric | null; inp: FieldMetric | null; cls: FieldMetric | null } | null;
+}
+
+const score = (c: unknown) => { const v = (c as { score?: unknown } | undefined)?.score; return typeof v === "number" ? Math.round(v * 100) : null; };
+const num = (a: unknown) => { const v = (a as { numericValue?: unknown } | undefined)?.numericValue; return typeof v === "number" && Number.isFinite(v) ? v : null; };
+function fieldOf(m: unknown): FieldMetric | null {
+  const x = m as { percentile?: unknown; category?: unknown } | undefined;
+  return x && typeof x.percentile === "number" && (x.category === "FAST" || x.category === "AVERAGE" || x.category === "SLOW") ? { p: x.percentile, cat: x.category } : null;
+}
+
+/** PageSpeed Insights v5 yanıtı → sayfa özeti (+ ilk sayfadan site geneli gerçek kullanıcı verisi). */
+export function parsePsi(json: unknown, url: string, kind: PsiPage["kind"]): { page: PsiPage; field: PsiSummary["field"] } {
+  const j = (json ?? {}) as { lighthouseResult?: { categories?: Record<string, { score?: number; auditRefs?: { id: string }[] }>; audits?: Record<string, any> }; originLoadingExperience?: { metrics?: Record<string, unknown> } };
+  const cats = j.lighthouseResult?.categories ?? {};
+  const audits = j.lighthouseResult?.audits ?? {};
+  const opportunities = Object.values(audits)
+    .filter((a: any) => a && typeof a.score === "number" && a.score < 0.9 && typeof a.title === "string")
+    .map((a: any) => {
+      const ms = Number(a.details?.overallSavingsMs ?? 0) || Number(a.metricSavings?.LCP ?? 0) + Number(a.metricSavings?.FCP ?? 0) + Number(a.metricSavings?.TBT ?? 0);
+      return { title: String(a.title).slice(0, 160), savingsMs: Math.round(ms) };
+    })
+    .filter((o) => o.savingsMs >= 100)
+    .sort((a, b) => b.savingsMs - a.savingsMs)
+    .slice(0, 5);
+  const seoFails = (cats.seo?.auditRefs ?? [])
+    .map((r) => audits[r.id])
+    .filter((a: any) => a && a.score === 0 && typeof a.title === "string")
+    .map((a: any) => String(a.title).slice(0, 160));
+  const om = j.originLoadingExperience?.metrics;
+  const field = om ? { lcp: fieldOf(om.LARGEST_CONTENTFUL_PAINT_MS), inp: fieldOf(om.INTERACTION_TO_NEXT_PAINT), cls: fieldOf(om.CUMULATIVE_LAYOUT_SHIFT_SCORE) } : null;
+  return {
+    page: {
+      url, kind,
+      scores: { performance: score(cats.performance), seo: score(cats.seo), accessibility: score(cats.accessibility), bestPractices: score(cats["best-practices"]) },
+      lab: { lcpMs: num(audits["largest-contentful-paint"]), cls: num(audits["cumulative-layout-shift"]), tbtMs: num(audits["total-blocking-time"]) },
+      opportunities, seoFails,
+    },
+    field: field && (field.lcp || field.inp || field.cls) ? field : null,
+  };
 }
 
 // ---- robots.txt ----
@@ -104,6 +187,12 @@ export interface HealthInput {
   /** Search Console'a gönderilmiş site haritaları (null = okunamadı). */
   gscSitemaps: { path: string; errors: number; warnings: number; lastDownloaded: string | null; isPending: boolean }[] | null;
   pages: PageCheck[];
+  /** AI botları + tarama tuzakları (robots.txt yoksa null). */
+  robotsExtra?: RobotsExtra | null;
+  /** /llms.txt (okunamadıysa null). */
+  llms?: LlmsInfo | null;
+  /** PageSpeed (anahtar yoksa "no_key", okunamadıysa null). */
+  pagespeed?: PsiSummary | "no_key" | null;
   /** Panel: bu sitede yayındaki ürün sayısı + içerik eksikleri (kart verisi). */
   content: { published: number; noDesc: number; shortDesc: number; noMetaDesc: number; dupName: number };
   /** Google: son 28 günde aramada gösterilen ürün sayfası, dizin denetimi dağılımı. */
@@ -144,6 +233,47 @@ export function buildIssues(i: HealthInput): HealthIssue[] {
   }
   if (!i.robots.found) add({ key: "robots_missing", severity: "info", title: "robots.txt yok", count: null, total: null, why: "Zorunlu değil ama site haritasının adresini Google'a bildirmenin en kolay yolu.", fix: "robots.txt'e \"Sitemap: <site haritası adresi>\" satırı ekleyin." });
   else if (!i.robots.sitemaps.length && i.sitemap.found) add({ key: "robots_no_sitemap", severity: "info", title: "robots.txt site haritasını göstermiyor", count: null, total: null, why: "Arama motorları site haritasını robots.txt'ten de bulur.", fix: `robots.txt'e "Sitemap: ${i.sitemap.url ?? ""}" satırı ekleyin.` });
+  const rx = i.robotsExtra;
+  if (rx?.answerBlocked.length)
+    add({ key: "robots_ai_answer", severity: "warning", title: "robots.txt yapay zekâ arama botlarını engelliyor", count: null, total: null, samples: rx.answerBlocked, why: "ChatGPT ve Perplexity ürün sorularına yanıt verirken siteyi okuyamaz; ürünleriniz bu yanıtlarda önerilmez.", fix: `robots.txt'te şu botların "Disallow: /" kuralını kaldırın: ${rx.answerBlocked.join(", ")}.` });
+  if (rx?.trainingBlocked.length)
+    add({ key: "robots_ai_training", severity: "info", title: "robots.txt bazı yapay zekâ eğitim botlarını engelliyor", count: null, total: null, samples: rx.trainingBlocked, why: "Bu botlar model eğitimi içindir; engellemek Google sıralamasını etkilemez. Bilinçli bir tercihse sorun yok.", fix: "Markanızın yapay zekâ modellerince tanınmasını istiyorsanız bu engelleri kaldırabilirsiniz." });
+  if (rx?.crawlTrapOpen)
+    add({ key: "robots_crawl_trap", severity: "warning", title: "Sepete ekle / sıralama / süzgeç adresleri taranmaya açık", count: null, total: null, why: "Botlar aynı ürünün ?add-to-cart=, ?orderby=, ?filter_ gibi sonsuz sayıda kopyasını tarar; Google'ın ürünlere ayırdığı tarama payı boşa gider, sunucu yorulur ve önbellek diski dolabilir.", fix: "robots.txt'e ekleyin: \"Disallow: /*?add-to-cart=\", \"Disallow: /*?*orderby=\", \"Disallow: /*?*filter_\"." });
+  if (i.llms && !i.llms.found)
+    add({ key: "llms_missing", severity: "info", title: "llms.txt yok", count: null, total: null, why: "llms.txt, yapay zekâ asistanlarına mağazanızı ve önemli sayfalarınızı kısaca anlatan yeni bir dosyadır. Zorunlu değil, ancak ChatGPT/Perplexity gibi sistemlerin siteyi doğru tanımasına yardım eder.", fix: "Sitenin köküne /llms.txt koyun: mağaza adı, tek paragraflık tanım, ana kategoriler ve iade/kargo/iletişim sayfalarının bağlantıları (markdown)." });
+  else if (i.llms?.found && i.llms.links === 0)
+    add({ key: "llms_empty", severity: "info", title: "llms.txt'te bağlantı yok", count: null, total: null, why: "Dosya var ama yapay zekâya hiçbir sayfa göstermiyor.", fix: "llms.txt'e ana kategori ve önemli sayfaların bağlantılarını ekleyin." });
+
+  const ps = i.pagespeed;
+  if (ps === "no_key")
+    add({ key: "psi_no_key", severity: "info", title: "Hız denetimi (PageSpeed) kapalı", count: null, total: null, why: "Google sıralamasında sayfa hızı ve gerçek ziyaretçi deneyimi (Core Web Vitals) de rol oynar.", fix: "Entegrasyonlar > Google PageSpeed'e ücretsiz bir API anahtarı girin; denetim her gün hızı da ölçer.", action: { kind: "link", href: "/tools/ai", label: "Anahtar ekle" } });
+  else if (ps && typeof ps === "object") {
+    const f = ps.field;
+    if (f) {
+      const sec = (ms: number) => `${(ms / 1000).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} sn`;
+      const parts: string[] = [];
+      if (f.lcp && f.lcp.cat !== "FAST") parts.push(`ana içerik ${sec(f.lcp.p)}'de yükleniyor (hedef 2,5 sn)`);
+      if (f.inp && f.inp.cat !== "FAST") parts.push(`tıklamaya yanıt ${f.inp.p} ms (hedef 200 ms)`);
+      if (f.cls && f.cls.cat !== "FAST") parts.push(`sayfa kayması ${(f.cls.p / 100).toLocaleString("tr-TR")} (hedef 0,1)`);
+      const slow = [f.lcp, f.inp, f.cls].some((m) => m?.cat === "SLOW");
+      if (parts.length)
+        add({ key: "psi_field", severity: slow ? "warning" : "info", title: slow ? "Gerçek ziyaretçilerde site yavaş (Core Web Vitals başarısız)" : "Gerçek ziyaretçi deneyimi sınırda (Core Web Vitals)", count: null, total: null, why: `Chrome kullanıcılarının son 28 gün verisi: ${parts.join("; ")}. Google bu ölçüleri sıralamada kullanır.`, fix: "Aşağıdaki hız fırsatlarından başlayın; görsel boyutları, gereksiz eklenti/betikler ve önbellek en sık nedenlerdir." });
+    }
+    const prods = ps.pages.filter((p) => p.kind === "product" && p.scores.performance != null);
+    const worst = prods.length ? Math.min(...prods.map((p) => p.scores.performance!)) : null;
+    if (worst != null && worst < 90) {
+      const opp = new Map<string, number>();
+      for (const p of ps.pages) for (const o of p.opportunities) opp.set(o.title, Math.max(opp.get(o.title) ?? 0, o.savingsMs));
+      add({ key: "psi_perf", severity: worst < 50 ? "warning" : "info", title: `Ürün sayfaları mobilde ${worst < 50 ? "yavaş" : "orta hızda"} (PageSpeed ${worst}/100)`, count: null, total: null,
+        samples: [...opp].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t, ms]) => `${t} — yaklaşık ${(ms / 1000).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} sn kazanç`),
+        why: "Yavaş açılan ürün sayfası hem ziyaretçiyi kaçırır hem de Google'ın aynı sürede tarayabildiği ürün sayısını düşürür.", fix: "Örneklerdeki fırsatlar en büyük kazançtan küçüğe sıralı; çoğu tema/önbellek/görsel ayarıyla çözülür." });
+    }
+    const seoFails = [...new Set(ps.pages.flatMap((p) => p.seoFails))];
+    if (seoFails.length)
+      add({ key: "psi_seo", severity: "warning", title: "PageSpeed SEO denetiminde başarısız maddeler", count: seoFails.length, total: null, samples: seoFails, why: "Google'ın kendi temel SEO kontrollerinden geçmeyen maddeler.", fix: "Örneklerdeki maddeleri tema ya da SEO eklentisi ayarlarından düzeltin." });
+  }
+
   if (i.gscSitemaps) {
     if (!i.gscSitemaps.length) add({ key: "gsc_sitemap_none", severity: "critical", title: "Site haritası Google Search Console'a gönderilmemiş", count: null, total: null, why: "Gönderilmemiş haritayı Google geç ve eksik okur; hangi ürünlerin okunduğu da görünmez.", fix: `Search Console > Site haritaları'na ${i.sitemap.url ?? "site haritası adresini"} ekleyin.`, action: { kind: "link", href: "https://search.google.com/search-console/sitemaps", label: "Search Console'u aç" } });
     else {

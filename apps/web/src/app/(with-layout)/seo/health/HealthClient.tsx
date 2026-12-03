@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { HealthIssue, Severity } from "@/lib/siteHealth/core";
 import { AutopilotCard } from "./AutopilotCard";
 import { WeeklyShownChart } from "./WeeklyShownChart";
+import { SpeedPanel } from "./SpeedPanel";
 import { healthIssueIdsAction, healthRunAction, healthSitesAction, healthViewAction, type HealthSite, type HealthView } from "./actions";
 
 const nf = new Intl.NumberFormat("tr-TR");
@@ -130,6 +131,7 @@ export function HealthClient() {
           </p>
 
           {!!res.weekly?.length && <WeeklyShownChart weekly={res.weekly} base={base} />}
+          <SpeedPanel pagespeed={res.pagespeed} robotsExtra={res.robotsExtra} llms={res.llms} />
           {!res.issues.length && <p className="rounded-lg border p-4 text-sm">Önemli bir sorun bulunmadı.</p>}
           <div className="space-y-3">
             {res.issues.map((x) => {

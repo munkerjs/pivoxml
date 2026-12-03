@@ -351,3 +351,4 @@ export { getMscPersonalization, setMscPersonalization, getMscBulkOrder, setMscBu
 export { getSerpView, saveSerpSettings, getSerpConfig, setSerpError, reserveSerpCredit, releaseSerpCredit, getCachedSerp, saveSerpResult, type SerpView } from "./serp";
 export { getSiteHealth, claimSiteHealth, finishSiteHealth, listDueSiteHealth, siteHealthContent, siteHealthIssueMscIds, type SiteHealthRecord, type SiteHealthContent, type SiteHealthContentKey } from "./site-health";
 export { getSeoAutopilot, saveSeoAutopilot, approveSeoAutopilotTrial, resetSeoAutopilotTrial, listDueSeoAutopilots, markSeoAutopilotRun, seoAutopilotPlans, pickSeoAutopilotMscIds, seoAutopilotBacklog, SEO_AUTOPILOT_RANKS, type SeoAutopilotRecord, type SeoAutopilotPlanBrief } from "./seo-autopilot";
+export { getPagespeedView, savePagespeedKey, getPagespeedKey, setPagespeedError, type PagespeedView } from "./pagespeed";

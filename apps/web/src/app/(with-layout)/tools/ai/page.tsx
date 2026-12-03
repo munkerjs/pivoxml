@@ -6,7 +6,8 @@ import { AiSettingsForm } from "./AiSettingsForm";
 import { AiUsageTab, type UsageParams } from "./AiUsageTab";
 import { ProvidersTab } from "./ProvidersTab";
 import { SerpKeyCard } from "./SerpKeyCard";
-import { getSerpView } from "@velocity/db";
+import { PagespeedKeyCard } from "./PagespeedKeyCard";
+import { getSerpView, getPagespeedView } from "@velocity/db";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export default async function AiToolPage({ searchParams }: { searchParams: Promi
 }
 
 async function SettingsTab({ tenantId }: { tenantId: string | null }) {
-  const [{ models, settings }, serp] = await Promise.all([getAiToolData(), tenantId ? getSerpView(tenantId) : null]);
+  const [{ models, settings }, serp, psi] = await Promise.all([getAiToolData(), tenantId ? getSerpView(tenantId) : null, tenantId ? getPagespeedView(tenantId) : null]);
   return (
     <>
       <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
@@ -55,6 +56,7 @@ async function SettingsTab({ tenantId }: { tenantId: string | null }) {
       </Link>
       <AiSettingsForm models={models} settings={settings} />
       {serp && <SerpKeyCard initial={serp} />}
+      {psi && <PagespeedKeyCard initial={psi} />}
     </>
   );
 }
