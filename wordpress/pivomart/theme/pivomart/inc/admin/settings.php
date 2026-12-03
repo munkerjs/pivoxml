@@ -365,6 +365,7 @@ function pm_admin_schema(): array {
 				$f( 'blog.single_author', 'toggle', 'Yazı sayfası: yazar kutusu' ),
 				$f( 'blog.single_tags', 'toggle', 'Yazı sayfası: etiketler' ),
 				$f( 'blog.single_share', 'toggle', 'Yazı sayfası: paylaş düğmesi' ),
+				$f( 'blog.single_sidebar', 'select', 'Yazı sayfası: kenar çubuğu (kategoriler, son yazılar)', array( 'options' => array( array( 'value' => 'right', 'label' => 'Sağda' ), array( 'value' => 'none', 'label' => 'Gösterme' ) ) ) ),
 				$f( 'blog.single_related', 'number', 'Yazı sayfası: "Diğer yazılar" sayısı (0 = gizli)', array( 'min' => 0, 'max' => 6 ) ),
 			),
 		),

@@ -15,6 +15,7 @@ import { MultiSelect } from "@/components/ui/MultiSelect";
 import { RichEditor } from "@/components/ui/RichEditor";
 import { cn } from "@/lib/utils";
 import { excerptFromHtml, insertImagesIntoContent, slugify } from "@/lib/blog/pure";
+import { applyProductCard } from "@/lib/blog/productCard";
 import {
   listWpCategories, listWpTags, getBlogSeoPlugin, saveWpPost, getWpPost, suggestTopic,
   generateStoryAction, generateBlogTitles, generateBlogOutline, generateBlogSeo, generateBlogContent, generateGeoQuestionsAction,
@@ -190,7 +191,9 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
 
   // ————— Yayınla —————
   const publish = async () => {
-    const content = reviewForm.current ? String(new FormData(reviewForm.current).get("content") ?? d.content) : d.content;
+    let content = reviewForm.current ? String(new FormData(reviewForm.current).get("content") ?? d.content) : d.content;
+    // Editör (TipTap) kartı tutamaz → yayında eklenir: AI'ın öneri kutusu ürünün ana görselli, düğmeli kartına döner.
+    if (d.productName && d.productUrl && !content.includes("pm-blog-product")) content = applyProductCard(content, { name: d.productName, url: d.productUrl, image: products.find((p) => p.id === d.productId)?.image ?? null });
     const status = d.publishMode === "publish" ? "publish" : d.publishMode === "schedule" ? "future" : "draft";
     if (d.publishMode === "schedule" && !d.scheduleAt) return toast.error("Planlama için tarih seçin.");
     setBusy("publish");

@@ -89,3 +89,38 @@
 .pm-progress i { display: block; height: 100%; width: 100%; background: var(--pm-primary); transform: scaleX(var(--pm-p, 0)); transform-origin: 0 50%; }
 .admin-bar .pm-progress { top: 32px; }
 @media (max-width: 782px) { .admin-bar .pm-progress { top: 46px; } }
+
+/* Yazı sayfası: sağ kenar çubuğu (blog.single_sidebar) */
+.pm-article__layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: clamp(24px, 3vw, 44px); align-items: start; }
+.pm-article__main { min-width: 0; }
+.pm-article__main .pm-article__img { margin: 0 0 24px; }
+.pm-article__side { display: grid; gap: 20px; }
+.pm-side-box { padding: 18px; border: 1px solid var(--pm-border); border-radius: var(--pm-radius-lg); background: var(--pm-surface); }
+.pm-side-box__t { margin: 0 0 12px; font-size: 16px; font-weight: 700; }
+.pm-side-cats, .pm-side-posts { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.pm-side-cats a { display: flex; justify-content: space-between; gap: 10px; padding: 7px 8px; border-radius: 8px; color: var(--pm-text); font-size: 14.5px; }
+.pm-side-cats a:hover { background: var(--pm-surface2); color: var(--pm-primary); }
+.pm-side-cats b { flex: none; min-width: 26px; padding: 1px 8px; border-radius: 999px; background: var(--pm-surface2); color: var(--pm-muted); font-size: 12px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.pm-side-posts { gap: 12px; }
+.pm-side-posts li { display: flex; gap: 12px; align-items: flex-start; }
+.pm-side-posts__img { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; background: var(--pm-surface2); color: var(--pm-muted); }
+.pm-side-posts__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pm-side-posts__img .pm-ic { width: 24px; height: 24px; opacity: .5; }
+.pm-side-posts__t { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--pm-text); font-size: 14px; font-weight: 600; line-height: 1.35; }
+.pm-side-posts__t:hover { color: var(--pm-primary); }
+.pm-side-posts time { display: block; margin-top: 4px; color: var(--pm-muted); font-size: 12.5px; }
+@media (max-width: 1023.98px) {
+	.pm-article__layout { grid-template-columns: 1fr; }
+	.pm-article__side { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+}
+
+/* Blog yazısındaki ürün kartı (PivoXML yazar; satır içi stilli, burada temanın renkleri) */
+.pm-content .pm-blog-product { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 18px; margin: 28px 0; border: 1px solid var(--pm-border); border-radius: var(--pm-radius-lg); background: var(--pm-surface2); }
+.pm-content .pm-blog-product__img img { width: 150px; height: 150px; object-fit: contain; background: #fff; border-radius: 10px; margin: 0; }
+.pm-content .pm-blog-product__t { margin: 0 0 6px; font-weight: 700; font-size: 1.08em; }
+.pm-content .pm-blog-product__t a { color: var(--pm-text); text-decoration: none; }
+.pm-content .pm-blog-product__t a:hover { color: var(--pm-primary); }
+.pm-content .pm-blog-product__d { margin: 0 0 14px; color: var(--pm-muted); }
+.pm-content a.pm-blog-product__btn, .pm-content a.pm-blog-product__btn:hover { background: var(--pm-primary); border-color: var(--pm-primary); color: #fff; text-decoration: none; }
+.pm-content a.pm-blog-product__btn:hover { filter: brightness(.92); }
+@media (max-width: 600px) { .pm-content .pm-blog-product { flex-direction: column; align-items: stretch; text-align: center; } .pm-content .pm-blog-product__img { margin: 0 auto; } }

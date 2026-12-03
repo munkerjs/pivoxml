@@ -1,6 +1,7 @@
 <?php
 /**
- * Blog yazısı: sayfa yolu, başlık, tarih/okuma süresi, öne çıkan görsel, metin, etiketler, paylaş, diğer yazılar.
+ * Blog yazısı: sayfa yolu, başlık, tarih/okuma süresi, öne çıkan görsel, metin, etiketler, paylaş, sağ kenar çubuğu
+ * (kategoriler + son yazılar, `blog.single_sidebar`), diğer yazılar.
  * Elementor'la yapılmış yazı olduğu gibi gösterilir.
  *
  * @package Pivomart
@@ -34,10 +35,20 @@ while ( have_posts() ) :
 			<h1 class="pm-article__t"><?php the_title(); ?></h1>
 			<p class="pm-article__meta"><time datetime="<?php echo esc_attr( get_the_date( 'c' ) ); ?>"><?php echo esc_html( get_the_date( 'j F Y' ) ); ?></time><?php $pm_upd = get_the_modified_date( 'Ymd' ) > get_the_date( 'Ymd' ) ? pm_txt( 'blog_updated', array( 'tarih' => get_the_modified_date( 'j F Y' ) ) ) : ''; ?><?php if ( '' !== $pm_upd ) : ?> · <?php echo esc_html( $pm_upd ); ?><?php endif; ?><?php $pm_rd = pm_blog( 'read_time' ) ? pm_txt( 'blog_read', array( 'dk' => pm_reading_minutes( get_the_ID() ) ) ) : ''; ?><?php if ( '' !== $pm_rd ) : ?> · <?php echo esc_html( $pm_rd ); ?><?php endif; ?></p>
 		</header>
-		<?php if ( has_post_thumbnail() && 'hidden' !== $pm_img_mode ) : ?>
+		<?php
+		$pm_side    = 'none' !== (string) pm_blog( 'single_sidebar' );
+		$pm_has_img = has_post_thumbnail() && 'hidden' !== $pm_img_mode;
+		// Kenar çubuğunda "metin genişliğinde" görsel ana sütuna girer; geniş görsel üstte kalır.
+		$pm_img_in  = $pm_side && $pm_has_img && 'wide' !== $pm_img_mode;
+		?>
+		<?php if ( $pm_has_img && ! $pm_img_in ) : ?>
 			<figure class="pm-article__img pm-container<?php echo 'wide' === $pm_img_mode ? ' is-wide' : ''; ?>"><?php the_post_thumbnail( 'large', array( 'loading' => 'eager', 'fetchpriority' => 'high' ) ); ?></figure>
 		<?php endif; ?>
-		<div class="pm-container">
+		<div class="pm-container<?php echo $pm_side ? ' pm-article__layout' : ''; ?>">
+			<?php if ( $pm_side ) : ?><div class="pm-article__main"><?php endif; ?>
+			<?php if ( $pm_img_in ) : ?>
+				<figure class="pm-article__img"><?php the_post_thumbnail( 'large', array( 'loading' => 'eager', 'fetchpriority' => 'high' ) ); ?></figure>
+			<?php endif; ?>
 			<?php if ( count( $pm_toc ) > 1 ) : ?>
 				<nav class="pm-toc" aria-label="<?php echo esc_attr( pm_txt( 'blog_toc' ) ); ?>">
 					<p class="pm-toc__t"><?php echo esc_html( pm_txt( 'blog_toc' ) ); ?></p>
@@ -60,6 +71,7 @@ while ( have_posts() ) :
 					<?php endif; ?>
 				</footer>
 			<?php endif; ?>
+			<?php if ( $pm_side ) : ?></div><?php pm_blog_sidebar( (int) get_the_ID() ); ?><?php endif; ?>
 		</div>
 		<?php
 		$pm_n    = max( 0, min( 6, (int) pm_blog( 'single_related' ) ) );

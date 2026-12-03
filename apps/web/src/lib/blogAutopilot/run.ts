@@ -14,6 +14,8 @@ import { generateOnePost } from "../blog/generate";
 import { DEFAULT_SETTINGS, DEFAULT_GEO, type ContentSettings, type LengthKey } from "../blog/pure";
 import { buildBlogBrief } from "../searchConsole/blogBrief";
 import { istanbulDay } from "../seoAutopilot/core";
+import { applyProductCard, imageHeadings, insertFigureAfterHeading } from "../blog/productCard";
+import { attachMediaToPost, makeBlogImages, wooProductImage } from "../blog/autoImages";
 
 export interface BlogAutopilotRunResult { ok: boolean; note?: string; error?: string; wpPostId?: number; title?: string }
 
@@ -64,7 +66,17 @@ export async function runBlogAutopilot(tenantId: string, channelId: string, now 
     const avoidNorm = new Set([...avoid].map(normalizeBlogTitle));
     if (avoidNorm.has(normalizeBlogTitle(post.title))) return await fail(`Üretilen başlık sitede zaten var ("${post.title}"); sonraki turda yeniden denenecek.`);
 
-    const body: Record<string, unknown> = { title: post.title, content: post.content, excerpt: post.excerpt, status: rec.targetStatus, categories: rec.categoryIds };
+    // Görseller + ürün kartı: hiçbiri yazıyı DURDURMAZ (görsel olmazsa yazı yine gider, not düşülür).
+    let content = post.content;
+    const product = await wooProductImage(cred, cand.wooId);
+    const headings = imageHeadings(content, 2);
+    const imgs = await makeBlogImages({ tenantId, cfg, cred, title: post.title, productName: cand.name, product, headings })
+      .catch((e) => ({ featured: null, inline: [], notes: [`Görseller: ${(e as Error).message}`] }));
+    for (const it of imgs.inline) content = insertFigureAfterHeading(content, it.heading, { url: it.image.url, alt: it.image.alt });
+    content = applyProductCard(content, { name: cand.name, url: productUrl, image: product?.src ?? null });
+
+    const body: Record<string, unknown> = { title: post.title, content, excerpt: post.excerpt, status: rec.targetStatus, categories: rec.categoryIds };
+    if (imgs.featured) body.featured_media = imgs.featured.mediaId;
     const focus = brief.focusKeyword || post.seo.focusKeyword;
     if (plugin) {
       const pairs = wooSeoMeta(plugin, { title: post.seo.seoTitle, description: post.seo.seoDescription, focusKeyword: focus });
@@ -77,9 +89,14 @@ export async function runBlogAutopilot(tenantId: string, channelId: string, now 
       return await fail(`Yazı siteye gönderilemedi: ${msg}`);
     }
     const wpPostId = Number(((await res.json()) as { id?: number }).id) || null;
+    // Yüklenen görselleri yazıya bağla (ürünün kendi görseli HARİÇ — o ürüne ait kalmalı).
+    if (wpPostId) {
+      const own = [...(imgs.featured && imgs.featured.source !== "product" ? [imgs.featured.mediaId] : []), ...imgs.inline.map((x) => x.image.mediaId)];
+      await attachMediaToPost(cred, wpPostId, own).catch(() => {});
+    }
     await logGeneratedPost(tenantId, channelId, { title: post.title, topic: brief.topic, wpPostId }).catch(() => {});
     await logBlogAutopilotPost(tenantId, channelId, { mscId: cand.mscId, wooId: cand.wooId, wpPostId, title: post.title, focusKeyword: focus || null, status: rec.targetStatus });
-    const note = `${rec.targetStatus === "publish" ? "Yayınlandı" : "Taslak olarak eklendi"}: "${post.title}" (${cand.name})`;
+    const note = `${rec.targetStatus === "publish" ? "Yayınlandı" : "Taslak olarak eklendi"}: "${post.title}" (${cand.name})${imgs.notes.length ? ` — ${imgs.notes.slice(0, 2).join(" ")}` : ""}`;
     await finishBlogAutopilot(tenantId, channelId, { day, note });
     await createNotification(tenantId, { title: "Blog Otopilotu yeni yazı ekledi", body: note, level: "info", link: "/seo/health" }).catch(() => {});
     return { ok: true, note, wpPostId: wpPostId ?? undefined, title: post.title };

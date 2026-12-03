@@ -229,6 +229,12 @@ bizimle konuşun (üst üste binme kuralları).
 
 ## 9. Sürüm ve canlı durum
 
+### 0.2.46 (03.12.2026) — blog yazısı: sağ kenar çubuğu + ürün kartı
+Yazı sayfasının sağında kenar çubuğu: kategoriler (yazı sayılı) ve son 5 yazı (küçük görselli); altına WP "Blog Kenar Çubuğu" widget alanı.
+Ayar `blog.single_sidebar` (`right` varsayılan | `none`); mobilde/tablette çubuk yazının altına iner. "Metin genişliğinde" öne çıkan görsel
+kenar çubuğu açıkken ana sütuna girer. PivoXML'in blog yazısına yazdığı ürün kartı (`.pm-blog-product`: ana görsel + ad + kısa açıklama +
+"Ürünü İncele" düğmesi) temanın renkleriyle çizilir (kart satır içi stilli olduğundan eski sürümde de düzgün görünür).
+
 ### 0.2.45 (30.11.2026) — ACİL: 0.2.44 ürün sayfası çökmesi düzeltildi
 0.2.44'te yeni `inc/core/Bulk.php` tema açılışında yüklenmiyordu (`inc/bootstrap.php` listesi) → ürün sayfası "Class Pivomart\Bulk not found"
 hatasıyla açılmıyordu. Liste düzeltildi; `pm_part_bulk` sınıf yoksa sessizce atlar; yeni test her `inc/core` dosyasının yüklendiğini denetler.

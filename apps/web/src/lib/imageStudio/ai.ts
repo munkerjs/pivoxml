@@ -71,7 +71,7 @@ async function callIdeogram(key: string, endpoint: string, prompt: string, src: 
 }
 
 /** Cloudflare Workers AI FLUX.1 schnell (yalnız metin → görsel, ücretsiz günlük kota). Yanıt {result:{image: base64}}. */
-async function callCloudflare(accountId: string, token: string, model: string, prompt: string): Promise<Buffer> {
+export async function callCloudflare(accountId: string, token: string, model: string, prompt: string): Promise<Buffer> {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ prompt: prompt.slice(0, 2048), steps: 8 }), signal: AbortSignal.timeout(120_000),

@@ -188,6 +188,7 @@ return array(
 		'single_related' => 3,
 		'single_toc'    => false,
 		'single_progress' => false,
+		'single_sidebar'  => 'right',
 		'font_size'     => 18,
 	),
 	'product'      => array(

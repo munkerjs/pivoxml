@@ -736,7 +736,11 @@ Trendyol sipariş detayı canlı ayrıntı çeker (`lib/marketplace/trendyol/ord
   **Blog Otopilotu** (0219 `blog_autopilots` + `blog_autopilot_posts`, kart Site Sağlığı'nda, varsayılan KAPALI + TASLAK): haftada 1–7 yazı (saf
   `lib/blogAutopilot/core.ts` gün tablosu, 09:00 İstanbul), worker gsc cron'u (10 dk) → `lib/blogAutopilot/run.ts`: ürün = Search Console araması olan,
   ilk 10'da olmayan, stokta, daha önce yazılmamış (`pickBlogAutopilotProduct`) → `buildBlogBrief` (gerçek aramalar) → mevcut `generateOnePost`
-  (contentType product, ürün sayfasına bağlantı, GEO citeStats/authorAuthority KAPALI) → WP yazısı. Hata günü kapatmaz; kilit `running_since` 30 dk. Kuyruksuz.
+  (contentType product, ürün sayfasına bağlantı, GEO citeStats/authorAuthority KAPALI) → WP yazısı. Görseller `lib/blog/autoImages.ts` (worker-güvenli):
+  öne çıkan = Gemini (ürün fotoğrafı referanslı) → Cloudflare FLUX (ücretsiz) → ürünün sitedeki ana görseli (medya id, yeniden yüklenmez); 2 içerik
+  görseli = Cloudflare → Gemini → Pexels, H2 altına `<figure>`; görselde yazı/logo/marka YOK; görsel hatası yazıyı durdurmaz. AI'ın öneri
+  `<blockquote>`'u `lib/blog/productCard.ts applyProductCard` (SAF) ile ana görselli + düğmeli `.pm-blog-product` kartına döner (satır içi stil;
+  Pivomart ≥0.2.46 kendi renkleri + yazı sayfasında sağ kenar çubuğu `blog.single_sidebar`). Elle sihirbazda kart YAYIN anında eklenir (TipTap kartı tutamaz). Hata günü kapatmaz; kilit `running_since` 30 dk. Kuyruksuz.
   **SEO Gösterge Paneli** (`/seo/overview`, SEO menüsünün ilki, migration YOK): tek çağrı `overview/actions.ts dashViewAction` — Site Sağlığı sonucu
   (puan, haftalık görünen ürün, 30 gün içerik ilerlemesi `historyDelta`), `seo-dashboard.ts seoDashboardTraffic` (gsc_page_query_daily: son 28 ↔ önceki
   28 gün tıklama/gösterim/ağırlıklı sıra, 12 hafta, en çok tıklanan + sıra 4–20 ≥20 gösterim fırsat aramaları), iki otopilotun durumu. Yalnız okur, dış istek yok.

@@ -128,6 +128,9 @@ return array(
 	'blog_read'         => array( 'g' => 'Blog', 'l' => 'Yazı kartı ve yazı sayfası: tahmini okuma süresi', 'd' => '{dk} dk okuma' ),
 	'blog_share'        => array( 'g' => 'Blog', 'l' => 'Yazı sayfasının altındaki paylaş düğmesi', 'd' => 'Paylaş' ),
 	'blog_toc'          => array( 'g' => 'Blog', 'l' => 'Yazı sayfası: içindekiler başlığı', 'd' => 'İçindekiler' ),
+	'blog_side_aria'    => array( 'g' => 'Blog', 'l' => 'Ekran okuyucu: yazı sayfasının kenar çubuğu', 'd' => 'Blog kenar çubuğu' ),
+	'blog_side_cats'    => array( 'g' => 'Blog', 'l' => 'Yazı sayfası kenar çubuğu: kategoriler başlığı', 'd' => 'Kategoriler' ),
+	'blog_side_recent'  => array( 'g' => 'Blog', 'l' => 'Yazı sayfası kenar çubuğu: son yazılar başlığı', 'd' => 'Son yazılar' ),
 	'blog_more'         => array( 'g' => 'Blog', 'l' => 'Yazı sayfasının altındaki diğer yazılar başlığı', 'd' => 'Diğer yazılar' ),
 
 	/* ───── Sayfa bileşenleri ───── */

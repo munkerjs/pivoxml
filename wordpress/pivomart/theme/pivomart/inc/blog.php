@@ -103,3 +103,59 @@ function pm_blog_toc( string $html ): array {
 	);
 	return array( $html, $items );
 }
+
+/**
+ * Yazı sayfası sağ kenar çubuğu: kategoriler (yazı sayılı) + son yazılar (küçük görselli). Ayar `blog.single_sidebar`
+ * ('right' | 'none'). "Blog Kenar Çubuğu" widget alanı doluysa onun içeriği de en alta eklenir.
+ */
+function pm_blog_sidebar( int $current ): void {
+	$cats   = get_categories( array( 'hide_empty' => true, 'orderby' => 'count', 'order' => 'DESC', 'number' => 12 ) );
+	$recent = get_posts( array( 'numberposts' => 5, 'post__not_in' => array( $current ), 'fields' => 'ids', 'ignore_sticky_posts' => true ) );
+	?>
+	<aside class="pm-article__side" aria-label="<?php echo esc_attr( pm_txt( 'blog_side_aria' ) ); ?>">
+		<?php if ( $cats ) : ?>
+			<section class="pm-side-box">
+				<h2 class="pm-side-box__t"><?php echo esc_html( pm_txt( 'blog_side_cats' ) ); ?></h2>
+				<ul class="pm-side-cats">
+					<?php foreach ( $cats as $c ) : ?>
+						<li><a href="<?php echo esc_url( get_category_link( $c ) ); ?>"><span><?php echo esc_html( $c->name ); ?></span><b><?php echo (int) $c->count; ?></b></a></li>
+					<?php endforeach; ?>
+				</ul>
+			</section>
+		<?php endif; ?>
+		<?php if ( $recent ) : ?>
+			<section class="pm-side-box">
+				<h2 class="pm-side-box__t"><?php echo esc_html( pm_txt( 'blog_side_recent' ) ); ?></h2>
+				<ul class="pm-side-posts">
+					<?php foreach ( $recent as $id ) : ?>
+						<li>
+							<a class="pm-side-posts__img" href="<?php echo esc_url( get_permalink( $id ) ); ?>" tabindex="-1" aria-hidden="true">
+								<?php if ( has_post_thumbnail( $id ) ) : ?><?php echo get_the_post_thumbnail( $id, 'thumbnail', array( 'loading' => 'lazy', 'alt' => '' ) ); ?><?php else : ?><?php echo pm_icon( 'notebook' ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php endif; ?>
+							</a>
+							<div><a class="pm-side-posts__t" href="<?php echo esc_url( get_permalink( $id ) ); ?>"><?php echo esc_html( get_the_title( $id ) ); ?></a><time datetime="<?php echo esc_attr( get_the_date( 'c', $id ) ); ?>"><?php echo esc_html( get_the_date( 'j F Y', $id ) ); ?></time></div>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			</section>
+		<?php endif; ?>
+		<?php if ( is_active_sidebar( 'pm-blog-sidebar' ) ) : ?><div class="pm-side-widgets"><?php dynamic_sidebar( 'pm-blog-sidebar' ); ?></div><?php endif; ?>
+	</aside>
+	<?php
+}
+
+add_action(
+	'widgets_init',
+	static function (): void {
+		register_sidebar(
+			array(
+				'id'            => 'pm-blog-sidebar',
+				'name'          => 'Blog Kenar Çubuğu',
+				'description'   => 'Yazı sayfasının sağındaki kenar çubuğunda, kategoriler ve son yazıların altında görünür.',
+				'before_widget' => '<section id="%1$s" class="pm-side-box %2$s">',
+				'after_widget'  => '</section>',
+				'before_title'  => '<h2 class="pm-side-box__t">',
+				'after_title'   => '</h2>',
+			)
+		);
+	}
+);
