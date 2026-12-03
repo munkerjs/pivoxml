@@ -44,7 +44,10 @@ export async function analyzePrintedLink(url: string, note?: string): Promise<Pr
 }
 
 /** "PivoXML'e gönder" yer iminin kullanıcının tarayıcısından aktardığı sayfa ile analiz (site sunucu okumasını engellediğinde). */
-export async function analyzePrintedHtml(url: string, html: string, note?: string): Promise<PrintedAnalyzeResult> {
+// Tek NESNE argüman ŞART: React sunucu eylemi argümanları dizi olarak çözer ve dizideki düz metinlerin toplam
+// uzunluğunu 1 milyon karakterle sınırlar ("Maximum array nesting exceeded"); nesne alanındaki metin bu sayıma girmez.
+export async function analyzePrintedHtml(input: { url: string; html: string; note?: string }): Promise<PrintedAnalyzeResult> {
+  const { url, html, note } = input ?? ({} as { url: string; html: string; note?: string });
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const h = String(html ?? "");

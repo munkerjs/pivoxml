@@ -94,7 +94,7 @@ export function PrintedProductDialog({ catalog: initialCatalog, onCreated }: { c
   };
   const analyzeHtml = async (pageUrl: string, html: string) => {
     setBusy("upload");
-    const r = await analyzePrintedHtml(pageUrl, html, note).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
+    const r = await analyzePrintedHtml({ url: pageUrl, html, note }).catch((e) => ({ ok: false, error: (e as Error).message, data: undefined }));
     setBusy(null);
     if (r.ok && r.data) { setBlocked(null); setBridge(null); take(r.data); } else toast.error(r.error ?? "Analiz yapılamadı");
   };
